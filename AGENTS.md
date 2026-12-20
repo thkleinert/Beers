@@ -8,9 +8,11 @@ rules; private Claude memory is historical context, not an alternative
 operating procedure. Later explicit user instructions take precedence.
 
 - [Solver options](beers/docs/solver_options.md) owns current flags,
-  environment knobs, defaults, and its policy on removed options.
-- [Measured negatives](beers/docs/measured_negatives.md) records
-  experiments already tried; read the relevant entry before proposing one.
+  environment knobs, defaults, its policy on removed options, and each
+  control's verdict with its reason, without benchmark numbers.
+- [Measured negatives](beers/docs/measured_negatives.md) is the evidence
+  record of what was tried and lost; read the relevant entry before
+  proposing an experiment.
 - The evaluation repository owns benchmark operations and current baselines.
   Host names, checkout locations and machine access live there.
 

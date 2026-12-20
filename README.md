@@ -78,8 +78,8 @@ proven unbounded) (`5` and `6` are reserved and not produced). `beers --version`
 version (from the `beers-vX.Y.Z` and `beers-vX.Y.Z-rcN` git tags, falling back to [`beers/VERSION`](beers/VERSION)).
 
 Every feature switch is a solver option named `bilevel_<feature>`, set with `-o name=value`,
-an `--options-file` or a `--preset`; they are documented with their defaults and measured
-evidence in [`beers/docs/solver_options.md`](beers/docs/solver_options.md); the other Beers
+an `--options-file` or a `--preset`; they are documented with their defaults and
+verdicts in [`beers/docs/solver_options.md`](beers/docs/solver_options.md); the other Beers
 settings with a value are in its table "HiGHS options added by the fork" and the built-in solver
 options in "Built-in solver options"; the website's [Tap list](https://beers-solver.com/tap-list/)
 shows all three lists.
