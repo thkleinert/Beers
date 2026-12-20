@@ -1175,9 +1175,9 @@ class Highs {
    * complementarity branching instead of big-M binary variables.
    *
    * `at_upper` selects which of s_col's own MODEL bounds the s-side residual
-   * is measured from: false (default, historic behaviour) means the residual
-   * is s_col's distance from its lower bound (every pre-existing caller has
-   * col_lower == 0, so residual == value); true means the residual is
+   * is measured from: false (default) means the residual
+   * is s_col's distance from its lower bound (residual == value when
+   * col_lower == 0); true means the residual is
    * col_upper(s_col) - value, i.e. the pair reads "s_col at its UPPER bound,
    * or lam_col == 0".  This lets a variable-bound complementarity be
    * registered directly on the variable's column, with no slack column and

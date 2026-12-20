@@ -208,14 +208,13 @@ struct SdTemplate {
   std::vector<SdLink> links;
 };
 
-// A column-based complementarity pair. Members are named first/second so
-// the historic std::pair access pattern keeps compiling; `at_upper` and
+// A column-based complementarity pair. Members are named first/second, as
+// in std::pair; `at_upper` and
 // `bound_val` widen the semantic from "first's VALUE is the residual"
 // (i.e. complementarity against a zero lower bound) to "first's distance
 // from a REFERENCE BOUND of its own is the residual":
 //   at_upper == false:  s_i = value(first) - bound_val
-//                       (bound_val == 0 for every pre-existing caller, so
-//                        this is the historic residual = value semantic)
+//                       (bound_val == 0 gives residual = value)
 //   at_upper == true :  s_i = bound_val - value(first)
 // The primal-tight branching child pins `first` AT bound_val instead of
 // at zero; the dual side (second) is unchanged: its residual is its value.
@@ -252,11 +251,9 @@ struct ComplementarityPair {
 
 // A row-based complementarity pair: the residual of row `first` from one
 // of its OWN bounds is complementary to dual column `second`.  Mirrors
-// ComplementarityPair's explicit bound-side metadata, replacing the
-// historic convention where every consumer re-derived the side from the
-// row's bound structure (<= row -> upper, >= row -> lower) -- which made
-// RANGED rows unrepresentable (three inconsistent per-site conventions:
-// skip, nearest-side, either-side):
+// ComplementarityPair's explicit bound-side metadata, so no consumer
+// re-derives the side from the row's bound structure (<= row -> upper,
+// >= row -> lower), which cannot represent RANGED rows:
 //   at_upper == true :  s_i = bound_val - activity(first)   (<= row side)
 //   at_upper == false:  s_i = activity(first) - bound_val   (>= row side)
 // The primal-tight branching child pins the row TO bound_val on the

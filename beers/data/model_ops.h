@@ -712,8 +712,8 @@ namespace beers
     // complementarity registration (fork-native)
     // ------------------------------------------------------------------
     // at_upper selects which of s_col's own model bounds the s-side residual
-    // is measured from (see Highs::addComplementarityPair): false keeps the
-    // historic "value vs zero lower bound" semantic, true reads "s_col at
+    // is measured from (see Highs::addComplementarityPair): false reads
+    // "value vs its lower bound", true reads "s_col at
     // its UPPER bound, or lam_col == 0" -- a variable-bound complementarity
     // with no slack column and no defining row.
     inline void hgs_add_compl_pair(Highs& m, int s_col, int lam_col,
