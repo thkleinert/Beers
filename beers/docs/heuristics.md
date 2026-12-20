@@ -2,7 +2,6 @@
 
 Code keeps the contracts; this file keeps the why.
 
-<a id="user-defined-heuristics-issue-3-2026-10"></a>
 # User-defined heuristics
 
 A caller can add its own primal heuristic to the bilevel solver without touching
@@ -213,7 +212,6 @@ timing figures -- is identical to a build without the registry on all 36 vendore
 with and without `-V`; ctest `beers_user_heur_portfolio_*` re-checks that two no-op
 registrations leave the built-in log unchanged.
 
-<a id="the-heuristic-ledger-issue-461-2026-12"></a>
 # The heuristic ledger
 
 Every built-in heuristic engine draws its effort from ONE ledger per solve
@@ -607,7 +605,6 @@ What the engines do not book, reported as such and not modelled here:
 
 # Root and node heuristics: design and measurements
 
-<a id="mip-lp-heuristics-issue-104"></a>
 ## `mip-lp` heuristics
 
 Under the internal `-r mip-lp` (`BEERS_ALLOW_MIP_LP=1`) the follower is continuous too, so the
