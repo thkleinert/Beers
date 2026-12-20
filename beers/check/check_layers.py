@@ -29,8 +29,11 @@ Each failure names its rule in brackets.
                library (and the SSE2 intrinsics header the dual simplex
                uses).
   [name]       beers/lp and the neutral units of beers/lp_iface (every file
-               there but NOT_NEUTRAL) contain no name of the built-in solver,
-               comments included (BUILTIN_NAME).
+               there but NOT_NEUTRAL) contain no HiGHS name (BUILTIN_NAME):
+               no include, identifier or string of it in the code, and in
+               comments only the phrase "HiGHS simplex" (COMMENT_PHRASE),
+               which names the simplex a rule reproduces or the work
+               units are fitted against.
   [neutral]    Every file of NOT_NEUTRAL exists.
   [engine]     beers/lp_iface holds two layers, told apart file by file:
                the engine adapter (ENGINE_UNITS: the units that implement
@@ -230,7 +233,7 @@ ALLOWED = {
 # against the layer order.
 KNOWN_EXCEPTIONS = (
     ("beers/lp_data/HighsSimplex.cpp", "beers/lp_iface/LpRouteTally.h",
-     "the solver object's built-in simplex counts its routes in the engine "
+     "the HiGHS simplex counts its solves in the route tally of the engine "
      "adapter, which itself wraps the solver object (BeersObjectLp.h "
      "includes Highs.h)"),
     ("beers/tools/BeersLpCleanupReplay.cpp", "beers/check/BeersLpTestKernel.h",
@@ -241,8 +244,8 @@ KNOWN_EXCEPTIONS = (
      "a tool built on test helpers"),
 )
 
-# The units of beers/lp_iface that adapt the built-in solver object and may
-# name it; every other file of beers/lp_iface is neutral.
+# The units of beers/lp_iface that adapt the solver object and may name
+# HiGHS; every other file of beers/lp_iface is neutral.
 NOT_NEUTRAL = (
     "beers/lp_iface/AuxiliarySolve.h",
     "beers/lp_iface/BeersHighsConversions.cpp",
@@ -301,12 +304,15 @@ ENGINE_READERS = (
      "a request dump records the state of the routes that answer the "
      "request (BEERS_LP_DUMP, a diagnostic)"),
 )
-# Names of the built-in solver: Highs, HEkk, HiGHS and HIGHS anywhere in a
-# name (kHighsInf, HIGHSINT_FORMAT), its namespaces highs:: and ipx::, and
-# the names of its simplex and factor classes and constants header.
+# HiGHS names: Highs, HEkk, HiGHS and HIGHS anywhere in a name (kHighsInf,
+# HIGHSINT_FORMAT), its namespaces highs:: and ipx::, and the names of its
+# simplex and factor classes and constants header.
 BUILTIN_NAME = re.compile(
     r"Highs|HEkk|HiGHS|HIGHS|\bhighs::|\bipx::|"
     r"\b(HFactor|HVector|HSimplex|HConst)\w*")
+# The one HiGHS wording a comment of a neutral unit may use: the phrase
+# "HiGHS simplex", whole and on one line, inside a comment.
+COMMENT_PHRASE = re.compile(r"(?<!\w)HiGHS simplex\b")
 # The C++17 standard library headers and the C library headers.
 STD_HEADERS = set("""
 algorithm any array atomic bitset cassert cctype cerrno cfenv cfloat charconv
@@ -514,8 +520,11 @@ def check(files, roots):
                               f"allowed include edge ({target})")
         if in_lp or (src == "beers/lp_iface" and rel not in NOT_NEUTRAL):
             for m in BUILTIN_NAME.finditer(text):
+                p = COMMENT_PHRASE.match(text, m.start())
+                if p and not code[p.start():p.end()].strip():
+                    continue
                 ln = text.count("\n", 0, m.start()) + 1
-                errors.append(f"[name] {rel}:{ln}: built-in solver name "
+                errors.append(f"[name] {rel}:{ln}: HiGHS name "
                               f"{m.group(0)} in a neutral unit")
     for a, b in sorted(known - seen_known):
         errors.append(f"[stale] KNOWN_EXCEPTIONS: {a} -> {b} is not in the "
@@ -705,8 +714,28 @@ def self_test(files, roots):
         ("HConst in beers/lp", "name", add(lp, "// see HConst.h")),
         ("HEkk in a neutral beers/lp_iface unit", "name",
          add(neutral, "struct HEkk;")),
-        ("a built-in name in a new beers/lp_iface unit", "name",
+        ("a HiGHS name in a new beers/lp_iface unit", "name",
          dict(files, **{"beers/lp_iface/NewUnit.h": "class HighsLp;\n"})),
+        ("HighsLp in a comment of beers/lp", "name",
+         add(lp, "// as the HiGHS simplex fills its HighsLp")),
+        ("HighsLp in the code of beers/lp", "name",
+         add(lp, "struct HighsLp;  // the HiGHS simplex")),
+        ("HiGHS alone in a comment of beers/lp", "name",
+         add(lp, "// as HiGHS does")),
+        ("HiGHS alone in a comment of a neutral beers/lp_iface unit", "name",
+         add(neutral, "// the HiGHS presolve")),
+        ("the phrase broken over two comment lines in beers/lp", "name",
+         add(lp, "// as the HiGHS\n// simplex does")),
+        ("the phrase inside a longer word in beers/lp", "name",
+         add(lp, "// kHiGHS simplex")),
+        ("HEkk in a comment beside the phrase in beers/lp", "name",
+         add(lp, "// the HiGHS simplex (HEkk)")),
+        ("the phrase in a string literal of beers/lp", "name",
+         add(lp, 'const char* kName = "HiGHS simplex";')),
+        ("the phrase in a block comment around code in beers/lp", "name",
+         add(lp, "/* the HiGHS simplex */ HighsInt i;")),
+        ("an include of a HiGHS header beside the phrase in beers/lp", "lp",
+         add(lp, '#include "lp_data/HighsLp.h"  // the HiGHS simplex')),
         ("the kernel including an engine unit", "engine",
          add(kernel, '#include "beers/lp_iface/BeersLpRoutes.h"')),
         ("a client unit including an engine unit", "engine",
@@ -801,8 +830,14 @@ def self_test(files, roots):
     controls = [
         ("a commented-out include",
          add(kernel, '// #include "beers/core/solver.h"')),
-        ("a built-in name in a non-neutral beers/lp_iface unit",
+        ("a HiGHS name in a non-neutral beers/lp_iface unit",
          add("beers/lp_iface/BeersObjectLp.h", "// HighsInt kHighsInf")),
+        ("the phrase HiGHS simplex in a comment of beers/lp",
+         add(lp, "// as the HiGHS simplex's synthetic ticks")),
+        ("the phrase HiGHS simplex in a block comment of beers/lp",
+         add(lp, "/* the HiGHS simplex keeps it */")),
+        ("the phrase HiGHS simplex in a comment of a neutral beers/lp_iface "
+         "unit", add(neutral, "// as the HiGHS simplex computes it")),
         ("a Beers file of beers/lp_data including the solver object's "
          "header", add("beers/lp_data/EnvironmentCheck.cpp",
                        '#include "beers/lp_data/Highs.h"')),

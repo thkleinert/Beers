@@ -41,7 +41,7 @@ inline void applyStandalonePreset(beers::lp::DualSimplex& ds, double primal_tole
 // outside the pair-tree route (mip_lp: integer branching, sub-MIP trees)
 // run without the zero-cost entry perturbation.  It is tuned for the pair
 // trees' vertex choice; on integer-branching trees it moves the trees off
-// the reference solver's.  The users of these settings are the probe
+// the HiGHS simplex's.  The users of these settings are the probe
 // re-solves of such models.  Pair-tree node LPs take the artificial box as
 // mode 3's phase-1 side (Config::phase1ArtificialBox).  A decline leaves
 // the request unanswered (its caller handles it) and costs the engine's

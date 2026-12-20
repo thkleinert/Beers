@@ -744,7 +744,7 @@ Result DualSimplex::solveMin(const Edits& edits, const Request& request) {
     // The previous solve's limit cut its phase 1 (large LP): its
     // leftover wrong signs were shifted at the exit; take every shift out
     // and repair afresh (phase 1 again for the large ones), as the
-    // reference solver re-enters its dual phase 1.
+    // HiGHS simplex re-enters its dual phase 1.
     phase1Resume_ = false;
     ++counters_.phase1Resumes;
     if (!state_.shifted.empty()) removeShifts();

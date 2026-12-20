@@ -60,7 +60,7 @@ constexpr double kPhase1FreeBound = 1e4;
 // 100 updates after a refactor (a standalone solve keeps 0.5 tolD).
 // Wrong-signed reduced costs created by the entry perturbation (basic
 // perturbed costs move y, hence every d_j) are repaired by cost shifts
-// only, as the reference solver does after its perturbation (it forces
+// only, as the HiGHS simplex does after its perturbation (it forces
 // phase 2 and never flips a boxed variable there): a flip moved a boxed
 // column across its whole range.
 // Those perturbation-repair shifts land at d = (1 + u) kShiftMarginScale
@@ -192,7 +192,7 @@ struct Config {
   // zero-cost structurals, LPs below perturbMaxRows, free-column rule) are
   // this engine's own measured choices, not part of that recipe.
   // Zero-cost structurals only (the dual block of a KKT model), which brings
-  // the pair-tree node counts into the native solver's range.  Sign +1 when
+  // the pair-tree node counts into the HiGHS simplex's range.  Sign +1 when
   // the lower bound is finite, -1 otherwise (towards the finite lower bound:
   // at optimality the perturbed objective picks the optimal-face vertex with
   // least multiplier mass); magnitudes in the costs as stored.  The
@@ -228,7 +228,7 @@ struct Config {
   // Free-column rule: 5 (default) = an LP whose free structurals are at
   // least TestOverrides::perturbFreeShare of its columns and at least
   // TestOverrides::perturbFreeMin runs without entry perturbation and tie
-  // ladder from the load on (the reference solver runs such LPs
+  // ladder from the load on (the HiGHS simplex runs such LPs
   // unperturbed: found-free -> phase 1 unbounded -> cleanup); 0 = no
   // free-column rule (the cleanup lane's large LPs).
   int perturbFreeAbort = 5;
@@ -424,7 +424,7 @@ struct TestOverrides {
   // with at least tiePinnedMinRows rows (0 = all).  There the ladder cannot
   // make the step positive; it only took the shifted (mostly sparse)
   // candidates out of the Harris group, so the entering column came from
-  // the free / previously shifted rest (the reference solver takes zero
+  // the free / previously shifted rest (the HiGHS simplex takes zero
   // dual steps there as well).  Default on at m >= 20000: smaller LPs whose
   // warm solves need the ladder lose with it.
   bool tiePinnedGate = true;

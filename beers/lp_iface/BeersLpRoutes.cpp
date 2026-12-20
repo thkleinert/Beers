@@ -632,9 +632,9 @@ void BeersLpRoutes::afterHostSolve(const HostSolve& host_solve,
 
 // The engine's answer to a request it declined: none.  The caller sees
 // status kUnknown with call status kError (the host's solve-error code as
-// the native status), no solution, the trivial bound of the model's sense,
-// and the engine's pivots as the iteration count; the values read as
-// invalid until the next solve (unansweredVector).
+// the solver object's status), no solution, the trivial bound of the
+// model's sense, and the engine's pivots as the iteration count; the values
+// read as invalid until the next solve (unansweredVector).
 LpReturn BeersLpRoutes::answerDeclined(
     LpCount pivots, std::chrono::steady_clock::time_point whole_start,
     LpSolveResult& result) {
