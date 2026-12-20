@@ -176,7 +176,7 @@ struct SdLink {
   HighsCDouble expr2_shift = 0.0;
 };
 struct SdTemplate {
-  std::vector<HighsInt> base_index;  // base linear form (legacy col mode)
+  std::vector<HighsInt> base_index;  // base linear form base'v (columns; base_value the coefficients)
   std::vector<double> base_value;
   double base_const = 0.0;
   // remapSdTemplate pushes the original-space forms through the affine

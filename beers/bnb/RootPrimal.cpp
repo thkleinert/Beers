@@ -463,9 +463,9 @@ void BranchAndBoundData::rootLambdaOverlayAtHook(
   //
   // Where the completion runs, the pass does not change at min_root and
   // the overlay is cost when the completion closes the root anyway; a gate
-  // of 20 effort s avoids that cost (roots of 1-17 effort s:
+  // of 20 effort s would avoid that cost (roots of 1-17 effort s:
   // neos-2746589-doon_0_100 +1.1 s, sing326/sing44_0_100 +0.8/+1.0 s).
-  // At 4, the 434 set under -r lp-lp keeps every solved tree
+  // At 4, the gate in force, the 434 set under -r lp-lp keeps every solved tree
   // and moves the root heuristic time both ways: +1 to +2 s on bab2,
   // sing326, sing44_0_100 and neos-934278_0_100, -6 to -10 s on
   // neos-957323_0_100 and neos-631710, -40 s summed over the set.  A root

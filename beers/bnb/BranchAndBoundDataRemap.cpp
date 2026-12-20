@@ -967,8 +967,10 @@ void SdTemplateRemapper::mapRowChannel() {
 //   base(v) >= -base_const
 // over presolved columns -- valid outright, no z, no block, no EF.
 // Keep the template with EMPTY links as the carrier; the rows delivery
-// appends the base row and nothing else arms (separator and gate both
-// key on links).  Measured population includes neos-1109824 (809/809
+// appends the base row and nothing else (the z-block, its coverage gate
+// and the corner rows are built from links only; the root-round gate reads
+// orig_model_'s links, see BranchAndBoundData.cpp).  Measured population
+// includes neos-1109824 (809/809
 // zero) and sorrell3 (126k/126k).
 // ... and the same case one more time: `src.links.empty()` means the template
 // was BUILT with no bilinear terms (no lower-level row mentions a leader
