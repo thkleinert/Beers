@@ -437,7 +437,6 @@ Files verbatim up to the rename map (class R in the manifest):
 - `highs/io/FilereaderLp.h`
 - `highs/io/FilereaderMps.cpp`
 - `highs/io/FilereaderMps.h`
-- `highs/io/HMPSIO.cpp`
 - `highs/io/HMPSIO.h`
 - `highs/lp_data/HighsInfoDebug.h`
 - `highs/lp_data/HighsSolutionDebug.cpp`

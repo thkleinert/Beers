@@ -162,7 +162,7 @@
 -}
 -
  HighsStatus readSolutionFile(const std::string& filename,
-                              const HighsOptions& options, HighsLp& lp,
+                              const BeersOptions& options, HighsLp& lp,
                               HighsBasis& basis, HighsSolution& solution,
 @@ -2188,6 +2083,7 @@
      return HighsStatus::kError;
