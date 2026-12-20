@@ -16,13 +16,15 @@
 # The check LPs of the agreement test (first solves without a basis).
 beers_test_executable(beers-test-lp-node-lp TestBeersLpNodeLp.cpp THREADS
   DEFINITIONS
-    BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances")
+    BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances"
+    BEERS_CHECK_KNOWN_OPTIMA="${CMAKE_CURRENT_SOURCE_DIR}/lp_known_optima.txt")
 beers_test(NAME beers_unit_lp_node_lp COMMAND beers-test-lp-node-lp)
 # The cold route: first solves without a basis, behind the LP presolve.
 beers_test_executable(beers-test-lp-cold-route TestBeersLpColdRoute.cpp
   THREADS
   DEFINITIONS
-    BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances")
+    BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances"
+    BEERS_CHECK_KNOWN_OPTIMA="${CMAKE_CURRENT_SOURCE_DIR}/lp_known_optima.txt")
 beers_test(NAME beers_unit_lp_cold_route COMMAND beers-test-lp-cold-route)
 # The routes over a test double of their host (a small LP in memory): the
 # cold route and the node route on their main paths, and the engine-status
@@ -53,8 +55,11 @@ beers_test_executable(beers-test-lp-dual-simplex TestBeersLpDualSimplex.cpp
   TestBeersLpDualSimplexSoundness.cpp TestBeersLpDualSimplexRandom.cpp
   TestBeersLpDualSimplexLimits.cpp TestBeersLpDualSimplexCostEdits.cpp
   TestBeersLpDualSimplexRowEvents.cpp TestBeersLpDualSimplexColumnEdits.cpp
+  TestBeersLpDualSimplexInstances.cpp TestBeersLpDualSimplexCheckers.cpp
   DEFINITIONS
-    BEERS_CHECK_LP_DUMP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lp_dumps")
+    BEERS_CHECK_LP_DUMP_DIR="${CMAKE_CURRENT_SOURCE_DIR}/lp_dumps"
+    BEERS_CHECK_LP_DIR="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances"
+    BEERS_CHECK_KNOWN_OPTIMA="${CMAKE_CURRENT_SOURCE_DIR}/lp_known_optima.txt")
 # The limits part (also run by "hand") bounds a time limit's overrun on
 # the wall clock (testTimeLimitOverrun: 0.1 s plus 0.5 s).
 beers_test(NAME beers_unit_lp_dual_simplex COMMAND beers-test-lp-dual-simplex
@@ -73,6 +78,12 @@ beers_test(NAME beers_unit_lp_primal COMMAND beers-test-lp-primal
 beers_test(NAME beers_unit_lp_verify_cache COMMAND beers-test-lp-dual-simplex
   TIMEOUT 120 TIMING
   ENVIRONMENT "BEERS_TEST_LP_PARTS=hand,random,cost,rows;BEERS_TEST_LP_VERIFY_CROSSCHECK=1")
+# The fuzz mode of the random, row-event and column-edit parts: 2000 trials
+# of seeds 1..6 (random), the row-event and column-edit fuzz, every answer
+# checked by the certificates (about 30 s); in the slow tier.
+beers_test(NAME beers_unit_lp_dual_simplex_fuzz COMMAND beers-test-lp-dual-simplex
+  TIMEOUT 600
+  ENVIRONMENT "BEERS_TEST_LP_PARTS=random,rows,cols;BEERS_TEST_LP_FUZZ=1")
 # Engines on concurrent threads share no state (bitwise traces).
 beers_test_executable(beers-test-lp-threads TestBeersLpThreads.cpp THREADS)
 beers_test(NAME beers_unit_lp_threads COMMAND beers-test-lp-threads)

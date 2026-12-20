@@ -5,8 +5,8 @@
 
 // The limits part of beers-test-lp-dual-simplex (also run with hand): the
 // objective sense and the limit statuses.  A maximize LP against its
-// negated minimize twin (every export bit for bit, duals against the reference's
-// at the same basis, cutoff, iteration limit, cost edits, infeasible with
+// negated minimize twin (every export bit for bit, the duals' signs and
+// reduced costs in the maximize sense checked against the LP, cutoff, iteration limit, cost edits, infeasible with
 // its ray), Interrupted, the engine's own iteration cap (iterationCap test
 // hook; dual loop and primal phase 2) with a usable basis, and a 0.1 s time
 // limit on a slow-iteration LP.
@@ -27,101 +27,51 @@ bool sameBasis(const LpBasis& a, const LpBasis& b) {
   return a.valid == b.valid && a.col_status == b.col_status && a.row_status == b.row_status;
 }
 
-// Equal statuses, except the side of a fixed variable (lower == upper),
-// which the reference takes from its dual's sign.
-bool sameBasisUpToFixed(const LpModel& md, const LpBasis& a, const LpBasis& b) {
-  if (a.valid != b.valid || a.col_status.size() != b.col_status.size() || a.row_status.size() != b.row_status.size())
-    return false;
-  auto same = [](LpBasisStatus x, LpBasisStatus y, bool fixed) {
-    if (x == y) return true;
-    const bool sides = (x == LpBasisStatus::kLower || x == LpBasisStatus::kUpper) &&
-                       (y == LpBasisStatus::kLower || y == LpBasisStatus::kUpper);
-    return fixed && sides;
+// The duals of an optimal maximize answer in the caller's sense, checked
+// against the LP itself: reduced costs d = c - A^T y (relative 1e-7), and
+// the signs a maximum needs (d_j <= 0 at a lower bound, >= 0 at an upper
+// one, 0 when basic or free; the same for the row duals y_i with the row
+// activity), within 1e-7; a fixed variable takes either sign.
+bool maximizeDualsHold(const LpModel& mx, const DualSimplex& hi, std::string* why) {
+  std::vector<double> d, y;
+  hi.getColDuals(d);
+  hi.getRowDuals(y);
+  LpBasis b;
+  hi.getBasis(b);
+  const double tol = 1e-7;
+  auto signOk = [&](LpBasisStatus st, double v, bool fixed) {
+    if (fixed) return true;
+    switch (st) {
+      case LpBasisStatus::kLower:
+        return v <= tol;
+      case LpBasisStatus::kUpper:
+        return v >= -tol;
+      default:
+        return std::fabs(v) <= tol;
+    }
   };
-  for (size_t j = 0; j < a.col_status.size(); ++j)
-    if (!same(a.col_status[j], b.col_status[j], md.col_lower[j] == md.col_upper[j])) return false;
-  for (size_t i = 0; i < a.row_status.size(); ++i)
-    if (!same(a.row_status[i], b.row_status[i], md.row_lower[i] == md.row_upper[i])) return false;
+  for (int j = 0; j < mx.num_col; ++j) {
+    long double dj = mx.col_cost[size_t(j)];
+    double mag = std::fabs(mx.col_cost[size_t(j)]);
+    for (LpIndex e = mx.a_start[size_t(j)]; e < mx.a_start[size_t(j) + 1]; ++e) {
+      dj -= static_cast<long double>(y[size_t(mx.a_index[size_t(e)])]) * mx.a_value[size_t(e)];
+      mag += std::fabs(y[size_t(mx.a_index[size_t(e)])] * mx.a_value[size_t(e)]);
+    }
+    if (std::fabs(double(dj) - d[size_t(j)]) > 1e-7 * (1 + mag)) {
+      if (why) *why = "reduced cost of column " + std::to_string(j);
+      return false;
+    }
+    if (!signOk(b.col_status[size_t(j)], d[size_t(j)], mx.col_lower[size_t(j)] == mx.col_upper[size_t(j)])) {
+      if (why) *why = "dual sign of column " + std::to_string(j) + ": " + fmt(d[size_t(j)]);
+      return false;
+    }
+  }
+  for (int i = 0; i < mx.num_row; ++i)
+    if (!signOk(b.row_status[size_t(i)], y[size_t(i)], mx.row_lower[size_t(i)] == mx.row_upper[size_t(i)])) {
+      if (why) *why = "dual sign of row " + std::to_string(i) + ": " + fmt(y[size_t(i)]);
+      return false;
+    }
   return true;
-}
-
-// Native reference of a model in its own sense, with duals and basis;
-// start (optional): the basis the native solve starts from.
-struct SenseReference {
-  HighsModelStatus status = HighsModelStatus::kNotset;
-  double objective = 0;
-  std::vector<double> colDual, rowDual;
-  LpBasis basis;
-};
-// The reference: a fresh solver object solved by its default simplex
-// solver, the engine (beers-lp) unless the process default says otherwise.
-SenseReference senseReference(const LpModel& md, const LpBasis* start = nullptr) {
-  Highs h;
-  h.setOptionValue("output_flag", false);
-  h.setOptionValue("presolve", "off");
-  h.setOptionValue("solver", "simplex");
-  h.setOptionValue("threads", 1);
-  HighsLp lp;
-  lp.num_col_ = md.num_col;
-  lp.num_row_ = md.num_row;
-  lp.sense_ = md.sense == LpSense::kMaximize ? ObjSense::kMaximize : ObjSense::kMinimize;
-  lp.offset_ = md.offset;
-  lp.col_cost_ = md.col_cost;
-  lp.col_lower_ = md.col_lower;
-  lp.col_upper_ = md.col_upper;
-  lp.row_lower_ = md.row_lower;
-  lp.row_upper_ = md.row_upper;
-  lp.a_matrix_.format_ = MatrixFormat::kColwise;
-  lp.a_matrix_.num_col_ = md.num_col;
-  lp.a_matrix_.num_row_ = md.num_row;
-  lp.a_matrix_.start_.assign(md.a_start.begin(), md.a_start.end());
-  lp.a_matrix_.index_.assign(md.a_index.begin(), md.a_index.end());
-  lp.a_matrix_.value_ = md.a_value;
-  h.passModel(lp);
-  if (start) {
-    HighsBasis hb;
-    auto map = [](LpBasisStatus s) {
-      switch (s) {
-        case LpBasisStatus::kBasic:
-          return HighsBasisStatus::kBasic;
-        case LpBasisStatus::kUpper:
-          return HighsBasisStatus::kUpper;
-        case LpBasisStatus::kZero:
-          return HighsBasisStatus::kZero;
-        default:
-          return HighsBasisStatus::kLower;
-      }
-    };
-    for (LpBasisStatus s : start->col_status) hb.col_status.push_back(map(s));
-    for (LpBasisStatus s : start->row_status) hb.row_status.push_back(map(s));
-    hb.valid = true;
-    h.setBasis(hb);
-  }
-  h.run();
-  SenseReference r;
-  r.status = h.getModelStatus();
-  r.objective = h.getInfo().objective_function_value;
-  if (r.status == HighsModelStatus::kOptimal) {
-    r.colDual = h.getSolution().col_dual;
-    r.rowDual = h.getSolution().row_dual;
-    const HighsBasis& hb = h.getBasis();
-    auto map = [](HighsBasisStatus s) {
-      switch (s) {
-        case HighsBasisStatus::kBasic:
-          return LpBasisStatus::kBasic;
-        case HighsBasisStatus::kUpper:
-          return LpBasisStatus::kUpper;
-        case HighsBasisStatus::kZero:
-          return LpBasisStatus::kZero;
-        default:
-          return LpBasisStatus::kLower;
-      }
-    };
-    for (HighsBasisStatus s : hb.col_status) r.basis.col_status.push_back(map(s));
-    for (HighsBasisStatus s : hb.row_status) r.basis.row_status.push_back(map(s));
-    r.basis.valid = hb.valid;
-  }
-  return r;
 }
 
 // Every export of the maximize engine against its minimize twin: the
@@ -185,13 +135,13 @@ void checkTwinExports(const std::string& tag, const LpModel& md, const DualSimpl
 }
 
 // A maximize LP against its negated minimize twin: Optimal (objective,
-// primal, duals, reduced costs, basis; and against the reference in
-// the maximize sense), a cutoff in the caller's sense, an iteration limit
+// primal, duals, reduced costs, basis; and the duals' signs in the
+// maximize sense against the LP), a cutoff in the caller's sense, an iteration limit
 // with its bound, cost edits in the caller's sense, and an infeasible
 // node with its ray.
 void testMaximizeTwin() {
   std::mt19937 rng(20261120);
-  int optimal = 0, nativeDuals = 0, cutoffs = 0, infeasible = 0, limits = 0;
+  int optimal = 0, senseDuals = 0, cutoffs = 0, infeasible = 0, limits = 0;
   for (int trial = 0; trial < 24; ++trial) {
     const int m = 6 + trial % 9, n = 8 + (trial * 5) % 13;
     RandomLp R = makeRandom(rng, m, n, 0.4, trial % 3 == 2);
@@ -200,8 +150,14 @@ void testMaximizeTwin() {
     const std::string tag = "max-twin " + std::to_string(trial);
     DualSimplex lo, hi;
     std::string why;
-    check(lo.load(md, &why), tag + ": load min " + why);
-    check(hi.load(mx, &why) && hi.maximize() && !lo.maximize(), tag + ": load max " + why);
+    {
+      const bool ok_ = lo.load(md, &why);
+      check(ok_, tag + ": load min " + why);
+    }
+    {
+      const bool ok_ = hi.load(mx, &why) && hi.maximize() && !lo.maximize();
+      check(ok_, tag + ": load max " + why);
+    }
     LpBasis slack;
     Request req;
     const Result rl = lo.solveFromBasis(slack, req);
@@ -213,27 +169,15 @@ void testMaximizeTwin() {
       const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, lo);
       check(k.ok(1e-7), tag + ": kkt of the twin " + k.str());
     }
-    // Independent of the twin: the reference in the maximize sense.
-    const SenseReference ref = senseReference(mx);
-    check(ref.status == HighsModelStatus::kOptimal &&
-              std::fabs(ref.objective - rh.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective)),
-          tag + ": native maximize objective " + fmt(ref.objective) + " engine " + fmt(rh.objective));
-    LpBasis bh;
-    hi.getBasis(bh);
-    // The native solve started from the engine's optimal basis.
-    const SenseReference at = senseReference(mx, &bh);
-    if (at.status == HighsModelStatus::kOptimal && sameBasisUpToFixed(mx, bh, at.basis)) {
-      // One basis, one dual solution: the sign convention is the reference's.
-      std::vector<double> d, y;
-      hi.getColDuals(d);
-      hi.getRowDuals(y);
-      bool ok = true;
-      for (int j = 0; j < md.num_col; ++j)
-        ok = ok && std::fabs(d[size_t(j)] - at.colDual[size_t(j)]) <= 1e-7 * (1 + std::fabs(at.colDual[size_t(j)]));
-      for (int i = 0; i < md.num_row; ++i)
-        ok = ok && std::fabs(y[size_t(i)] - at.rowDual[size_t(i)]) <= 1e-7 * (1 + std::fabs(at.rowDual[size_t(i)]));
-      check(ok, tag + ": duals as the reference's in the maximize sense");
-      ++nativeDuals;
+    // Independent of the twin: the duals in the maximize sense against the
+    // LP (the objective is the twin's negated, KKT-checked above).
+    {
+      std::string why;
+      {
+        const bool ok_ = maximizeDualsHold(mx, hi, &why);
+        check(ok_, tag + ": duals in the maximize sense: " + why);
+      }
+      ++senseDuals;
     }
     // Cutoff in the caller's sense: min stops above C, max below -C.
     {
@@ -328,14 +272,15 @@ void testMaximizeTwin() {
             tag + ": max infeasible is -inf " + statusName(b.status));
       if (b.status == Status::kInfeasible) {
         ++infeasible;
-        check(farkasCheck(infMax, infMax.col_lower, infMax.col_upper, infMax.row_lower, infMax.row_upper, hi2),
-              tag + ": max Farkas certificate");
+        std::string why;
+        const bool ok_ = farkasForClaim(infMax, hi2, b, &why);
+        check(ok_, tag + ": max Farkas certificate " + why);
       }
     }
   }
-  std::cout << "max-twin: optimal=" << optimal << " native_duals=" << nativeDuals << " cutoffs=" << cutoffs
+  std::cout << "max-twin: optimal=" << optimal << " sense_duals=" << senseDuals << " cutoffs=" << cutoffs
             << " limits=" << limits << " infeasible=" << infeasible << '\n';
-  check(optimal >= 12 && nativeDuals >= 12 && cutoffs >= 6 && limits >= 6 && infeasible >= 6, "max-twin: coverage");
+  check(optimal >= 12 && senseDuals >= 12 && cutoffs >= 6 && limits >= 6 && infeasible >= 6, "max-twin: coverage");
 }
 
 // A random LP that needs at least minIterations from the slack basis.
@@ -753,7 +698,10 @@ void testTimeLimitOverrun() {
   for (int i = 0; i < m; ++i) md.row_upper[size_t(i)] = 10 * n * (0.5 + U(rng));
   DualSimplex ds;
   std::string why;
-  check(ds.load(md, &why), "time limit: load " + why);
+  {
+    const bool ok_ = ds.load(md, &why);
+    check(ok_, "time limit: load " + why);
+  }
   Request req;
   req.timeLimit = 0.1;
   const auto t0 = std::chrono::steady_clock::now();

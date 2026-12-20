@@ -5,10 +5,15 @@
 
 // Tests of the node-LP engine composite (BeersLpKernel over the solver object's
 // LP): the composite's routes and fallbacks, the neutral route surface (hints,
-// kept starts, retained bytes), the checkpoint cache and the cleanup lane, each
-// compared on the same LPs with the solver object's own solve (a reference
-// object without routes, solved by its selected simplex: the engine as the
-// object's simplex under this program's default beers-lp).
+// kept starts, retained bytes), the checkpoint cache and the cleanup lane.
+// The check "the solver-object path agrees with the routes": each answer is
+// compared on the same LP with the solver object's own solve on an object
+// without routes (named `reference` or `native` in the cases), whose simplex
+// solver is the engine (beers-lp, set by BeersLpKernel), the path the solver
+// runs for a request no route takes; both sides are the engine.  Answers are
+// also checked against certificates (KKT, Farkas rays) and, on fixed LPs,
+// against known statuses and optima (smallModel, the tightened-tolerance LP,
+// the check LPs of lp_known_optima.txt).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -21,6 +26,7 @@
 #include <vector>
 
 #include "beers/check/BeersLpTestKernel.h"
+#include "beers/check/LpKnownOptima.hpp"
 #include "beers/check/TestUtil.hpp"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/BeersLpCleanupLane.h"
@@ -35,6 +41,11 @@
 
 namespace {
 using beers_test::throwing::check;
+// The known optimum of smallModel: x + y >= 3 and x - y <= 2 give
+// 2 y >= (x + y) - (x - y) >= 1, so x + 2 y = (x + y) + y >= 3.5, attained
+// at x = 2.5, y = 0.5; with the offset 7 the minimum is 10.5.  The
+// maximize model negates the costs: max 7 - 3.5 = 3.5.
+const double kSmallModelMin=10.5, kSmallModelMax=3.5;
 LpModel smallModel(LpSense sense=LpSense::kMinimize) {
   // min x+2y, x+y>=3, x-y<=2, with a free third variable fixed by a
   // nonzero equality. A redundant ranged row exercises both logical bounds.
@@ -100,6 +111,7 @@ void scenarios() {
     BeersLpKernel kernel, reference;
     setup(kernel,model,true); setup(reference,model,false);
     compare(kernel,reference,"bootstrap");
+    check(std::abs(kernel.objectiveValue()-kSmallModelMin)<=1e-9*kSmallModelMin,"bootstrap: known optimum 10.5");
     compare(kernel,reference,"zero pivot");
     check(kernel.nodeStats().accepted>0,"kernel gate actually fired");
     const auto starts_before_reconfigure=(kernel.nodeStats().native_starts+kernel.nodeStats().slack_starts);
@@ -467,6 +479,7 @@ void sparseScenarios() {
     BeersLpKernel kmax,rmax;
     setup(kmax,smallModel(LpSense::kMaximize),true); setup(rmax,smallModel(LpSense::kMaximize),false);
     compareSparse(kmax,rmax,"maximize bootstrap"); compareSparse(kmax,rmax,"maximize second");
+    check(std::abs(kmax.objectiveValue()-kSmallModelMax)<=1e-9*kSmallModelMax,"maximize: known optimum 3.5");
     const int col=0; const double lo=0, up=9;
     kmax.changeColBounds(1,&col,&lo,&up); rmax.changeColBounds(1,&col,&lo,&up);
     compareSparse(kmax,rmax,"maximize engine solve");
@@ -1900,7 +1913,9 @@ void firstSolveWithoutBasis() {
       "klein1","perold","scrs8","shell","stair","standata","standmps","sctest",
       "refinery","forest6","greenbea","80bau3b","woodinfe","lseu","p0548","egout",
       "bell5","flugpl","gesa2","dcmulti","qap04"};
-  int answered=0, declined=0;
+  int answered=0, declined=0, known_checked=0;
+  const std::vector<beers_test::KnownLp> known=beers_test::readKnownOptima(BEERS_CHECK_KNOWN_OPTIMA);
+  check(!known.empty(),"first solves without a basis: known optima read");
   for (const char* name:names) {
     LpModel m;
     check(readCheckLp(name,m),std::string(name)+": read");
@@ -1910,6 +1925,21 @@ void firstSolveWithoutBasis() {
     const auto a=solveWith(kernel,kLpInf), b=solveWith(reference,kLpInf);
     const BeersLpNodeStats& s=kernel.nodeStats();
     check(s.slack_starts==1 && s.native_starts==0,std::string(name)+": slack start");
+    if (const beers_test::KnownLp* k=beers_test::findKnownLp(known,name)) {
+      // The known status and optimum (lp_known_optima.txt) of both answers.
+      for (const LpSolveResult* x:{&b,&a}) {
+        if (x==&a && a.route!=LpSolveRoute::kSpecialised) continue;
+        const std::string l=std::string("first solve ")+name+(x==&a ? " [routes]" : " [solver object]");
+        if (k->status=="optimal")
+          check(x->status==LpStatus::kOptimal &&
+                    std::abs(x->objective-k->objective)<=1e-8*std::max(1.0,std::abs(k->objective)),
+                l+": known optimum");
+        else
+          check(x->status==(k->status=="infeasible" ? LpStatus::kInfeasible : LpStatus::kUnbounded),
+                l+": known status");
+        ++known_checked;
+      }
+    }
     if (a.route==LpSolveRoute::kSpecialised) {
       checkAgainst(a,b,std::string("first solve ")+name);
       ++answered;
@@ -1924,7 +1954,8 @@ void firstSolveWithoutBasis() {
     }
   }
   std::cout<<"first solves without a basis: "<<answered<<" answered by the engine, "
-           <<declined<<" declined"<<std::endl;
+           <<declined<<" declined, "<<known_checked<<" answers at a known optimum or status"<<std::endl;
+  check(known_checked>=20,"first solves without a basis: the known optima were compared");
   check(answered>=24,"first solves without a basis: the engine answers almost all");
 }
 // A basis the engine's state produced reaches the solver object
@@ -2194,15 +2225,23 @@ void tightenedSolve() {
     m.col_cost={1,2}; m.col_lower={0,0}; m.col_upper={10,10};
     m.row_lower={3}; m.row_upper={kLpInf};
     m.a_start={0,1,2}; m.a_index={0,0}; m.a_value={1,1};
+    //    Known optima: 3 with x <= 10 (x = 3, y = 0); with x <= 3 - 5e-7 the
+    //    cheaper x sits at its bound and y = 5e-7 covers the rest: 3 + 5e-7.
+    //    At the loose tolerance the LP with its bounds widened by 1e-6 has
+    //    the optimum 3 (x = 3 is within 1e-6 of its bound), so an answer
+    //    there lies in [3, 3 + 5e-7]: the engine's (x = 3 kept, objective
+    //    3) and the exact vertex's are both correct at that tolerance.
     BeersLpKernel kernel;
     setup(kernel,m,true); setPrimal(kernel,loose);
     auto r=solveWith(kernel,kLpInf);
     check(r.route==LpSolveRoute::kSpecialised && r.status==LpStatus::kOptimal,"tightened: base solve by the engine");
+    check(std::abs(r.objective-3)<=1e-9,"tightened: base solve at the known optimum 3");
     const int col=0; const double lo=0, up=3-5e-7;
     kernel.changeColBounds(1,&col,&lo,&up);
     r=solveWith(kernel,kLpInf);
     check(r.route==LpSolveRoute::kSpecialised && r.status==LpStatus::kOptimal && r.simplex_iterations==0 &&
           kernel.colValues()[0]==3.0,"tightened: the loose tolerance accepts the point");
+    check(r.objective>=3-1e-9 && r.objective<=3+5e-7+1e-9,"tightened: loose answer within [3, 3 + 5e-7]");
     const BeersLpNodeStats& s=kernel.nodeStats();
     const int64_t loads=s.loads, drops=s.drops_all, cold=s.cold;
     setPrimal(kernel,tight);
@@ -2726,6 +2765,13 @@ int main(int argc,char** argv) {
     mipTreeRoute(); integerTreeParentStart(); mipTrials(); tightenedSolve();
     diveRoute(); diveWorkCap(); diveCopiesThreads();
     denseSequence(12,80,false); denseSequence(13,80,false);
+    // Self-contained: the engine answers every solve of the program, on
+    // the routes and as the objects' simplex solver; the HiGHS simplex none.
+    LpRouteCounts tally; lpRouteTallyRead(tally);
+    std::cout<<"solves: solver-object path (engine) "<<tally.seam_simplex_solves<<", HiGHS simplex "
+             <<tally.builtin_simplex_solves<<std::endl;
+    check(tally.seam_simplex_solves>0,"the solver-object path ran on the engine");
+    check(tally.builtin_simplex_solves==0,"no solve by the HiGHS simplex");
     std::cout<<"Beers LP node-LP tests passed\n";
   }
 }

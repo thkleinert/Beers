@@ -10,17 +10,21 @@
 //           one-sided, free and fixed columns and rows; degenerate and badly
 //           scaled; both senses) solved cold by kPrimal from the slack basis,
 //           cold from a random factorable basis, warm after bound edits, and
-//           by kDual, against the HiGHS simplex (dual and primal simplex):
-//           status, objective at 1e-9 relative, an independent KKT check of
-//           the exports and the basis, the Farkas ray of every Infeasible
-//           answer and the primal ray of every Unbounded one, each checked
-//           on the original data without the engine.  Iteration totals of
-//           every method are printed.
+//           by kDual: the status the generator builds (feasible and bounded,
+//           infeasible, or feasible with columns unbounded in their
+//           improving direction: optimal or unbounded), the objective of
+//           every method at 1e-9 relative against the cold kPrimal answer,
+//           an independent KKT check of the exports and the basis, the
+//           Farkas ray of every Infeasible answer and the primal ray of
+//           every Unbounded one, each checked on the original data without
+//           the engine.  Iteration totals of every method are printed.
 //  targeted slack basis primal infeasible; a given infeasible basis; a
 //           degenerate feasible point; free columns; equality rows; an
 //           infeasible LP; an LP unbounded only after phase 1; the
-//           kPrimalIfFeasible behaviour; iteration limit, interrupt and the
-//           engine's cap inside phase 1 with a continued solve.
+//           kPrimalIfFeasible behaviour (each with its known status and
+//           optimum, derived next to the case); iteration limit, interrupt
+//           and the engine's cap inside phase 1 with a continued solve
+//           against a cold solve's certified optimum.
 //  large    a generated LP with a few thousand rows, cold kPrimal against
 //           cold kDual.
 //
@@ -35,10 +39,11 @@
 #include <string>
 #include <vector>
 
-#include "beers/lp_data/FeatureControlTable.h"
 #include "beers/lp_data/Highs.h"
 #include "beers/lp/DualSimplex.h"
+#include "beers/lp_iface/LpRouteTally.h"
 
+#include "LpRayChecks.hpp"
 #include "TestUtil.hpp"
 
 using namespace beers::lp;
@@ -86,46 +91,6 @@ LpModel toModel(Dense& A, const std::vector<double>& c, const std::vector<double
     md.a_start.push_back(LpIndex(md.a_index.size()));
   }
   return md;
-}
-
-// ---- the native reference ----------------------------------------------------------
-
-struct Native {
-  HighsModelStatus status = HighsModelStatus::kNotset;
-  double objective = 0;
-  int64_t iterations = 0;
-};
-
-Native nativeSolve(const LpModel& md, bool primal) {
-  Highs h;
-  h.setOptionValue("output_flag", false);
-  h.setOptionValue("presolve", "off");
-  h.setOptionValue("solver", "simplex");
-  h.setOptionValue("simplex_strategy", primal ? 4 : 1);
-  h.setOptionValue("threads", 1);
-  HighsLp lp;
-  lp.num_col_ = md.num_col;
-  lp.num_row_ = md.num_row;
-  lp.sense_ = md.sense == LpSense::kMaximize ? ObjSense::kMaximize : ObjSense::kMinimize;
-  lp.offset_ = md.offset;
-  lp.col_cost_ = md.col_cost;
-  lp.col_lower_ = md.col_lower;
-  lp.col_upper_ = md.col_upper;
-  lp.row_lower_ = md.row_lower;
-  lp.row_upper_ = md.row_upper;
-  lp.a_matrix_.format_ = MatrixFormat::kColwise;
-  lp.a_matrix_.num_col_ = md.num_col;
-  lp.a_matrix_.num_row_ = md.num_row;
-  lp.a_matrix_.start_.assign(md.a_start.begin(), md.a_start.end());
-  lp.a_matrix_.index_.assign(md.a_index.begin(), md.a_index.end());
-  lp.a_matrix_.value_ = md.a_value;
-  h.passModel(lp);
-  h.run();
-  Native r;
-  r.status = h.getModelStatus();
-  r.objective = h.getInfo().objective_function_value;
-  r.iterations = h.getInfo().simplex_iteration_count;
-  return r;
 }
 
 // ---- independent checks on the original data ----------------------------------------
@@ -266,51 +231,35 @@ std::string farkasCheck(const LpModel& md, const DualSimplex& ds) {
   return "";
 }
 
-// The exported point is feasible and the exported primal ray moves every
-// structural and every row activity towards an infinite bound (rows bounded
-// on both sides: activity change zero up to rounding) and improves the
-// objective in the model's sense.  "" when certified.
-std::string unboundedCheck(const LpModel& md, const DualSimplex& ds) {
-  std::vector<double> r;
+// The exported point is feasible (columns within 1e-7, rows within 1e-6)
+// and the exported primal ray proves unboundedness: exactly
+// (beers_test::unboundedRayExact), or, for a tolerance claim, at the
+// rounding of its rows (beers_test::unboundedRayAtTolerance, which checks
+// the point itself).  "" when certified.
+std::string unboundedCheck(const LpModel& md, const DualSimplex& ds, ProofKind proof) {
+  std::vector<double> r, x;
   if (!ds.primalRay(r) || int(r.size()) != md.num_col) return "no primal ray";
-  std::vector<double> x;
   ds.getColValues(x);
-  long double cr = 0;
-  double crAbs = 0;
-  std::vector<long double> ar(size_t(md.num_row), 0.0L);
-  std::vector<double> arAbs(size_t(md.num_row), 0.0), act(size_t(md.num_row), 0.0);
+  std::string why;
+  if (proof == ProofKind::kTolerance) return beers_test::unboundedRayAtTolerance(md, x, r, &why) ? "" : why;
+  std::vector<double> act(size_t(md.num_row), 0.0);
   for (int j = 0; j < md.num_col; ++j) {
-    const double rj = r[size_t(j)], xj = x[size_t(j)];
+    const double xj = x[size_t(j)];
     if (xj < md.col_lower[size_t(j)] - 1e-7 || xj > md.col_upper[size_t(j)] + 1e-7) return "point outside";
-    if ((rj > 0 && md.col_upper[size_t(j)] < inf) || (rj < 0 && md.col_lower[size_t(j)] > -inf))
-      return "col " + std::to_string(j) + " blocked";
-    cr += static_cast<long double>(md.col_cost[size_t(j)]) * rj;
-    crAbs += std::fabs(md.col_cost[size_t(j)] * rj);
-    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e) {
-      const size_t i = size_t(md.a_index[size_t(e)]);
-      ar[i] += static_cast<long double>(md.a_value[size_t(e)]) * rj;
-      arAbs[i] += std::fabs(md.a_value[size_t(e)] * rj);
-      act[i] += md.a_value[size_t(e)] * xj;
-    }
+    for (LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
+      act[size_t(md.a_index[size_t(e)])] += md.a_value[size_t(e)] * xj;
   }
-  for (int i = 0; i < md.num_row; ++i) {
-    const double a = double(ar[size_t(i)]);
-    const double noise = 1e-13 * arAbs[size_t(i)];
+  for (int i = 0; i < md.num_row; ++i)
     if (act[size_t(i)] < md.row_lower[size_t(i)] - 1e-6 || act[size_t(i)] > md.row_upper[size_t(i)] + 1e-6)
       return "row " + std::to_string(i) + " point outside";
-    if ((a > noise && md.row_upper[size_t(i)] < inf) || (a < -noise && md.row_lower[size_t(i)] > -inf))
-      return "row " + std::to_string(i) + " blocked";
-  }
-  const double c = double(cr) * (md.sense == LpSense::kMaximize ? -1.0 : 1.0);
-  if (!(c < -1e-12 * crAbs)) return "ray not improving";
-  return "";
+  return beers_test::unboundedRayExact(md, r, &why) ? "" : why;
 }
 
 // ---- running one engine solve against the reference -------------------------------------
 
 struct Tally {
-  int lps = 0, optimal = 0, infeasible = 0, unbounded = 0, declined = 0, unprovenUnbounded = 0, toleranceBetter = 0;
-  int64_t itPrimalSlack = 0, itPrimalBasis = 0, itPrimalWarm = 0, itDual = 0, itNativeDual = 0, itNativePrimal = 0;
+  int lps = 0, optimal = 0, infeasible = 0, unbounded = 0, declined = 0, unprovenUnbounded = 0;
+  int64_t itPrimalSlack = 0, itPrimalBasis = 0, itPrimalWarm = 0, itDual = 0;
   int64_t phase1Runs = 0, phase1Iterations = 0;
 };
 
@@ -319,41 +268,19 @@ bool sameValue(double a, double b, double rel) {
   return std::fabs(a - b) <= rel * std::max(1.0, std::max(std::fabs(a), std::fabs(b)));
 }
 
-// Expected status from the native solves (kUnboundedOrInfeasible: either
-// certified answer is accepted).
-enum class Expect { kOptimal, kInfeasible, kUnbounded, kEither, kUnknown };
+// The status an LP is known to have: optimal, infeasible, unbounded, or,
+// for a feasible LP with columns unbounded in their improving direction
+// (the generator's unbounded class), optimal or unbounded.
+// kAny: no known status (the answer's certificate decides).
+enum class Expect { kOptimal, kInfeasible, kUnbounded, kOptimalOrUnbounded, kAny };
 
-Expect expected(const Native& d, const Native& p) {
-  auto one = [](HighsModelStatus s) {
-    switch (s) {
-      case HighsModelStatus::kOptimal:
-        return Expect::kOptimal;
-      case HighsModelStatus::kInfeasible:
-        return Expect::kInfeasible;
-      case HighsModelStatus::kUnbounded:
-        return Expect::kUnbounded;
-      case HighsModelStatus::kUnboundedOrInfeasible:
-        return Expect::kEither;
-      default:
-        return Expect::kUnknown;
-    }
-  };
-  const Expect a = one(d.status), b = one(p.status);
-  if (a == b) return a;
-  // One native method failed (solve error, limit): the other one decides.
-  if (a == Expect::kUnknown) return b;
-  if (b == Expect::kUnknown) return a;
-  if (a == Expect::kEither && (b == Expect::kInfeasible || b == Expect::kUnbounded)) return b;
-  if (b == Expect::kEither && (a == Expect::kInfeasible || a == Expect::kUnbounded)) return a;
-  return Expect::kUnknown;
-}
-
-// Checks one engine result against the reference: the status, the
-// objective, and the certificate of the status.  Returns the status.
+// Checks one engine result against the LP's known status, its known
+// optimum (anchor: the value it must match at 1e-9 relative; NaN when it
+// has none) and the certificate of the status.  Returns the status.
 Status checkAnswer(const std::string& tag, const LpModel& md, const DualSimplex& ds, const Result& r,
-                   const Native& ref, Expect want, Tally& t) {
+                   Expect want, double anchor, Tally& t) {
   if (r.status == Status::kUnreliable && r.reason == Decline::kUnprovenUnbounded &&
-      (want == Expect::kUnbounded || want == Expect::kEither)) {
+      (want == Expect::kUnbounded || want == Expect::kOptimalOrUnbounded || want == Expect::kAny)) {
     // Primal phase 2 certifies a ray in exact arithmetic only; a ray with
     // rounding residues on its rows is declined (counted, not a failure).
     ++t.unprovenUnbounded;
@@ -361,26 +288,26 @@ Status checkAnswer(const std::string& tag, const LpModel& md, const DualSimplex&
   }
   if (r.status == Status::kUnreliable) {
     ++t.declined;
-    check(false, tag + ": declined (" + declineName(r.reason) + "), native status " +
-                     std::to_string(int(ref.status)) + " objective " + fmt(ref.objective) + ", it " +
-                     std::to_string(r.iterations));
+    check(false, tag + ": declined (" + declineName(r.reason) + "), it " + std::to_string(r.iterations));
     return r.status;
   }
   switch (want) {
     case Expect::kOptimal:
-      check(r.status == Status::kOptimal, tag + ": status " + statusName(r.status) + ", native optimal");
+      check(r.status == Status::kOptimal, tag + ": status " + statusName(r.status) + ", known optimal");
       break;
     case Expect::kInfeasible:
-      check(r.status == Status::kInfeasible, tag + ": status " + statusName(r.status) + ", native infeasible");
+      check(r.status == Status::kInfeasible, tag + ": status " + statusName(r.status) + ", known infeasible");
       break;
     case Expect::kUnbounded:
-      check(r.status == Status::kUnbounded, tag + ": status " + statusName(r.status) + ", native unbounded");
+      check(r.status == Status::kUnbounded, tag + ": status " + statusName(r.status) + ", known unbounded");
       break;
-    case Expect::kEither:
-      check(r.status == Status::kInfeasible || r.status == Status::kUnbounded,
-            tag + ": status " + statusName(r.status) + ", native unbounded or infeasible");
+    case Expect::kOptimalOrUnbounded:
+      check(r.status == Status::kOptimal || r.status == Status::kUnbounded,
+            tag + ": status " + statusName(r.status) + ", known feasible");
       break;
-    case Expect::kUnknown:
+    case Expect::kAny:
+      check(r.status == Status::kOptimal || r.status == Status::kInfeasible || r.status == Status::kUnbounded,
+            tag + ": status " + statusName(r.status));
       break;
   }
   if (r.status == Status::kOptimal) {
@@ -389,28 +316,22 @@ Status checkAnswer(const std::string& tag, const LpModel& md, const DualSimplex&
     check(why.empty(), tag + ": KKT " + why);
     if (why.empty())
       check(sameValue(r.objective, obj, 1e-9), tag + ": objective export " + fmt(r.objective) + " vs " + fmt(obj));
-    // A point feasible within 1e-7 in original units (the engine's
-    // contract; the HiGHS simplex applies its tolerance to the scaled LP)
-    // can be better than the native optimum on badly scaled rows: KKT
-    // clean and better in the model's sense is counted, not failed.
-    const double better = (md.sense == LpSense::kMaximize ? 1.0 : -1.0) * (r.objective - ref.objective);
-    if (want == Expect::kOptimal && !sameValue(r.objective, ref.objective, 1e-9) && why.empty() && better > 0) {
-      ++t.toleranceBetter;
-      std::cout << tag << ": objective " << fmt(r.objective) << " better than native " << fmt(ref.objective)
-                << " (feasible within 1e-7 in original units)\n";
-    } else if (want == Expect::kOptimal) {
-      check(sameValue(r.objective, ref.objective, 1e-9),
-            tag + ": objective " + fmt(r.objective) + " vs native " + fmt(ref.objective));
-    }
+    if (!std::isnan(anchor))
+      check(sameValue(r.objective, anchor, 1e-9), tag + ": objective " + fmt(r.objective) + " vs " + fmt(anchor));
   } else if (r.status == Status::kInfeasible) {
     check(r.hasRay, tag + ": Infeasible without a ray");
     const std::string why = farkasCheck(md, ds);
     check(why.empty(), tag + ": Farkas ray " + why);
   } else if (r.status == Status::kUnbounded) {
-    const std::string why = unboundedCheck(md, ds);
+    const std::string why = unboundedCheck(md, ds, r.proof);
     check(why.empty(), tag + ": primal ray " + why);
   }
   return r.status;
+}
+
+// An answer with no known status or optimum: its certificate decides.
+Status checkCertified(const std::string& tag, const LpModel& md, const DualSimplex& ds, const Result& r, Tally& t) {
+  return checkAnswer(tag, md, ds, r, Expect::kAny, std::nan(""), t);
 }
 
 // ---- generated LPs ----------------------------------------------------------------------
@@ -418,6 +339,7 @@ Status checkAnswer(const std::string& tag, const LpModel& md, const DualSimplex&
 struct Gen {
   LpModel md;
   std::string kind;
+  Expect want = Expect::kOptimal;
 };
 
 // m x n with entries of density dens; a point x0 inside the column box
@@ -425,7 +347,12 @@ struct Gen {
 // two rows is bounded away from what they allow).  degenerate: small
 // integer data, rhs at the activity of x0 (many active rows at x0);
 // scaled: rows and columns scaled by powers of ten; unbounded: some
-// columns unbounded in their improving direction.
+// columns unbounded in their improving direction.  The known status: x0 is
+// feasible (to the rounding of its activities), and outside the unbounded
+// class every column's improving direction ends at a bound (a cost on a
+// one-sided column points towards its finite bound, a free column costs
+// nothing), so the LP is optimal; the infeasible class is infeasible; the
+// unbounded class is feasible, optimal or unbounded.
 Gen generate(std::mt19937& rng, int trial) {
   std::uniform_real_distribution<double> U(0, 1);
   Gen g;
@@ -545,6 +472,7 @@ Gen generate(std::mt19937& rng, int trial) {
     A = B;
   }
   g.md = toModel(A, c, cl, cu, rl, ru, maximize, std::round(U(rng) * 10));
+  g.want = infeasible ? Expect::kInfeasible : unbounded ? Expect::kOptimalOrUnbounded : Expect::kOptimal;
   return g;
 }
 
@@ -602,16 +530,8 @@ void testRandom(Tally& t) {
       }
     const LpModel& md = g.md;
     const std::string tag = "random " + std::to_string(trial) + " (" + g.kind + ")";
-    const Native nd = nativeSolve(md, false), np = nativeSolve(md, true);
-    const Expect want = expected(nd, np);
-    if (std::getenv("BEERS_TEST_LP_PRIMAL_ONLY"))
-      std::printf("native: dual status %d obj %.17g it %lld; primal status %d obj %.17g it %lld\n", int(nd.status),
-                  nd.objective, (long long)nd.iterations, int(np.status), np.objective, (long long)np.iterations);
-    check(want != Expect::kUnknown, tag + ": native dual and primal disagree (" +
-                                        std::to_string(int(nd.status)) + ", " + std::to_string(int(np.status)) + ")");
+    const Expect want = g.want;
     ++t.lps;
-    t.itNativeDual += nd.iterations;
-    t.itNativePrimal += np.iterations;
     // Cold kPrimal from the slack basis.
     DualSimplex ds;
     check(ds.load(md), tag + ": load");
@@ -623,7 +543,9 @@ void testRandom(Tally& t) {
     t.phase1Runs += ds.counters().primalPhase1Runs - runs0;
     t.phase1Iterations += ds.counters().primalPhase1Iterations - it0;
     t.itPrimalSlack += r.iterations;
-    const Status st = checkAnswer(tag + " primal slack", md, ds, r, nd, want, t);
+    const Status st = checkAnswer(tag + " primal slack", md, ds, r, want, std::nan(""), t);
+    // The other methods' optima against this one (KKT-checked above).
+    const double anchor = st == Status::kOptimal ? r.objective : std::nan("");
     t.optimal += st == Status::kOptimal;
     t.infeasible += st == Status::kInfeasible;
     t.unbounded += st == Status::kUnbounded;
@@ -636,8 +558,8 @@ void testRandom(Tally& t) {
       const Result rd = dd.solveFromBasis(LpBasis(), dq);
       t.itDual += rd.iterations;
       // The dual path has no Unbounded answer (it declines instead).
-      if (want != Expect::kUnbounded && want != Expect::kEither)
-        checkAnswer(tag + " dual slack", md, dd, rd, nd, want, t);
+      if (want != Expect::kUnbounded && want != Expect::kOptimalOrUnbounded)
+        checkAnswer(tag + " dual slack", md, dd, rd, want, anchor, t);
     }
     // Cold kPrimal from a random basis.
     {
@@ -652,10 +574,12 @@ void testRandom(Tally& t) {
                     (long long)c.absoluteClaims, (long long)c.absoluteRefused, (long long)c.infeasibleChecks);
       }
       t.itPrimalBasis += rb.iterations;
-      checkAnswer(tag + " primal random basis", md, db, rb, nd, want, t);
+      checkAnswer(tag + " primal random basis", md, db, rb, want, anchor, t);
     }
     // Warm kPrimal after bound edits from the optimum (or from whatever the
-    // first solve ended with): the edited LP against its own reference.
+    // first solve ended with): the edited LP keeps the generator's status
+    // class only when it stays feasible, which the shift does not ensure:
+    // its answer is checked by its certificate.
     if (st == Status::kOptimal && md.num_row > 0) {
       LpModel e = md;
       Edits ed;
@@ -671,22 +595,18 @@ void testRandom(Tally& t) {
         ed.rows.push_back({i, e.row_lower[size_t(i)], e.row_upper[size_t(i)]});
       }
       if (!ed.rows.empty()) {
-        const Native ed1 = nativeSolve(e, false), ep1 = nativeSolve(e, true);
-        const Expect ew = expected(ed1, ep1);
         const Result rw = ds.solve(ed, pr);
         t.itPrimalWarm += rw.iterations;
-        checkAnswer(tag + " primal warm edits", e, ds, rw, ed1, ew, t);
+        checkCertified(tag + " primal warm edits", e, ds, rw, t);
       }
     }
   }
   std::cout << "random: lps=" << t.lps << " optimal=" << t.optimal << " infeasible=" << t.infeasible
             << " unbounded=" << t.unbounded << " declined=" << t.declined
             << " unbounded declined unproven (all solves)=" << t.unprovenUnbounded
-            << " better than native within tolerance (all solves)=" << t.toleranceBetter
             << " slack starts primal infeasible=" << infeasibleStarts << '\n';
   std::cout << "random iterations: primal(slack)=" << t.itPrimalSlack << " primal(random basis)=" << t.itPrimalBasis
             << " primal(warm edits)=" << t.itPrimalWarm << " dual(slack)=" << t.itDual
-            << " native dual=" << t.itNativeDual << " native primal=" << t.itNativePrimal
             << " phase1 runs=" << t.phase1Runs << " phase1 iterations=" << t.phase1Iterations << '\n';
   check(t.infeasible > 0 && t.unbounded > 0 && t.optimal > 0, "random: every status class present");
   check(infeasibleStarts * 2 > t.lps, "random: most slack starts primal infeasible");
@@ -696,16 +616,16 @@ void testRandom(Tally& t) {
 
 struct Hand {
   LpModel md;
-  Native ref;
   Expect want;
+  double optimum;  // the known optimum (NaN unless optimal)
 };
 
 Hand hand(Dense A, std::vector<double> c, std::vector<double> cl, std::vector<double> cu, std::vector<double> rl,
-          std::vector<double> ru, bool maximize = false) {
+          std::vector<double> ru, Expect want, double optimum, bool maximize = false) {
   Hand h;
   h.md = toModel(A, c, cl, cu, rl, ru, maximize);
-  h.ref = nativeSolve(h.md, false);
-  h.want = expected(h.ref, nativeSolve(h.md, true));
+  h.want = want;
+  h.optimum = optimum;
   return h;
 }
 
@@ -718,18 +638,20 @@ Result solveHand(const std::string& tag, const Hand& h, const LpBasis& basis, Du
   pr.method = Method::kPrimal;
   const int64_t runs0 = ds.counters().primalPhase1Runs;
   const Result r = ds.solveFromBasis(basis, pr);
-  checkAnswer(tag, h.md, ds, r, h.ref, h.want, t);
+  checkAnswer(tag, h.md, ds, r, h.want, h.optimum, t);
   if (expectPhase1) check(ds.counters().primalPhase1Runs > runs0, tag + ": primal phase 1 did not run");
   std::cout << tag << ": " << statusName(r.status) << " obj=" << fmt(r.objective) << " it=" << r.iterations
-            << " phase1 it=" << ds.counters().primalPhase1Iterations << " native=" << fmt(h.ref.objective) << '\n';
+            << " phase1 it=" << ds.counters().primalPhase1Iterations << " known=" << fmt(h.optimum) << '\n';
   return r;
 }
 
 void testTargeted() {
   // Slack basis primal infeasible: x1 + x2 >= 2, x1 - x2 = 0.5, x <= 3.
+  // min x1 + 2 x2 with x1 = x2 + 0.5: 3 x2 + 0.5 and 2 x2 + 0.5 >= 2, so
+  // x2 = 0.75: optimum 2.75.
   {
     Dense A{2, 2, {1, 1, 1, -1}};
-    const Hand h = hand(A, {1, 2}, {0, 0}, {3, 3}, {2, 0.5}, {inf, 0.5});
+    const Hand h = hand(A, {1, 2}, {0, 0}, {3, 3}, {2, 0.5}, {inf, 0.5}, Expect::kOptimal, 2.75);
     DualSimplex ds;
     solveHand("slack infeasible", h, LpBasis(), ds, true);
   }
@@ -737,7 +659,11 @@ void testTargeted() {
   // the box).
   {
     Dense A{3, 3, {1, 2, 0, 0, 1, 1, 1, 0, 3}};
-    const Hand h = hand(A, {-1, -1, -1}, {0, 0, 0}, {4, 4, 4}, {-inf, -inf, -inf}, {4, 3, 1});
+    // max x1 + x2 + x3 with x1 + 2 x2 <= 4, x2 + x3 <= 3, x1 + 3 x3 <= 1:
+    // x3 = (1 - x1) / 3 and x2 = (4 - x1) / 2 give 7/3 + x1 / 6, largest
+    // at x1 = 1 (x3 >= 0): 2.5, so the minimum is -2.5.
+    const Hand h = hand(A, {-1, -1, -1}, {0, 0, 0}, {4, 4, 4}, {-inf, -inf, -inf}, {4, 3, 1}, Expect::kOptimal,
+                        -2.5);
     LpBasis b;
     b.valid = true;
     b.col_status.assign(3, LpBasisStatus::kBasic);
@@ -749,7 +675,8 @@ void testTargeted() {
   // point (1, 1), four rows active in two dimensions.
   {
     Dense A{4, 2, {1, 1, 1, -1, 1, 0, 0, 1}};
-    const Hand h = hand(A, {1, -1}, {-inf, -inf}, {inf, inf}, {2, 0, -inf, -inf}, {inf, inf, 1, 1});
+    const Hand h = hand(A, {1, -1}, {-inf, -inf}, {inf, inf}, {2, 0, -inf, -inf}, {inf, inf, 1, 1},
+                        Expect::kOptimal, 0.0);
     DualSimplex ds;
     const Result r = solveHand("degenerate end", h, LpBasis(), ds, true);
     check(r.status == Status::kOptimal && std::fabs(r.objective) <= 1e-12, "degenerate end: optimum 0");
@@ -757,21 +684,27 @@ void testTargeted() {
   // Free columns, slack basis infeasible.
   {
     Dense A{3, 3, {1, 1, 0, 0, 1, 1, 1, 0, 1}};
-    const Hand h = hand(A, {1, 1, 1}, {-inf, -inf, -inf}, {inf, inf, inf}, {2, 3, 4}, {inf, inf, inf});
+    // The three rows summed: 2 (x1 + x2 + x3) >= 9, tight at (1.5, 0.5,
+    // 2.5): optimum 4.5.
+    const Hand h = hand(A, {1, 1, 1}, {-inf, -inf, -inf}, {inf, inf, inf}, {2, 3, 4}, {inf, inf, inf},
+                        Expect::kOptimal, 4.5);
     DualSimplex ds;
     solveHand("free columns", h, LpBasis(), ds, true);
   }
   // Equality rows (fixed logicals), a fixed column.
   {
     Dense A{3, 4, {1, 1, 1, 0, 1, -1, 0, 1, 0, 1, 2, 1}};
-    const Hand h = hand(A, {2, 3, 1, -1}, {0, 0, 1, 0}, {10, 10, 1, 10}, {5, 1, 7}, {5, 1, 7});
+    // x3 = 1 leaves three equations in x1, x2, x4 with the single solution
+    // (4/3, 8/3, 7/3): optimum 8/3 + 8 + 1 - 7/3 = 28/3.
+    const Hand h = hand(A, {2, 3, 1, -1}, {0, 0, 1, 0}, {10, 10, 1, 10}, {5, 1, 7}, {5, 1, 7}, Expect::kOptimal,
+                        28.0 / 3.0);
     DualSimplex ds;
     solveHand("equality rows", h, LpBasis(), ds, true);
   }
   // Infeasible: x1 + x2 >= 5 with x <= 2; the ray is phase 1's.
   {
     Dense A{2, 2, {1, 1, 1, -1}};
-    const Hand h = hand(A, {1, 1}, {0, 0}, {2, 2}, {5, -1}, {inf, 1});
+    const Hand h = hand(A, {1, 1}, {0, 0}, {2, 2}, {5, -1}, {inf, 1}, Expect::kInfeasible, std::nan(""));
     DualSimplex ds;
     const int64_t c0 = ds.counters().primalPhase1Infeasible;
     const Result r = solveHand("infeasible", h, LpBasis(), ds, true);
@@ -782,7 +715,9 @@ void testTargeted() {
   // only).
   {
     Dense A{3, 2, {1, 1, 1, -1, 2, 0}};
-    const Hand h = hand(A, {1, 0}, {-inf, -inf}, {inf, inf}, {2, 0, 3}, {2, 0, 3});
+    // x1 + x2 = 2 and x1 - x2 = 0 give x1 = 1, against 2 x1 = 3.
+    const Hand h = hand(A, {1, 0}, {-inf, -inf}, {inf, inf}, {2, 0, 3}, {2, 0, 3}, Expect::kInfeasible,
+                        std::nan(""));
     DualSimplex ds;
     solveHand("infeasible equalities", h, LpBasis(), ds, true);
   }
@@ -790,7 +725,7 @@ void testTargeted() {
   // min -x1 - x2 with x >= 0: feasible, then the ray (1, 1).
   {
     Dense A{2, 2, {1, -1, 1, 2}};
-    const Hand h = hand(A, {-1, -1}, {0, 0}, {inf, inf}, {3, 1}, {inf, inf});
+    const Hand h = hand(A, {-1, -1}, {0, 0}, {inf, inf}, {3, 1}, {inf, inf}, Expect::kUnbounded, std::nan(""));
     DualSimplex ds;
     const Result r = solveHand("unbounded after phase 1", h, LpBasis(), ds, true);
     check(r.status == Status::kUnbounded, "unbounded after phase 1: status");
@@ -798,14 +733,15 @@ void testTargeted() {
   // The same LP maximised: max x1 + x2 (unbounded) and max -x1 (optimal).
   {
     Dense A{2, 2, {1, -1, 1, 2}};
-    const Hand h = hand(A, {-1, 0}, {0, 0}, {inf, inf}, {3, 1}, {inf, inf}, true);
+    // max -x1 with x1 >= 3 + x2: x1 = 3, x2 = 0: optimum -3.
+    const Hand h = hand(A, {-1, 0}, {0, 0}, {inf, inf}, {3, 1}, {inf, inf}, Expect::kOptimal, -3.0, true);
     DualSimplex ds;
     solveHand("maximise after phase 1", h, LpBasis(), ds, true);
   }
   // kPrimalIfFeasible keeps the dual path from an infeasible start.
   {
     Dense A{2, 2, {1, 1, 1, -1}};
-    const Hand h = hand(A, {1, 2}, {0, 0}, {3, 3}, {2, 0.5}, {inf, 0.5});
+    const Hand h = hand(A, {1, 2}, {0, 0}, {3, 3}, {2, 0.5}, {inf, 0.5}, Expect::kOptimal, 2.75);
     LpBasis b;
     b.valid = true;
     b.col_status.assign(2, LpBasisStatus::kLower);
@@ -816,7 +752,7 @@ void testTargeted() {
     q.method = Method::kPrimalIfFeasible;
     const Result r = ds.solveFromBasis(b, q);
     Tally t;
-    checkAnswer("if-feasible", h.md, ds, r, h.ref, h.want, t);
+    checkAnswer("if-feasible", h.md, ds, r, h.want, h.optimum, t);
     check(ds.counters().primalPhase1Runs == 0 && ds.counters().primalColdInfeasible == 1,
           "if-feasible: the dual path answered");
   }
@@ -874,7 +810,7 @@ void testGas11() {
       check(r.recovery == Recovery::kStandalone, tag + ": not the chain's claim");
       // The ray on the original data: unblocked, improving, residues below
       // 1e-13 of their rows' magnitude.
-      const std::string why = unboundedCheck(md, ds);
+      const std::string why = unboundedCheck(md, ds, r.proof);
       check(why.empty(), tag + ": primal ray " + why);
     } else {
       check(r.status == Status::kUnreliable && r.reason == Decline::kUnprovenUnbounded,
@@ -912,8 +848,19 @@ LpModel longPhase1(int m, int n, uint32_t seed) {
 
 void testLimits() {
   const LpModel md = longPhase1(60, 40, 7);
-  const Native ref = nativeSolve(md, false);
-  check(ref.status == HighsModelStatus::kOptimal, "limits: reference optimal");
+  // The optimum the continued solves must reach: a cold kDual solve of the
+  // LP, optimal by its KKT certificate (the LP is generated, so it has no
+  // stored optimum; feasible at x0 and bounded by the box).
+  Result ref;
+  {
+    DualSimplex cold;
+    cold.load(md);
+    Request dq;
+    dq.method = Method::kDual;
+    ref = cold.solveFromBasis(LpBasis(), dq);
+    check(ref.status == Status::kOptimal && kktCheck(md, cold, nullptr).empty(),
+          "limits: the cold solve is optimal by its certificate");
+  }
   Request pr;
   pr.method = Method::kPrimal;
   // Iteration limit inside phase 1, then the continued solve.
@@ -981,10 +928,8 @@ void testLimits() {
     Request dq;
     dq.method = Method::kDual;
     const Result ra = a.solveFromBasis(LpBasis(), pr), rb = b.solveFromBasis(LpBasis(), dq);
-    const Native np = nativeSolve(md, true);
     std::cout << "long phase 1 (60 x 40): primal it=" << ra.iterations
-              << " (phase 1 " << a.counters().primalPhase1Iterations << ") dual it=" << rb.iterations
-              << " native dual=" << ref.iterations << " native primal=" << np.iterations << '\n';
+              << " (phase 1 " << a.counters().primalPhase1Iterations << ") dual it=" << rb.iterations << '\n';
     check(ra.status == Status::kOptimal && sameValue(ra.objective, ref.objective, 1e-9), "long phase 1: primal");
   }
 }
@@ -1058,7 +1003,6 @@ void testLarge() {
       md.row_upper[size_t(i)] = act[size_t(i)] + U(rng);
     }
   }
-  const Native ref = nativeSolve(md, false);
   DualSimplex a, b;
   a.load(md);
   b.load(md);
@@ -1067,17 +1011,14 @@ void testLarge() {
   dq.method = Method::kDual;
   const Result ra = a.solveFromBasis(LpBasis(), pr);
   const Result rb = b.solveFromBasis(LpBasis(), dq);
-  const Native np = nativeSolve(md, true);
   std::cout << "large " << m << " x " << n << ": primal " << statusName(ra.status) << " obj=" << fmt(ra.objective)
             << " it=" << ra.iterations << " (phase 1 " << a.counters().primalPhase1Iterations << ", runs "
             << a.counters().primalPhase1Runs << ", recomputes " << a.counters().primalPhase1Recomputes
             << ") dual " << statusName(rb.status) << " obj=" << fmt(rb.objective) << " it=" << rb.iterations
-            << " native dual=" << fmt(ref.objective) << " it=" << ref.iterations << " native primal it=" << np.iterations
             << '\n';
-  check(ref.status == HighsModelStatus::kOptimal, "large: reference optimal");
   check(ra.status == Status::kOptimal && rb.status == Status::kOptimal, "large: both optimal");
   check(sameValue(ra.objective, rb.objective, 1e-9), "large: primal and dual objectives agree");
-  check(sameValue(ra.objective, ref.objective, 1e-9), "large: primal objective agrees with native");
+  check(kktCheck(md, b, nullptr).empty(), "large: KKT of the dual answer " + kktCheck(md, b, nullptr));
   check(kktCheck(md, a, nullptr).empty(), "large: KKT of the primal answer " + kktCheck(md, a, nullptr));
   check(a.counters().primalPhase1Runs > 0, "large: phase 1 ran");
 }
@@ -1085,10 +1026,6 @@ void testLarge() {
 }  // namespace
 
 int main() {
-  // The HiGHS simplex is this test's reference (its solver objects'
-  // own answers, clocks and clean-ups): every option set of the process
-  // selects it, the routes above it are those of beers-lp as configured.
-  beers::set_simplex_solver_process_default("highs");
   std::cout.setf(std::ios::unitbuf);
   Tally t;
   testTargeted();
@@ -1096,6 +1033,13 @@ int main() {
   testLimits();
   testRandom(t);
   testLarge();
+  // Self-contained: no solve of the program ran on a solver object.
+  LpRouteCounts tally;
+  lpRouteTallyRead(tally);
+  std::cout << "solver-object solves " << tally.seam_simplex_solves << ", HiGHS simplex solves "
+            << tally.builtin_simplex_solves << '\n';
+  check(tally.seam_simplex_solves == 0 && tally.builtin_simplex_solves == 0,
+        "no solve on a solver object");
   std::cout << "checks=" << beers_test::checks
             << " failures=" << beers_test::failures << '\n';
   return beers_test::failures ? 1 : 0;

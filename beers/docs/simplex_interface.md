@@ -775,9 +775,9 @@ FTRAN index order) check the HiGHS simplex's behaviour under `highs` and the
 neutral property under `beers-lp`. gas11 (`LP-gas11`, `Rays-gas11`)
 conforms through the engine's Unbounded tolerance claim
 ([beers_lp.md 2.7](beers_lp.md#27-certificates)). The
-Beers test binaries that use the HiGHS simplex as their reference (the
-cold route's reference clean-ups, the primal engine's native reference,
-the HiGHS simplex's work clocks) pin their process the same way.
+Beers test binaries that run the HiGHS simplex for what they test (the
+cold route's barrier solves with their clean-up, the HiGHS simplex's work
+clocks) pin their process the same way.
 
 ## The engine implementation (`BeersSimplex`)
 

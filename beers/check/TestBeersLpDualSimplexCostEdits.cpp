@@ -6,7 +6,7 @@
 // The cost part of beers-test-lp-dual-simplex: cost edits and primal phase
 // 2.  Hand cases (Unbounded, reversal, raw costs on a cold solve) and random
 // cost-edit sequences (mixed with bound edits, iteration limits, methods
-// auto / dual / primal) vs native at 1e-7 with the same certificates;
+// auto / dual / primal) checked by the certificates;
 // checkpoints across cost edits (lean round trip, restore of a checkpoint
 // with edited costs, full cost diff back).  Also a primal tolerance changed
 // in place (run with the hand part) and checkpoint/restore with outstanding
@@ -100,7 +100,7 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
     const Result r0 = ds.solveFromBasis(none, req);
     const std::string tag = "costedit seed " + std::to_string(seed) + " trial " + std::to_string(trial) +
                             " m=" + std::to_string(m) + " n=" + std::to_string(n);
-    checkResult(tag + " cold", md, ds, r0, referenceSolve(md), inf, st);
+    checkResult(tag + " cold", md, ds, r0, inf, st);
     if (r0.status != Status::kOptimal) continue;
     const LpModel md0 = md;
     Checkpoint cp0, cpMid;
@@ -140,7 +140,6 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
       Request q;
       const double mk = U(rng);
       q.method = mk < 0.7 ? Method::kAuto : mk < 0.85 ? Method::kDual : Method::kPrimal;
-      const Reference ref = referenceSolve(md);
       if (capture) {
         FILE* f = std::fopen(capPath.c_str(), "w");
         if (f) {
@@ -194,9 +193,6 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
             const double L = lagrangeCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, ds);
             check(L >= wr.objective - 1e-9 * (1 + std::fabs(wr.objective)),
                   rtag + " limit bound " + fmt(wr.objective) + " independent L " + fmt(L));
-            if (ref.status == HighsModelStatus::kOptimal)
-              check(wr.objective <= ref.objective + 1e-7 * (1 + std::fabs(ref.objective)),
-                    rtag + " limit bound " + fmt(wr.objective) + " above native " + fmt(ref.objective));
           }
           Edits none2;
           wr = ds.solve(none2, q);
@@ -204,7 +200,7 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
       } else {
         wr = ds.solve(ed, q);
       }
-      checkResult(rtag, md, ds, wr, ref, inf, st);
+      checkResult(rtag, md, ds, wr, inf, st);
       if (wr.status == Status::kUnreliable) break;  // state invalid
       {
         // Every round's checkpoint (incremental bound / cost lists
@@ -247,7 +243,7 @@ void testCostEditSeed(uint32_t seed, int trials, RandomStats& st, CostStats& cs)
       Request pq;
       pq.method = U(rng) < 0.5 ? Method::kPrimal : Method::kAuto;
       const Result rb = ds.solve(fullEditsWithCosts(md0), pq);
-      checkResult(tag + " back to the original costs", md0, ds, rb, referenceSolve(md0), inf, st);
+      checkResult(tag + " back to the original costs", md0, ds, rb, inf, st);
     }
     // Restore of the cold optimum (original costs) and its zero-pivot re-solve.
     check(ds.activate(cp0), tag + " activate");
@@ -384,6 +380,10 @@ struct CostRegression {
   std::vector<int> colStatus, rowStatus;
   std::vector<CostEdit> costs;
   std::vector<BoundEdit> cols, rows;
+  // The optimum after the edits (the regressions of Optimal rounds): the
+  // value both the engine and the HiGHS simplex compute (they agree to
+  // 1e-15 relative); each optimal answer is confirmed by the KKT check.
+  double knownOptimum = 0;
 };
 
 const std::vector<CostRegression>& costRegressions() {
@@ -401,7 +401,8 @@ const std::vector<CostRegression>& costRegressions() {
   /*row_status*/ {0, 0, 2, 1, 2, 1, 1, 0, 0, 1, 2, 0, 2, 2, 1, 0, 1, 0, 1, 0, 2, 0, 1, 1, 1, 0, 2, 1, 2, 2, 1, 0, 1, 1, 1, 1, 1, 1, 2, 0},
   /*cost edits*/ {{30, 0}, {23, 600}, {18, 490}, {10, -20}},
   /*col edits*/ {},
-  /*row edits*/ {}},
+  /*row edits*/ {},
+  /*known optimum*/ -36.6320479918406},
 {"costedit seed 4 trial 1082 m=15 n=42 round 7", 1, 1, 0, 0, 0, 15, 9.2235690204034135,
   /*cost*/ {0, -0.0018000000000000004, -0.10000000000000001, 0.30000000000000004, 0.10000000000000001, -6, 0, 10, 0, 90, 9000, 0, 0, -0.80000000000000004, 50, -4, -0.0070000000000000001, 0, 6, 3000, 0, 0, 90, -0.050000000000000003, -0, 0, 0.60000000000000009, 0, -0.0060000000000000001, 0, 0, 0, 50, -700, -0.10000000000000001, 0, 0.050000000000000003, 7, 0.0090000000000000011, 0, -0.10000000000000001, 0},
   /*col_lower*/ {0, 922, 0, 0, 0, 0, 0, 0, 0, 0.30000000000000004, 0, 0, 0, 0, 0, 2, 0, -inf, 0, 0, -inf, 0, 0, 100, 0, -inf, 0, -inf, 0, -inf, -inf, -inf, 0, -inf, 0, -inf, 0, 0, 1711, 0, 0, 0},
@@ -415,17 +416,18 @@ const std::vector<CostRegression>& costRegressions() {
   /*row_status*/ {2, 0, 0, 0, 1, 2, 0, 0, 2, 0, 1, 1, 1, 1, 0},
   /*cost edits*/ {{41, 0}, {1, -0.0030000000000000001}, {40, 0}, {19, 3000}, {27, 1}},
   /*col edits*/ {},
-  /*row edits*/ {}},
+  /*row edits*/ {},
+  /*known optimum*/ -57.4209309325595},
   };
   return cases;
 }
 
 // Cost-edit rounds whose primal phase 2 ended on an unblocked
-// improving ray.  seed 11: an empty column with cost -1.8 (native: Unknown);
-// the ray e_j is exact, the claim stands.  seed 15: native Optimal -188.24,
-// but the exact ray (rational arithmetic) is unblocked with c^T r = -2.2e-3
-// per unit of x_3 while x_45 moves by 5e4 (the reference's dual tolerance hides
-// it); the float ray leaves rounding residue on equality rows, so the claim
+// improving ray.  seed 11: an empty column with cost -1.8 (the HiGHS
+// simplex: Unknown); the ray e_j is exact, the claim stands.  seed 15: the
+// HiGHS simplex says Optimal -188.24, but the exact ray (rational
+// arithmetic) is unblocked with c^T r = -2.2e-3 per unit of x_3 while x_45
+// moves by 5e4 (its dual tolerance hides it); the float ray leaves rounding residue on equality rows, so the claim
 // is declined.  Either way: Unbounded only with an exact certificate.
 const std::vector<CostRegression>& unboundedRegressions() {
   static const std::vector<CostRegression> cases = {
@@ -568,12 +570,11 @@ void testCostEditRegressions() {
       Request q;
       q.method = Method(c.method);
       const Result r = ds.solve(ed, q);
-      const Reference ref = referenceSolve(md);
       RandomStats st;
-      checkResult(tag, md, ds, r, ref, inf, st);
-      check(r.status == Status::kOptimal && ref.status == HighsModelStatus::kOptimal &&
-                std::fabs(r.objective - ref.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective)),
-            tag + " " + statusName(r.status) + " " + fmt(r.objective) + " native " + fmt(ref.objective));
+      checkResult(tag, md, ds, r, inf, st);
+      check(r.status == Status::kOptimal &&
+                std::fabs(r.objective - c.knownOptimum) <= 1e-7 * std::max(1.0, std::fabs(c.knownOptimum)),
+            tag + " " + statusName(r.status) + " " + fmt(r.objective) + " known optimum " + fmt(c.knownOptimum));
     }
   }
   std::cout << "costedit regressions: " << costRegressions().size() << " cases\n";
@@ -603,9 +604,8 @@ void testCostEdits() {
     const int before = beers_test::failures;
     testCostEditSeed(seed, trials, st, cs);
     std::cout << "costedit seed " << seed << " trials=" << trials << ": solves=" << st.solves
-              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " unbounded=" << st.unbounded
-              << " unreliable=" << st.unreliable << " tolerance_level=" << st.toleranceLevel
-              << " native_contradicted=" << st.nativeContradicted << " limits=" << st.limits << " (bounded "
+              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (certified " << st.certifiedInfeasible << ", exact " << st.exactInfeasible << ", tolerance " << st.toleranceInfeasible << " of which held to the LP as given " << st.toleranceAbsolute << ", mislabelled " << st.mislabelled << ")" << " unbounded=" << st.unbounded
+              << " unreliable=" << st.unreliable << " limits=" << st.limits << " (bounded "
               << st.limitBounds << ") primal_entries=" << cs.primalEntries << " primal_it=" << cs.primalIterations
               << " dual_it=" << cs.dualIterations << " cleanup_runs=" << cs.cleanupRuns
               << " bound_perturbations=" << cs.boundPerturbations << " flips=" << cs.primalFlips

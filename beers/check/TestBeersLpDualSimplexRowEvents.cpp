@@ -7,7 +7,7 @@
 // appended to a solved state and deleted from it (basic and active slacks),
 // with bound edits, checkpoints, restores and refactors, under each eta mode
 // (full, compact, FT); every solve is certified and compared with a fresh
-// engine seeded with the same model and with native.
+// engine seeded with the same model.
 #include "BeersLpDualSimplexTestSupport.hpp"
 
 namespace beers_lp_dual_simplex_test {
@@ -151,17 +151,17 @@ double exactWeight(DualSimplex& ds, int r) {
 }
 
 struct FreshCompare {
-  int compared = 0, optimal = 0, certifiedDisagreements = 0, toleranceLevel = 0, nativeOnly = 0;
-  int unboundedTolerance = 0, freshOnly = 0, freshUnboundedTolerance = 0, primalTolerance = 0;
+  int compared = 0, optimal = 0, certifiedDisagreements = 0, toleranceLevel = 0;
+  int unboundedTolerance = 0, freshUnboundedTolerance = 0, primalTolerance = 0;
 };
 
 // The live engine's answer against a fresh seed of the same model (and the
-// certificates / native reference through checkResult).
+// certificates through checkResult).
 // A nonbasic variable (column or row activity) whose dual is wrong-signed
 // within the 1e-7 tolerance on a side without a bound: an Optimal answer
 // that is KKT-clean at 1e-7 may then lie arbitrarily far above the true
 // optimum (a fuzz run found y = 5.6e-10 on a row whose activity can move by
-// 7e9: a 2% objective gap; native and a fresh seed find the lower point).
+// 7e9: a 2% objective gap; a fresh seed finds the lower point).
 // A dual-tolerance property of the base engine, not of row events.
 bool subTolUnboundedWrongSign(const LpModel& md, const DualSimplex& ds) {
   std::vector<double> d, y;
@@ -216,7 +216,6 @@ double pricedViolations(const LpModel& md, const DualSimplex& ours, const DualSi
 
 void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, const Result& r,
                   const EtaConfig& cfg, double cutoff, RandomStats& st, FreshCompare& fc) {
-  Reference ref = referenceSolve(M.md);
   Result f;
   bool freshSubTol = false;
   double oursPriced = 0;
@@ -237,30 +236,17 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
   if (std::getenv("BEERS_TEST_LP_ROW_LOG"))
     std::printf("LOG fresh %s: ours %s %.12g fresh %s %.12g\n", tag.c_str(), statusName(r.status), r.objective,
                 statusName(f.status), f.objective);
-  // The row events must reproduce a fresh seed of the same model.  Where
-  // ours and the fresh seed agree on an Optimal objective (1e-9) and native
-  // is off by more than its tolerance, the referee for the native check is
-  // the fresh seed: a Beers-LP-vs-native tolerance case of that LP, not a row
-  // event (both Beers LP answers are KKT-verified by checkResult).
-  if (r.status == Status::kOptimal && f.status == Status::kOptimal &&
-      ref.status == HighsModelStatus::kOptimal &&
-      std::fabs(r.objective - f.objective) <= 1e-9 * std::max(1.0, std::fabs(f.objective)) &&
-      std::fabs(ref.objective - f.objective) > 1e-7 * std::max(1.0, std::fabs(ref.objective))) {
-    ++fc.nativeOnly;
-    ref.objective = f.objective;
-  }
-  // Ours above native and the fresh seed beyond tolerance level with a
-  // sub-tolerance wrong sign on an unbounded side: a dual-tolerance outcome
-  // (see subTolUnboundedWrongSign); the KKT check of checkResult still runs.
+  // Ours above the fresh seed beyond tolerance level with a sub-tolerance
+  // wrong sign on an unbounded side: a dual-tolerance outcome (see
+  // subTolUnboundedWrongSign); the KKT check of checkResult still runs.
   bool unboundedTol = false;
-  if (r.status == Status::kOptimal && ref.status == HighsModelStatus::kOptimal &&
-      r.objective - ref.objective > 1e-6 * std::max(1.0, std::fabs(ref.objective)) &&
+  if (r.status == Status::kOptimal && f.status == Status::kOptimal &&
+      r.objective - f.objective > 1e-6 * std::max(1.0, std::fabs(f.objective)) &&
       subTolUnboundedWrongSign(M.md, ds)) {
     unboundedTol = true;
     ++fc.unboundedTolerance;
-    ref.objective = r.objective;
   }
-  checkResult(tag, M.md, ds, r, ref, cutoff, st);
+  checkResult(tag, M.md, ds, r, cutoff, st);
   if (r.status == Status::kUnreliable || f.status == Status::kUnreliable || unboundedTol) return;
   ++fc.compared;
   auto prunes = [&](const Result& x) {
@@ -270,12 +256,7 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
   if (r.status == Status::kOptimal && f.status == Status::kOptimal) {
     ++fc.optimal;
     // Both are verified optima (KKT at 1e-7, checkResult): equal within
-    // 1e-9, else at tolerance level (1e-6 relative, as against native).
-    // A fresh seed off native by more than its tolerance while ours agrees
-    // with native is the fresh seed's tolerance case of that LP.
-    const double diff = std::fabs(r.objective - f.objective), scale = std::max(1.0, std::fabs(f.objective));
-    const bool oursNative = ref.status == HighsModelStatus::kOptimal &&
-                            std::fabs(r.objective - ref.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective));
+    // 1e-9, else at tolerance level (1e-6 relative).
     // Ours below the fresh seed beyond that, with the fresh seed's
     // dual wrong-signed within tolerance on an unbounded side (the
     // subTolUnboundedWrongSign case on the fresh side; seed 13 trial 451:
@@ -284,37 +265,27 @@ void compareFresh(const std::string& tag, const RowModel& M, DualSimplex& ds, co
     // Ours below the fresh seed by no more than the fresh duals' price of
     // ours' within-tolerance violations (pricedViolations): ours' primal-
     // tolerance outcome, not a row-event error.
+    const double diff = std::fabs(r.objective - f.objective), scale = std::max(1.0, std::fabs(f.objective));
     const bool freshTol = r.objective < f.objective && freshSubTol;
     const bool primalTol =
         r.objective < f.objective && f.objective - r.objective <= 1.01 * oursPriced + 1e-9 * scale;
     if (diff > 1e-9 * scale) {
       ++fc.toleranceLevel;
-      if (diff > 1e-6 * scale && !oursNative && freshTol)
+      if (diff > 1e-6 * scale && freshTol)
         ++fc.freshUnboundedTolerance;
-      else if (diff > 1e-6 * scale && !oursNative && primalTol)
+      else if (diff > 1e-6 * scale && primalTol)
         ++fc.primalTolerance;
       else
-        check(diff <= 1e-6 * scale || oursNative,
-              tag + " vs fresh seed: " + fmt(r.objective) + " vs " + fmt(f.objective));
+        check(diff <= 1e-6 * scale, tag + " vs fresh seed: " + fmt(r.objective) + " vs " + fmt(f.objective));
     }
   } else if (!(r.status == f.status || (prunes(r) && prunes(f)))) {
-    // A certified Infeasible / Cutoff (checkResult verified its Farkas ray
-    // or L(y) independently) against a fresh Optimal is a tolerance edge
-    // (the fresh seed's point is feasible within tolP only), as against
-    // native (RandomStats::nativeContradicted).
     // Either side certified: ours by checkResult (Farkas ray / L(y)), or
     // the fresh seed's Infeasible (its Farkas check) against our KKT point
     // feasible within 1e-7: a tolerance edge between the two contracts.
     const bool certified = r.status == Status::kInfeasible || r.status == Status::kCutoff ||
                            (r.status == Status::kOptimal && f.status == Status::kInfeasible);
-    // Ours Optimal (KKT-verified) and native Optimal at the same objective:
-    // the fresh seed's tolerance case.
-    const bool oursNative = r.status == Status::kOptimal && ref.status == HighsModelStatus::kOptimal &&
-                            std::fabs(r.objective - ref.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective));
     if (certified)
       ++fc.certifiedDisagreements;
-    else if (oursNative)
-      ++fc.freshOnly;
     else
       check(false, tag + " vs fresh seed: " + statusName(r.status) + " vs " + statusName(f.status));
   }
@@ -711,12 +682,11 @@ void testRowEvents() {
               << " active=" << rs.activeDeletes << " reconciles=" << rs.reconciles << " bitwise=" << rs.bitwise
               << " compactions=" << rs.compactions << " weight_checks=" << rs.weightChecks
               << " fresh=" << fc.compared << " (optimal " << fc.optimal << ", certified disagreements "
-              << fc.certifiedDisagreements << ", tolerance level " << fc.toleranceLevel << ", native-only "
-              << fc.nativeOnly << ", unbounded-side tolerance " << fc.unboundedTolerance << " (fresh side "
-              << fc.freshUnboundedTolerance << "), primal-tolerance " << fc.primalTolerance << ", fresh-only "
-              << fc.freshOnly
+              << fc.certifiedDisagreements << ", tolerance level " << fc.toleranceLevel
+              << ", unbounded-side tolerance " << fc.unboundedTolerance << " (fresh side "
+              << fc.freshUnboundedTolerance << "), primal-tolerance " << fc.primalTolerance
               << ") solves=" << st.solves
-              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " cutoff=" << st.cutoffs
+              << " optimal=" << st.optimal << " infeasible=" << st.infeasible << " (certified " << st.certifiedInfeasible << ", exact " << st.exactInfeasible << ", tolerance " << st.toleranceInfeasible << " of which held to the LP as given " << st.toleranceAbsolute << ", mislabelled " << st.mislabelled << ")" << " cutoff=" << st.cutoffs
               << " unreliable=" << st.unreliable << " failures=" << beers_test::failures - before << '\n';
   }
 }

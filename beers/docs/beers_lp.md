@@ -2565,15 +2565,69 @@ named.
 
 ## 10. Invariants and the tests that pin them
 
+The engine's tests check its answers against certificates and known
+values, not against a second solver: an Optimal answer passes a KKT check
+in original units (primal and dual feasibility, and complementary
+slackness: every nonbasic variable at the bound its status names) and its
+objective is c^T x, an Infeasible answer exports a Farkas ray that proves
+what its claim states: a certified claim (and a tolerance-labelled one of
+the certified rule, whose infinite-side entries within their rounding bound
+count as zero) the LP with every bound loosened by tolP; an absolute-rule
+claim (exact, or tolerance-labelled) the LP as given, in exact arithmetic;
+the recovery chain's tolerance claim, which states that no point lies
+within a radius of the infinite sides its ray leans on, the LP as given
+with those entries within their rounding bound (a stricter demand). The
+engine labels a ray certified when an infinite-side entry evaluates to zero
+in doubles but is not exactly zero (such a ray is a rounding-skip tolerance
+ray by `beers/lp/Decline.h`): the test holds it to its label's rule with
+that entry, within its rounding bound, taken as zero and counts it; the
+default runs meet none, the fuzz random part one, the row-event and
+column-edit fuzz, whose trajectory differs between machines, a few in
+60 000 certified and exact claims (bounded at 2e-4 of them); an Unbounded answer an improving ray (exactly, or at the
+rounding of its rows for a tolerance claim), a cutoff or limit answer a
+bound no larger than the Lagrangian bound of its exported duals. Fixed LPs
+carry their known status and optimum: the hand-written, soundness and
+targeted LPs in the tests (derived next to each case), the check LPs in
+`beers/check/lp_known_optima.txt` (Netlib optima, statuses the HiGHS
+tests pin; each line names its source). Generated LPs are checked by the
+certificates and the statuses their generators build.
+
+- `beers-test-lp-dual-simplex` and `beers-test-lp-primal` call the engine
+  directly and assert that none of their solves ran on a solver object.
+  The checks are tested themselves: the checkers part of
+  `beers-test-lp-dual-simplex` takes correct answers and requires each
+  corruption refused (negated duals, a column beyond its bound, an
+  objective off c^T x, negated or perturbed rays, an Infeasible claim
+  without a ray, a cutoff bound above its L(y), a nonbasic column moved
+  into its interior) and the part guard to count solver-object solves on
+  either simplex solver. `beers_unit_lp_dual_simplex_fuzz` (slow tier)
+  runs the program's fuzz mode.
+- `beers-test-lp-node-lp` compares the routes with the solver-object path,
+  the solver object's own solve whose simplex solver is the engine (both
+  sides the engine), and asserts that the HiGHS simplex answered none of
+  its solves; `beers-test-lp-cold-route` and the auxiliary-LP programs keep
+  the same solver-object path comparisons.
+- `beers-test-lp-cold-route` runs the HiGHS simplex where its subject
+  needs it (the clean-up of a barrier solve that finishes on its own, the
+  reduction service's solves); their answers are checked against known
+  optima, not used as a reference.
+- The interface conformance cases (`TestBeersObjectLpConformance.cpp`)
+  check their fixtures' known optima and each answer's optimality
+  certificate, under either simplex solver (`beers_unit_tests`,
+  `beers_unit_tests_beers_lp`).
+- The solver-level `beers_lp_simplex_highs_matched_*` cases run bilevel
+  solves under both simplex solvers and require the same status and
+  objective.
+
 | invariant | test |
 |---|---|
 | repairs and refusals agree with native controls (bootstrap, cached parents, snapshots, crossed bounds, structural edits, sticky and request iteration caps, fixed-variable releases, hints, raw access), cache tiers, the neutral route surface, the parent start (`parentStartWrongSign`), the kept-budget growth rule (`keptBudgetGrowth`), maximize models on the node route and the cleanup lane against native (`cleanupMaximize`), the reads after a solve without the cleanup hint that follows a lane answer with no edit in between, answered by the node route and by the solver object (`cleanupThenOtherSolve`), cost, column and coefficient edits on node-route LPs in mixed sequences against native and a cold engine solve of the edited model, no drop, a restored state from before a cost edit at the current costs (`columnAndCostEdits`), the engine's own starts: first solves from the slack basis on the 27 check LPs of the agreement test against native (`firstSolveWithoutBasis`), a model reload (`restartReload`), the start after a decline (`reseedAfterDecline`), a primal tolerance tightened for one solve and restored without a drop, with the answer readable after the restore, and the answer of the node route and of the cleanup lane readable after a dual tolerance change until the next solve drops and reloads the engines (`tightenedSolve`) | `beers_unit_lp_node_lp` (`beers-test-lp-node-lp`) |
 | minor LU, epochs, marks, restores, the epoch pool, hyper-sparse vs dense paths (backward difference <= 2e-14, forward <= 1e-13 max(1, kappa_est)) | `beers_unit_lp_factor` |
-| dual simplex contract: certificates (`testFarkasWithinTolerance`, `testToleranceEdges`, `testInfeasibleAtTolerance`: absolute and certified rule), row-wise exports bitwise (`testExportRowwiseBitwise`, 1350 forced exports with c_j = -0 entries), checkpoint round trips after cost edits and in the row-event fuzz, limits and sense (`testMaximizeTwin`: maximize against its negated twin bit for bit and against the HiGHS simplex's duals; `testInterruptStatus`; `testIterationCap`: the engine's cap through the `testHooks().iterationCap` hook, dual loop and primal phase 2; `testTimeLimitOverrun`: a 0.1 s limit on a 150 x 20000 dense LP), column and coefficient edits (`testColumnEdits`: a solved basis carried onto the edited model and solved from with kPrimalIfFeasible, against a cold solve and native; a deleted basic column repaired by `replacementLogicals` installs without a singular column), the primal tolerance changed in place on a state and across checkpoints (`testPrimalToleranceInPlace`), the dual phase 1 of a warm re-solve after new costs for every column (`testWarmCostEditPhase1`: the dumped PADM block LP of mushroom-best_0_100, `lp_dumps/padm-block-mushroom-best_0_100.blpd`, Optimal at the solver object's objective within 1.5 times its iterations), the singleton crash of a zero-cost LP (`testSingletonCrash`: the swaps, the iterations left, no crash with a cost) | `beers_unit_lp_dual_simplex` |
-| primal simplex from any basis (`Method::kPrimal`, primal phase 1): 240 generated LPs (feasible, infeasible, unbounded; every bound type, degenerate, scaled, both senses) from the slack basis, a random basis and warm after bound edits against the native dual and primal simplex, with independent KKT, Farkas and primal-ray checks; targeted cases (infeasible slack basis, given infeasible basis, degenerate end, free columns, equality rows, infeasible, unbounded after phase 1, `kPrimalIfFeasible`, limits inside phase 1 and their continuation); gas11 by kPrimal in the solver object's configuration answered Unbounded by the tolerance claim with an independently checked ray, and its controls (tolerance claim off, recovery off: `unproven_unbounded`, no ray); a 3000 x 4000 LP by kPrimal and kDual | `beers_unit_lp_primal` |
+| dual simplex contract: certificates (`testFarkasWithinTolerance`, `testToleranceEdges`, `testInfeasibleAtTolerance`: absolute and certified rule), row-wise exports bitwise (`testExportRowwiseBitwise`, 1350 forced exports with c_j = -0 entries), checkpoint round trips after cost edits and in the row-event fuzz, limits and sense (`testMaximizeTwin`: maximize against its negated twin bit for bit, and its duals' signs and reduced costs in the maximize sense against the LP; `testInterruptStatus`; `testIterationCap`: the engine's cap through the `testHooks().iterationCap` hook, dual loop and primal phase 2; `testTimeLimitOverrun`: a 0.1 s limit on a 150 x 20000 dense LP), column and coefficient edits (`testColumnEdits`: a solved basis carried onto the edited model and solved from with kPrimalIfFeasible, against the certificates and a cold solve; a deleted basic column repaired by `replacementLogicals` installs without a singular column), the primal tolerance changed in place on a state and across checkpoints (`testPrimalToleranceInPlace`), the dual phase 1 of a warm re-solve after new costs for every column (`testWarmCostEditPhase1`: the dumped PADM block LP of mushroom-best_0_100, `lp_dumps/padm-block-mushroom-best_0_100.blpd`, Optimal at the solver object's objective within 1.5 times its iterations), the singleton crash of a zero-cost LP (`testSingletonCrash`: the swaps, the iterations left, no crash with a cost), known optima and statuses of 20 check LPs solved by the engine directly (`testKnownOptima`: `lp_known_optima.txt`, Netlib optima to 1e-8 relative, the infeasible and unbounded ones with their rays) | `beers_unit_lp_dual_simplex` |
+| primal simplex from any basis (`Method::kPrimal`, primal phase 1): 240 generated LPs (feasible, infeasible, unbounded; every bound type, degenerate, scaled, both senses) from the slack basis, a random basis and warm after bound edits, each with the status its generator builds, the methods' optima agreeing at 1e-9, and independent KKT, Farkas and primal-ray checks; targeted cases with their derived statuses and optima (infeasible slack basis, given infeasible basis, degenerate end, free columns, equality rows, infeasible, unbounded after phase 1, `kPrimalIfFeasible`), limits inside phase 1 and their continuation to a cold solve's certified optimum; gas11 by kPrimal in the solver object's configuration answered Unbounded by the tolerance claim with an independently checked ray, and its controls (tolerance claim off, recovery off: `unproven_unbounded`, no ray); a 3000 x 4000 LP by kPrimal and kDual; no solve on a solver object | `beers_unit_lp_primal` |
 | no incremental verification accepts what the full pass rejects (cross-check on synthetic sequences) | `beers_unit_lp_verify_cache` |
 | no engine state shared across threads | `beers_unit_lp_threads` |
-| cold route: the reduction service of the solver object alone (a smaller minimisation with the LP's optimal value; its optimal basis postsolves to a basis the original LP needs next to no pivot from; no solver state touched); cold solves with presolve on the check LPs against the solver object's own solve (status, objective to 1e-9, a basis with m basic variables, activities within the row bounds, factor rows, a warm re-solve after a bound edit); a maximisation against its minimisation twin, duals in the model's sense; infeasible LPs with a Farkas ray that proves, with and without presolve; an unbounded LP answered with a feasible point, with and without presolve; an iteration limit inside the reduced LP answered without a basis and readable through `currentSolveState`; a primal request answered by the dual simplex's solve; a request on an LP that holds a basis refused by the start rule; the root route continuing on the cold solve's state without a second load; declines by fault injection (a failed reduced solve answered from the slack basis; a failed clean-up answered by the solver object's own solve from the postsolved basis; a failed solve from slack handed over whole; the tally by stage and reason) | `beers_unit_lp_cold_route` (`beers-test-lp-cold-route`) |
+| cold route: the reduction service of the solver object alone (a smaller minimisation with the LP's optimal value; its optimal basis postsolves to a basis the original LP needs next to no pivot from; no solver state touched); cold solves with presolve on the check LPs at their known optima and statuses (`lp_known_optima.txt`, objective to 1e-9) or, outside the table, optimal by their KKT certificate (a basis with m basic variables, activities within the row bounds, factor rows, a warm re-solve after a bound edit checked by its certificate); a maximisation against its minimisation twin and its known optimum, duals in the model's sense; infeasible LPs with a Farkas ray that proves, with and without presolve; an unbounded LP answered with a feasible point, with and without presolve; an iteration limit inside the reduced LP answered without a basis and readable through `currentSolveState`; a primal request answered by the dual simplex's solve; a request on an LP that holds a basis refused by the start rule; the root route continuing on the cold solve's state without a second load; declines by fault injection (a failed reduced solve answered from the slack basis; a failed clean-up answered by the solver object's own solve from the postsolved basis; a failed solve from slack handed over whole; the tally by stage and reason) | `beers_unit_lp_cold_route` (`beers-test-lp-cold-route`) |
 | dive route: copies agree with the solver object's own solve; a copy on the shared table solves bitwise as a copy that loaded the model; no sharing after a cost edit or a row event; a work limit or deadline that binds ends at the work-limit status with the charged work within 1.1 x the limit, and the solve continues to the optimum; six copies on six threads on one table reproduce their serial traces bitwise | `beers_unit_lp_node_lp` cases `diveRoute`, `diveWorkCap`, `diveCopiesThreads` |
 | dive route: the reference optimum, answering dive node LPs under their work deadline on shared tables; at three threads in wall-clock mode (PADM on) | `beers_lp_dives_{bmilplib_110_10,bmilplib_410_8,miplp_bmilplib_110_10,j3_rndgraph-25_1-3-3_002}` |
 | cleanup lane under a work limit or deadline: a limit that binds ends at the work-limit status with the charged work within 1.1 x the limit, a valid basis and no standard solve; the next lane solve continues warm to the optimum; a work-limited tree request stops as the dive request does | `beers_unit_lp_node_lp` cases `cleanupWorkCap`, `diveWorkCap` |
