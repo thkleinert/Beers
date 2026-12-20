@@ -6,9 +6,10 @@ parallel tree has more than one worker (issue #102).
 With more than one worker every dive runs under the parallel lock, where the
 hook cannot run; the workers defer their cadence points (the newest 16 are
 kept) and the main thread replays them at the next sync
-(parallel_tree_search.md, "The node-heuristic hook").  Before the fix the
-hook saw only the node points of the serial phase before the workers
-existed.  BEERS_PADM_DEBUG prints one `[padm-node-debug] node query` line
+(parallel_tree_search.md, "The asynchronous loop", the paragraph on the
+node-heuristic hook).  The test checks that the hook sees node points after
+the workers exist, not only those of the serial phase before them.
+BEERS_PADM_DEBUG prints one `[padm-node-debug] node query` line
 per node call of the hook, -V the `[node-hook]` counts of the deferral.
 The runs set node PADM at every evaluated open node
 (-o bilevel_padm_node_frequency=1), so every evaluated open node is

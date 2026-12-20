@@ -127,7 +127,7 @@ beers_instance_test(beers_rootprimal_off
 #    phase to its cap (result=time-nofeas), stopping its last elastic LP on
 #    work.  Four runs must give the same fingerprint (lp_iters, ticks,
 #    effort): a cap sized from -t minus the WALL preparation time would
-#    move that last LP's stop with machine load (#27).
+#    move that last LP's stop with machine load.
 #    BEERS_DVS_TIME=0.005 makes the root LP "too expensive" for the
 #    root-LP DVS lane (> 4 x its cap, 0.02 effort s), so the lane is
 #    skipped and the EARLY no-point fallback runs on every platform.  The
@@ -139,10 +139,11 @@ beers_instance_test(beers_rootprimal_off
 #    on Linux x86-64 the lane ends time-nofeas, the root then proves
 #    infeasibility and no fallback runs at all.  The expect-tag makes a
 #    missing fallback a FAILURE, never a skip.  -t 12 (cap 1.2 effort s,
-#    ~2 s a run) is a limit where the cap stops the last LP mid-solve
-#    on both platforms (repeated runs: lp_iters 11,942-11,972
-#    on macOS arm64, 11,310-11,312 on Linux x86-64); at other limits it
-#    can end between LPs and reproduce by luck.
+#    ~2 s a run) is a limit where a cap sized from the wall preparation
+#    time stops the last LP mid-solve on both platforms (repeated runs:
+#    lp_iters 11,942-11,972 on macOS arm64, 11,310-11,312 on Linux
+#    x86-64), so the test catches such a cap; at other limits it can end
+#    between LPs and reproduce by luck.
 beers_test(
   NAME beers_dvs_nopoint_repro
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_root_primal.py"

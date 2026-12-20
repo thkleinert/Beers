@@ -34,7 +34,7 @@ beers_test(NAME beers_unit_root_solve_limits COMMAND beers-test-root-solve-limit
 # A MIP solve with output_flag=false writes nothing to std::cout, also
 # in the verbose log: the PADM lanes solve their MIP blocks silenced on
 # their own threads, and two of them writing the [root-timing] block at
-# once corrupt the heap (issue #445).  Control: output_flag=true prints
+# once would corrupt the heap (issue #445).  Control: output_flag=true prints
 # the block.
 beers_test_executable(beers-test-silent-mip-stdout TestSilentMipStdout.cpp
   THREADS)
@@ -589,7 +589,7 @@ beers_instance_test(beers_bmilplib_410_8_j2_parallel_probe_off
 #   copies, buffered for the main thread (180 at the first root on
 #   every run), and the pass after the restart at node 723 (serial tree,
 #   node limit), where side workers' proofs that extract cliques into the
-#   shared table corrupt the heap on eilB101_0_100.
+#   shared table would corrupt the heap on eilB101_0_100.
 # The race itself needs a sanitizer; the count is the Release-visible guard.
 # The mip-lp arm runs in wall mode and ends on its node limit (48 to 76 s
 # on four idle CPUs); -t 600 only guards against a hang.

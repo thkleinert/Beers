@@ -39,17 +39,17 @@ occur and be charged.  The control arm then sets the policy rate so that
 the root PADM's first-alternation probe clamp falls between that 1st block
 solve's factor work and its full work: the factor-only measure would let
 it finish, the scan term must stop it, within one iteration of the clamp.
-(This replaced a per-iteration pricing floor, measured and dropped:
+(A per-iteration pricing floor instead measured worse:
 docs/measured_negatives.md.)
 
 Mode `root`: the serial root PADM (padm-root, padm-alt) tick-clamps every
 LP block solve at 1x the remaining budget under BEERS_DETERMINISTIC, and a
 stalled run stops at the penalty stall (also a run holding a point, which
 this instance's root runs do not).  A jump to the maximum penalty instead
-puts the 1st block re-solve on neos-1337307_0_100 seed 1 (Linux x86-64)
-into a possibly-singular-basis refactorization loop; unclamped it runs to
-the -t deadline (12x its 15 s pool in work), clamped it spends the whole
-budget for no point.  At the
+would put the 1st block re-solve on neos-1337307_0_100 seed 1 (Linux
+x86-64) into a possibly-singular-basis refactorization loop; unclamped it
+would run to the -t deadline (12x its 15 s pool in work), clamped it would
+spend the whole budget for no point.  At the
 default rate every root run must end within one block-solve step of its
 tick limit, the stalled attempt must stop on the stall well below it
 (neos-1337307_0_100 seed 1, standard backend), and the alternate-seed
