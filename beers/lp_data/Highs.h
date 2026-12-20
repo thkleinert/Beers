@@ -209,7 +209,7 @@ class Highs {
   /**
    * @brief Re-solve the incumbent LP from the object's retained state:
    * the per-solve wrapper of the simplex implementation, with the
-   * request travelling along. Under the built-in simplex it is exactly
+   * request travelling along. Under the HiGHS simplex it is exactly
    * run() or optimizeLp(), as request.entry says
    */
   HighsStatus resolve(const BeersSimplexRequest& request);
@@ -228,7 +228,7 @@ class Highs {
   const BeersSimplexClass& simplexClass() const { return simplex_class_; }
   /**
    * @brief Whether the simplex solver takes requests with these hints by
-   * its own path (false under the built-in)
+   * its own path (false under the HiGHS simplex)
    */
   bool simplexTakesHints(const uint32_t hints) const {
     return simplex_retained_ && simplex_retained_->takesHints(hints);
@@ -334,7 +334,7 @@ class Highs {
   }
   /**
    * @brief Keep, let go of, or prefer a retained state of the simplex
-   * solver for a later start (no-ops under the built-in)
+   * solver for a later start (no-ops under the HiGHS simplex)
    */
   void keepSimplexStart(BeersSimplexStartTag& tag);
   void releaseSimplexStart(const BeersSimplexStartTag& tag);
@@ -1642,9 +1642,9 @@ class Highs {
 
   HEkk ekk_instance_;
   // The simplex solver; declared after ekk_instance_, which the
-  // built-in implementation refers to
+  // HiGHS simplex implementation refers to
   std::unique_ptr<BeersSimplexSolver> simplex_;
-  // What simplex_ is: the built-in, the engine (registered factory), or
+  // What simplex_ is: the HiGHS simplex, the engine (registered factory), or
   // the failing placeholder of "beers-lp" without a registered factory
   enum class SimplexKind : uint8_t { kNone, kBuiltin, kEngine, kUnregistered };
   // simplex_'s retained-state interface (BeersSimplexSolver::retained),
@@ -1660,7 +1660,7 @@ class Highs {
     ~SimplexBusy() { --h.simplex_busy_; }
   };
   // Builds the simplex solver options_.bilevel_simplex_solver selects
-  // when it is not the current one: the built-in for "highs", the
+  // when it is not the current one: the HiGHS simplex for "highs", the
   // registered engine implementation for "beers-lp" (the failing
   // placeholder while none is registered). The current one exports what
   // it still owes and is cleared first; the new one starts without
@@ -1669,7 +1669,7 @@ class Highs {
   // progress the rebuild waits for the next solve entry.
   void selectSimplexSolver();
   // BeersSimplexPart bits of the answer parts the simplex solver holds
-  // back after a direct answer (never set under the built-in)
+  // back after a direct answer (never set under the HiGHS simplex)
   mutable uint8_t simplex_pending_ = kBeersSimplexPartNone;
   // setSimplexOwnBasis's HighsBasis for the object's own install
   HighsBasis own_basis_scratch_;

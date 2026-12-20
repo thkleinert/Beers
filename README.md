@@ -18,7 +18,7 @@ HiGHS's presolve, its MIP framework (domain propagation, cuts, the search infras
 the IPX interior point solver run underneath Beers; they are HiGHS's work, extended for
 complementarity. Beers' own are the bilevel layer in `beers/` (reformulation, bilevel presolve,
 complementarity branching and cuts, heuristics) and Beers LP, its dual simplex, which solves
-every simplex LP by default; the built-in HiGHS simplex is the alternative
+every simplex LP by default; the HiGHS simplex is the alternative
 `bilevel_simplex_solver=highs`, which the literature preset selects.
 
 The build produces the library `libbeers` and the executable `beers`. Beers is not a general
@@ -81,8 +81,8 @@ version (from the `beers-vX.Y.Z` and `beers-vX.Y.Z-rcN` git tags, falling back t
 Every feature switch is a solver option named `bilevel_<feature>`, set with `-o name=value`,
 an `--options-file` or a `--preset`; they are documented with their defaults and
 verdicts in [`beers/docs/solver_options.md`](beers/docs/solver_options.md); the other Beers
-settings with a value are in its table "HiGHS options added by the fork" and the built-in solver
-options in "Built-in solver options"; the website's [Tap list](https://beers-solver.com/tap-list/)
+settings with a value are in its table "Beers options" and the general solver
+options in "General solver options"; the website's [Tap list](https://beers-solver.com/tap-list/)
 shows all three lists.
 A program that links `libbeers` sets the same options on one object, `Solver::Options` (the class
 `BeersOptions`, header `beers/lp_data/BeersOptions.h`), with `setOptionValue(name, value)` (a number

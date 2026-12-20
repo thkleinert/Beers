@@ -1,7 +1,7 @@
 # `beers` — Beers, the bilevel solver
 
 Beers is a hard fork of [HiGHS](https://github.com/ERGO-Code/HiGHS) 1.15.1: HiGHS's presolve,
-MIP framework, built-in simplex and IPX interior point solver run underneath, extended for
+MIP framework, HiGHS simplex and IPX interior point solver run underneath, extended for
 complementarity. This directory holds what Beers added and the HiGHS files Beers changed most:
 the solver object with its options and model type in `lp_data/`, presolve and the postsolve
 stack in `presolve/`, and the MIP solver in `bnb/`.
@@ -294,7 +294,7 @@ briefs, plans and records of removed code are in [`docs/internal/`](docs/interna
 | [`lp_groundwork.md`](docs/lp_groundwork.md) | Fork changes below the MIP layer other than the LP solver's: tick counter, debug gate, cut lifetime, build flag, MPS reader |
 | [`untuned_lp_side.md`](docs/untuned_lp_side.md) | The in-tree HiGHS LP solver: pristine 1.15.1 plus work counters, correctness fixes and bilevel code; the pristine agreement check |
 | [`simplex_interface.md`](docs/simplex_interface.md) | The simplex interface inside the `Highs` object: methods, ownership, what is routed through it; the LPs on their solver objects (`BeersObjectLp`: per-solve recipe, clocks, refusals, status mapping) |
-| [`beers_lp.md`](docs/beers_lp.md) | Node-LP engine behind the solver objects (the default simplex solver, `bilevel_simplex_solver=beers-lp`; `-o bilevel_simplex_solver=highs`, shorthand `--simplex highs`, selects the built-in HiGHS simplex and disables every route): architecture and file map, design choices with their evidence, adapter routes, kept starts and memory bounds, report lines, knobs, threading, invariants and tests |
+| [`beers_lp.md`](docs/beers_lp.md) | Node-LP engine behind the solver objects (the default simplex solver, `bilevel_simplex_solver=beers-lp`; `-o bilevel_simplex_solver=highs`, shorthand `--simplex highs`, selects the HiGHS simplex and disables every route): architecture and file map, design choices with their evidence, adapter routes, kept starts and memory bounds, report lines, knobs, threading, invariants and tests |
 | [`beers_lp_design.md`](docs/beers_lp_design.md) | Contract of the Beers LP sparse dual simplex: result statuses, LP form, minor LU, updates and epochs, dual iteration, shifts, phase 1, certificates, edits, checkpoints, memory accounting, engine files |
 | [`lp_request_dump.md`](docs/lp_request_dump.md) | The `BEERS_LP_DUMP` diagnostic: LP solve requests written to files and replayed with both simplex solvers |
 | [`root_lp_racing.md`](docs/root_lp_racing.md) | The root LP's solver choice: racing the LP algorithms at `-j >= 2` |
@@ -363,7 +363,7 @@ and `ctest -L beers_timing` select by them.
   strategies).
 - **Catch cases** — `beers-unit-tests` (`BeersTestMain.cpp`): the LP interface of the solver
   objects (`TestBeersObjectLp`, `TestBeersObjectLpCalls`), the engine behind the simplex
-  interface (`TestBeersSimplex*`), the built-in's warm re-solve (`TestSimplexResolve`),
+  interface (`TestBeersSimplex*`), the HiGHS simplex's warm re-solve (`TestSimplexResolve`),
   auxiliary solves on threads, presolve with complementarity pairs and the refusal of a
   quadratic model; under both simplex solvers (`beers_unit_tests`,
   `beers_unit_tests_beers_lp`), alone and in any order.

@@ -192,7 +192,7 @@ FORKED_FILES = (
 MAP_FORKED = {}
 
 # Files written for Beers that sit beside the forked files: the simplex
-# interface of the Highs object and its adapter of the built-in simplex (in
+# interface of the Highs object and its adapter of the HiGHS simplex (in
 # upstream's layout, the path below highs/ kept) and the cut helpers that
 # vendored, forked and Beers files include (source paths below beers/mip/
 # in the manifest).  They move with the forked files.
@@ -762,7 +762,7 @@ by big-M binaries.  It is a hard fork of HiGHS 1.15.1; upstream releases are
 not merged, single upstream fixes are ported.  HiGHS's presolve, MIP framework
 and IPX interior point solver run underneath Beers, with the changes this file
 points to.  Beers LP (`beers/lp/`), Beers' own dual simplex, solves every
-simplex LP by default; the built-in HiGHS simplex is the alternative
+simplex LP by default; the HiGHS simplex is the alternative
 `bilevel_simplex_solver=highs`, which the literature preset selects.  The
 repository has no PDLP, no QP solver and no `highs` executable, and
 `Highs::run` refuses a model with a quadratic objective.
@@ -910,7 +910,7 @@ can break the build of every such program, upstream's unit tests included.
 
 | Change | Notes |
 |---|---|
-| Beers LP (`beers/lp/`, `beers/lp_iface/`) | The simplex solver of every `Highs` object under the default `bilevel_simplex_solver=beers-lp`; upstream's unit tests select the built-in simplex (`check/TestMain.cpp`) |
+| Beers LP (`beers/lp/`, `beers/lp_iface/`) | The simplex solver of every `Highs` object under the default `bilevel_simplex_solver=beers-lp`; upstream's unit tests select the HiGHS simplex (`check/TestMain.cpp`) |
 | Free-format MPS reader speedups | Pure win, no behaviour change |
 | `-fno-semantic-interposition` (`beers/CMakeLists.txt`) | Bit-identical results, about 2 % of total time on the 434-instance set |
 | LP solver: work counters, three correctness fixes, the NLA debug-level gate | Listed in `untuned_lp_side.md`; checked against pristine 1.15.1 by the LP agreement tests |

@@ -91,9 +91,9 @@ class BeersLpColdRoute {
   struct Original;
   BeersLpRouteHost& host() const;
   static double secondsSince(std::chrono::steady_clock::time_point t);
-  // What a work-limited request may still be charged (native effort
-  // units; the reduction's work and every engine solve are charged as they
-  // end); kLpInf without a work limit.
+  // What a work-limited request may still be charged, in synthetic ticks
+  // of the HiGHS simplex (the reduction's work and every engine solve are
+  // charged as they end); kLpInf without a work limit.
   double workRemaining(const Call& call) const;
   // The request's time limit less the wall since the solve began.
   double timeLeft(const Call& call) const;

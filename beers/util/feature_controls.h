@@ -84,7 +84,7 @@ namespace beers { namespace util {
     bool bilevel_root_lp_race = true;
     bool bilevel_parallel_tree = true;
     // Simplex solver: "beers-lp" (the Beers LP engine) or "highs" (the
-    // built-in HiGHS simplex alone).
+    // HiGHS simplex alone).
     std::string bilevel_simplex_solver = "beers-lp";
     bool bilevel_node_lp_cold_solves = true;
     bool bilevel_node_lp_padm_blocks = true;

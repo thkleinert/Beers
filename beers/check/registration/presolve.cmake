@@ -207,7 +207,7 @@ beers_instance_test(beers_synth_sd_margin_singleton_b_miplp_preset_literature
 # the free dual of f0 gets the margined upper bound 1e-9, a doubleton
 # equation substitutes it out and gives that bound to the stay column, and
 # the stay column is fixed there.  The folded strong-duality row reads
-# 2e-9 x0 - 4e-9 x2 - 5e-9 x3 >= 7e-9; the built-in simplex scales it to
+# 2e-9 x0 - 4e-9 x2 - 5e-9 x3 >= 7e-9; the HiGHS simplex scales it to
 # order 1 and declares the root LP Infeasible, and the run returns the
 # heuristic incumbent: Optimal -35 (lp-lp, optimum -37.571 with presolve
 # off) and -14.5 (mip-lp, brute-force optimum -37).

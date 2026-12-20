@@ -263,7 +263,7 @@ find_program(_spellings highs_spellings PATHS "${_consumer}"
 if(NOT _spellings)
   message(FATAL_ERROR "the consumer build made no highs_spellings")
 endif()
-_run("upstream spellings run" "${_spellings}")
+_run("HiGHS spellings run" "${_spellings}")
 find_program(_options_header options_header PATHS "${_consumer}"
              PATH_SUFFIXES Release NO_DEFAULT_PATH)
 if(NOT _options_header)

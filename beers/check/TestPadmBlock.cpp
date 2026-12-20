@@ -588,7 +588,7 @@ static void reformulationWarmState(const std::string& stem) {
   const beers::util::InstanceData data = loader.get_instance_data();
   PadmReformulation p(data);
   p.configure_models(1, false);
-  // The built-in simplex's block clock: a restore must show its refactor
+  // The HiGHS simplex's block clock: a restore must show its refactor
   // (the engine books no factor-build work of its own)
   p.set_solver_controls({{"bilevel_simplex_solver", "highs"}});
   p.build_models();

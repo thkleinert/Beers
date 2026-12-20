@@ -6,7 +6,7 @@
 
 """
 CTest helper: the asynchronous tree's worker queues count in the tree
-memory accounting (issue #188).
+memory accounting.
 
 At -j 2 the open nodes of a pair model live in the workers' live and
 public queues, not in the main queue.  The solving report's "Open nodes"

@@ -12,7 +12,7 @@
 # Included by beers/check/CMakeLists.txt; the helpers are in helpers.cmake.
 # ---------------------------------------------------------------------------
 
-# Built-in simplex and HFactor fixes (HiGHS #3353, #3352 + #3354)
+# HiGHS simplex and HFactor fixes (HiGHS #3353, #3352 + #3354)
 # under bilevel_simplex_solver=highs: dual phase 1 does not use phase 2's
 # free-variable list, and a column's minimum pivot respects the absolute
 # pivot tolerance.

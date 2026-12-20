@@ -717,7 +717,7 @@ beers_test_executable(beers-test-node-relaxation-seam
 # The leaves case (the last instance) needs accepted unattained leaves
 # with an unfixed integer column under the handicapped relaxation:
 # hp1.dat-100 mip-lp with the standard root has them (10 leaves, 15
-# recoveries); T1-6-2 had them only with the built-in simplex in its
+# recoveries); T1-6-2 had them only with the HiGHS simplex in its
 # solver objects.
 foreach(_case transparency correctness parallel restart)
   beers_test(NAME beers_node_relaxation_seam_${_case}

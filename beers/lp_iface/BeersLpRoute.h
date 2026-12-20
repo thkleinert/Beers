@@ -56,7 +56,7 @@ struct BeersLpNodeStats {
   int64_t loads = 0;          // workspace builds (model load)
   // ... on the table another LP of the model built (BeersLpSharedTable)
   int64_t shared_loads = 0;
-  int64_t native_starts = 0;  // cold start from the native basis (no engine state)
+  int64_t native_starts = 0;  // cold start from the solver object's basis (no engine state)
   int64_t slack_starts = 0;   // cold start from the slack basis (no basis at all)
   int64_t status[beers::lp::kStatusCount] = {};      // by beers::lp::Status
   int64_t unreliable[beers::lp::kDeclineCount] = {};  // by beers::lp::Decline
@@ -204,11 +204,11 @@ struct BeersLpNodeStats {
   // pivots of the accepted ones; native starts among them; the declines by
   // engine reason; the unshaped ones by the first shape rule they fail (as
   // for the root route; a work limit is no shape failure here); wall of
-  // the accepted ones and of the native ones.  Requests with a work limit
+  // the accepted ones and of the others.  Requests with a work limit
   // or deadline among the shaped ones, the ones the work stop ended, and
   // the ones that arrived with no work left (answered as a work stop
   // without a solve); the work the limited solves were allowed and the
-  // work they were charged (native effort units).
+  // work they were charged (synthetic ticks of the HiGHS simplex).
   int64_t dive_solves = 0, dive_shaped = 0, dive_accepted = 0,
           dive_declined = 0;
   int64_t dive_iterations = 0, dive_native_starts = 0;
@@ -367,9 +367,9 @@ class BeersLpRoutes::BeersLpRoute {
     // An auxiliary LP's warm request for the primal simplex: the engine's
     // primal simplex runs it.
     bool primal_request = false;
-    // The work the request may still be charged (native effort units;
-    // kLpInf: no work limit).  The engine gets it as a limit on its
-    // iteration work, at the rate chargeEffort books that work
+    // The work the request may still be charged (synthetic ticks of the
+    // HiGHS simplex; kLpInf: no work limit).  The engine gets it as a
+    // limit on its iteration work, at the rate chargeEffort books that work
     // (kBeersLpTickScale effort units per work unit), so the charge of the
     // solve exceeds it by at most the last iteration's work.
     double work_left = kLpInf;
@@ -615,13 +615,13 @@ class BeersLpRoutes::BeersLpRoute {
   BeersLpStartStore store;
   BeersLpNodeStats stats;
   std::vector<uint8_t> row_del;  // row-deletion mask scratch
-  // The engine's deterministic effort charged for its solves, in native
-  // synthetic ticks.  Without it the deterministic work clock (synthetic
-  // ticks: heuristic warm-up and pools, tick budgets) would stand still
-  // while the engine serves the tree.  Ticks = the engine's iteration solve
-  // work (BasisFactor::iterationWork) since the last charge, scaled by
-  // kBeersLpTickScale (BeersLpEditLog.h) so that a charged tick costs about
-  // the wall of a native tick.
+  // The engine's deterministic effort charged for its solves, in synthetic
+  // ticks of the HiGHS simplex.  Without it the deterministic work clock
+  // (synthetic ticks: heuristic warm-up and pools, tick budgets) would
+  // stand still while the engine serves the tree.  Ticks = the engine's
+  // iteration solve work (BasisFactor::iterationWork) since the last
+  // charge, scaled by kBeersLpTickScale (BeersLpEditLog.h) so that a
+  // charged tick costs about the wall of a tick of the HiGHS simplex.
   WorkMeter work;
   // The solver object's primal feasibility tolerance changed since the
   // workspace last took it (BeersLpRoutes::noteTolerances): the next engine

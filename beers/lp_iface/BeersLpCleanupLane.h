@@ -65,7 +65,7 @@ struct BeersLpCleanupStats {
   // left at entry).
   int64_t work_limited = 0, work_stops = 0, no_work = 0;
   double work_allowed = 0, work_charged = 0;
-  // Cold solves that start from the slack basis (no native basis to
+  // Cold solves that start from the slack basis (no solver-object basis to
   // seed them), their iterations and seconds.
   int64_t cold_slack = 0, cold_slack_iterations = 0;
   double cold_slack_seconds = 0;
@@ -133,7 +133,7 @@ class BeersLpCleanupLane {
   // true: `result` is the engine's answer.  false: declined, and the
   // request is returned unanswered (the solver object's basis is then the
   // engine's, when it has one).  The engine's work is added to `effort`
-  // (native synthetic ticks).
+  // (synthetic ticks of the HiGHS simplex).
   bool solve(const LpSolveRequest& request, double native_work_stop,
              LpCount iteration_limit, LpMethod method, LpSolveResult& result,
              double& effort);

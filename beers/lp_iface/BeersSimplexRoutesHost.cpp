@@ -345,7 +345,7 @@ bool BeersSimplexRoutesHost::offerForFactor(const HighsBasis& basis,
 void BeersSimplexRoutesHost::keepRoutedAnswer() {
   // The routes' vectors of the last answer become the object's before the
   // routes drop their states, so a reader after the drop sees what it
-  // would see with the built-in: the answer, valid as it was
+  // would see with the HiGHS simplex: the answer, valid as it was
   if (!routes_) return;
   const uint8_t parts = uint8_t(
       routes_pending_ & *s_.pending_ &

@@ -7,7 +7,7 @@ by big-M binaries.  It is a hard fork of HiGHS 1.15.1; upstream releases are
 not merged, single upstream fixes are ported.  HiGHS's presolve, MIP framework
 and IPX interior point solver run underneath Beers, with the changes this file
 points to.  Beers LP (`beers/lp/`), Beers' own dual simplex, solves every
-simplex LP by default; the built-in HiGHS simplex is the alternative
+simplex LP by default; the HiGHS simplex is the alternative
 `bilevel_simplex_solver=highs`, which the literature preset selects.  The
 repository has no PDLP, no QP solver and no `highs` executable, and
 `Highs::run` refuses a model with a quadratic objective.
@@ -155,7 +155,7 @@ can break the build of every such program, upstream's unit tests included.
 
 | Change | Notes |
 |---|---|
-| Beers LP (`beers/lp/`, `beers/lp_iface/`) | The simplex solver of every `Highs` object under the default `bilevel_simplex_solver=beers-lp`; upstream's unit tests select the built-in simplex (`check/TestMain.cpp`) |
+| Beers LP (`beers/lp/`, `beers/lp_iface/`) | The simplex solver of every `Highs` object under the default `bilevel_simplex_solver=beers-lp`; upstream's unit tests select the HiGHS simplex (`check/TestMain.cpp`) |
 | Free-format MPS reader speedups | Pure win, no behaviour change |
 | `-fno-semantic-interposition` (`beers/CMakeLists.txt`) | Bit-identical results, about 2 % of total time on the 434-instance set |
 | LP solver: work counters, three correctness fixes, the NLA debug-level gate | Listed in `untuned_lp_side.md`; checked against pristine 1.15.1 by the LP agreement tests |
@@ -402,7 +402,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/lp_data/HighsModelUtils.h` | 0 | 8 | removed analyseModelBounds; removed checkedVarHighsNonbasicStatus (no caller) |
 | `highs/lp_data/HighsRunData.cpp` | 0 | 83 | removed writeRunDataToFile and reportRunData (the run data file writer) |
 | `highs/lp_data/HighsRunData.h` | 0 | 18 | removed writeRunDataToFile and reportRunData (the run data file writer) |
-| `highs/lp_data/HighsSolution.cpp` | 6 | 107 | removed the PDLP wording of the solution checks; IPX may solve fewer rows than the LP (assert); formSimplexLpBasisAndFactor lives with the built-in simplex adapter (HighsSimplex.cpp); removed lpNoBasisKktCheck (no caller); removed the KKT report behind the switch printf_kkt, fixed to false |
+| `highs/lp_data/HighsSolution.cpp` | 6 | 107 | removed the PDLP wording of the solution checks; IPX may solve fewer rows than the LP (assert); formSimplexLpBasisAndFactor lives with the HiGHS simplex adapter (HighsSimplex.cpp); removed lpNoBasisKktCheck (no caller); removed the KKT report behind the switch printf_kkt, fixed to false |
 | `highs/lp_data/HighsSolution.h` | 0 | 4 | removed lpNoBasisKktCheck (no caller) |
 | `highs/lp_data/HighsSolve.cpp` | 22 | 101 | removed the PDLP and HiPO dispatch; simplex solves go through the object's simplex solver with a solve kind; the IPM clean-up honours the object's clean-up flag |
 | `highs/lp_data/HighsSolve.h` | 0 | 4 | removed usePdlp and useHipo |

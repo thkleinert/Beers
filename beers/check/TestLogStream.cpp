@@ -269,9 +269,11 @@ int main(int argc, char** argv) {
           "stdout: holds no line '" + bare(line) + "'");
   }
   check(logged.out.find(kHighsLogLine) != std::string::npos,
-        "stdout: holds the HiGHS-log line '" + bare(kHighsLogLine) + "'");
+        "stdout: holds the solver-object log line '" + bare(kHighsLogLine) +
+            "'");
   check(logged.log.find(kHighsLogLine) == std::string::npos,
-        "stream: holds no HiGHS-log line '" + bare(kHighsLogLine) + "'");
+        "stream: holds no solver-object log line '" + bare(kHighsLogLine) +
+            "'");
   check(logged.log.find('\033') == std::string::npos,
         "stream: no escape sequence");
   check(silent.status == beers::core::StatusCode::OPTIMAL,
@@ -289,7 +291,7 @@ int main(int argc, char** argv) {
     check(follow.log.find(line) != std::string::npos,
           "follow: the log file holds the line '" + bare(line) + "'");
   check(follow.log.find(kHighsLogLine) != std::string::npos,
-        "follow: the log file holds the HiGHS-log line '" +
+        "follow: the log file holds the solver-object log line '" +
             bare(kHighsLogLine) + "'");
   check(follow.out.empty(), "follow: stdout gets nothing");
   const Solve quiet = solveWithStream(argv[1], true, "", true);
@@ -349,7 +351,7 @@ int main(int argc, char** argv) {
     check(twice.log.find(line) != std::string::npos,
           "two log files: the last file holds the line '" + bare(line) + "'");
   check(twice.log.find(kHighsLogLine) != std::string::npos,
-        "two log files: the last file holds the HiGHS-log line");
+        "two log files: the last file holds the solver-object log line");
   const SinkRun reentrant = runSink(reentrantLine, false);
   check(reentrant.lines.size() == 3,
         "sink: a callback that writes through log_out() returns, and its "

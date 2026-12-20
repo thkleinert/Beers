@@ -1,10 +1,10 @@
 # Upstream ports
 
-Beers is a hard fork of HiGHS 1.15.1 since 2026-11-30 (owner decision in #158). Upstream
+Beers is a hard fork of HiGHS 1.15.1 since 2026-11-30 (owner decision). Upstream
 releases are no longer merged. An upstream change that Beers wants is ported on its own: one
 upstream pull request (or one tightly coupled group) per Beers pull request, each with its own
 measurement. Ports of HiGHS 1.16 land on the collection branch `feat/upstream-1.16-ports`
-(#210) through their own pull requests, and reach `develop` together after an acceptance
+through their own pull requests, and reach `develop` together after an acceptance
 campaign.
 
 Ports are rewritten against the fork's sources, not cherry-picked, so git cannot tell which
@@ -51,20 +51,20 @@ heuristics, symmetry handling and several presolve rules run only there.
 Measured effects of the ports as a whole that are not decided yet. Figures are 10-seed shifted geometric means of
 the total time against develop, `-t 300 -j 1`.
 
-- **general30-20-10-20-20-7 under mip-lp** is 4.35x develop on 10 seeds (#274). The MIP presolve uses the tree's
+- **general30-20-10-20-20-7 under mip-lp** is 4.35x develop on 10 seeds. The MIP presolve uses the tree's
   bound range, derives the pair primals' and pair duals' bounds, and its follow-on reductions change the first tree:
   it finds a 5-unit incumbent instead of a 3-unit one, and the root CLNS reaches the optimum only from the 3-unit
   point. With that point as a start, or with the optimal cutoff, the tree has develop's size. The generalized
-  interdiction family is 1.087 with it and 0.997 without it, and solves 148 of 170 against develop's 154 (#261: 157).
+  interdiction family is 1.087 with it and 0.997 without it, and solves 148 of 170 against develop's 154 (the alternative below: 157).
   The solve deficit is not this instance (10 of 10 in every arm) but general20-30-20-20-20-8 (1 of 10 against
   develop's 7) and general30-30-30-20-20-5 (1 against 2), both at the time limit with the gap at 0.03-0.09 %; with
-  the optimal cutoff from the start both solve in 0.43M-0.49M nodes, no more than with #261 (0.41M-0.77M), so the
+  the optimal cutoff from the start both solve in 0.43M-0.49M nodes, no more than with that alternative (0.41M-0.77M), so the
   deficit is when the optimum is found, not the bound. Knapsack interdiction 0.948, 196 against 195 solved. The
   alternative that keeps
   the NaN range of HiGHS 1.15.1 inside presolve and propagates the strong-duality box separately is in
   `beers/docs/measured_negatives.md`.
 - **lseu-0.900000 under mip-lp**, measured with the NaN range inside presolve and the strong-duality box propagated
-  separately (#261), is 1.16x develop on 30 seeds (95 % interval [0.90, 1.50], 29 vs 30 solved; on
+  separately (that alternative), is 1.16x develop on 30 seeds (95 % interval [0.90, 1.50], 29 vs 30 solved; on
   10 seeds 1.6x, one seed at the time limit). The tree changes at the tiny-coefficients merge (#3507 with #3223) and
   again at the cut and domain validity merge (#3525 among others), while each tiny-coefficients commit alone keeps
   develop's tree; without the #3525 port it is 1.27x on 10 seeds. Within seed noise on 30 seeds; not pursued
@@ -83,7 +83,7 @@ the total time against develop, `-t 300 -j 1`.
 
 Every `port`, `open`, `present` and bug-fix row is listed here. Areas: `presolve`, `postsolve`,
 `domain` (bound propagation, conflicts, cliques, implications), `cuts`, `search`, `heuristics`,
-`simplex` (the built-in simplex, used only under `bilevel_simplex_solver=highs` and the
+`simplex` (the HiGHS simplex, used only under `bilevel_simplex_solver=highs` and the
 literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructure),
 `scheduler`.
 
@@ -112,7 +112,7 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3220 | domain | Fix the last free member of an equality clique before removing the clique | yes | ported | #225 | Wrong-result bug (the equality is lost) on every model with binary equality rows; about 15 lines |
 | #3223 | cuts | Drop tiny coefficients from dual proofs and cuts only when coefficient times bound is negligible; double-double in clique extraction and propagation | yes | ported | #219 | Invalid proofs and cuts on columns with huge bounds, which KKT reformulations have; about 80 lines, port with #3507 |
 | #3224 | presolve | Floor three scaled presolve tolerances at machine epsilon | yes | ported | #227 | Zero tolerances on huge coefficients; 8 lines |
-| #3226 | simplex | Cost perturbation of a zero-cost LP when output is off | yes | skip | | Every built-in simplex solve in Beers runs with output off, so the inconsistency never shows; measured on its own branch: literature preset neutral, 30 instances with `bilevel_simplex_solver=highs` 1.044 slower and one solve lost |
+| #3226 | simplex | Cost perturbation of a zero-cost LP when output is off | yes | skip | | Every HiGHS simplex solve in Beers runs with output off, so the inconsistency never shows; measured on its own branch: literature preset neutral, 30 instances with `bilevel_simplex_solver=highs` 1.044 slower and one solve lost |
 | #3228 | search | Worker destructor out of the header (Xcode 26.6) | yes | ported | #228 | Build fix for macOS; 6 lines |
 | #3232 | presolve | Re-check single-equation dual fixing when a column of the row changes | yes | open | #227 | Ported, then taken out: every column change walks the column, MIP presolve of bab2 4 s to 50 s with identical reductions. A port needs upstream's follow-up 16f43574c8 (no reset when no flag is set) and a remedy for the LP presolve, which stays slow with it (bab2 root LP presolve 33 s against 1.3 s) |
 | #3234 | presolve | Inequality strengthening in extended precision | yes | ported | #226 | Wrong optimum upstream; same code on develop |
@@ -155,9 +155,9 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3348 | presolve | No dominated-column rule when an LP needs basis postsolve | yes | open | | Costs reductions on every LP; measure on the Beers LP reduce/expand route |
 | #3349 | cuts | 64-bit hash in the cut-pool duplicate check | no | skip | | 64-bit builds only |
 | #3350 | lp | Basis consistency check after LP postsolve | yes | skip | | Detection only, on a path Beers does not use |
-| #3351 | simplex | Log string for the "excessive primal value" rebuild | yes | skip | | Debug builds of the built-in simplex only |
-| #3352 | factor | Minimum pivot of a column is at least the absolute pivot tolerance | yes | ported | #220 | False rank deficiency in `HFactor` (presolve, basis repair, built-in simplex); port with #3354 |
-| #3353 | simplex | Clear the free-variable list when the built-in dual simplex enters phase 1 | yes | ported | #220 | Stale list; 3 lines; changes the literature arm |
+| #3351 | simplex | Log string for the "excessive primal value" rebuild | yes | skip | | Debug builds of the HiGHS simplex only |
+| #3352 | factor | Minimum pivot of a column is at least the absolute pivot tolerance | yes | ported | #220 | False rank deficiency in `HFactor` (presolve, basis repair, HiGHS simplex); port with #3354 |
+| #3353 | simplex | Clear the free-variable list when the HiGHS simplex enters dual phase 1 | yes | ported | #220 | Stale list; 3 lines; changes the literature arm |
 | #3354 | factor | Companion of #3352 in `colFixMax` and the `zeroCol` assert | yes | ported | #220 | With #3352, about 15 lines |
 | #3357 | domain | With symmetry, keep redundant branching changes as reasons | yes | open | | Pairless only; no failing case upstream; measure |
 | #3358 | presolve | Stop the parallel-row scan after a row addition | yes | ported | #227 | Stale row data; runs on pair models; 2 lines, with #3367 |

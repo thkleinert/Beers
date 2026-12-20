@@ -13,7 +13,7 @@
 // hundreds of units on these bounds, the error stays in the activity after
 // the bound is tightened, and cut-pool propagation declares nodes infeasible
 // that hold the optimum: Optimal with 1499 (default simplex) or 2903
-// (built-in simplex) instead of 9.
+// (HiGHS simplex) instead of 9.
 //
 // With presolve off (argument "off") a cut built on a transformed row
 // complements a column at a bound of about 1.06e10; its right-hand side is

@@ -4,15 +4,14 @@
 # Available under the MIT License; see the top-level LICENSE.txt.
 # SPDX-License-Identifier: MIT
 
-"""The heuristic ledger (issue #461, docs/heuristics.md, "The heuristic
-ledger").
+"""The heuristic ledger (docs/heuristics.md, "The heuristic ledger").
 
 Mode `limits`: nothing in the ledger depends on the time limit, so under
 BEERS_DETERMINISTIC at -j 1 a solved instance has the same tree at two time
 limits whose deadline no heuristic reaches: the same status, bounds, nodes,
 LP iterations and ticks, and the same ledger line.
 
-Mode `stock` (issue #559): the stock HiGHS heuristics draw the ledger.
+Mode `stock`: the stock heuristics draw the ledger.
 On a network with exact strong-duality rows under lp-lp, RENS and RINS
 run sub-MIPs: their rows charge the ledger a positive effort, RINS is also
 refused in the tree (`skipped`), and RENS and RINS calls end on their cap

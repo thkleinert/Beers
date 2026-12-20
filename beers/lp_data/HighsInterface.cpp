@@ -1202,7 +1202,7 @@ HighsStatus Highs::getBasicVariablesInterface(HighsInt* basic_variables) {
   if (num_row == 0) return return_status;
   if (!basis_.valid) {
     highsLogUser(options_.log_options, HighsLogType::kError,
-                 "getBasicVariables called without a HiGHS basis\n");
+                 "getBasicVariables called without a basis\n");
     return HighsStatus::kError;
   }
   selectSimplexSolver();

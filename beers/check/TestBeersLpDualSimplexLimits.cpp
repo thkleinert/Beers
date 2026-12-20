@@ -5,7 +5,7 @@
 
 // The limits part of beers-test-lp-dual-simplex (also run with hand): the
 // objective sense and the limit statuses.  A maximize LP against its
-// negated minimize twin (every export bit for bit, duals against native's
+// negated minimize twin (every export bit for bit, duals against the reference's
 // at the same basis, cutoff, iteration limit, cost edits, infeasible with
 // its ray), Interrupted, the engine's own iteration cap (iterationCap test
 // hook; dual loop and primal phase 2) with a usable basis, and a 0.1 s time
@@ -28,7 +28,7 @@ bool sameBasis(const LpBasis& a, const LpBasis& b) {
 }
 
 // Equal statuses, except the side of a fixed variable (lower == upper),
-// which the native solver takes from its dual's sign.
+// which the reference takes from its dual's sign.
 bool sameBasisUpToFixed(const LpModel& md, const LpBasis& a, const LpBasis& b) {
   if (a.valid != b.valid || a.col_status.size() != b.col_status.size() || a.row_status.size() != b.row_status.size())
     return false;
@@ -53,6 +53,8 @@ struct SenseReference {
   std::vector<double> colDual, rowDual;
   LpBasis basis;
 };
+// The reference: a fresh solver object solved by its default simplex
+// solver, the engine (beers-lp) unless the process default says otherwise.
 SenseReference senseReference(const LpModel& md, const LpBasis* start = nullptr) {
   Highs h;
   h.setOptionValue("output_flag", false);
@@ -183,7 +185,7 @@ void checkTwinExports(const std::string& tag, const LpModel& md, const DualSimpl
 }
 
 // A maximize LP against its negated minimize twin: Optimal (objective,
-// primal, duals, reduced costs, basis; and against the native solver in
+// primal, duals, reduced costs, basis; and against the reference in
 // the maximize sense), a cutoff in the caller's sense, an iteration limit
 // with its bound, cost edits in the caller's sense, and an infeasible
 // node with its ray.
@@ -211,7 +213,7 @@ void testMaximizeTwin() {
       const Kkt k = kktCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, lo);
       check(k.ok(1e-7), tag + ": kkt of the twin " + k.str());
     }
-    // Independent of the twin: the native solver in the maximize sense.
+    // Independent of the twin: the reference in the maximize sense.
     const SenseReference ref = senseReference(mx);
     check(ref.status == HighsModelStatus::kOptimal &&
               std::fabs(ref.objective - rh.objective) <= 1e-7 * std::max(1.0, std::fabs(ref.objective)),
@@ -221,7 +223,7 @@ void testMaximizeTwin() {
     // The native solve started from the engine's optimal basis.
     const SenseReference at = senseReference(mx, &bh);
     if (at.status == HighsModelStatus::kOptimal && sameBasisUpToFixed(mx, bh, at.basis)) {
-      // One basis, one dual solution: the sign convention is native's.
+      // One basis, one dual solution: the sign convention is the reference's.
       std::vector<double> d, y;
       hi.getColDuals(d);
       hi.getRowDuals(y);
@@ -230,7 +232,7 @@ void testMaximizeTwin() {
         ok = ok && std::fabs(d[size_t(j)] - at.colDual[size_t(j)]) <= 1e-7 * (1 + std::fabs(at.colDual[size_t(j)]));
       for (int i = 0; i < md.num_row; ++i)
         ok = ok && std::fabs(y[size_t(i)] - at.rowDual[size_t(i)]) <= 1e-7 * (1 + std::fabs(at.rowDual[size_t(i)]));
-      check(ok, tag + ": duals as native's in the maximize sense");
+      check(ok, tag + ": duals as the reference's in the maximize sense");
       ++nativeDuals;
     }
     // Cutoff in the caller's sense: min stops above C, max below -C.

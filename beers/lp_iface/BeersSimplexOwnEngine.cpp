@@ -154,7 +154,7 @@ bool BeersSimplexOwnEngine::prepare(const HighsLp& lp, const BeersOptions& optio
 void BeersSimplexOwnEngine::chargeWork() {
   if (!ds_) return;
   // The node route's calibration: one engine tick costs about the wall of
-  // one built-in tick.
+  // one HiGHS simplex tick.
   ticks_ += meter_.charge(ds_->factor().iterationWork()) * kBeersLpTickScale;
   noteSolveStats();
 }
@@ -266,7 +266,7 @@ void BeersSimplexOwnEngine::engineBasis(HighsBasis& basis) const {
   basis.col_status.resize(size_t(n));
   basis.row_status.resize(size_t(m));
   for (int v = 0; v < n + m; ++v) {
-    // The built-in's convention for a fixed variable: by the sign of its
+    // The HiGHS simplex's convention for a fixed variable: by the sign of its
     // dual (a row's dual is reported with the opposite sign)
     const uint8_t engine_status = s.status[size_t(v)];
     const LpBasisStatus own =
@@ -310,7 +310,7 @@ void BeersSimplexOwnEngine::exportAnswer(const HighsLp& lp, const Outcome& outco
     solution.row_dual.assign(m, 0);
   }
   // Ray records are kept until an edit, a new basis or a clear drops
-  // them, as the built-in keeps its own (the object saves and restores the
+  // them, as the HiGHS simplex keeps its own (the object saves and restores the
   // primal ray around the cost change of its dual-ray re-solve): a solve
   // sets the record of the ray it found.
   if (outcome.answered &&
@@ -359,7 +359,7 @@ HighsStatus BeersSimplexOwnEngine::solve(HighsLpSolverObject& solver_object,
     const bool warm = !foreign && state_ok_ && ds_->hasState() &&
                       (!basis_replaced_ || basisIsEngineState(basis));
     beers::lp::Request request;
-    // The skeleton's limits, as the built-in reads them: the iteration
+    // The skeleton's limits, as the HiGHS simplex reads them: the iteration
     // count is cumulative over the run, the time limit on its run clock,
     // the objective bound a dual cutoff when minimising.
     if (options.simplex_iteration_limit < kHighsIInf)
@@ -402,7 +402,7 @@ HighsStatus BeersSimplexOwnEngine::solve(HighsLpSolverObject& solver_object,
     basis.debug_origin_name = "Beers LP simplex";
     info.basis_validity = kBasisValidityValid;
   }
-  // The objective of the point the solve ended at, as the built-in
+  // The objective of the point the solve ended at, as the HiGHS simplex
   // reports it for every status
   info.objective_function_value =
       point ? lp.objectiveValue(solution.col_value) : 0;
@@ -541,7 +541,7 @@ void BeersSimplexOwnEngine::clear() {
   has_saved_ = false;
   basic_index_.clear();
   clearRayRecords();
-  // The statistics record goes with the solver data, as the built-in's
+  // The statistics record goes with the solver data, as the HiGHS simplex's
   stats_.initialise();
 }
 
@@ -554,7 +554,7 @@ void BeersSimplexOwnEngine::invalidate() {
 
 void BeersSimplexOwnEngine::noteEdits(const int kind, const HighsLp& lp,
                                       const HighsIndexCollection& changed) {
-  // Ray records stay until the next solve, as the built-in keeps its own
+  // Ray records stay until the next solve, as the HiGHS simplex keeps its own
   // across bound and cost edits
   if (!state_ok_ || dirty_.overflow()) return;
   const LpIndex dim = LpIndex(kind == 1 ? lp.num_row_ : lp.num_col_);
@@ -796,7 +796,7 @@ bool BeersSimplexOwnEngine::factorRowCompatible(const HighsInt num_row) const {
   return !ownInvert() || ds_->numRow() == int(num_row);
 }
 
-// The statistics record of the last solve, as the built-in keeps it of
+// The statistics record of the last solve, as the HiGHS simplex keeps it of
 // each simplex solve: valid, its iterations, its factor builds, the fill
 // of the last build (entries of L and U and the pivots) and the entries of
 // the basis matrix at the last build. The engine measures no densities of

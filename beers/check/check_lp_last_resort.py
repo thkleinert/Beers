@@ -56,7 +56,7 @@ standard solver gives and, for Optimal, its objective.
       row multipliers left residues on free basic columns up to 220 times
       their rounding bound; the same vector with those multipliers kept
       passes it, and the tolerance claim after the chain answers
-      (proof=tolerance); the built-in simplex: Infeasible
+      (proof=tolerance); the HiGHS simplex: Infeasible
       (testFarkasUndroppedTolerance, beers_unit_lp_dual_simplex).
 
 The exact rules answer the Infeasible cases (proof=exact or certified)

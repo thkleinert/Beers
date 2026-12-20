@@ -302,8 +302,10 @@ double lagrangeCheck(const LpModel& md, const std::vector<double>& cl, const std
 }
 
 
-// builtin: the built-in simplex (bilevel_simplex_solver = highs), not the
-// engine behind the solver object.
+// A solve by a fresh solver object (presolve off, simplex, one thread).
+// builtin: by the HiGHS simplex (bilevel_simplex_solver = highs); without
+// it the object's default simplex solver answers, which is the engine
+// (beers-lp) unless the process default says otherwise.
 Reference referenceSolve(const LpModel& md, bool builtin) {
   Highs h;
   if (builtin) h.setOptionValue("bilevel_simplex_solver", "highs");
@@ -481,7 +483,7 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
             tag + " objective " + fmt(r.objective) + " vs c^T x " + fmt(k.objective));
       check(ref.status != HighsModelStatus::kUnbounded, tag + " optimal " + fmt(r.objective) + " on an LP native calls unbounded");
       if (refInf) {
-        ++st.nativeContradicted;  // KKT-clean point: native's claim is the tolerance artefact
+        ++st.nativeContradicted;  // KKT-clean point: the reference's claim is the tolerance artefact
       } else if (refOpt && std::fabs(r.objective - ref.objective) > refTol) {
         const bool tolLevel =
             k.ok(1e-7) && (r.objective < ref.objective ||
@@ -521,7 +523,7 @@ void checkResult(const std::string& tag, const LpModel& md, const DualSimplex& d
     }
     case Status::kUnbounded: {
       ++st.unbounded;
-      // The claim is certified exactly (unboundedCheck); native's
+      // The claim is certified exactly (unboundedCheck); the reference's
       // Optimal / Unknown on such an LP is its dual-tolerance artefact (e.g.
       // a ray improving by 4e-8 per unit of its largest component), counted
       // as nativeContradicted.

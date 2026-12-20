@@ -5,8 +5,8 @@
 # SPDX-License-Identifier: MIT
 
 """
-CTest helper: tree restarts in the asynchronous parallel tree (issue #82;
-parallel_tree_search.md, "The asynchronous loop", the paragraph on tree
+CTest helper: tree restarts in the asynchronous parallel tree
+(parallel_tree_search.md, "The asynchronous loop", the paragraph on tree
 restarts).
 
   stock  K5050W12.KNP under -r mip-lp at -j 2 (the asynchronous tree, the

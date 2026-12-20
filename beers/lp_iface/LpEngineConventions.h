@@ -105,7 +105,7 @@ double basisMatrixNorm1(const Head* head, const int num_row,
 
 // The own engine's form: solve(rhs, out, transpose) solves with B
 // (transpose: with B^T) and returns false on a failure. Hager's estimate
-// takes five passes at most, as the built-in computes it.
+// takes five passes at most, as the HiGHS simplex computes it.
 template <typename Solve>
 double conditionBySolves(const double norm_b, const int num_row,
                          const bool exact, Solve solve) {
@@ -125,7 +125,7 @@ double conditionBySolves(const double norm_b, const int num_row,
     }
     return norm_binv * norm_b;
   }
-  // Hager's estimate of ||B^-1||_1, as the built-in computes it
+  // Hager's estimate of ||B^-1||_1, as the HiGHS simplex computes it
   std::fill(x.begin(), x.end(), 1.0 / m);
   double norm_binv = 0;
   for (int pass = 1; pass <= 5; ++pass) {

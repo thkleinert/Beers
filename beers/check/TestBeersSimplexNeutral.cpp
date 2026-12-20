@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 // Implementation-neutral forms of HiGHS unit cases that assert what only
-// the built-in simplex does (its vertex among optimal ones, its iteration
+// the HiGHS simplex does (its vertex among optimal ones, its iteration
 // counts, a ray known at once or only on demand, a ray that is a row of
 // B^-1 of the final basis). Each runs under both
 // simplex solvers (bilevel_simplex_solver = highs and beers-lp) and keeps
@@ -81,7 +81,7 @@ bool provesInfeasible(const HighsLp& lp, const std::vector<double>& y) {
 }  // namespace
 
 // user-small-cost-scale: with the costs scaled by 2^-30 every vertex of
-// this LP is optimal within the dual tolerance; the built-in stops at the
+// this LP is optimal within the dual tolerance; the HiGHS simplex stops at the
 // slack vertex, another simplex may go on to the vertex of the unscaled
 // optimum. Neutral: an optimal answer within the tolerances, and the
 // unscaled optimum back once the scale is 0.
@@ -140,7 +140,7 @@ TEST_CASE("beers-neutral-user-small-cost-scale", "[beers_simplex_neutral]") {
 // get-fixed-lp: the fixed LP of a MIP solution, solved from the retained
 // solution and from the fixed LP the object builds, gives the objective of
 // the MIP solve it was fixed from; the HiGHS case's iteration counts (0)
-// are the pivot path of the built-in's completion of a basis built from the
+// are the pivot path of the HiGHS simplex's completion of a basis built from the
 // solution.  The second MIP solve (presolve off) may end on another
 // incumbent, one whose integer values lie inside the integrality
 // tolerance; its objective must agree with the first solve's within the
@@ -196,7 +196,7 @@ TEST_CASE("beers-neutral-get-fixed-lp", "[beers_simplex_neutral]") {
 
 // check-set-lp-solution: a run from the saved optimal solution (and from
 // the sparse solution file) is optimal with the same objective. The
-// HiGHS case's fewer-iterations check measures the start the built-in
+// HiGHS case's fewer-iterations check measures the start the HiGHS simplex
 // builds from a solution, not the answer.
 TEST_CASE("beers-neutral-set-lp-solution", "[beers_simplex_neutral]") {
   for (const char* selector : kSelectors) {

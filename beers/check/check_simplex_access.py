@@ -7,15 +7,15 @@
 """
 CTest helper: outside third_party/highs/highs/simplex/, the Highs object reaches its simplex
 only through the simplex interface (BeersSimplexSolver,
-beers/docs/simplex_interface.md). The built-in simplex instance
+beers/docs/simplex_interface.md). The HiGHS simplex instance
 `ekk_instance_` may be named only in these constructs:
 
   - beers/lp_data/Highs.h: the member declaration `HEkk ekk_instance_;`
-  - beers/lp_data/Highs.cpp: the built-in's construction
+  - beers/lp_data/Highs.cpp: the HiGHS simplex's construction
     `new HighsSimplex(ekk_instance_)`, and that of its failing placeholder
     for an unregistered engine, `new BeersSimplexUnregistered(ekk_instance_)`
-    (a subclass of the built-in in HighsSimplex.{h,cpp})
-  - beers/lp_data/HighsSimplex.{h,cpp}: the built-in itself (any use)
+    (a subclass of the HiGHS simplex in HighsSimplex.{h,cpp})
+  - beers/lp_data/HighsSimplex.{h,cpp}: the HiGHS simplex itself (any use)
   - third_party/highs/highs/lp_data/HighsLpSolverObject.h: the field `HEkk& ekk_instance_;`
     and its binding `ekk_instance_(ekk_instance)`
   - the object's constructions `HighsLpSolverObject name(..., ekk_instance_,
@@ -150,7 +150,7 @@ def check(files):
             errors.append(f"{key[0]}: {got} allowed {key[1]} uses of {NAME}, expected {want}")
     for rel in sorted(BUILTIN):
         if rel not in files:
-            errors.append(f"{rel}: the built-in is missing")
+            errors.append(f"{rel}: the HiGHS simplex is missing")
     return errors
 
 

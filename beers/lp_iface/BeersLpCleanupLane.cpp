@@ -71,7 +71,7 @@ bool BeersLpCleanupLane::shaped(const LpSolveRequest& request,
   if (refused_ || !object_ok) return false;
   // a primal request is the lane's cold primal start from the basis
   // the caller just set (setBasis marks the lane cold); any other primal
-  // request stays native.
+  // request is refused.
   rule = LpRouteRefusal::kMethod;
   if (method != LpMethod::kDualSimplex &&
       !(method == LpMethod::kPrimalSimplex && ds_ && need_cold_ &&
@@ -91,11 +91,11 @@ bool BeersLpCleanupLane::shaped(const LpSolveRequest& request,
 
 // The lane's rules (the own engine and the node route have their own;
 // TestBeersLpRouteHost pins all three): Infeasible only with a ray, a work
-// stop kWorkLimit with the native code of an interrupt, the default branch
-// unanswered, the dual status Feasible for Optimal and Cutoff and
-// Infeasible for Unbounded, and the engine's objective kept for Optimal and
-// Unbounded (else the trivial bound unless it is a bound).  solve declines
-// the engine's internal iteration cap before.
+// stop kWorkLimit with the solver object's code of an interrupt, the
+// default branch unanswered, the dual status Feasible for Optimal and
+// Cutoff and Infeasible for Unbounded, and the engine's objective kept for
+// Optimal and Unbounded (else the trivial bound unless it is a bound).
+// solve declines the engine's internal iteration cap before.
 bool BeersLpCleanupLane::answerOf(const LpSolveRequest& request,
                                   const beers::lp::Result& res,
                                   LpSolveResult& result) {
@@ -371,8 +371,8 @@ bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
   need_cold_ = false;
   clearEditLog();
   // Charge the engine's work to the deterministic effort clock, unscaled:
-  // the lane's charge already runs at native's ticks per wall second on
-  // the median cleanup tree (kBeersLpTickScale, BeersLpEditLog.h).
+  // the lane's charge already runs at the HiGHS simplex's ticks per wall
+  // second on the median cleanup tree (kBeersLpTickScale, BeersLpEditLog.h).
   const double ticks = work_.charge(ds.factor().iterationWork());
   effort += ticks;
   stats_.ticks += ticks;

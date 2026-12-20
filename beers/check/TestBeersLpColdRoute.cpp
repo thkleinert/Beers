@@ -7,7 +7,7 @@
 // over the solver object): a first solve without a basis, behind the LP
 // presolve when the solve runs with it (reduction, reduced LP on the
 // engine, postsolved basis, clean-up on the original LP) and from the
-// slack basis otherwise; each compared with the native solver on the same
+// slack basis otherwise; each compared with the HiGHS simplex on the same
 // LP.  Also the reduction service of the solver object on its own.
 #include <algorithm>
 #include <atomic>
@@ -161,7 +161,7 @@ void reductionService() {
 
 // With LP presolve on: the reduction removes rows and columns, the engine
 // solves the reduced LP, the postsolved basis is cleaned up on the original
-// LP by the engine, and the answer is the native solver's.
+// LP by the engine, and the answer is the HiGHS simplex's.
 void presolvedColdSolves() {
   const char* names[] = {"adlittle", "afiro",    "25fv47",  "e226",
                          "etamacro", "israel",   "perold",  "scrs8",
@@ -174,14 +174,14 @@ void presolvedColdSolves() {
   for (const char* name : names) {
     LpModel m;
     check(readCheckLp(name, m), std::string(name) + ": read");
-    // The reference is the built-in HiGHS simplex, explicitly
+    // The reference is the HiGHS simplex, explicitly
     Composite engine;
     BeersTestLp reference;
     check(reference.setHighsOptionValue("bilevel_simplex_solver", "highs") ==
                   HighsStatus::kOk &&
               dynamic_cast<const HighsSimplex*>(
                   &reference.highs().simplexSolver()) != nullptr,
-          std::string(name) + ": the reference is the built-in simplex");
+          std::string(name) + ": the reference is the HiGHS simplex");
     setup(engine, m, true);
     setup(reference, m, true);
     check(!engine.basisValid(), std::string(name) + ": no basis");
@@ -288,7 +288,7 @@ void maximisation() {
     check(engine.coldStats().reduced_optimal == 1,
           std::string(name) + ": max through the reduced LP");
     checkVertex(engine, a, std::string(name) + " max");
-    // Duals in the model's sense, as the native solver reports them.
+    // Duals in the model's sense, as the HiGHS simplex reports them.
     double la = max.offset, lb = max.offset;
     std::vector<double> lower(size_t(m.num_row)), upper(size_t(m.num_row));
     lower.assign(engine.highs().getLp().row_lower_.begin(), engine.highs().getLp().row_lower_.end());
@@ -595,7 +595,7 @@ void declines() {
     check(a.route == LpSolveRoute::kUnanswered &&
               cs.declined == 1 && cs.reduced_optimal == 1 &&
               builtinSimplexSolves() == builtin0,
-          "clean-up fails: no built-in simplex after a decline");
+          "clean-up fails: no HiGHS simplex after a decline");
     check(t1.cls[k].declined == t0.cls[k].declined + 1 &&
               t1.cold_declines[int(LpColdStage::kCleanup)][reason] ==
                   t0.cold_declines[int(LpColdStage::kCleanup)][reason] + 1,
@@ -625,7 +625,7 @@ void declines() {
     const BeersLpColdStats& cs = engine.coldStats();
     check(a.status == LpStatus::kUnknown && a.call_status == LpReturn::kError &&
               builtinSimplexSolves() == builtin0,
-          "all fail: unanswered, no built-in simplex");
+          "all fail: unanswered, no HiGHS simplex");
     check(a.route == LpSolveRoute::kUnanswered &&
               cs.declined == 1 &&
               cs.unreliable[int(LpColdStage::kDirect)][reason] == 2,
@@ -639,7 +639,7 @@ void declines() {
 }
 // The finish of an interior point solve on the engine: a barrier solve with
 // crossover whose clean-up is left to the caller (crossover_cleanup kOff)
-// runs no built-in simplex and returns the postsolved crossover basis; the
+// runs no HiGHS simplex and returns the postsolved crossover basis; the
 // engine re-solves the LP from it to the optimum of the barrier solve that
 // finishes on its own.
 int64_t builtinSimplexSolves() {
@@ -674,7 +674,7 @@ void crossoverBasisToEngine() {
     LpSolveResult a;
     before = builtinSimplexSolves();
     check(ipm.solve(basis_only, a) != LpReturn::kError, label + ": solve");
-    check(builtinSimplexSolves() == before, label + ": no built-in simplex");
+    check(builtinSimplexSolves() == before, label + ": no HiGHS simplex");
     check(a.status == LpStatus::kOptimal || a.status == LpStatus::kUnknown,
           label + ": status " + lpStatusToString(a.status));
     unknown += a.status == LpStatus::kUnknown;
@@ -698,7 +698,7 @@ void crossoverBasisToEngine() {
     before = builtinSimplexSolves();
     const LpSolveResult e = coldSolve(engine, kLpHintMipTree);
     check(builtinSimplexSolves() == before,
-          label + ": the engine's finish runs no built-in simplex");
+          label + ": the engine's finish runs no HiGHS simplex");
     check(e.status == LpStatus::kOptimal &&
               e.route == LpSolveRoute::kSpecialised,
           label + ": engine finish " + lpStatusToString(e.status));
@@ -708,16 +708,16 @@ void crossoverBasisToEngine() {
   std::cout << "crossover basis to the engine: "
             << sizeof(names) / sizeof(names[0]) << " LPs, " << unknown
             << " handed over unconfirmed, " << own_cleanups
-            << " reference solves with a built-in clean-up"
+            << " reference solves with a HiGHS simplex clean-up"
             << std::endl;
-  // The instrument is live: the LP's own finish runs the built-in
+  // The instrument is live: the LP's own finish runs the HiGHS simplex
   // simplex after postsolve.
   check(own_cleanups > 0, "reference clean-ups counted");
 }
 }  // namespace
 
 int main() {
-  // The built-in simplex is this test's reference (its solver objects'
+  // The HiGHS simplex is this test's reference (its solver objects'
   // own answers, clocks and clean-ups): every option set of the process
   // selects it, the routes above it are those of beers-lp as configured.
   beers::set_simplex_solver_process_default("highs");

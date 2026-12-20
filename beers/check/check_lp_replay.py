@@ -13,7 +13,7 @@
    nodes, LP iterations and synthetic ticks; every selected dump is written
    and carries the in-solver outcome.
 3. Round trip: every dump reloads bit-exactly (rewritten bytes equal, the
-   native solver holds exactly the dumped model).
+   solver object holds exactly the dumped model).
 4. The Beers LP replay reproduces the in-solver engine answer (status,
    objective, iterations) on every dump whose in-solver engine started from
    the dumped basis on a fresh engine (the node route's first tree solve and

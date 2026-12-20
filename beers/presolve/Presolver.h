@@ -672,8 +672,8 @@ class Presolver {
   // point and the lock-based fixing of untransformed primal columns stay.
   // Lifting for probing is not covered; it never runs
   // (mip_lifting_for_probing stays at -1).  Proof, under the assumptions stated
-  // there: docs/sd_capacity_bound.md, "The capacity cut composed with HiGHS
-  // reductions".
+  // there: docs/sd_capacity_bound.md, "The capacity cut composed with the
+  // solver's reductions".
   bool capacityGuard() const;
 
   // The blanket ban of dual (existence-based) reductions: under

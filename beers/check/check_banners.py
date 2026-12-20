@@ -451,7 +451,7 @@ def self_test(files, rows, others):
                                                             errors[:2]))
     if any(re.search(r"Highs|HiGHS|HIGHS", ln) for ln in split.BANNER):
         ok = False
-        print("self-test: the banner names the built-in solver")
+        print("self-test: the banner names HiGHS")
     errors = check(files, rows, others)
     if errors:
         ok = False

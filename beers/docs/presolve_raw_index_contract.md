@@ -211,7 +211,7 @@ optimum has `phi = OPT <= Z`. The real preconditions are that `Z` is a valid
 **global** upper bound (a sub-MIP's local incumbent is not) and that the mapping
 is correct. (Which presolve reductions the capacity cut composes with is
 proved in [sd_capacity_bound.md](sd_capacity_bound.md), "The capacity cut
-composed with HiGHS reductions".)
+composed with the solver's reductions".)
 
 ## Why loadModel clears the bilevel annotations
 

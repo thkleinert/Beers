@@ -400,7 +400,7 @@ pair's lambda set to 0 in the point, so that no pair is violated) on a small pai
   the enumerated optimum;
 - **leaf**: every node is reported unsolved, and at a node with every pair fixed the
   simplex factory is unregistered until the relaxation's next call, so the re-solves of
-  that node (solver objects built then) answer nothing (`beers-lp` only: the built-in
+  that node (solver objects built then) answer nothing (`beers-lp` only: the HiGHS simplex
   simplex cannot be withheld); those nodes are closed with their bounds kept, and the
   exhausted tree ends `Unknown`.
 

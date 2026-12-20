@@ -3,7 +3,7 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Built-in simplex and HFactor fixes (HiGHS #3353, #3352 + #3354),
+// HiGHS simplex and HFactor fixes (HiGHS #3353, #3352 + #3354),
 // run under bilevel_simplex_solver=highs, the simplex the literature preset
 // uses.
 //
@@ -17,7 +17,7 @@
 // got a minimum pivot below the absolute pivot tolerance, so an entry below
 // the tolerance was chosen, deferred as singular, and zeroCol discarded a
 // larger acceptable entry.  On HiGHS's four-column model (presolve
-// off) the built-in simplex ended in a solve error; it is feasible.
+// off) the HiGHS simplex ended in a solve error; it is feasible.
 #include <cmath>
 #include <string>
 
@@ -41,8 +41,8 @@ int main() {
                 obj);
     beers_test::check(highs.getModelStatus() == HighsModelStatus::kOptimal &&
                           std::fabs(obj - 4.0735475989e-04) < 1e-12,
-                      "issue-2300 is solved to its optimum by the built-in "
-                      "dual simplex");
+                      "issue-2300 is solved to its optimum by the HiGHS "
+                      "simplex");
     highs.resetGlobalScheduler(true);
   }
   {
@@ -73,7 +73,7 @@ int main() {
     std::printf("near-dependent columns: %s\n",
                 highs.modelStatusToString(highs.getModelStatus()).c_str());
     beers_test::check(highs.getModelStatus() == HighsModelStatus::kOptimal,
-                      "the near-dependent model is solved by the built-in "
+                      "the near-dependent model is solved by the HiGHS "
                       "simplex without a false rank deficiency");
     highs.resetGlobalScheduler(true);
   }

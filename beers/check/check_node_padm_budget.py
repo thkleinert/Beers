@@ -211,9 +211,9 @@ def close(a, b, rel=1e-9, abs_=1e-6):
     return abs(a - b) <= max(abs_, rel * max(abs(a), abs(b)))
 
 
-# The cases that read the built-in simplex's own counters (INVERT- and
+# The cases that read the HiGHS simplex's own counters (INVERT- and
 # pricing-dominated solves, its run clock) pin the block LPs to the
-# standard backend over the built-in simplex (with beers-lp the standard
+# standard backend over the HiGHS simplex (with beers-lp the standard
 # backend's solver object answers by the engine, whose work enters the
 # update term alone); the budget, root and load cases run with the default
 # options, the block LPs on the node-LP engine.

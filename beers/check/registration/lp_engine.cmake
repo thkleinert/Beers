@@ -7,7 +7,7 @@
 # LP engine
 #
 # Beers LP and the LP interface: unit programs, LP request dumps and
-# replays, the routes of root and node LPs, the built-in simplex checks and
+# replays, the routes of root and node LPs, the HiGHS simplex checks and
 # the Catch unit suite.
 #
 # Included by beers/check/CMakeLists.txt; the helpers are in helpers.cmake.
@@ -82,8 +82,8 @@ beers_test_executable(beers-lp-cleanup-replay
   ${PROJECT_SOURCE_DIR}/beers/tools/BeersLpCleanupReplay.cpp
   INCLUDE_DIRECTORIES
     ${CMAKE_CURRENT_SOURCE_DIR})
-# beers-lp-replay solves LP request dumps (BEERS_LP_DUMP) with the native
-# solver and with Beers LP (beers/docs/lp_request_dump.md).
+# beers-lp-replay solves LP request dumps (BEERS_LP_DUMP) with the HiGHS
+# simplex and with Beers LP (beers/docs/lp_request_dump.md).
 beers_test_executable(beers-lp-replay BeersLpReplay.cpp)
 beers_test_executable(beers-test-recovery-budget TestRecoveryBudget.cpp
   DEFINITIONS
@@ -212,13 +212,13 @@ beers_instance_test(beers_lp_cold_solves_miblp_20_15_50_0110_10_10_mip-lp
   --solver-arg=-V
   --require "^ +cold: [0-9]+ offered, [1-9][0-9]* answered, 0 unanswered")
 
-# The split between the built-in simplex and the node-LP engine.  With
+# The split between the HiGHS simplex and the node-LP engine.  With
 # bilevel_simplex_solver=beers-lp and every per-class control at its
 # default, the solving
-# report's `built-in simplex` row (every solve of the built-in simplex in
+# report's `HiGHS simplex` row (every solve of the HiGHS simplex in
 # the process, on any solver object) must show the count recorded here:
 # 0 on each case today.  A later change that sends a solve class back to
-# the built-in simplex fails these cases; one that moves a class to the
+# the HiGHS simplex fails these cases; one that moves a class to the
 # engine lowers a recorded count.  With bilevel_simplex_solver=highs the
 # engine answers no request: the report has no LP routes block.
 # rndgraph-25_1-3-3_002 runs RENS / RINS sub-MIPs.
@@ -235,7 +235,7 @@ foreach(_split_case
       "${_split_path}" 60
       --relaxation ${_split_relax} --threads 1 --require-optimal
       --solver-arg=-V
-      --require "^ +built-in simplex: 0 solves, 0 it$")
+      --require "^ +HiGHS simplex: 0 solves, 0 it$")
     beers_instance_test(beers_lp_builtin_simplex_${_split_name}_${_split_relax}_simplex_highs
       "${_split_path}" 60
       --relaxation ${_split_relax} --threads 1 --require-optimal
@@ -258,7 +258,7 @@ foreach(_split_case
       "${_split_path}" 60
       --relaxation ${_split_relax} --threads 2 --require-optimal
       --solver-arg=-V
-      --require "^ +built-in simplex: 0 solves, 0 it$")
+      --require "^ +HiGHS simplex: 0 solves, 0 it$")
   endforeach()
 endforeach()
 
@@ -511,13 +511,13 @@ beers_test(NAME beers_face_lane_start
   TIMEOUT 600)
 
 # Each simplex solver on the same instance: the Beers LP engine (default)
-# and the built-in HiGHS simplex (bilevel_simplex_solver=highs, the native
+# and the HiGHS simplex (bilevel_simplex_solver=highs, the native
 # pair-tree path) must prove the same status and objective (and the
 # reference optimum where known); the Beers LP arm must have answered node
 # LPs on the engine.  The parent start is
 # covered by parentStartWrongSign in beers_unit_lp_node_lp (none of these
 # small instances triggers it).
-# Under beers-lp no simplex solve enters the built-in simplex: the
+# Under beers-lp no simplex solve enters the HiGHS simplex: the
 # interior point clean-up (mip_lp_solver=ipm, which reaches the solver
 # object's own simplex solver), mip-lp, and two threads (race arms, probe
 # side workers, parallel tree).
@@ -575,12 +575,12 @@ endforeach()
 
 # The Beers Catch cases: the LP interface of the solver objects, the
 # Beers LP engine behind the simplex interface and its services, the warm
-# re-solve entry of the built-in simplex, auxiliary solves on threads,
+# re-solve entry of the HiGHS simplex, auxiliary solves on threads,
 # presolve with complementarity pairs, the refusal of a quadratic
 # model, the node cadence of a replacement heuristic hook and the
-# verbosity of repeated solves in one process.  The runner pins the simplex solver to the built-in
+# verbosity of repeated solves in one process.  The runner pins the simplex solver to the HiGHS simplex
 # (BeersTestMain.cpp); the second test runs the cases
-# against the Beers LP engine, without the two that check the built-in's
+# against the Beers LP engine, without the two that check the HiGHS simplex's
 # own re-solve ([highs_simplex_resolve]).  Each test has a working
 # directory of its own, since cases write files there by fixed names.
 # TestAuxiliarySolve.cpp and TestBeersObjectLpCalls.cpp construct

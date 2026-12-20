@@ -275,18 +275,18 @@ to the raw pick -- and on air04 raw branching needs 3-8k nodes against
 ~300 with the cleanup.
 
 The warm Beers LP cleanup lane (cost edits -> primal phase 2 from the
-previous vertex) lands there far more often than the native perturbed dual
-simplex of the HiGHS solver object: 42-50% of air04 calls vs 28-34% native,
-19% of ic97 calls vs 1.5%.  The native solver did not pick better vertices
+previous vertex) lands there far more often than the perturbed HiGHS
+simplex: 42-50% of air04 calls vs 28-34% on the HiGHS simplex,
+19% of ic97 calls vs 1.5%.  The HiGHS simplex did not pick better vertices
 by any per-call property a study of the air04 / ic97 node-count losers could
 find (mass, support, pick agreement); its random cost perturbation
-simply avoided that fallback more often (native unperturbed: air04 1630
+simply avoided that fallback more often (the HiGHS simplex unperturbed: air04 1630
 nodes).  Weighting the satisfied pairs 1.1 (default) removes the tie:
 all-zero calls drop to 13-15% on air04 and 0.1-0.2% on ic97, in both arms.
 
 Seeds 0-4, `-t 120` (ic97 `-t 600`), medians (nodes, B&B s):
 
-| instance | native w=1 | Beers LP w=1 | Beers LP w=1.1 | native w=1.1 |
+| instance | HiGHS simplex w=1 | Beers LP w=1 | Beers LP w=1.1 | HiGHS simplex w=1.1 |
 |---|---|---|---|---|
 | air04-0.100000 | 391, 11.7 | 1065, 17.2 | 167, 3.9 | 203, 4.2 |
 | air05-0.100000 | 671, 5.8 | 439, 4.8 | 207, 3.4 | 229, 3.3 |
@@ -297,9 +297,9 @@ Neutral within seed noise on enigma-0.5, 2AP05-1, general30-30-10-20-20-2,
 xuLarge1000-1, OR5x250-0.25_2.dat-50 and ex9_0_100.  Measured and rejected:
 lane perturbation variants (the form of the cleanup-lane study of the air05
 / eilB101 pathology at all sizes, no perturbation of zero-cost columns, dual
-method; [measured_negatives.md](measured_negatives.md#cleanup-lane-perturbation-modes)), the min-mass secondary objective (two variants), a native-like
+method; [measured_negatives.md](measured_negatives.md#cleanup-lane-perturbation-modes)), the min-mass secondary objective (two variants), a HiGHS-simplex-like
 (1+r_j)-weighted face objective and handing every engine optimum to the
-native solver: air04 801-1270 median nodes, none near native.
+HiGHS simplex: air04 801-1270 median nodes, none near the HiGHS simplex's.
 
 ### The weight is a trade; the default is 1.1
 
@@ -517,7 +517,7 @@ change the pick on 97-98 % of them; the lane does them at 0.4-0.5x the
 native cost per iteration.  That is why the floor for warm λ-cleanup
 solves is 5000: seed panel air05-0.5 nodes 1.16 with the gap 8.27 -> 7.90 %,
 cmflsp50 nodes 1.33, co-100's overlay incumbent kept on 5 / 5 seeds
-(measured where a solve past the count was finished by the built-in
+(measured where a solve past the count was finished by the HiGHS simplex
 simplex).
 
 In that configuration, on the huge LPs (nursesched-medium, s250r10,

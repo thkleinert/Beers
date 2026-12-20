@@ -153,22 +153,24 @@ a crash on `beers-v0.5.2` through a defect fixed since, 240 instances in
 all. Each test takes about 5 s on one core. On `beers-v0.5.2` all four tests
 fail, and every defect is caught by at least one instance:
 
-| defect (fixed in) | instances | arms that fail on 0.5.2 |
+| defect | instances | arms that fail on 0.5.2 |
 |---|---|---|
-| implied row-dual bounds read after the last pair is released (#380) | `bin00063`, `bin00092`, `feq00015` | all four |
-| a row pair's stored bound read in presolve probing after presolve moved the row (#383) | `ub00330`, `tall02578` | `mip-lp` |
-| simple probing on an equation substituting with a reset implied bound (#383) | `lb00822`, `ub02606`, `ub03019` | both `mip-lp` arms |
-| integral rounding of a complementarity row, ending in a violated pair (#383) | `mix00600`, `mix00674` | both `mip-lp` arms (`Solve error`, a crash) |
-| a root probe pass started inside a running one (#388) | `coup11061` | `mip-lp` (segmentation fault) |
-| a dual fixed at its margined bound, folded into the strong-duality rows (#382) | `lb00739`, `lb03442`, `ub03099`, `coup01004`, `feq00015` | all four |
-| strong-duality root rows appended to a presolved model whose matrix then turns row-wise (#395) | `lb01997`, `lb02104`, `mix10714` (segmentation fault), `ub02086`, `ub03936` (wrong `Infeasible`) | `lp-lp` |
-| a margined dual bound moved onto another column by a doubleton equation and fixed there, folded into the strong-duality row (#397) | `feq21487` | both literature arms |
+| implied row-dual bounds read after the last pair is released | `bin00063`, `bin00092`, `feq00015` | all four |
+| a row pair's stored bound read in presolve probing after presolve moved the row | `ub00330`, `tall02578` | `mip-lp` |
+| simple probing on an equation substituting with a reset implied bound | `lb00822`, `ub02606`, `ub03019` | both `mip-lp` arms |
+| integral rounding of a complementarity row, ending in a violated pair | `mix00600`, `mix00674` | both `mip-lp` arms (`Solve error`, a crash) |
+| a root probe pass started inside a running one | `coup11061` | `mip-lp` (segmentation fault) |
+| a dual fixed at its margined bound, folded into the strong-duality rows | `lb00739`, `lb03442`, `ub03099`, `coup01004`, `feq00015` | all four |
+| strong-duality root rows appended to a presolved model whose matrix then turns row-wise | `lb01997`, `lb02104`, `mix10714` (segmentation fault), `ub02086`, `ub03936` (wrong `Infeasible`) | `lp-lp` |
+| a margined dual bound moved onto another column by a doubleton equation and fixed there, folded into the strong-duality row | `feq21487` | both literature arms |
 
 `fix00009` (`mip-lp`, a wrong `Infeasible`) fails on 0.5.2 as well. The
 attribution comes from builds of `develop` after each of the fixes:
 an instance belongs to the fix after which it is first answered correctly.
 The two-sided `lp-lp` arms catch the classes that also reach the relaxed
-model (#380, #382 and #395) through the exact bound.
+model (the implied row-dual bounds, the dual fixed at its margined bound
+and the strong-duality root rows on a row-wise matrix) through the exact
+bound.
 
 ## The release panel
 

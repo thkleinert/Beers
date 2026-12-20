@@ -595,7 +595,7 @@ class DualSimplex {
   // reconciled at activation).
   uint64_t layoutVersion() const { return lp_.version(); }
   // Statuses of a checkpoint mapped onto the live rows by row id (rows
-  // appended since: basic; rows deleted since: dropped), native-style
+  // appended since: basic; rows deleted since: dropped), as LpBasisStatus
   // (kBasic, kLower, kUpper, kZero), for a cold start when activation fails.
   void checkpointBasis(const Checkpoint& cp, LpBasis& out) const;
   // Reduced cost of v recomputed from the logical duals of s (structural
@@ -911,8 +911,8 @@ class DualSimplex {
   // update column is long enough; long exact-update columns take a single
   // update + mark pass.  Inside a carried run of ordinary iterations posX_
   // is the only store of the basic values (x[head[r]] stale, written back
-  // by flushPositionX before anything else reads x), as the reference
-  // solver keeps its basic values by position.
+  // by flushPositionX before anything else reads x), as the HiGHS simplex
+  // keeps its basic values by position.
   // Setup / recompute.
   // Sizes every row-dimensioned member for the live LP (between
   // solves; scratch is reset, per-variable data of the structurals kept).
@@ -1591,7 +1591,7 @@ class DualSimplex {
   // checkpoint taken under another tolerance).
   void primalToleranceMoved();
   // The basic values, bounds, primal tolerances and costs by basis
-  // position (posX_[r] == x[head[r]] etc.), as the reference solver keeps
+  // position (posX_[r] == x[head[r]] etc.), as the HiGHS simplex keeps
   // its basic arrays, so the update loop and the infeasibility marks of
   // long update columns read contiguous position arrays instead of five
   // n + m arrays through head.  Inside a carried run posX_ is the only

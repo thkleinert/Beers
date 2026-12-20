@@ -67,7 +67,7 @@ metric):
 columns), and their pairs bring the cutoff-driven complementarity probe to
 every restarted root.  The tree after a restart depends on which optimal
 vertex the restarted root returns: on interKP-400-100-4-4 one seed solved in
-4 s and the others ran to the time limit (issue #87 holds the runs).  What separates
+4 s and the others ran to the time limit.  What separates
 the draws is the cutoff the probe gets at a restarted root, not the vertex.
 With a cutoff close to the optimum, the probe decides every side (all 401 on
 interKP-400-100-4-4) and the root closes the run.  The evidence is in

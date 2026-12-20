@@ -133,7 +133,7 @@ in the code).
 
 ## Frozen-base probing measurements
 
-Measured with a frozen-base rewind on the built-in simplex route
+Measured with a frozen-base rewind on the HiGHS simplex route
 (`bilevel_simplex_solver=highs`), which chains its solves warm and keeps no
 rewind.  The Beers LP route restores an engine checkpoint of the pass base
 before each forced side (`LpRelaxation::beersLpProbeCheckpoint` /
