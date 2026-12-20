@@ -1038,8 +1038,8 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
               }
           }
 
-        // Env knobs: the BEERS_*/HIGHS_*/PADM_* variables set for this run --
-        // diagnostics, test hooks and the run mode -- with their values.
+        // Env knobs: the BEERS_* variables set for this run -- diagnostics,
+        // test hooks and the run mode -- with their values.
         if (verbose)
           {
             std::vector<std::string> knobs;
@@ -1053,9 +1053,7 @@ Solver::print_config_banner(const Options& options, RelaxationMode relaxation,
               {
                 const std::string kv(*e);
                 const std::string name = kv.substr(0, kv.find('='));
-                if (name.rfind("BEERS_", 0) == 0 || name.rfind("HIGHS_", 0) == 0 ||
-                    name.rfind("PADM_", 0) == 0)
-                  knobs.push_back(kv);
+                if (name.rfind("BEERS_", 0) == 0) knobs.push_back(kv);
               }
             std::sort(knobs.begin(), knobs.end());
             if (knobs.empty())

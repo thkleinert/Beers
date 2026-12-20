@@ -100,7 +100,6 @@ for settings in accepted:
 assert os.path.isfile(model), "BEERS_WRITE_MODEL wrote no file"
 
 
-
 def result(out):
     """The report rows a name outside BEERS_* must leave unchanged."""
     rows = []

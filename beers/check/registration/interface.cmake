@@ -209,8 +209,9 @@ beers_test(NAME beers_unit_file_numbers COMMAND beers-test-file-numbers
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records
 # bound to their own object's fields, the environment check of a direct
-# Highs solve, the documentation table checked against the registry, and the command line
-# (sources in the banner, preset order, options files, usage errors).
+# Highs solve, the documentation table checked against the registry, and the
+# command line (sources in the banner, preset order, options files, usage
+# errors).
 beers_test_executable(beers-test-feature-controls TestFeatureControls.cpp)
 beers_test(NAME beers_unit_feature_controls_options
            COMMAND beers-test-feature-controls options)

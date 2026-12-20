@@ -20,6 +20,8 @@ CTest helper: the feature controls on the beers command line.
     later -P improve both on;
   * -o bilevel_verbose=on gives the verbose log, as -V does, and the later
     of the two settings wins;
+  * the verbose Env knobs row lists the BEERS_* variables of the run and no
+    other name;
   * the banner's Compl. cuts row shows the node cut frequency with node
     cuts on (off at 0);
   * an explicit `on` of a parallel control in a one-thread run is a usage
@@ -116,6 +118,13 @@ assert "[structure]" not in run(["-V", "-o", "bilevel_verbose=off"],
                                 verbose=False)
 assert "[structure]" in run(["-o", "bilevel_verbose=off", "-V"], verbose=False)
 assert "[structure]" not in run([], verbose=False)
+# The Env knobs row lists the BEERS_* variables only.
+out = run([], env={"HIGHS_COMPL_PROP": "0", "PADM_SOLVER_LOG": "1",
+                   "BEERS_NODE_HEUR_DRY_MAX": "8"})
+knobs = re.search(r"^  Env knobs +(.*)$", out, re.M)
+assert knobs, out
+assert knobs.group(1) == ("BEERS_DETERMINISTIC=1, BEERS_NODE_HEUR_DRY_MAX=8"), \
+    knobs.group(0)
 assert settings(run(["--option", "bilevel_lambda_probing=off",
                      "-o", "bilevel_lambda_probing=on"])) == ["all defaults"]
 

@@ -1597,7 +1597,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `mip_` spellings of the `bilevel_` options get the error of an unknown
   option, and `--highs-option`, `-Q` / `--padm-penalty` and `-P first` /
   `-P stationary` the usage error of an unknown flag or value; none of them
-  names a replacement.
+  names a replacement. Installed headers: `FeatureControl`
+  (`beers/lp_data/FeatureControlTable.h`) loses its `replaces` member, and
+  `beers/lp_data/RetiredEnvironment.h` is no longer installed. The verbose
+  `Env knobs` row lists the `BEERS_*` variables only.
 
 ### Fixed
 

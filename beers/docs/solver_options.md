@@ -495,7 +495,8 @@ The dependencies are declared in `FeatureControlTable.cpp`; every
 `bilevel_simplex_solver=beers-lp`.
 
 No control is overridden by instance analysis.
-The `Env knobs` row and `[config] features` expansion are verbose-only.
+The `Env knobs` row (the `BEERS_*` variables set for the run, with their
+values) and `[config] features` expansion are verbose-only.
 
 ### Normal and verbose reporting
 
@@ -652,7 +653,7 @@ Caveat: dual column bounds that are a model restriction ("some optimal
 dual complies") may be violated by a PADM dual, in which case the
 injection is safely rejected by the feasibility check.
 
-## `HIGHS_*` / `BEERS_*` environment variables (fork, `beers/bnb/`, `beers/presolve/`, `beers/lp_data/Highs.cpp`)
+## `BEERS_*` environment variables (fork, `beers/bnb/`, `beers/presolve/`, `beers/lp_data/Highs.cpp`)
 
 The diagnostics below are cached on first read (one value per process);
 `BEERS_BRANCH_LEVERAGE_FRAC` and `BEERS_LAMBDA_CLEANUP_NONCAND_W` are read
@@ -1064,10 +1065,8 @@ contains the reference point.
    cuts are already off.  It could not be
    ruled out **by reading** that a sub-MIP or restart path re-reads the phase.
 
-## The static strong-duality block and the retired flags `-R` and `-X`
+## The static strong-duality block
 
-The root SD block (`bilevel_sd_root_block`, default on) is the static
-strong-duality block that the retired flag `-R` selected in the measured
-code; `-R` and `-X` are rejected as invalid options.  The block beats the
-lazy SD separator that `-X` switched to, and the solver has no lazy SD
-separator ([measured_negatives.md](measured_negatives.md#the-lazy-strong-duality-separator)).
+The root SD block (`bilevel_sd_root_block`, default on) beats a lazy SD
+separator; the solver has none
+([measured_negatives.md](measured_negatives.md#the-lazy-strong-duality-separator)).

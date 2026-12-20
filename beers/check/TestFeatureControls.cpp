@@ -19,11 +19,11 @@
 //            among them), a malformed value and a value out of range with an
 //            error status (a solve error for the model); a well-formed value
 //            and a name outside BEERS_* (HBS_LAMBDA_PROBE, a foreign name)
-//            solve to the objective of the run without them; a refused second solve of one object leaves no
-//            solution (an LP keeps its basis); a refused presolve,
-//            postsolve and ray request keep the model status; inside an
-//            entry call that has passed its check, a solve does not check
-//            again.
+//            solve to the objective of the run without them; a refused
+//            second solve of one object leaves no solution (an LP keeps its
+//            basis); a refused presolve, postsolve and ray request keep the
+//            model status; inside an entry call that has passed its check, a
+//            solve does not check again.
 //   docs     every control has one row, with its type and default, in the
 //            feature-control table of solver_options.md, and that table
 //            names no other option.  Every other bilevel_* option has one

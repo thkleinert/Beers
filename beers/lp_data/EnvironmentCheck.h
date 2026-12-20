@@ -30,13 +30,14 @@ namespace beers {
                                   const char* value);
 
   /// The whole environment checked against the table of the BEERS_*
-  /// variables (env_settings.h): one line per variable whose value its kind does not accept, a number
-  /// out of its range included, and per BEERS_* name the table does not
-  /// know.  Empty when the environment is valid.  Each entry point calls it
-  /// before any solve and stops on a non-empty result: the executable's
-  /// main (exit status 1), Solver::solve (std::invalid_argument), and,
-  /// outside every other entry call, Highs::run, Highs::presolve,
-  /// Highs::postsolve and the solve of a ray request (kError).
+  /// variables (env_settings.h): one line per variable whose value its kind
+  /// does not accept, a number out of its range included, and per BEERS_*
+  /// name the table does not know.  Empty when the environment is valid.
+  /// Each entry point calls it before any solve and stops on a non-empty
+  /// result: the executable's main (exit status 1), Solver::solve
+  /// (std::invalid_argument), and, outside every other entry call,
+  /// Highs::run, Highs::presolve, Highs::postsolve and the solve of a ray
+  /// request (kError).
   std::string environment_error();
 
   /// One entry point's check of the environment, held for the entry call:

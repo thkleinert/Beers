@@ -1886,7 +1886,7 @@ columns are already presolve's cheapest reduction, so the change was not worth i
 
 ### Strong duality, cuts, and the root strong-duality block
 
-**Reduced-cost fixing cannot rescue a vacuous root strong-duality block (`bilevel_sd_root_block`, the block the retired flag `-R` named; the flag is rejected) — closed negative, structurally.** Of
+**Reduced-cost fixing cannot rescue a vacuous root strong-duality block (`bilevel_sd_root_block`) — closed negative, structurally.** Of
 the instances where the coverage gate refuses the block, the overwhelming majority are blocked
 by lower-level *equality*-row duals, which are created free (`[-inf, +inf]`). Reduced-cost
 fixing cannot reach them for two independent reasons: equality rows are never registered as
