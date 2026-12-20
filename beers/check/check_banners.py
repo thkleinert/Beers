@@ -200,6 +200,9 @@ def self_test(files, rows):
         return dict(files, **{path: files[path] + text})
 
     c_banner = "\n".join(split.BANNER)
+    # The "#" form, written out here and not through banner(): a check
+    # that wants one form for every language fails on these files.
+    hash_banner = "\n".join("#" + ln[2:] for ln in split.BANNER)
     highs_box = "\n".join(split.HIGHS_BOX)
     mutations = [
         ("a C++ file without the banner", "banner",
@@ -207,13 +210,12 @@ def self_test(files, rows):
         ("a C++ file with the banner below its description", "banner",
          edit(plain, c_banner + "\n", "// version\n" + c_banner + "\n")),
         ("a Python file without the banner", "banner",
-         edit(script, "\n".join(banner(script)) + "\n", "")),
+         edit(script, hash_banner + "\n", "")),
         ("a Python file with the banner above its #! line", "banner",
-         dict(files, **{script: "\n".join(banner(script)) + "\n"
-                        + files[script].replace(
-                            "\n".join(banner(script)) + "\n", "", 1)})),
+         dict(files, **{script: hash_banner + "\n" + files[script].replace(
+             hash_banner + "\n", "", 1)})),
         ("a CMake file with the C++ banner", "banner",
-         edit(build, "\n".join(banner(build)), c_banner)),
+         edit(build, hash_banner, c_banner)),
         ("the earlier one-line licence form", "banner",
          edit(plain, c_banner, "// Available under the MIT License; see "
               "LICENSE.")),
@@ -226,6 +228,9 @@ def self_test(files, rows):
         ("a second banner", "second", append(plain, "\n" + c_banner + "\n")),
         ("a HiGHS banner in a Beers file", "second",
          edit(plain, c_banner + "\n", c_banner + "\n" + highs_box + "\n")),
+        ("the HiGHS banner's title line in a Beers file", "second",
+         edit(plain, c_banner + "\n", c_banner + "\n" + split.HIGHS_BOX[2]
+              + "\n")),
         ("a leftover licence line", "second",
          append(plain, "// Available under the MIT License; see LICENSE.\n")),
         ("an @author tag in a C++ file", "author",
@@ -251,7 +256,7 @@ def self_test(files, rows):
         ("a portions file that drops its kept HiGHS banner", "derived",
          edit(boxed, highs_box + "\n", "")),
         ("an unmodified HiGHS file with the banner", "unmodified",
-         dict(files, **{unmod: "\n".join(banner(unmod)) + "\nx\n"})),
+         dict(files, **{unmod: hash_banner + "\nx\n"})),
     ]
     ok = True
     for what, rule, mutated in mutations:
