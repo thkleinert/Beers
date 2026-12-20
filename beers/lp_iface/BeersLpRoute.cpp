@@ -656,22 +656,19 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
   if (mode.work_left < kLpInf)
     engine_request.workLimit =
         std::max(0.0, mode.work_left) / kBeersLpTickScale;
-  // Root requests, a start from the slack basis and the first start after
-  // a decline whose native solve ended Optimal take the entry perturbation
-  // of the warm solves also on their cold entry.  Unperturbed, the dual
-  // ratio test lets the zero-cost multipliers of a KKT model enter on ties,
-  // and the vertex it returns carries several times the multiplier mass of
-  // the native solver's at the same objective (more violated pairs, other
-  // branching, larger trees).  Root re-solves continue the root LP's solve
-  // sequence: the first one after a load is a cold entry after the root's
-  // reduced-cost fixing and propagation, typically the largest re-solve of
-  // the root.  The start after a decline stands for the native optimum's
-  // basis followed by a warm solve of the next request's edits, which is
-  // perturbed.  The other starts from the native basis (the first solve of
-  // a workspace, of a probe copy, the tree's first node after the root)
-  // stay unperturbed, as do cold restores of the tree's own bases
-  // (Config::perturbColdSolves): they need few pivots and end at the
-  // native solver's vertex.
+  // Root requests and a cold start from the slack basis take the entry
+  // perturbation of the warm solves also on their cold entry.  Unperturbed,
+  // the dual ratio test lets the zero-cost multipliers of a KKT model enter
+  // on ties, and the vertex it returns carries more multiplier mass than
+  // the perturbed solve's at the same objective (more violated pairs,
+  // other branching, larger trees).  Root re-solves
+  // continue the root LP's solve sequence: the first one after a load is a
+  // cold entry after the root's reduced-cost fixing and propagation,
+  // typically the largest re-solve of the root.  Cold starts from the
+  // solver object's basis (the first solve of a workspace, of a probe copy,
+  // the tree's first node after the root, the first start after a decline,
+  // from the basis the declined attempt reached) stay unperturbed, as do
+  // cold restores of the tree's own bases (Config::perturbColdSolves).
   engine_request.perturbColdEntry =
       (cold && perturb_start) || (request.hints & kLpHintBilevelRoot) != 0;
   // The first start from a basis carried across a column or coefficient
@@ -732,9 +729,9 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
   live->setLogEpoch(log_epoch);
   live->setCostEpoch(cost_epoch);
   chargeEffort();
-  // The engine's own iteration cap (not the request's limit) goes to the
-  // native solver as a stall decline: the node route answers only the
-  // limits its caller set.
+  // The engine's own iteration cap (not the request's limit) becomes a
+  // stall decline (kStall), and the request is returned unanswered: the
+  // node route answers only the limits its caller set.
   if (res.status == beers::lp::Status::kIterationLimit && res.internalCap) {
     res.status = beers::lp::Status::kUnreliable;
     res.reason = beers::lp::Decline::kStall;
@@ -748,9 +745,10 @@ bool BeersLpRoutes::BeersLpRoute::solveOnce(
   if (res.recovery != beers::lp::Recovery::kNone)
     lpRouteTallyRecovered(int(res.recovery));
   lpRouteTallySmallPivotRestart(res.smallPivotRestart);
-  // Unbounded (primal phase 2 after cost edits or from a carried basis)
-  // and any other status the node route does not map go to the native
-  // solver, not to kError.
+  // Unbounded outside the cold route's and the auxiliary solves (primal
+  // phase 2 after cost edits or from a carried basis) and kNotSolved
+  // become a decline (kUnprovenUnbounded), and the request is returned
+  // unanswered, not as kError.
   if ((res.status == beers::lp::Status::kUnbounded && !mode.cold_solve &&
        !mode.aux_solve) ||
       res.status == beers::lp::Status::kNotSolved) {

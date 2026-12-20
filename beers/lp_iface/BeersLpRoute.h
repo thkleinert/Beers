@@ -156,8 +156,8 @@ struct BeersLpNodeStats {
   int64_t row_compaction_refactors = 0;
   // The probe route: solves marked kLpHintComplProbe: all,
   // engine-shaped, accepted, declined; engine pivots of the accepted ones;
-  // native starts among them; wall of the accepted ones and of the native
-  // ones (declined or not shaped: the whole call); accepted solves by
+  // native starts among them; wall of the accepted ones and of the others
+  // (declined or not shaped: the whole call); accepted solves by
   // engine status (0 optimal, 1 cutoff, 2 infeasible, 3 iteration / time
   // limit, 4 other).
   int64_t probe_solves = 0, probe_shaped = 0, probe_accepted = 0,
@@ -184,8 +184,9 @@ struct BeersLpNodeStats {
   // engine-shaped, accepted, declined; engine pivots of the accepted ones;
   // native starts among them; the declines by engine reason; the unshaped
   // ones by the first shape rule they fail (as for the root route); wall of
-  // the accepted ones and of the native ones (declined or not shaped: the
-  // whole call).  The strong-branching trials among them (kLpHintTrial):
+  // the accepted ones and of the solver object's own solves of the
+  // requests the route did not take (declined requests are not booked
+  // there).  The strong-branching trials among them (kLpHintTrial):
   // all, accepted, declined, engine pivots of the accepted ones.
   int64_t mip_solves = 0, mip_shaped = 0, mip_accepted = 0, mip_declined = 0;
   int64_t mip_iterations = 0, mip_native_starts = 0;
@@ -308,10 +309,12 @@ class BeersLpRoutes::BeersLpRoute {
            : attempt.mip  ? LpRouteClass::kMipTree
                           : LpRouteClass::kTree;
   }
-  // Before the native path of BeersLpRoutes::solve: true if the engine
-  // answered `result` (route kSpecialised).  Otherwise the live engine is
-  // abandoned (its basis goes to the solver object) and `attempt` says what
-  // the standard solve follows.  `work_stop` is the request's work limit and
+  // Before the solver object's own solve in BeersLpRoutes::solve: true if
+  // the engine answered `result` (route kSpecialised).  Otherwise the live
+  // engine is abandoned (its basis goes to the solver object) and `attempt`
+  // says whether the engine declined (the request is returned unanswered)
+  // or did not take it (the solver object's own solve follows).
+  // `work_stop` is the request's work limit and
   // deadline as a stop on the LP's effort (kLpInf: none).
   bool trySolve(const LpSolveRequest& request, LpCount iteration_limit,
                 double work_stop,
@@ -368,8 +371,8 @@ class BeersLpRoutes::BeersLpRoute {
     double work_left = kLpInf;
   };
   // Engine solve of a shaped request: true if the engine answered `result`;
-  // false with `attempted` = the declined pivots (the native solver
-  // continues from the engine's basis).
+  // false with `attempted` = the declined pivots (the request is returned
+  // unanswered; the solver object holds the basis the engine reached).
   bool solve(const LpSolveRequest& request, const SolveMode& mode,
              LpCount iteration_limit,
              std::chrono::steady_clock::time_point whole_start,

@@ -13,8 +13,10 @@ THIRD_PARTY_NOTICES_HiGHS.md).
 
 The HiGHS files that Beers carries unchanged, with a recorded patch or with
 the renames of beers/tools/rename-map.tsv are in third_party/highs/. The
-Beers source files derived from a whole HiGHS file are class F in
-beers/tools/split-manifest.tsv and name that HiGHS file in their header.
+Beers files derived from a HiGHS file, as a whole or in portions, name that
+HiGHS file in their header, followed by HiGHS's copyright notice, and are
+listed in third_party/highs/VENDORED.md ("Derived files"), which also lists
+the HiGHS files Beers uses unmodified outside third_party/highs/.
 
 IPX (third_party/highs/highs/ipm/ipx/) and BASICLU
 (third_party/highs/highs/ipm/basiclu/) are Copyright ERGO-Code and are

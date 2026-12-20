@@ -1,3 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+//
+// Portions derived from HiGHS 1.16.0 check/TestMipSolver.cpp; modified for Beers.
+// HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
+// see third_party/highs/LICENSE.txt.
+
 // Presolve and postsolve fixes for wrong results (upstream HiGHS #3234,
 // #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313).
 //

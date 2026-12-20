@@ -25,12 +25,14 @@
 #            a file of the vendored block becomes a file Beers owns: it
 #            moves as with a move row, manifest makes its row class F at
 #            the new path, records drops its patch record, and check wants
-#            the provenance line "// Forked from HiGHS 1.15.1 <upstream
-#            path>; modified for Beers." in its first lines (add it by hand).
-#            A commit that applies a fork row edits the forked file only by
-#            what the map's rows produce and the provenance line: the tool
-#            cannot check the fork step, a reviewer compares the forked file
-#            with the vendored one.
+#            the file to open with the licence notice of a derived file: the
+#            Beers banner, "// Derived from HiGHS 1.15.1 <upstream path>;
+#            modified for Beers.", HiGHS's copyright notice and the HiGHS
+#            banner the file carries (derived_head in standalone_split.py;
+#            add it by hand).  A commit that applies a fork row edits the
+#            forked file only by what the map's rows produce and that
+#            notice: the tool cannot check the fork step, a reviewer
+#            compares the forked file with the vendored one.
 #   dir      beers/forked/mip  beers/bnb
 #            a move row for every file below the directory, and every
 #            mention of the old directory follows
@@ -91,6 +93,19 @@
 #        git am -3 /tmp/carry/*.patch
 #      apply-to rewrites the file paths of each patch and the lines of its
 #      hunks.
+#   3. A class F file of the branch that still opens with the HiGHS banner
+#      and the line "// Forked from HiGHS 1.15.1 <upstream path>; modified
+#      for Beers." takes the notice of a derived file after the merge
+#      (check names the first line that differs, with the wanted text):
+#      replace those 8 lines by the 15 lines that
+#        python3 -c "import sys; sys.path.insert(0, 'beers/tools'); \
+#          import standalone_split as s; p, u = sys.argv[1:]; \
+#          print('\n'.join(s.derived_head(p, s.DERIVED % (s.F_RELEASE, u), \
+#          True)))" <Beers path> <upstream path>
+#      prints (the Beers banner, a blank comment line, "// Derived from
+#      HiGHS 1.15.1 <upstream path>; modified for Beers.", HiGHS's copyright
+#      notice, the HiGHS banner); the upstream path is the file's row in
+#      beers/tools/split-manifest.tsv.
 # A fix ported from upstream HiGHS goes the same way: names --apply-to
 # turns the paths of upstream's layout (highs/mip/X.cpp) into their
 # manifest destinations and applies the rows to the hunks; then git apply -3.
