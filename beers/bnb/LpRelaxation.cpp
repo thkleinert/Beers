@@ -338,13 +338,13 @@ void LpRelaxation::loadModel() {
   // re-derives presolved-space copies from orig_model_ in runMipPresolve, and
   // a sub-MIP must not use them at all (its incumbent is only a LOCAL bound).
   // Clearing is the safe direction: a sub-MIP that does not separate SD cuts
-  // is weaker, never wrong; submip_calls/submip_cuts counters detect the case.
+  // is weaker, never wrong.
   // (rationale + measurements: docs/presolve_raw_index_contract.md)
   lpmodel.bilevel_.clear();
   HighsInt num_col = lpmodel.num_col_;
   lpsolver.clearSolver();
   // HiGHS keeps the HighsLp as it is (names, the bilevel_ residue); passModel
-  // clears the incumbent model first, as clearModel did.
+  // clears the incumbent model first.
   lpsolver.passModel(std::move(lpmodel));
   colLbBuffer.resize(num_col);
   colUbBuffer.resize(num_col);

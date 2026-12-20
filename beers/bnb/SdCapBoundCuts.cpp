@@ -26,7 +26,8 @@ namespace bnb {
 
 namespace {
 // A column-space refusal disables this separator for the WHOLE solve, so it
-// must never be silent (debugging history: docs/sd_capacity_bound.md).
+// must never be silent (docs/sd_capacity_bound.md, "Why a column-space
+// refusal is reported").
 // Report once per process under the existing debug env -- atomic because
 // separation runs on several tree workers concurrently.
 void reportCapBoundRefusal(HighsInt model_num_col, HighsInt published_num_col) {
@@ -56,8 +57,9 @@ void SdCapBoundCuts::separateLpSolution(LpRelaxation& lpRelaxation,
   if (!mipsolver.mipdata_) return;
 
   // REFUSE rather than range-check. The links are raw column indices into
-  // the original KKT model and nothing remaps them, so any model whose
-  // column space may differ is off limits:
+  // the model that published them; only remapCapBoundLinks() carries them
+  // into another column space, so any other model whose column space may
+  // differ is off limits:
   //   * a sub-MIP solves a different (restricted) model entirely, and its
   //     incumbent is a LOCAL bound -- using it as Z would be unsound even
   //     if the indices happened to line up;
@@ -69,9 +71,9 @@ void SdCapBoundCuts::separateLpSolution(LpRelaxation& lpRelaxation,
   // space by remapCapBoundLinks() (presolve on), or they are still in the
   // publisher's space and the width must match exactly (presolve off).
   // NOTE: comparing model_ against orig_model_ does NOT work as a guard --
-  // Presolver::okSetInput repoints model_ at presolvedModel unconditionally
-  // (Presolver.cpp:299), even for a no-op presolve, so that test rejects
-  // every run and silently disables this separator.
+  // Presolver::okSetInput repoints model_ at presolvedModel unconditionally,
+  // even for a no-op presolve, so that test would reject every run and
+  // silently disable this separator.
   if (data.published_num_col < 0 ||
       mipsolver.model_->num_col_ != data.published_num_col) {
     reportCapBoundRefusal(mipsolver.model_->num_col_, data.published_num_col);
@@ -155,12 +157,12 @@ void SdCapBoundCuts::separateLpSolution(LpRelaxation& lpRelaxation,
     // and a previous emission may already be tighter.  The reachability
     // bound is only representative-valid, not globally valid; the min is
     // still sound because one optimal dual meets both bounds, the column
-    // bound and the C1.d pins at once (#182, docs/sd_capacity_bound.md,
+    // bound and the C1.d pins at once (docs/sd_capacity_bound.md,
     // "Joint validity of the representative dual bounds").  Step (iv) of
     // the capacity derivation needs every budget-row unit to be available
-    // to the gates, which is the budget-row condition of #181;
-    // gated_network::detect() enforces it since #183 (idle columns only
-    // with lb 0 and the budget row as their only LL row).  At the default
+    // to the gates; gated_network::detect() enforces that (idle columns
+    // only with lb 0, LL weight <= 0 and the budget row as their only LL
+    // row).  At the default
     // mip_lifting_for_probing=-1, the cut composed with HiGHS presolve and
     // restarts is proven for the reductions that the capacity-cut guard
     // leaves on, under the assumptions of docs/sd_capacity_bound.md,
