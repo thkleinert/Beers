@@ -64,7 +64,7 @@ class PairValuation {
   // every value read out of `colvalue` into that domain's column bounds, and
   // the row activity into its row bounds.  This is the complementarity
   // analogue of what stock HiGHS does to the integer branching point at
-  // `LpRelaxation.cpp:2043` ("for the fractionality we assume that LP
+  // `LpRelaxation::resolveLp` ("for the fractionality we assume that LP
   // bounds are not violated"): a node LP with Status::kUnscaledDualFeasible
   // returns a point that violates the node's own bounds, and measuring a
   // disjunction on such a point reports violations that no feasible point of

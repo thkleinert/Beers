@@ -139,12 +139,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `status_codes.hpp` | PADM exit codes. |
 | `time_traits.hpp` | Clock traits used by the time budgets. |
 
-> **Attribution.** All of `padm/` carries Martin Schmidt as `@author`, and
-> `padm_heuristic.cpp` returns `"(c) Martin Schmidt, Thomas Kleinert"` as its citation
-> string. He is credited in 20 files in this tree in total — `padm/` and much of `data/`,
-> including `instance_loader`, `model_builder` and the container types.
-> `AUTHORS` and `LICENSE.txt` name him with Thomas Kleinert and Henri Lefebvre;
-> `third_party/highs/AUTHORS` lists upstream's five authors.
+> **Authors.** The authors of Beers are listed in the top-level [`AUTHORS`](../AUTHORS) file.
 
 ## `c_api/` — the C interface
 

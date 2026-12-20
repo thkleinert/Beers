@@ -2619,7 +2619,7 @@ bool NodeSearch::closeOrRecoverUnbranched(NodeData& currnode,
   // Gated on inheuristic: only CLNS's effort clamp is meant to produce
   // this, but nothing STRUCTURALLY stops a kInterrupt reaching the tree's
   // own lpsolver -- root-LP racing installs a kCallbackSimplexInterrupt on
-  // it (LpRelaxation.cpp:2349) and a lane win leaves that status
+  // it (LpRelaxation::raceLp) and a lane win leaves that status
   // behind.  Closing a node as infeasible on a stale interrupt would
   // discard a subtree, so the tree search must never take this path.
   if (inheuristic && relaxation_->lastOutcome().interrupted) {
