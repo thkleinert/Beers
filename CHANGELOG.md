@@ -1391,6 +1391,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- `standalone_split.py names` settles a token row that both sides of an
+  open merge applied with the same new name (two branches carrying one
+  rename), where it refused a line of the branch spelling the old name;
+  the self-test's git configuration also colours the file names of `git
+  grep -l`, and an expectation covers a branch row outside a merge where
+  develop does not have the new name.
+
 - `standalone_split.py names` carries a branch across a develop merge that
   brings in lines spelling the old name of a token row the branch added and
   applied itself: while the merge is open or committed, such a row counts

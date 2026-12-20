@@ -2133,7 +2133,9 @@ def committed_tokens(root):
         in its own commits, and names carries over the old name that the
         other side's lines bring in.  The other side cannot know the
         branch's new name, so a new name there is another thing, and the
-        row stays checked.
+        row stays checked;
+      * in such a merge, the rows that both sides' committed maps hold with
+        the same new name: both have applied one rename.
     Every other row is checked.  Without origin/develop (a shallow clone)
     only the second kind can count."""
     out = set()
@@ -2148,6 +2150,13 @@ def committed_tokens(root):
         return out
     rows = {o: nf for o, nf in token_rows_at(root, side).items()
             if o not in out}
+    # The other side applied the same row (two branches carrying one
+    # rename): it is settled, as it is once the merge is committed.
+    theirs = token_rows_at(root, other)
+    same = {o for o, nf in rows.items()
+            if o in theirs and theirs[o][0] == nf[0]}
+    out |= same
+    rows = {o: nf for o, nf in rows.items() if o not in same}
     applied = set(rows) - spelled_at(
         root, side, {o: nf[1] for o, nf in rows.items()})
     news = {rows[o][0]: rows[o][1] for o in applied}
@@ -2567,7 +2576,8 @@ SELFTEST_GITCONFIG = (
     "\trenames = copies\n"
     "[status]\n\tshort = true\n\tbranch = true\n"
     "[log]\n\tdecorate = full\n\tshowSignature = false\n"
-    "[pager]\n\tgrep = true\n")
+    "[pager]\n\tgrep = true\n"
+    "[color \"grep\"]\n\tfilename = red\n")
 SELFTEST_ENV = ("HOME", "XDG_CONFIG_HOME", "GIT_CONFIG_GLOBAL", "LANG",
                 "LC_ALL", "LANGUAGE")
 
@@ -3275,6 +3285,40 @@ def self_test():
         code, out = run("names", "--check")
         expect("outside a merge a branch row is checked: " + out,
                code == 2 and "would merge" in out)
+        # The same outside a merge where develop does not have the new name
+        # (only the guard on a merge refuses it).
+        run_git(root, "checkout", "-q", "-f", "feature-merging")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "dev")
+        put("beers/c/G.cpp", "OldTok g;\n")
+        run_git(root, "add", ".")
+        code, out = run("names", "--check")
+        expect("outside a merge a branch row is checked, develop without "
+               "the new name: " + out, code == 2 and "would merge" in out)
+        run_git(root, "reset", "-q", "--hard")
+        # Two branches carrying one rename: develop applied the same row; a
+        # line of the branch that spells the old name is carried over while
+        # the merge is still open.
+        run_git(root, "checkout", "-q", "-f", "dev")
+        gitc("checkout", "-q", "-b", "dev-same", "dev~1")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+        run("names")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "develop applies the row")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "HEAD")
+        gitc("checkout", "-q", "-b", "feature-same", "dev~1")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+        run("names")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "the branch applies the same row")
+        put("beers/c/F.cpp", "OldTok f;\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "a line with the old name")
+        gitc("merge", "-q", "--no-commit", "--no-ff", "dev-same")
+        code, out = run("names")
+        expect("a row both sides applied is settled while the merge is "
+               "open: " + out,
+               code == 0 and text("beers/c/F.cpp") == "NewTok f;\n")
+        gitc("reset", "-q", "--hard")
         run_git(root, "checkout", "-q", "-f", "dev")
         # What spelled_at counts as a spelling of an old name.
         put("beers/s/S.cpp", 'const char* s = "OldA"; const char* t = "OldD";\n'
