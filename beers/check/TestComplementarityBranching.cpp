@@ -510,9 +510,7 @@ namespace {
 using namespace compl_test_models;
 
 // These cases exercise pair BRANCHING, so the solve must branch: node cuts
-// only, no root cuts (the cut defaults of the pair API before the cut
-// options became the bilevel driver's, root on and node off, which close
-// these small models at the root).
+// only, no root cuts (root cuts close these small models at the root).
 void branchWithNodeCuts(Highs& h) {
   REQUIRE(h.setOptionValue("bilevel_compl_root_cuts", false) ==
           HighsStatus::kOk);

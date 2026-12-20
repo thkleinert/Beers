@@ -618,8 +618,7 @@ void NodeQueue::setSharedTally(SharedTally* tally) {
 
 bool NodeQueue::selfCheckFromEnv() {
   static const bool on = [] {
-    // The shared word parser: off/false/no/0 leave the check off (the old
-    // first-character test turned it on for every word but "0...").
+    // The shared word parser: off/false/no/0 leave the check off.
     return beers::util::beers_env_on("BEERS_NODE_STACK_CHECK", false);
   }();
   return on;

@@ -7,8 +7,7 @@
 ///         compute the true bilevel optimum by brute force, and assert the
 ///         real B&C solver reproduces that exact optimum both with
 ///           (a) the DEFAULT config (root-aggregated SD block,
-///               complementarity kept) -- this arm used to switch on the
-///               lazy SD separator, deleted in 2026-09, and
+///               complementarity kept), and
 ///           (b) bilevel_sd_exact_row=on (persistent exact SD rows, leader
 ///               binarized, complementarity kept next to them).
 ///
@@ -214,16 +213,13 @@ main(int argc, char** argv)
               feasible_count, 1 << n, brute_opt);
 
   // (a) default config: root-aggregated SD block -- bound-consistent, not
-  // necessarily proven optimal on every run.  The env string is empty because
-  // the switch this arm used to set was deleted with the lazy SD separator
-  // in 2026-09.
+  // necessarily proven optimal on every run.  The env string is empty: the
+  // default config sets nothing.
   //
   // NOT distinct coverage from (b): bilevel_sd_exact_row defaults to on and (b)
   // asserts it fires on these same stems, so (a) takes the identical
-  // SD-exact path, binarizing the leader next to the pairs.  It
-  // was equally redundant before the deletion (switching the separator on
-  // did not suppress SD-exact either).  Arm (c) is the pair model
-  // without the exact rows.
+  // SD-exact path, binarizing the leader next to the pairs.  Arm (c) is the
+  // pair model without the exact rows.
   check_bnb_config(bnb_bin, stem, "",
                     "default", brute_opt, /*require_optimal=*/false);
 

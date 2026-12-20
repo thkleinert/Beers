@@ -92,7 +92,7 @@ class ComplementarityCuts : public HighsSeparator {
   std::vector<double> bi_row_s_, bi_row_l_;
   std::vector<double> cut_coeff_, row_inv_t_;
 
-  // Per-call context shared by the extracted phases of separateLpSolution,
+  // Per-call context shared by the phases of separateLpSolution,
   // one built cut variant and one node-cut candidate; all defined in the .cpp.
   struct SepCtx;
   struct BuiltCut;

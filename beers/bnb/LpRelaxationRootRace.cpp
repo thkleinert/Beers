@@ -46,14 +46,14 @@
 // ---------------------------------------------------------------------------
 // Root LP racing (docs/root_lp_racing.md)
 //
-// Measured 2026-09-23 on the ten heaviest-root curated instances: no single
+// Measured on the ten heaviest-root curated instances: no single
 // algorithm wins even half of them, with 2-10x margins.  The race picks the
 // winner per instance without a rule.  Only the main MIP's FIRST basis-less
 // root solve races (node LPs and re-solves are warm dual simplex); the
 // bilevel gate keeps the plain-MIP path byte-identical; j = 1 never enters
-// this code, so -j 1 behaviour is today's.
+// this code, so -j 1 behaviour is unaffected.
 //
-// Static grace period (user decision 2026-09-23): the extra lanes start only
+// Static grace period: the extra lanes start only
 // after dual simplex has run kRootRaceGraceSecs (1.0) without finishing.  On the curated set ~400 of 434 root LPs finish inside
 // it and pay nothing; the heavy ones lose at most the grace.  Wall-clock
 // based, hence nondeterministic; to be moved to ticks later.

@@ -39,7 +39,7 @@ beers_instance_test(beers_bmilplib_110_10_tl "benchmark-mixed-integer/bmilplib_1
 beers_instance_test(beers_bmilplib_410_8_tl  "benchmark-mixed-integer/bmilplib_410_8"  15)
 
 # Regression net for the complementarity-aware presolve + B&B completeness
-# fixes: instances that were silently wrong before the guards.
+# fixes: instances that are silently wrong without the guards.
 beers_instance_test(beers_miblp_20_20_50_0110_15_5 "benchmark-pure-integer/miblp_20_20_50_0110_15_5" 30)
 beers_instance_test(beers_general20-20-20-20-20-2  "benchmark-interdiction/general20-20-20-20-20-2"  30)
 beers_instance_test(beers_general20-20-10-20-20-4  "benchmark-interdiction/general20-20-10-20-20-4"  60)

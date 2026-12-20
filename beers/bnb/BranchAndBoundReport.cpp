@@ -366,7 +366,7 @@ if (!submip && beers::util::beers_env_on("BEERS_FACE_CANON_STATS", false)) {
                  fs.lp.fail_obj, fs.lp.seconds, fs.lp.setup_seconds,
                  fs.lp.rebuilds, fs.used, fs.resolved, fs.incumbents,
                  fs.prunes, fs.fallback, fs.lp.ticks, fs.lp.dd_nonbasic);
-  // The face lane's anatomy (the PR #49 node-LP engine's face route).
+  // The face lane's anatomy (LpRelaxation::faceCanonicalPoint's face LP).
   if (fs.lp.calls > 0) {
     const LpRelaxation::FaceCanonStats& l = fs.lp;
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
@@ -382,8 +382,8 @@ if (!submip && beers::util::beers_env_on("BEERS_FACE_CANON_STATS", false)) {
                  l.node_starts, l.node_start_iters, l.node_start_offs);
   }
 }
-// Gated like every other diagnostic in cleanupSolve(): now that the feature
-// is default-ON this would otherwise write to stdout on every solve of a
+// Gated like every other diagnostic in cleanupSolve(): the feature is
+// default-ON, so this would otherwise write to stdout on every solve of a
 // pair-carrying model, ignoring output_flag/log_options -- a behaviour
 // change for library consumers and for anything parsing solver output.
 if (!submip && options_mip_->output_flag &&

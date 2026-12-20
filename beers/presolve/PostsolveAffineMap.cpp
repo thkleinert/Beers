@@ -247,7 +247,7 @@ bool PostsolveStack::buildAffinePrimalMap(
     if (rec.col < 0) continue;
     if (!needed.count(rec.col) && !(rec.col2 >= 0 && needed.count(rec.col2)))
       continue;
-    // PRE-MERGE-TRANSFORM GUARD (review finding C1): a record processed
+    // PRE-MERGE-TRANSFORM GUARD: a record processed
     // here AFTER a DuplicateColumn entry was captured redefines one of the
     // pair's members BEFORE the merge in presolve time -- the captured
     // z = col + scale*dup is then an identity over the TRANSFORMED

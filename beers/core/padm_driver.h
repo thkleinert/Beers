@@ -87,7 +87,7 @@ namespace beers
       // Impose the certified integrality on PADM's 1st block, so the
       // alternation produces integer-feasible linking vars natively instead
       // of fractional points the injection gate discards.  DEFAULT, no knob.
-      // (decision record 2026-08-04 + rationale: docs/heuristics.md)
+      // (rationale: docs/heuristics.md, "PADM 1st-block integrality")
       void
       apply_padm_integrality(PadmProblem& p) const;
 
@@ -103,10 +103,11 @@ namespace beers
       //   * FINITE upper bounds -- derive_and_apply_lambda_bounds' closed
       //     form,
       //     and enable_sd_exact_mode's oracle column bound.
-      //     (The stationarity-FBBT ubs -- C3 -- are now committed inside
-      //     Presolver, on the PRESOLVED model, so model_ no longer carries
-      //     them and this copy does not see them; step 4 of the presolve
-      //     rework maps presolved boxes back for every heuristic.)
+      //     (The stationarity-FBBT ubs -- C3 -- are committed inside
+      //     Presolver, on the PRESOLVED model, so model_ does not carry
+      //     them and this copy does not see them; the effective KKT bounds
+      //     (KktHeuristics::adopt_effective_bounds) carry the presolved
+      //     boxes back for every heuristic.)
       // Each says the model keeps ONE dual representative; a PADM candidate
       // carrying a discarded one is rejected at the user-solution gate on a
       // dual bound violation.  The repair LP can sometimes rebuild it, but

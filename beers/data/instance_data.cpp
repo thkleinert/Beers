@@ -63,8 +63,8 @@ InstanceData::zero_sum_interdiction_certificate() const
         // but the leader's objective omits would pass while breaking
         // proportionality outright (there the leader is indifferent to part
         // of what the follower maximizes, which is not a zero-sum game).
-        // This matters more than when it only drove a printed line: the
-        // certificate now gates enable_sd_exact_mode().
+        // This matters beyond the printed line: the certificate gates
+        // enable_sd_exact_mode().
         if (cert.zero_sum)
           {
             std::set<Index> du_support;
@@ -119,8 +119,8 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
                         bool budget_polytope_integral) const
       {
         // Diagnostic-only: coupling stats + the interdiction detector.  The
-        // dimensions moved to report_dimensions (printed at load time), so
-        // this whole method is now -V material.
+        // dimensions are report_dimensions' (printed at load time), so this
+        // whole method is -V material.
         (void)ul_relaxed;
         (void)ll_relaxed;
         if (!beers_verbose()) return;

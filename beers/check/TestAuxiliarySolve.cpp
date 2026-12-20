@@ -1,10 +1,10 @@
 // Auxiliary LP solves inside a multi-threaded outer solve.
 //
 // Highs::run() refuses an instance whose `threads` option is neither 0 nor
-// the size of the scheduler the calling thread belongs to.  A threads=1
-// auxiliary LP therefore ran at -j 1 and failed silently on every call at
-// -j >= 2 (the lambda-cleanup LP and the SD root aggregation probe).
-// Every auxiliary LP now runs on the solver-neutral LP interface with
+// the size of the scheduler the calling thread belongs to.  A hard-coded
+// threads=1 auxiliary LP would run at -j 1 and fail silently on every call
+// at -j >= 2 (the lambda-cleanup LP and the SD root aggregation probe).
+// Every auxiliary LP runs on the solver-neutral LP interface with
 // LpSettings::threads = LpThreads::kSerial, which the solver object applies
 // at each solve as threads = auxiliarySolveThreads(), parallel = off.  It
 // must succeed on every kind of thread an auxiliary solve can run on: the
@@ -132,7 +132,7 @@ TEST_CASE("AuxiliarySolveThreads", "[parallel]") {
   }
 
   // A fresh thread, which belongs to no scheduler: threads=1 gives it a
-  // private one-thread executor, as before the fix.
+  // private one-thread executor.
   {
     AuxOutcome out;
     std::thread t([&]() { out = solveSerialAux(); });

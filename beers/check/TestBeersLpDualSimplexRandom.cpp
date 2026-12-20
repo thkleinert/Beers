@@ -414,7 +414,7 @@ void testRandomSeed(uint32_t seed, int trials, RandomStats& st) {
   }
 }
 
-// M4d item 2: cold restores of a basis from ANOTHER node (pinned columns
+// Cold restores of a basis from ANOTHER node (pinned columns
 // released, the tree's dual-infeasible starts) under each dual phase-1
 // mode (0 shifts, 1 artificial bounds, 2 auxiliary problem, 3 adaptive), with random
 // cutoffs and iteration limits (the limit state must export a valid bound
@@ -528,10 +528,10 @@ void testPhase1Restores() {
 }
 
 // Default: 160 trials of one seed (ctest).  BEERS_TEST_LP_FUZZ=1: 2000 trials of
-// each of the seeds 1..6 (the review's fuzz); BEERS_TEST_LP_FUZZ_TRIALS and
+// each of the seeds 1..6 (the long fuzz); BEERS_TEST_LP_FUZZ_TRIALS and
 // BEERS_TEST_LP_FUZZ_SEEDS (comma list) override.
-// M4: blocked DSE weight seeding equals unit-BTRAN seeding, and a cold
-// restore through eta exchanges (C1) answers like a refactor restore.
+// Blocked DSE weight seeding equals unit-BTRAN seeding, and a cold
+// restore through eta exchanges answers like a refactor restore.
 void testSeedAndExchange() {
   std::mt19937 rng(4242);
   std::uniform_real_distribution<double> U(0, 1);
@@ -740,7 +740,7 @@ void testExportRowwiseBitwise() {
 }
 
 // The tie-ladder gate (tiePerturbedMinInfeas).  Engine a gates every
-// entry-perturbed solve (threshold 1), engine b never (0, the old ladder);
+// entry-perturbed solve (threshold 1), engine b never (0, ungated);
 // same LPs, same edits.  The gate must fire on a and never on b, and the
 // two must agree on every outcome (status; objectives when both Optimal).
 void testTieLadderGate() {

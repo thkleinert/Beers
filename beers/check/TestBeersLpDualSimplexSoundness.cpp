@@ -7,7 +7,7 @@
 
 namespace beers_lp_dual_simplex_test {
 
-// M2-review HIGH 1: a genuine small entry on an unbounded column must not be
+// A genuine small entry on an unbounded column must not be
 // dropped from the Farkas check as noise.  Columns x0 in [0,1], x1 in
 // [0,inf) (coefficients times colScale), x2 free; rows
 //   x0 + x1 - x2 = b,   -(1-eps) x1 + x2 = 0.
@@ -264,7 +264,7 @@ void testLargeCostVerification() {
             << " drift=" << drift << " other_declines=" << otherDeclines << " kkt_bad=" << kktBad << '\n';
 }
 
-// M2-review HIGH 2: primal cleanup after shift removal returns "primal
+// Primal cleanup after shift removal returns "primal
 // infeasibility appeared" (forced by the fault hook) with dual
 // infeasibilities left.  The engine must repair them before resuming; it
 // may never return Optimal with |d_j| > tolD.
@@ -311,7 +311,7 @@ void testPrimalCleanupFault() {
   }
 }
 
-// M4d item 2: the same releases under dual phase 1 (artificial bounds,
+// The same releases under dual phase 1 (artificial bounds,
 // auxiliary problem): Optimal without any primal cleanup, KKT-clean.
 void testPhase1Release() {
   for (int mode : {1, 2}) {
@@ -620,7 +620,7 @@ void testPerturbFreeAbort() {
   }
 }
 
-// M2-review MED 5: the Harris group handed to the wrong-sign cleanup must
+// The Harris group handed to the wrong-sign cleanup must
 // contain the members with r_j < t (they turn wrong-signed by the step),
 // not the ones with r_j > t.  Three AtLower candidates, all in the Harris
 // group; the largest |ahat| (j=1, r=2e-8) enters with t = 2e-8, j=0
@@ -862,9 +862,9 @@ void testFarkasHooks() {
   }
 }
 
-// Proposed test 2 (tolerance edges): min x1 + x2, a x1 + a x2 >= 2 a cu +
+// Tolerance edges: min x1 + x2, a x1 + a x2 >= 2 a cu +
 // delta, x in [0, cu], at coefficient scale a in {1, 1e6, 1e-6}.  The
-// infeasibility rule is the native solver's absolute one (since 2026-11-15):
+// infeasibility rule is the native solver's absolute one:
 // a claim needs a leaving variable violated by more than tolP = 1e-7 (its
 // original units) with no ratio-test candidate, and a ray whose gap exceeds
 // tolP as well and is resolved beyond rounding (the rounding bound of the
@@ -1572,7 +1572,7 @@ void testFarkasWithinTolerance() {
             << " unproven(certified rule)=" << unproven << '\n';
 }
 
-// Proposed test 3 (tight cutoff with cost shifts).  Part A: min -x0 + c z,
+// Tight cutoff with cost shifts.  Part A: min -x0 + c z,
 // x0 in [0,5] with row x0 <= 10, z in [0, 1e6] with c = -5e-8 (a wrong-sign
 // reduced cost within tolD on a range of 1e6): the incremental objective
 // -5 exceeds a cutoff of -5.02 but L(y) = -5.05 does not, so no Cutoff;

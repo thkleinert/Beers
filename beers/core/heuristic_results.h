@@ -108,8 +108,7 @@ namespace beers { namespace core {
       // ---- the heuristics report (solving report, -V) ----------------------
       // One tally per engine row (the internal row tag, e.g. "padm-root";
       // the display name is set when the report prints), in the order the
-      // rows first ran, cumulative over the solve: what the heuristic
-      // ledger of issue #461 will need.  Each engine books its own runs
+      // rows first ran, cumulative over the solve.  Each engine books its own runs
       // where it records its table row; nothing reads the tallies but the
       // report.  Under heur_progress_mutex_, as heur_results_.
       using Tally = MipHeuristicTally;

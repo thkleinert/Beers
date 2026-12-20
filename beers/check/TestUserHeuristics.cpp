@@ -921,7 +921,7 @@ namespace
                   }
               }
             // follower columns whose published (effective) box is tighter
-            // than the instance's: where the old service could go wrong
+            // than the instance's: where a service reading the instance box could go wrong
             int tighter = 0;
             if (ctx.has_valid_bounds())
               for (int j = 0; j < ctx.num_follower(); ++j)

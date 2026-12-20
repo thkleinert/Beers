@@ -1,6 +1,6 @@
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  Unit tests pinning lower-level-presolve conventions (spec section 6,
+/// @brief  Unit tests pinning lower-level-presolve conventions (ll_presolve_spec.md, section 6,
 ///         test 1 -- "pin it with a unit test, do not assume").  Two case
 ///         tables, selected by argv: the duality-fixing SIGN CONVENTION
 ///         (default), the C1.e empty-D rule (--emptyd), and four
@@ -8,9 +8,9 @@
 ///          synth_domb   -- C1.d dominated bounds (both sides, controls,
 ///                          apply_dominated commits, dual-column arithmetic);
 ///          synth_forced -- C1.b forced-row '=' flip beside a dead row;
-///          synth_c3     -- the dual block C3 USED to tighten: no front-end
-///                          writer clamps lambda_R1 or the fixed-side mu
-///                          (fast0507 class) any more; elastic gated off;
+///          synth_c3     -- the dual block C3 tightens in Presolver: no
+///                          front-end writer clamps lambda_R1 or the
+///                          fixed-side mu (fast0507 class); elastic gated off;
 ///          synth_ulpre  -- ULPresolve leader FBBT + pure-leader dual fix;
 ///          synth_intbound_fbbt -- ULPresolve rounding of integer leaders.
 ///
@@ -259,7 +259,7 @@ namespace
   // dual-column assertions: the presolve's three dual-side passes onto the
   // facts table in their build order (no closed form, so no validity
   // stamp), then HPR + the dual block created from the table.  (C3, the
-  // stationarity FBBT that used to sit between the two, is Presolver's.)
+  // stationarity FBBT, is Presolver's and does not run here.)
   int build_kkt(Highs& model, InstanceDataT& data, LLPresolveT& pre,
                 bool run_apply_dominated)
   {
@@ -393,7 +393,7 @@ namespace
     return 0;
   }
 
-  // ---- synth_c3: what the front end no longer commits ---------------------
+  // ---- synth_c3: what the front end does not commit -----------------------
   // Layout: X=0 ([0,1]); YF=1 FREE (no bounds -> owns NO mu columns);
   // YB=2 ([0,5]).  R1 = 0: X + YF <= 3; R2 = 1: YB <= 4.  dl (internal MAX
   // convention) = +2 for YF, -2 for YB.  The elastic chain is gated OFF
@@ -401,9 +401,9 @@ namespace
   //   - YB (aux +2, coefficient +1) duality-fixes at lb 0; R2 then has max
   //     activity 0 < 4 -> dead.
   //   - YF's stationarity is  lambda_R1 = dl(YF) = 2  EXACTLY (a free
-  //     column contributes no mu).  The front end's C3 used to commit
-  //     ub(lambda_R1) = 2 + 3e-9; that FBBT now runs inside Presolver (on
-  //     pair members only), so the built model must carry +inf here.
+  //     column contributes no mu).  C3's FBBT runs inside Presolver (on
+  //     pair members only), not in the front end, so the built model must
+  //     carry +inf here.
   //   - The FIXED-side mu of YB (mu_lb: it fixed at lb) must stay
   //     free-ranged -- committing it is the fast0507 wrong-infeasible bug
   //     class.  No front-end writer touches it, and in Presolver it is not

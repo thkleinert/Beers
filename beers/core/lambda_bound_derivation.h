@@ -36,7 +36,7 @@
 ///           * the lambda_lb_j column exists.
 ///         Per-row guards, not per-family verdicts.
 ///
-///         JOINT VALIDITY (#182).  The step that lowers lambda_r and
+///         JOINT VALIDITY.  The step that lowers lambda_r and
 ///         lambda_lb_j applies to EVERY optimal dual and only lowers duals,
 ///         so it composes with any other upper bound that some optimal dual
 ///         meets: start from that dual, then lower.  Several rows on the same

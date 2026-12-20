@@ -72,7 +72,8 @@ namespace beers
     //
     // needs_binary_linking(): the bound is one of several representative
     // bounds on the same model, and their joint validity is proven for the
-    // class of the exact strong-duality rows (#182).  Its use on a pair
+    // class of the exact strong-duality rows (docs/sd_capacity_bound.md,
+    // "Joint validity of the representative dual bounds").  Its use on a pair
     // model with a continuous leader is not audited.
     // -------------------------------------------------------------------
     class ReachabilityBoundProvider : public DualBoundProvider

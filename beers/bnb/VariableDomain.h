@@ -417,7 +417,7 @@ class VariableDomain {
   // The stack-position slot recording where this change's bound currently
   // comes from.  The ONE place the (isRow x boundtype) dispatch for stack
   // bookkeeping lives -- the setDomainChangeStack/backtrack loops must not
-  // re-open-code it (they used to, four times).  Bound APPLICATION
+  // re-open-code it.  Bound APPLICATION
   // dispatches separately, via changeBound -> changeRowBound.
   HighsInt& posSlot(const DomainChange& c) {
     return c.boundtype == HighsBoundType::kLower ? lowerPosRef(c)
@@ -912,7 +912,7 @@ class VariableDomain {
   // model row and cut propagate() has scanned (getPropWork books a scanned
   // row as one unit whatever its length), with every complementarity pair
   // examined weighted as kScanWorkPerPair entries (a pair examination costs
-  // ~7 entry scans: a fit of the probe's phase wall on 12 cells, 2026-11-15,
+  // ~7 entry scans: a fit of the probe's phase wall on 12 cells,
   // 53 vs 7.9 ns).  The lambda-probe's gates count it.
   static constexpr int64_t kScanWorkPerPair = 7;
   int64_t getScanWork() const {

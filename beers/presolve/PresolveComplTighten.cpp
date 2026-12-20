@@ -296,10 +296,10 @@ void Presolver::pinRowActive(HighsInt row, double bound_val, bool at_upper) {
 // Live row scale (max abs coefficient of the row's CURRENT nonzero set),
 // needed to margin the certificates the same way VariableDomain::
 // propagateComplementarity margins its node-level row-pair certificates
-// (docs/propagation_hardening.md item 1).  Recomputed here because presolve
-// rewrites rows as it runs.  Caching per row (in the caller-owned
-// rowScaleCache) is safe within one tighten call: every fixing committed
-// there is bound-only, so a surviving row keeps its coefficients, and
+// (docs/propagation_hardening.md, "Audit findings", item 1).  Recomputed
+// here because presolve rewrites rows as it runs.  Caching per row (in the
+// caller-owned rowScaleCache) is safe within one tighten call: every fixing
+// committed there is bound-only, so a surviving row keeps its coefficients, and
 // deleted rows are skipped by the rowDeleted checks at every call site
 // before this helper is consulted.  Returns the margin
 // eps * max(1, 10 * row_scale).
@@ -328,8 +328,8 @@ double Presolver::complCertMargin(
 // firing to the scratch pass for the dry-out latch.
 //
 // NOTE on the scratch floor (`lb = max(lb, scratch.lb[col])` below): it is
-// deliberately left UNMARGINED -- and as of 2026-09-21 that is a MEASURED
-// decision, not just a modelling one.  scratch.lb/ub are the result of
+// deliberately left UNMARGINED -- and that is a MEASURED decision, not
+// just a modelling one.  scratch.lb/ub are the result of
 // multi-round chained propagation through DIFFERENT rows, a recurrence with
 // no fixpoint and no defensible per-round error bound; everything else in
 // complementarityBoundTighten reads a SINGLE row's activity or one-hop
@@ -338,7 +338,8 @@ double Presolver::complCertMargin(
 // col-slack-zero commits on the curated set (their decisive residual is
 // exactly 0.0 and the minimum margin is 10x the rule's eps), while flipping
 // nothing else -- it would delete the dominant rule, not harden it.
-// (measured amplification: docs/propagation_hardening.md)
+// (measured amplification: docs/propagation_hardening.md, "Scratch-floor
+// margin")
 void Presolver::complFreshImpliedBounds(
     HighsInt col, const ComplScratchBounds& scratch,
     std::unordered_map<HighsInt, double>& rowScaleCache, double& lb,
@@ -651,9 +652,9 @@ Presolver::Result Presolver::complementarityBoundTighten(
   // Every fixing shrinks a hard bound, which strengthens the residual bounds
   // of the remaining pairs -- hence the fixpoint loop.
   //
-  // Scratch-fixpoint upgrade (spec component C2): before the pair-rule
+  // Scratch fixpoint (spec component C2): before the pair-rule
   // fixpoint each call runs K rounds (BEERS_COMPL_FBBT_ROUNDS, default 2,
-  // 0 = old behaviour) of plain row-based interval tightening over SCRATCH
+  // 0 = no scratch rounds) of plain row-based interval tightening over SCRATCH
   // copies of the hard bounds, to see through *member* columns (whose implied
   // bounds are never recorded).  Scratch bounds are valid inequalities for
   // every feasible point of the relaxation -- exactly the strength the pair
@@ -664,7 +665,8 @@ Presolver::Result Presolver::complementarityBoundTighten(
   // folded back into the scratch state; a scratch certificate stays valid
   // because commits only shrink the feasible set, and fastPresolveLoop
   // re-enters this function (recomputing scratch) while progress is made.
-  // (history + motivating instances: docs/ll_presolve_spec.md)
+  // (motivating instances: docs/ll_presolve_spec.md, "Complementarity bound
+  // tightening: motivating instances")
 
   // --- C2 scratch fixpoint FBBT (see complScratchFbbt) ---------------------
   // Member scratch, reused across calls to avoid the per-call allocations
@@ -673,10 +675,9 @@ Presolver::Result Presolver::complementarityBoundTighten(
   complScratchFbbt(scratch);
 
   // --- Finite member upper bounds, committed (C3 in presolved space) ------
-  // The front end used to run an interval FBBT over the stationarity rows
-  // and commit every finite lambda/mu upper bound onto the KKT model before
-  // it was handed over (LLPresolve::lambda_fbbt_commit, "C3").  That is a
-  // presolve of the REFORMULATED model, so it lives here now: the scratch
+  // C3 (docs/ll_presolve_spec.md, "Component C3") is an interval FBBT over
+  // the stationarity rows that commits finite lambda/mu upper bounds.  That
+  // is a presolve of the REFORMULATED model, so it runs here: the scratch
   // pass above is the same interval arithmetic over ALL rows, and its
   // finite upper bounds on the pairs' DUAL members are committed as HARD
   // bounds.  Upper bounds only, tighten-only, in presolved units, with C3's
@@ -691,10 +692,8 @@ Presolver::Result Presolver::complementarityBoundTighten(
   // (the class comment above, and the changeImplCol* guard): the hazard
   // there is IMPLIED bounds, which drive implied-free substitution and
   // could relocate a member's zero.  A hard bound drives no substitution;
-  // it is a valid inequality at every feasible point (scratch bounds are),
-  // and it is exactly the kind of bound the front end handed over before
-  // this moved here.  Hard bounds on members are explicitly allowed
-  // (colComplMember).
+  // it is a valid inequality at every feasible point (scratch bounds are).
+  // Hard bounds on members are explicitly allowed (colComplMember).
   //
   // Scope notes:
   //   * the <= eps band is left alone: there the lambda := 0 rule below
@@ -829,13 +828,12 @@ Presolver::Result Presolver::complementarityBoundTighten(
       if (model->col_upper_[lam_col] <= eps) continue;
       // The s-side residual is `first`'s distance from the pair's reference
       // bound (see ComplementarityPair): value - bound_val for a
-      // lower-side pair, bound_val - value for an upper-side one.  With a
-      // materialized slack every eps test below was a bare eps on the slack
-      // VALUE; the residual is that same quantity, so bare eps on the
-      // residual reproduces the historic arithmetic exactly.
+      // lower-side pair, bound_val - value for an upper-side one.  The
+      // residual is the VALUE a materialized slack would take, so bare eps
+      // on the residual is bare eps on that slack value.
       const double bv = pair.bound_val;
       // s side pinned AT the reference bound: residual identically zero,
-      // pair resolved.  (bv == 0 reduces to the historic ub<=eps && lb>=-eps.)
+      // pair resolved.  (bv == 0 reduces to ub<=eps && lb>=-eps.)
       if (model->col_upper_[s_col] <= bv + eps &&
           model->col_lower_[s_col] >= bv - eps)
         continue;
@@ -856,7 +854,7 @@ Presolver::Result Presolver::complementarityBoundTighten(
                              : changeColUpper(s_col, bv);
       };
       // The model bound on the NEAR side of the reference bound must already
-      // agree before we pin (mirror of the historic col_lower >= -eps guard).
+      // agree before we pin (for bv == 0 the col_lower >= -eps guard).
       const bool near_side_ok = pair.at_upper
                                     ? model->col_upper_[s_col] <= bv + eps
                                     : model->col_lower_[s_col] >= bv - eps;
@@ -916,7 +914,7 @@ Presolver::Result Presolver::complementarityBoundTighten(
       // Resolved when the row is pinned active AT THIS PAIR'S side (its far
       // bound has reached bv): the residual is then identically zero and the
       // pair holds for any dual.  For a one-sided row this is exactly
-      // isEquation(row) -- the historic test -- but stated per pair, so a
+      // isEquation(row), but stated per pair, so a
       // ranged row pinned at its OTHER side does not wrongly release this
       // one.
       if (pair.at_upper ? model->row_lower_[row] >= bv - eps
@@ -943,15 +941,17 @@ Presolver::Result Presolver::complementarityBoundTighten(
       // the tracked state is blind to).  With K=0 only the former apply.
       //
       // The TRACKED half gets the scale-aware margin (docs/
-      // propagation_hardening.md item 1): a bare eps chains with the
-      // column-pair deduction into excluding eps-complementary optima on
+      // propagation_hardening.md, "Audit findings", item 1): a bare eps
+      // chains with the column-pair deduction into excluding
+      // eps-complementary optima on
       // big-M-coefficient rows, and unlike the node-level twin this fixing
       // is PERMANENT.  The SCRATCH half is deliberately left at bare `eps`:
       // a SINGLE row's scale cannot bound multi-row chained error, so
       // margining it would launder an underivable error through a margin
       // that looks rigorous but is not -- the same honest open gap as the
       // scratch floor in freshImpliedBounds.
-      // (review history: docs/propagation_hardening.md)
+      // (details: docs/propagation_hardening.md, "Row-nonbinding
+      // certificate")
       const double margin = complCertMargin(row, rowScaleCache);
       bool nonbinding = false;
       bool nonbindingScratch = false;
@@ -988,7 +988,8 @@ Presolver::Result Presolver::complementarityBoundTighten(
       // bounds activity by, and widening it would demand activity provably
       // OVERSHOOT its own row limit.  Left as future work alongside the
       // scratch-floor gap rather than shipped unverified.
-      // (full deliberation: docs/propagation_hardening.md)
+      // (full deliberation: docs/propagation_hardening.md, "Row-pin-active
+      // certificate")
       bool pinActive = false;
       if (pair.at_upper) {
         if (lb_l > eps ||

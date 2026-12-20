@@ -10,9 +10,7 @@
 ///               Reformulation    202 rows, 401 cols, 698 nonzeros
 ///               Presolve         206 rows, 401 cols, 1482 nonzeros
 ///
-///         Before this existed the log mixed four indents (0, 2, 3, 4) and
-///         three label widths (16, 17, 18), and half the phase results were
-///         bare sentences rather than rows.  Everything that prints a block
+///         Everything that prints a block
 ///         goes through these helpers so there is exactly one place to change
 ///         the shape -- including the MIP-side sites, which cannot share a
 ///         stream with the wrapper but can share the formatting.

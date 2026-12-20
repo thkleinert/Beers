@@ -239,7 +239,7 @@ class BeersLpRoutes {
   void restampHanded(LpBasis& basis) const;
   // A basis set from outside: true when the node route takes it (a held
   // state by tag or statuses, or a pending engine); false: the host
-  // installs it (beforeHostSetBasis was called; the engine kept its
+  // installs it (the route abandoned its live engine, which kept its
   // checkpoint and handed its state over).
   bool setBasis(const LpBasis& basis);
   bool basisValid() const;  // the routes' state, or the host's store

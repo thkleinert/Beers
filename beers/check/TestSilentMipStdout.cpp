@@ -4,11 +4,11 @@
 // The root PADM lanes solve MIP blocks on their own threads, each a
 // top-level Highs with output_flag=false, and nothing redirects std::cout
 // around them: every solver inside the root heuristics is silent by its own
-// setting.  The [root-timing] block of such a solve used to go to raw
-// std::cout in the verbose log; while the root pass still pointed std::cout
-// at an ostringstream, two blocks finishing their roots at once grew that
-// buffer from two threads: glibc's "corrupted size vs. prev_size while
-// consolidating" at -j 4.  The contract that rules out any such race needs
+// setting.  A [root-timing] block written to raw std::cout from such a
+// solve races other writers: with std::cout pointed at an ostringstream,
+// two blocks finishing their roots at once grow that buffer from two
+// threads (glibc's "corrupted size vs. prev_size while consolidating" at
+// -j 4).  The contract that rules out any such race needs
 // no sanitizer: a silenced solve does not touch std::cout.
 //
 // Control: the same MIP with output_flag=true prints the [root-timing]

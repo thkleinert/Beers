@@ -1,4 +1,4 @@
-// Thread-safety test of Beers LP (milestone M11b).
+// Thread-safety test of Beers LP.
 //
 // Each Beers LP engine (Workspace + Engine objects) must be fully
 // per-instance: no shared mutable statics (checkpoint stamps, serials,

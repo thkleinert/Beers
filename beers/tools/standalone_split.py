@@ -18,8 +18,7 @@ Where a file goes follows from the tables below (FORKED_FILES, NEW_FORKED,
 BUILD_FILES, BEERS_IN_VENDOR, TOP_FILES, COPIES); every other file of
 upstream's directories highs/, check/, extern/ and examples/ is vendored.
 FORKED_FILES is an explicit list: the upstream files with the largest Beers
-changes, chosen in the split plan of 2026-12-07 that the owner approved.
-They are the Highs object with its options and model type, the MIP solver
+changes.  They are the Highs object with its options and model type, the MIP solver
 and its data, search, domain, LP relaxation, node queue, worker, separation
 and debug solution, presolve and the postsolve stack (several of them under
 Beers names, by the rule of VENDORED.md): 28 files that hold

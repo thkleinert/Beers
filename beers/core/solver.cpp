@@ -415,9 +415,9 @@ Solver::build_reformulation(const Options& options,
         // apply_dominated, which is where "Pairs removed" and most of the
         // lambda pins are counted -- run inside build_model, where they
         // produce the facts the dual block is created with
-        // (derive_dual_facts).  Printing the block before that reported a
-        // snapshot taken too early: on 2AP05-21 it lost "Pairs removed 26"
-        // outright and showed one FBBT round too few.
+        // (derive_dual_facts).  Printed before that, the block would report
+        // a snapshot taken too early: on 2AP05-21 it would lose "Pairs
+        // removed 26" outright and show one FBBT round too few.
         beers::util::log_out() << lg::log_title("Bilevel Presolve") << std::flush;
         lg::log_phase_begin();
         LLPresolveOptions ll_options;
@@ -591,8 +591,8 @@ Solver::add_root_cuts(const Options& options,
             problem_.model().construction_time() - std::chrono::duration<Real>(
               std::chrono::steady_clock::now() - time_start_).count()));
         // Kelley closure with real LP solves, capped at
-        // min(30, max(5, 0.1*TL)) seconds -- the largest single uncounted
-        // block before this timing existed.
+        // min(30, max(5, 0.1*TL)) seconds; timed as a preparation phase of
+        // its own.
         stamp_phase(prep_phases, "strategy-value root cuts");
       }
 
@@ -1081,7 +1081,7 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
         const bool solves_as_mip = problem_.model().model_is_mip();
 
         // -t bounds TOTAL wall clock: the B&B gets whatever preparation left
-        // over.  (history: docs/solver_options.md)
+        // over.  (docs/solver_options.md)
         const Real bnb_budget =
           std::max(Real(0), time_limit_ - prep_total);
         // The heuristic wall caps must measure against the SAME reduced
@@ -1112,10 +1112,10 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
             break;
           // INFEASIBLE_OR_UNBOUNDED is NOT a proof of infeasibility: HiGHS
           // returns it when presolve finds a dual infeasibility or the root
-          // LP is unbounded before any incumbent exists.  It used to be
-          // reported as INFEASIBLE, so a bilevel problem that is unbounded,
-          // or has a finite optimum behind an unbounded relaxation, was
-          // called infeasible (issue #156).  The MIP solver now decides the
+          // LP is unbounded before any incumbent exists.  Reported as
+          // INFEASIBLE, a bilevel problem that is unbounded, or has a finite
+          // optimum behind an unbounded relaxation, would be called
+          // infeasible (issue #156).  The MIP solver decides the
           // verdict on the relaxation before its report
           // (BranchAndBound::decideUnboundedOrInfeasible); one that stays
           // undecided is numerical trouble, see below.

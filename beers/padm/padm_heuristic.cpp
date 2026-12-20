@@ -224,7 +224,7 @@ PadmHeuristic::resume(const Parameters& parameters)
 		// stop being an incumbent because a later solve went numeric.
 		// Without it the tail is skipped and ul_objective_value_ is
 		// never restored to best_upper_bound_, so the run reports the
-		// failed iterate's objective. (backlog 3.6)
+		// failed iterate's objective.
 		|| status_code_ == StatusCode::NUMERIC))
 	  {
 	    // eps-optimality certificate: an infeasible 1ST model proves that no
@@ -473,7 +473,6 @@ PadmHeuristic::eval_bilevel_feasible()
 	// where that premise can fail -- so check it there instead of assuming
 	// it.  Only on the SUBOPTIMAL path: this costs a getInfo() read and
 	// must not become a per-iteration tax on the healthy loop.
-	// (backlog 3.4)
 	if (is_bilevel_feasible_ && last_solve_uncertified_
 	    && problem_.first_model_primal_infeasibility() > Real(1e-6))
 	  {
@@ -510,11 +509,10 @@ void
 PadmHeuristic::begin_improvement_round()
       {
 	// Cut against the best incumbent known, this run's own or an external
-	// one (set_external_incumbent).  The former localization layers
-	// (relative x box / fixed complementarity pattern) were removed
-	// 2026-08-10 as measured no-op-or-loss, which also makes the
-	// eps-optimality certificate unconditional.
-	// (measurements + rationale: docs/heuristics.md)
+	// one (set_external_incumbent).  No localization layer (relative x
+	// box / fixed complementarity pattern): measured no-op-or-loss, and
+	// without one the eps-optimality certificate is unconditional.
+	// (measurements + rationale: docs/heuristics.md, "PADM improvement")
 	Real cut_base = best_upper_bound_;
 	if (external_incumbent_ < cut_base)
 	  cut_base = external_incumbent_;
@@ -653,10 +651,10 @@ PadmHeuristic::update_penalty_parameter()
 
 	    // The run stops here.  Its iterate ignored the last updates: a
 	    // larger penalty only rescales an objective whose minimiser
-	    // already stands.  The run used to jump to the maximum penalty and
-	    // run a confirmation phase there; in the root census (326 cells,
-	    // seeds 0-2) that phase followed 1234 stalls and found a point
-	    // after none of them.  Without a point it could also run away: on
+	    // already stands.  A confirmation phase at the maximum penalty
+	    // measured useless: in the root census (326 cells, seeds 0-2) it
+	    // followed 1234 stalls and found a point after none of them.
+	    // Without a point it could also run away: on
 	    // neos-1337307_0_100 the 1st-block re-solve at the maximum penalty
 	    // (costs 1.6e10, 17 orders above the absolute dual tolerance)
 	    // refactored every 2.3 pivots on dual sign errors for the whole

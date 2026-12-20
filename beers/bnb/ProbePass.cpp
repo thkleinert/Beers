@@ -69,8 +69,7 @@ constexpr double kFallbackFutileSecs = 2.0;
 // it counts as a miss, so a side that only refutes idly stops after
 // stall_limit evals.  The gate stands down for the rest of a pass once
 // one of its verdicts was moving.  The bit set: stall rule 1,
-// informative-batch rule 4; see solver_options.md for the measurements
-// and the removed modes.
+// informative-batch rule 4; see solver_options.md for the measurements.
 constexpr int kProbeValueGate = 5;
 // Abort a pass once the effort since its last decision exceeds
 // max(kProbeTailMin, kProbeTailFrac x effort spent up to that decision)
@@ -83,8 +82,8 @@ constexpr double kProbeTailMin = 2.0;
 constexpr int kProbeCapout = 3;
 // Work budget of the propagation-only sweep over ALL pairs that runs before
 // any LP work (classic probing), in VariableDomain::getPropWork units,
-// deterministic (~2-7 s of sweep at the 70-240 M units/s calibrated
-// 2026-09-14).  Its per-eval cost is propagation, which the LP-tick effort
+// deterministic (~2-7 s of sweep at a calibrated 70-240 M units/s).  Its
+// per-eval cost is propagation, which the LP-tick effort
 // meter does not see: neos-4722843-widden spent 111 s on 50k evals at 2 ms
 // each for 162 fixings.  Work units, not wall-clock seconds, keep the
 // sweep's decision set independent of the machine load.  The sweep is also

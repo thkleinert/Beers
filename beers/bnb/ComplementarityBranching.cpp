@@ -432,7 +432,8 @@ void tryAddCandidate(const VariableDomain& localdom, HighsInt i,
   // kBranching) and dive() reads it as progress -- an infinite no-op
   // dive.  Also covers the one case the clamp of the pair value does not:
   // a column pair whose primal side has a NEGATIVE lower bound.
-  // (hang history + measurements: docs/propagation_hardening.md)
+  // (details + measurements: docs/propagation_hardening.md, "The no-op-child
+  // infinite dive")
   //
   // Indexing localdom directly is safe: a `valid` pair value has already
   // established `primal_col < colvalue.size()` and `row + 1 <
@@ -449,7 +450,7 @@ void tryAddCandidate(const VariableDomain& localdom, HighsInt i,
     // AT the pair's reference bound (col_boundval/col_boundtype), so
     // it only tightens when the local domain is not already there.
     if (!primalChildTightens(localdom, pairval)) {
-      // Backlog 2.4, the REAL fix.  This guard's own scenario is a
+      // This guard's own scenario is a
       // primal side that can sit BELOW its reference bound (the pair
       // is violated with the pin side already at the reference), and
       // there the standard one-sided pin never enforced s == 0 in the
@@ -1327,15 +1328,15 @@ void NodeSearch::applyPairBranching(NodeData& currnode,
   } else {
     currnode.branchingdecision.column = pv.primal_col;
     // Pin the primal member AT its pair's reference bound: {kUpper, 0}
-    // for the historic lower-side-at-zero pairs, {kLower, ub} for an
+    // for the lower-side pairs at bound 0, {kLower, ub} for an
     // upper-side pair (or the flipped side, see the candidate loop).
     currnode.branchingdecision.boundtype = pv.col_boundtype;
     currnode.branchingdecision.boundval = pv.col_boundval;
     currnode.branchingdecision.isRow = false;
     // CONTRACT: the branching POINT is the column VALUE, not the residual
     // -- pseudocost deltas are boundval - point.  They coincide only for
-    // the historic at_upper=false, bound_val=0 encoding.
-    // (bug history: docs/lambda_cleanup.md)
+    // the at_upper=false, bound_val=0 encoding.
+    // (details: docs/lambda_cleanup.md, "The col_value branching point")
     currnode.branching_point = no_pc ? pv.col_boundval : pv.col_value;
   }
   currnode.compl_sibling_col = pv.dual_col;
@@ -1378,7 +1379,7 @@ bool NodeSearch::openComplementaritySibling(NodeData& currnode) {
   // sibling (dual) variable -- NEVER the integer-complement flip, which
   // would turn (s = 0 OR lambda = 0) into (s <= 0 OR s >= 1) on a
   // continuous column and silently lose every solution with s in (0,1).
-  // (bug history: docs/propagation_hardening.md)
+  // (details: docs/propagation_hardening.md, "Complementarity backtrack")
   // Reset isRow: the dual side is always a column bound change even when
   // the primal-tight side was a row-active branch.
   currnode.branchingdecision.column = currnode.compl_sibling_col;

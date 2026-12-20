@@ -1,7 +1,7 @@
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  Strong-duality (SD) unit test for the analytic dual-bound work
-///         (task-brief Section 6, test 1): for a real inter-fire instance and
+/// @brief  Strong-duality (SD) unit test for the analytic dual bound:
+///         for a real inter-fire instance and
 ///         many random binary leader fixings,
 ///
 ///           follower primal LP value  ==  follower dual LP value

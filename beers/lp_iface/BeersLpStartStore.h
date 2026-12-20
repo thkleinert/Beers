@@ -245,14 +245,14 @@ class BeersLpStartStore {
 #endif
   // Kept budget cap, 1024 MiB of honest bytes, reached after 16 triggers:
   // at 512 MiB OR5x100 and h80x6320d still evict live parent states
-  // (B&B 0.93 / 0.97, gap better on 5 of 5 seeds at 1024, 2026-11-14), at
+  // (B&B 0.93 / 0.97, gap better on 5 of 5 seeds at 1024), at
   // 256 MiB the OR cells lose 4-10 % B&B (beers_lp.md, section 5.3).
   // The closed cap, 512 MiB until a live kept state is evicted: the trees
   // that lose no parent at 512 MiB (OR30x100-0.50, sento1, pb6) filled the
-  // 1024 cap for nothing (2026-11-14 and 2026-11-15).
+  // 1024 cap for nothing.
   // The floor, before the first parent trigger: trees without triggers
-  // (nw04, mod010, air05) filled the cap for nothing (2026-11-12), and the
-  // trigger cells reach 512 MiB after 8 triggers (2026-11-14).
+  // (nw04, mod010, air05) filled the cap for nothing, and the
+  // trigger cells reach 512 MiB after 8 triggers.
   static const size_t kKeptBytes = size_t(1024) << 20;
   static const size_t kKeptClosedBytes = size_t(512) << 20;
   static const size_t kKeptFloorBytes = size_t(32) << 20;

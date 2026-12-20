@@ -63,8 +63,8 @@ int main(int argc, char** argv) {
       for (int j = 0; j < 100; ++j)
         pairs.push_back({2 * j, 2 * j + 1, ComplKind::VAR_LB, 0.0});
       Rounding rounding(source, pairs, empty_pairs);
-      // Alternating faces require genuine warm reoptimization. The old
-      // absolute time_limit eventually refuses a solve at iteration zero.
+      // Alternating faces require genuine warm reoptimization. An
+      // absolute time_limit would eventually refuse a solve at iteration zero.
       // Each individual face is tiny relative to its own 0.1s allowance.
       for (int attempt = 0; attempt < 1000; ++attempt) {
         std::vector<double> point(200, 0);
@@ -105,8 +105,8 @@ int main(int argc, char** argv) {
       // hand the polish enough work to finish.  W = the LP's own work
       // for one cold solve of this LP, measured on an independent instance;
       // the fire gets half of it.  The polish must stop on work, and the
-      // fire then reports no point.  A renewed 0.05 s floor in remaining()
-      // (#28) solves it.
+      // fire then reports no point.  A 0.05 s floor renewed in remaining()
+      // would solve it (issue #28).
       const double rate = 2.1e8;
       Rounding probe(source, empty_col_pairs, empty_pairs);
       check(probe.run(point, 1e9), "cold control solve failed");
