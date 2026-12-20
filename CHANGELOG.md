@@ -113,6 +113,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Every Beers file derived from a HiGHS file opens with the Beers
+  banner, a line "Derived from HiGHS <release> <file>; modified for
+  Beers." or "Portions derived from ..." and HiGHS's copyright notice:
+  the 29 files of HiGHS origin Beers owns ("Derived" replaces "Forked";
+  they keep the HiGHS banner below), eight C++ files and five build files
+  that hold HiGHS text. `standalone_split.py check` compares these lines,
+  refuses a derivation line in any other file and checks that
+  `cmake/CheckAtomic.cmake` is HiGHS 1.15.1's file unchanged;
+  `VENDORED.md` lists the derived files ("Derived files").
 - `NOTICE` names HiGHS 1.15.1 as the version Beers derives from, says
   where the HiGHS files and the files derived from them are, and quotes
   the ERGO-Code copyright lines of IPX and BASICLU, which HiGHS

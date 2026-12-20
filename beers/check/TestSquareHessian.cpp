@@ -1,8 +1,16 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+//
+// Portions derived from HiGHS 1.15.1 check/TestQpSolver.cpp; modified for Beers.
+// HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
+// see third_party/highs/LICENSE.txt.
+
 // A square Hessian passed to the solver object, which holds it in
 // triangular form; a model with a quadratic objective is refused, since
 // there is no QP solver.  The model is that of upstream's case of the same
 // name in check/TestQpSolver.cpp of HiGHS 1.16.
-// Available under the MIT License; see LICENSE.
 #include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 #include "model/HighsHessian.h"

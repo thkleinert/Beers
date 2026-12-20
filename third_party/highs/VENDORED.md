@@ -21,7 +21,7 @@ every patched upstream file.
 | **Base** | HiGHS v1.15.1, `04024d701` (ERGO-Code/HiGHS, merge of PR #3127) |
 | **Last upstream sync** | `608932cfb`; every commit after it is fork work |
 | **Ports** | single fixes ported from later releases, recorded in [`PORTS.md`](PORTS.md) |
-| **Forked files** | the upstream files Beers changed most live in [`beers/lp_data/`](../../beers/lp_data), [`beers/presolve/`](../../beers/presolve) and [`beers/bnb/`](../../beers/bnb) and are Beers code, not patches |
+| **Forked files** | the upstream files Beers changed most live in [`beers/lp_data/`](../../beers/lp_data), [`beers/presolve/`](../../beers/presolve) and [`beers/bnb/`](../../beers/bnb) and are Beers code, not patches; "Derived files" below lists them with the other Beers files derived from HiGHS files |
 
 ```bash
 git diff 04024d701 HEAD      # the fork, exactly: the base is an ancestor of HEAD
@@ -131,7 +131,7 @@ the unchanged upstream types declared beside a renamed class
 (`HighsTerminator`, `HighsPrimaDualIntegral`, and `HighsBoundType` and
 `HighsSubstitution` beside `DomainChange`), the option records beside
 `BeersOptions` (`OptionRecord`, `OptionRecordBool`, `OptionRecordInt`,
-`OptionRecordDouble`, `OptionRecordString`), and the provenance lines of
+`OptionRecordDouble`, `OptionRecordString`), and the derivation lines of
 the renamed files, which name the upstream file
 (`highs/mip/HighsMipSolver.cpp`).
 
@@ -224,6 +224,71 @@ headers of the manifest (classes F and N), never another `beers/` header,
 literally or through a relative path.  The exceptions, kept by the check:
 
 - `check/TestMain.cpp` includes `beers/lp_data/FeatureControlTable.h`
+
+## Derived files
+
+The Beers files derived from a HiGHS file: the files of HiGHS origin that
+Beers owns (class F in the manifest; "whole file") and, outside class F,
+the files that hold portions of a HiGHS file or are a HiGHS file with
+changes (`DERIVED_FILES` in `beers/tools/standalone_split.py`).  Each
+opens with the Beers banner, the line "Derived from HiGHS ..." or
+"Portions derived from HiGHS ..." that names the HiGHS release and file,
+and HiGHS's copyright notice; a class F file keeps the HiGHS banner below
+them.  `check` compares these lines.  The class column names the class of
+HiGHS origin a file defines under a Beers name.
+
+| HiGHS | HiGHS file | Beers file | class | derived |
+|---|---|---|---|---|
+| 1.15.1 | `CMakeLists.txt` | `CMakeLists.txt` |  | portions |
+| 1.16.0 | `check/TestMipSolver.cpp` | `beers/check/TestCutDomainValidity.cpp` |  | portions |
+| 1.15.1 | `check/TestQpSolver.cpp` | `beers/check/TestSquareHessian.cpp` |  | portions |
+| 1.15.1 | `check/TestRays.cpp` | `beers/check/UpstreamTestHelpers.cpp` |  | portions |
+| 1.15.1 | `cmake/cpp-highs.cmake` | `cmake/cpp-highs.cmake` |  | portions |
+| 1.15.1 | `cmake/set-version.cmake` | `cmake/set-version.cmake` |  | whole file |
+| 1.15.1 | `highs/CMakeLists.txt` | `beers/CMakeLists.txt` |  | portions |
+| 1.15.1 | `highs/Highs.h` | `beers/lp_data/Highs.h` |  | whole file |
+| 1.15.1 | `highs/lp_data/Highs.cpp` | `beers/lp_data/Highs.cpp` |  | whole file |
+| 1.15.1 | `highs/lp_data/HighsInterface.cpp` | `beers/lp_data/HighsInterface.cpp` |  | whole file |
+| 1.15.1 | `highs/lp_data/HighsLp.h` | `beers/lp_data/HighsLp.h` |  | whole file |
+| 1.15.1 | `highs/lp_data/HighsOptions.cpp` | `beers/lp_data/BeersOptions.cpp` | `HighsOptions` -> `BeersOptions` | whole file |
+| 1.15.1 | `highs/lp_data/HighsOptions.h` | `beers/lp_data/BeersOptions.h` | `HighsOptions` -> `BeersOptions` | whole file |
+| 1.15.1 | `highs/lp_data/HighsSolution.cpp` | `beers/lp_data/HighsSimplex.cpp` |  | portions |
+| 1.15.1 | `highs/mip/HighsCliqueTable.cpp` | `beers/check/TestCliquePartition.cpp` |  | portions |
+| 1.15.1 | `highs/mip/HighsDebugSol.cpp` | `beers/bnb/DebugSolution.cpp` | `HighsDebugSol` -> `DebugSolution` | whole file |
+| 1.15.1 | `highs/mip/HighsDebugSol.h` | `beers/bnb/DebugSolution.h` | `HighsDebugSol` -> `DebugSolution` | whole file |
+| 1.15.1 | `highs/mip/HighsDomain.cpp` | `beers/bnb/VariableDomain.cpp` | `HighsDomain` -> `VariableDomain` | whole file |
+| 1.15.1 | `highs/mip/HighsDomain.h` | `beers/bnb/VariableDomain.h` | `HighsDomain` -> `VariableDomain` | whole file |
+| 1.15.1 | `highs/mip/HighsDomainChange.h` | `beers/bnb/DomainChange.h` | `HighsDomainChange` -> `DomainChange` | whole file |
+| 1.15.1 | `highs/mip/HighsLpRelaxation.cpp` | `beers/bnb/LpRelaxation.cpp` | `HighsLpRelaxation` -> `LpRelaxation` | whole file |
+| 1.15.1 | `highs/mip/HighsLpRelaxation.h` | `beers/bnb/LpRelaxation.h` | `HighsLpRelaxation` -> `LpRelaxation` | whole file |
+| 1.15.1 | `highs/mip/HighsMipSolver.cpp` | `beers/bnb/BranchAndBound.cpp` | `HighsMipSolver` -> `BranchAndBound` | whole file |
+| 1.15.1 | `highs/mip/HighsMipSolver.cpp` | `beers/bnb/TreeSearchDriver.cpp` |  | portions |
+| 1.15.1 | `highs/mip/HighsMipSolver.h` | `beers/bnb/BranchAndBound.h` | `HighsMipSolver` -> `BranchAndBound` | whole file |
+| 1.15.1 | `highs/mip/HighsMipSolverData.cpp` | `beers/bnb/BranchAndBoundData.cpp` | `HighsMipSolverData` -> `BranchAndBoundData` | whole file |
+| 1.15.1 | `highs/mip/HighsMipSolverData.cpp` | `beers/bnb/BranchAndBoundDataCertify.cpp` |  | portions |
+| 1.15.1 | `highs/mip/HighsMipSolverData.cpp` | `beers/bnb/BranchAndBoundDataRoot.cpp` |  | portions |
+| 1.15.1 | `highs/mip/HighsMipSolverData.h` | `beers/bnb/BranchAndBoundData.h` | `HighsMipSolverData` -> `BranchAndBoundData` | whole file |
+| 1.15.1 | `highs/mip/HighsMipWorker.cpp` | `beers/bnb/TreeWorker.cpp` | `HighsMipWorker` -> `TreeWorker` | whole file |
+| 1.15.1 | `highs/mip/HighsMipWorker.h` | `beers/bnb/TreeWorker.h` | `HighsMipWorker` -> `TreeWorker` | whole file |
+| 1.15.1 | `highs/mip/HighsNodeQueue.cpp` | `beers/bnb/NodeQueue.cpp` | `HighsNodeQueue` -> `NodeQueue` | whole file |
+| 1.15.1 | `highs/mip/HighsNodeQueue.h` | `beers/bnb/NodeQueue.h` | `HighsNodeQueue` -> `NodeQueue` | whole file |
+| 1.15.1 | `highs/mip/HighsSearch.cpp` | `beers/bnb/NodeSearch.cpp` | `HighsSearch` -> `NodeSearch` | whole file |
+| 1.15.1 | `highs/mip/HighsSearch.h` | `beers/bnb/NodeSearch.h` | `HighsSearch` -> `NodeSearch` | whole file |
+| 1.15.1 | `highs/mip/HighsSeparation.cpp` | `beers/bnb/CutSeparation.cpp` | `HighsSeparation` -> `CutSeparation` | whole file |
+| 1.15.1 | `highs/mip/HighsSeparation.h` | `beers/bnb/CutSeparation.h` | `HighsSeparation` -> `CutSeparation` | whole file |
+| 1.15.1 | `highs/presolve/HPresolve.cpp` | `beers/presolve/Presolver.cpp` | `HPresolve` -> `Presolver` | whole file |
+| 1.15.1 | `highs/presolve/HPresolve.h` | `beers/presolve/Presolver.h` | `HPresolve` -> `Presolver` | whole file |
+| 1.15.1 | `highs/presolve/HighsPostsolveStack.cpp` | `beers/presolve/PostsolveStack.cpp` | `HighsPostsolveStack` -> `PostsolveStack` | whole file |
+| 1.15.1 | `highs/presolve/HighsPostsolveStack.h` | `beers/presolve/PostsolveStack.h` | `HighsPostsolveStack` -> `PostsolveStack` | whole file |
+| 1.15.1 | `version.rc.in` | `version.rc.in` |  | portions |
+
+### Unmodified HiGHS files
+
+HiGHS files outside this block that Beers uses unmodified
+(`UNMODIFIED_FILES` in `beers/tools/standalone_split.py`).  They carry no
+Beers banner; `check` compares each with its HiGHS 1.15.1 file.
+
+- `cmake/CheckAtomic.cmake`: byte-identical to HiGHS 1.15.1 `cmake/CheckAtomic.cmake`; used by `include(CheckAtomic)` in `beers/CMakeLists.txt`, a build script that is not installed.  HiGHS's copy carries no notice of its own.
 
 ## Patched files
 
