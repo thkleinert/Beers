@@ -345,218 +345,196 @@ the links, so position `i` can denote another node while the count happens
 to match. The damage would be bounded (`m` is recomputed from the current
 link, so no wrong row is emitted), but useful rows would be suppressed.
 
-# Joint validity of the representative dual bounds
+## Joint validity of the representative dual bounds
 
-Several follower dual bounds are only
-REPRESENTATIVE-valid: at every leader point *some* optimal follower dual
-satisfies them. The code imposes several of them at once (the column bound
-`min(M_v, closed form)` on `h_v` in the exact rows' builder, `min(M_v, M'_v)` in
-the capacity cut, the C1.d zero pins next to both). Separate existence
-arguments do not combine for free; this section proves that the
-combinations the code can build do combine. Each statement is marked
-**proven** or **open**.
+Several follower dual bounds are only representative-valid: at every leader
+point some optimal follower dual satisfies them. The code imposes several at
+once: the column bound `min(M_v, closed form)` on `h_v` in the exact rows'
+builder, `min(m_installed, cap)` in the capacity cut, and the C1.d zero pins
+next to both. Two "some optimal dual satisfies ..." claims do not compose
+into "some optimal dual satisfies both" for free, and these do meet: on the
+gated networks C1.d's witness rows are the cap rows the capacity bound
+tightens (all 22 pins on `rndgraph-25_3-3-3_001`). This section proves that
+the combinations the code builds combine, which is why
+`bilevel_sd_capacity_bounds` runs next to C1.d (`bilevel_ll_dominated_bounds`)
+instead of standing it down.
 
-## Setting
+### Setting
 
-Fix a leader point `x` in the box (with the linking `y` binary in the exact-SD
-class). The follower LP after the bilevel presolve, in MAX convention, is
+Fix a leader point `x` in the box (with the linking `y` binary in the
+exact-SD class). The follower LP after the bilevel presolve, in MAX
+convention, is
 
     P(x):  max dl'z  s.t.  D z <= b - C x  (rows r),  l <= z <= u.
 
 Rows that the bilevel presolve flipped to `=` (C1.b forced rows, C1.c
-positive pins) are kept with their ORIGINAL sense `<=` here; the flip
-certificates say that this LP has the same optimal value and that its
-optimal duals (with `lambda_r >= 0`) are optimal duals of the flipped LP. So
-every dual constructed below is admissible in the KKT model. Let `L*(x)` be
-the set of optimal duals `(lambda, mu_lb, mu_ub)` of `P(x)`:
+positive pins) keep their original sense `<=` here: the flip certificates
+say that this LP has the same optimal value and that its optimal duals
+(with `lambda_r >= 0`) are optimal duals of the flipped LP, so every dual
+constructed below is admissible in the KKT model. `L*(x)` is the set of
+optimal duals `(lambda, mu_lb, mu_ub)` of `P(x)`:
 
     sum_r D_rj lambda_r + mu_ub_j - mu_lb_j = dl_j   (every follower column j),
-    lambda_r >= 0 (instance '<=' rows), mu >= 0,
-    dual objective (b - Cx)'lambda + u'mu_ub - l'mu_lb = val P(x).
+    lambda_r >= 0, mu >= 0,
+    (b - Cx)'lambda + u'mu_ub - l'mu_lb = val P(x).
 
-Every restriction the bilevel layer imposes on the dual block is an UPPER
-bound (a zero pin is the upper bound 0), with one exception: the C1.e
-empty-D pin `lambda_p := [0, 0]` also raises the lower bound of a free
-equality-row dual to 0. That coordinate occurs in no stationarity row (see
-the C1.e bullet below), so the exception does not interact with the other
-restrictions. Joint validity at `x` means: `L*(x)` meets the box of all of
-them at once.
+Every restriction the bilevel layer imposes on the dual block is an upper
+bound (a zero pin is the upper bound 0), except the C1.e empty-D pin
+`lambda_p := [0, 0]`, which also raises the lower bound of a free
+equality-row dual to 0; that coordinate occurs in no stationarity row and
+contributes 0 to the objective, so it is independent of everything below
+and left out. Joint validity at `x` means: `L*(x)` meets the box of all
+restrictions at once.
 
 **Penalty characterisation (proven, LP duality).** For `P(x)` feasible and
 bounded, `L*(x)` meets `{lambda_r <= U_r, mu_k <= U_k}` iff the LP that
-relaxes each bounded row by an elastic `s_r >= 0` with objective cost `U_r`
-(and each bounded variable bound by an elastic with cost `U_k`; cost 0 drops
-the row or the bound) has the same optimal value as `P(x)`: its dual is the
-dual of `P(x)` intersected with the box. This is the test the harness of
-"Evidence" below runs.
+relaxes each bounded row (and variable bound) by an elastic with objective
+cost `U_r` (`U_k`) has the value of `P(x)`: its dual is the dual of `P(x)`
+intersected with the box. The harness of [Evidence](#evidence) runs this
+test.
 
-## Four kinds of restriction
+### Four kinds of restriction
 
-* **Universal (G)**: holds at every dual in `L*(x)` (or in `L*(x)` intersected
-  with other restrictions of this list that hold at the final certificate).
-  C1.b dead rows and bound releases (the row or bound is slack at every
-  feasible point, so complementary slackness forces 0); the C1.c zero pins
-  (interval FBBT on the stationarity system, given the committed pins);
-  the capacity derivation's steps (ii)-(iv) (below).
+* **Universal (G)**: holds at every dual in `L*(x)`: C1.b dead rows and
+  bound releases (slack at every feasible point, so complementary slackness
+  forces 0); the C1.c zero pins (interval FBBT on the stationarity system,
+  given the committed pins); steps (ii)-(iv) of the capacity bound.
 * **Downward operator (D)**: a map `T` from `L*(x)` to `L*(x)` with
-  `T(d) <= d` componentwise, changing only its own coordinates, such that
-  `T(d)` satisfies the operator's bounds. Applies to EVERY optimal dual.
-  The closed form (`lambda_bound_derivation.h`), the capacity step (i), and
-  the C1.a opposite-side zero of a duality-fixed variable. C1.a
-  (`LLPresolve::duality_fixing`, MAX convention) fixes the follower column
-  `z_j := l_j` when `dl_j < 0`, `l_j` is finite, every coefficient `D_ij` of `j` in the `<=`-form LL rows is
-  `>= 0` and `j` touches no LL equality row, and it zeroes `mu_ub_j`. Every
-  row of `j` is then an instance `<=` row, so `lambda_i >= 0` (rows that a
-  later rule flips to `=` keep their original sense here, see above), and
-  stationarity of `j` gives
-  `mu_lb_j - mu_ub_j = sum_i D_ij lambda_i - dl_j >= -dl_j > 0`. So
-  `mu_ub_j` is the smaller of the two, and lowering both by
-  `delta = mu_ub_j` sets the pinned side `mu_ub_j` to 0 and leaves
-  `mu_lb_j > 0`. Stationarity holds (only `mu_ub_j - mu_lb_j` enters), and
-  the objective changes by `(l_j - u_j) delta = 0` because `j` is fixed,
-  `l_j = u_j`. The mirror case (`dl_j > 0`, every `D_ij <= 0`, finite
-  `u_j`, `z_j := u_j`)
-  gives `mu_ub_j - mu_lb_j >= dl_j > 0` and zeroes `mu_lb_j`, the side C1.a
-  pins there.
-* **Upward shift (U)**: C1.d. Moves `mu_j` of a dominated bound into its
-  witness `lambda_w` (`lambda_w += mu_j/|a|`, `mu_j := 0`). Applies to every
-  optimal dual (`ll_presolve.h`, `apply_dominated`); different pins use
-  different witness rows and different `mu` columns, so the shifts are
-  independent.
-* **Existence seed (S)**: a bound that is only proved to hold at SOME optimal
-  dual, with no operator. The reachability bound `M_v = W(R(v))`.
-* (The C1.e empty-D pin sets a coordinate that occurs in no stationarity row
-  and contributes 0 to the optimal objective; it is independent of every
-  other restriction and is left out below.)
+  `T(d) <= d` componentwise, changing only its own coordinates, after which
+  its bounds hold; it applies to every optimal dual. The closed form
+  (`lambda_bound_derivation.h`), step (i) of the capacity bound, and the
+  C1.a opposite-side zero. C1.a (`LLPresolve::duality_fixing`) fixes
+  `z_j := l_j` when `dl_j < 0`, `l_j` is finite, every coefficient of `j` in
+  the `<=`-form rows is `>= 0` and `j` is in no equality row, and zeroes
+  `mu_ub_j`. Every row of `j` then has `lambda_i >= 0`, so stationarity
+  gives `mu_lb_j - mu_ub_j = sum_i D_ij lambda_i - dl_j >= -dl_j > 0`;
+  lowering both by `delta = mu_ub_j` zeroes `mu_ub_j`, keeps stationarity
+  and changes the objective by `(l_j - u_j) delta = 0` since `l_j = u_j`.
+  The mirror case (`dl_j > 0`, every coefficient `<= 0`, finite `u_j`,
+  `z_j := u_j`) zeroes `mu_lb_j` the same way.
+* **Upward shift (U)**: C1.d (`LLPresolve::apply_dominated`). It moves the
+  dual of a bound implied by a singleton witness row into the witness
+  (`lambda_w += mu_j/|a|`, `mu_j := 0`); it applies to every optimal dual,
+  and different pins use different witness rows and `mu` columns.
+* **Existence seed (S)**: a bound proved only at some optimal dual, with no
+  operator: the reachability bound `M_v = W(R(v))`.
 
 **Composition lemma (proven).** Start from a dual `d0` in `L*(x)` that
-satisfies the seed's bounds and the U pins. Apply the D operators in any
-order. Each operator maps `L*(x)` into itself and is defined at every optimal
-dual, so it applies to the current point. After operator `T_k` its bounds
-hold; every later operator only lowers coordinates, so `T_k`'s upper bounds,
-the seed's upper bounds and the U pins (upper bound 0, never undercut because
-the operators keep the sign constraints) still hold. The final point lies in
-`L*(x)`, so the universal restrictions hold too. Hence one optimal dual
-satisfies everything.
+satisfies the seed's bounds and the U pins, and apply the D operators in
+any order. Each maps `L*(x)` into itself and applies at every optimal dual.
+After `T_k` its bounds hold, and every later operator only lowers
+coordinates, so `T_k`'s bounds, the seed's bounds and the U pins (upper
+bound 0, kept by the sign constraints) still hold. The final point lies in
+`L*(x)`, so the universal restrictions hold too: one optimal dual satisfies
+everything. What needs more than bookkeeping is where an upward shift meets
+an upper bound: the seed must hold together with the U pins, and no D
+operator may need a coordinate that a U pin fixes to be positive.
 
-The two places where this needs more than bookkeeping are where an UPWARD
-shift meets an upper bound: the seed must be valid together with the U pins,
-and no D operator may need a coordinate that a U pin fixes to be positive.
-
-## The closed form is a downward operator (proven)
+### The closed form is a downward operator (proven)
 
 For a closed-form row `r` (singleton on column `j`, coefficient `a > 0`,
-guards of `lambda_bound_derivation.h`) and any `d` in `L*(x)` with
-`a lambda_r > dl_j`: stationarity of `j` and the guards (`D_ij >= 0` on every
-row of `j`, no free dual among them, `mu_ub_j >= 0`) give
-`mu_lb_j = sum_i D_ij lambda_i + mu_ub_j - dl_j >= a lambda_r - dl_j > 0`.
-Lower `lambda_r` by `delta = lambda_r - dl_j/a` and `mu_lb_j` by `a delta`:
-stationarity of `j` holds, no other stationarity row contains `lambda_r`,
-`mu_lb_j` stays `>= 0`, and the objective changes by
-`-(b_r - C_r x) delta + l_j a delta <= 0` (`l_j = 0`, `b_r - C_r x >= 0` on the
-box), so the point stays optimal. Only `lambda_r` and `mu_lb_j` move, both
-down. Several closed-form rows on the same column compose by the lemma (the
-forcing step for row `r'` uses only nonnegativity of the other terms).
+the guards of `lambda_bound_derivation.h`) and `d` in `L*(x)` with
+`a lambda_r > dl_j`: stationarity of `j` and the guards (`D_ij >= 0` on
+every row of `j`, no free dual among them) give
+`mu_lb_j >= a lambda_r - dl_j > 0`. Lower `lambda_r` by
+`delta = lambda_r - dl_j/a` and `mu_lb_j` by `a delta`: stationarity of `j`
+holds, no other stationarity row holds `lambda_r`, `mu_lb_j` stays `>= 0`,
+and the objective changes by `-(b_r - C_r x) delta + l_j a delta <= 0`
+(`l_j = 0`, `b_r - C_r x >= 0` on the box). Only `lambda_r` and `mu_lb_j`
+move, both down. Several closed-form rows on one column compose by the
+lemma.
 
-## The capacity bound: step (i) is a downward operator, steps (ii)-(iv) are universal
+### The capacity bound: step (i) is a downward operator, steps (ii)-(iv) are universal
 
-On the gated-network class (`gated_network::detect`, exact-SD row active) the
-stationarity row of a node column `a_v` reads
-`h_v + in_v - out_v + mu_ub(a_v) - mu_lb(a_v) = w_v`, with `in_v`, `out_v` the
-sums of the edge-row duals where `v` is head or tail.
+On the gated-network class the stationarity row of a node column reads
+`h_v + in_v - out_v + mu_ub(a_v) - mu_lb(a_v) = w_v`, with `in_v`, `out_v`
+the sums of the edge-row duals where `v` is head or tail.
 
-* **(i) (proven, D).** If `h_v > 0` and `mu_lb(a_v) > 0`, lower both by their
-  minimum: stationarity holds, the objective changes by
-  `-(1 - y_v) delta + 0 <= 0`. Afterwards one of them is 0, so
-  `h_v <= w_v + out_v`. It touches only `h_v` and `mu_lb(a_v)`; in
-  particular it never touches `mu_ub(a_v)`, the coordinate C1.d pins.
-  Neither column carries a lower bound above 0 that the move could cross:
-  `detect` refuses the structure when a row touching a node or gate column
-  is not `<=` in the model it reads, whose senses are those after the LL
-  presolve's flips, so no cap row was flipped by C1.b or C1.c, and the
-  lower bound of every dual column is its sign constraint, except the C1.e
-  pin, which needs a row without follower columns.
-* **(ii)-(iii) (proven, G).** A gate column `g` occurs only in its edge rows
-  and the budget row (`detect` rejects anything else), so its stationarity
-  gives `sum_{e gated by g} q_e <= p + t_g` (`p` the budget dual, `t_g` the
-  gate's upper-bound dual). Hence `out_v <= outdeg(v) p + sum_g t_g`, also
-  when several out-arcs of `v` share a gate.
+* **(i) (proven, D).** If `h_v > 0` and `mu_lb(a_v) > 0`, lower both by
+  their minimum: stationarity holds, the objective changes by
+  `-(1 - y_v) delta <= 0`. Afterwards `h_v <= w_v + out_v`. It never
+  touches `mu_ub(a_v)`, the coordinate C1.d pins. Neither column has a
+  lower bound above 0 to cross: `detect` refuses a structure whose node or
+  gate rows are not `<=` in the model it reads, which carries the follower
+  presolve's flips, so no cap row was flipped by C1.b or C1.c.
+* **(ii)-(iii) (proven, G).** A gate `g` occurs only in its edge rows and
+  the budget row, so its stationarity gives
+  `sum_{e gated by g} q_e <= p + t_g` (`p` the budget dual, `t_g` the gate's
+  upper-bound dual). Hence `out_v <= outdeg(v) p + sum_g t_g`, also when
+  several arcs of `v` share a gate.
 * **(iv) (proven, G).** Every optimal dual has
-  `Lambda p + sum_g u_g t_g <= phi(x)` because every other term of the dual
-  objective is `>= 0`: cap rows `h_v (1 - y_v) >= 0`, edge rows have rhs 0,
-  node and gate lower bounds are 0, upper-bound terms are `>= 0` (a gate
-  with `u_g = inf` has no `t_g`, so its term `u_g t_g` is absent and
-  `t_g = 0` in (ii)-(iii)), the idle columns of the budget row contribute
-  `u_c mu_ub_c - l_c mu_lb_c = u_c mu_ub_c >= 0` (absent when
-  `u_c = inf`), and the LL rows outside the gated block (rhs 0, no
-  leader entry: `gated_network_covers_lower_level`, which
-  `publish_capbound_links` requires) form a separate block whose optimal
-  dual value is its primal value 0. The idle-column term needs `l_c = 0`, and
-  the separate block needs the budget row to be the only LL row of every idle
-  column; `gated_network::detect` refuses every idle column that breaks
-  either condition (its third condition, `dl_c <= 0`, is used by
-  the strategy-value cuts, not here). With `u_g >= 1` and the code's
-  `Lambda` (= `floor` of the rhs, capped at 64) `<=` the true rhs,
-  `out_v <= max(outdeg/Lambda, 1) phi(x)`.
+  `Lambda p + sum_g u_g t_g <= phi(x)`, because every other term of the
+  dual objective is `>= 0`: cap rows `h_v (1 - y_v)`, edge rows have
+  right-hand side 0, node and gate lower bounds are 0, upper-bound terms
+  are `>= 0` (a gate with `u_g = inf` has no `t_g`), an idle column
+  contributes `u_c mu_ub_c >= 0`, and the follower rows outside the network
+  (right-hand side 0, no leader entry, objective only on node columns:
+  `gated_network_covers_lower_level`, which `publish_capbound_links`
+  requires) form a separate block whose optimal dual value is its primal
+  value 0. With `u_g >= 1` and `Lambda = min(64, floor(LAM)) <= LAM`,
+  `out_v <= outdeg(v) p + phi - Lambda p <= max(outdeg(v)/Lambda, 1) phi(x)`.
 
-**Why (iv) needs the idle-column conditions.** If `detect` accepted any
-non-gate unit column in the budget row, a column
-`c` with `l_c > 0` would contribute `-l_c mu_lb_c`, and stationarity of `c` (its
-only LL row is the budget row) gives `mu_lb_c = p + mu_ub_c - dl_c`
-(`= p + mu_ub_c` when `dl_c = 0`). So the coefficient of `p` in the dual
-objective is `Lambda - l_c`, not `Lambda`, and (iv) fails. The harness of
-"Evidence" found optimal-face violations of the capacity cut on such an
-instance (3 nodes, 5 edge rows, 4 gates, budget `G0+G1+G2+G3+IDLE <= 4`,
-`IDLE` fixed at 3), and the same instance gives a wrong optimum through the
-strategy-value cuts. This is a validity gap of the capacity bound on its
-own, not a combination effect. The detector, which both the strategy-value
-cuts and the capacity cut read, closes it: an idle column is accepted only
-with `l_c = 0`, `dl_c <= 0` and the budget row as its only LL row (the
-paragraph on idle columns near the top of this file). On the eight fuzz
-instances where the capacity cut produced a wrong optimum without these
-conditions (`gatedidle{39,45,50,64,84,94,95,111}`), `detect` refuses the
-structure, no capacity link is published, and all eight solve to the
-brute-force optimum, with and without the strategy-value cuts.
+So at every leader point some optimal dual has
+`h_v <= w_v + phi(x) max(outdeg(v)/Lambda, 1)` for every node at once.
 
-## The reachability bound is a seed that survives C1.d (proven)
+### Why (iv) needs the idle-column conditions
 
-Let `P'(x)` be `P(x)` without every bound whose `mu` C1.d pins (each is implied
-by its witness row, which stays, so the feasible set is unchanged). Relax every
-cap row by an elastic `s_v >= 0` with cost `M_v = W(R(v))`. Given a feasible
-point `(a, x_g, s)` of the relaxed LP, set `S_w = sum_{v : w in R(v)} s_v` and
-`a'_w = max(0, a_w - S_w)`, gates unchanged. Then:
+An idle column `c` with `l_c > 0` would add `-l_c mu_lb_c` to the dual
+objective, and its stationarity (its only follower row is the budget row)
+gives `mu_lb_c = p + mu_ub_c - dl_c`. The coefficient of `p` is then
+`Lambda - l_c`, not `Lambda`, and (iv) fails: the capacity cut removes
+optima on its own, and the strategy-value cuts give a wrong optimum on the
+same instance. `detect` accepts an idle column only with `l_c = 0`, a
+weight `<= 0` and the budget row as its only follower row; step (iv) uses
+the first and the last, the strategy-value cuts the weight. The fuzz
+instances on which the capacity cut gave a wrong optimum without these
+conditions (`gatedidle{39,45,50,64,84,94,95,111}`) are refused by `detect`
+and solve to the brute-force optimum.
 
-* edge row `a_h <= a_t + x_g`: an arc `t -> h` puts `h` in every `R(v)` that
-  contains `t`, so `S_h >= S_t` and `a'_h <= max(0, a_t - S_t) + x_g = a'_t + x_g`;
-* cap row of `w`: `S_w >= s_w`, so `a'_w <= max(0, 1 - y_w) = 1 - y_w`;
-* budget and unrelated rows do not contain node columns; `0 <= a' <= a`;
+### The reachability bound is a seed that survives C1.d (proven)
+
+Let `P'(x)` be `P(x)` without every bound whose `mu` C1.d pins (each is
+implied by its witness row, which stays, so the feasible set is
+unchanged). Relax every cap row by an elastic `s_v >= 0` with cost
+`M_v = W(R(v))`. Given a feasible point `(a, x_g, s)` of the relaxed LP,
+set `S_w = sum_{v : w in R(v)} s_v` and `a'_w = max(0, a_w - S_w)`, gates
+unchanged. Then:
+
+* edge row `a_h <= a_t + x_g`: an arc `t -> h` puts `h` in every `R(v)`
+  that contains `t`, so `S_h >= S_t` and
+  `a'_h <= max(0, a_t - S_t) + x_g = a'_t + x_g`;
+* cap row of `w`: `S_w >= s_w`, so `a'_w <= 1 - y_w`;
+* budget and other rows hold no node column, and `0 <= a' <= a`;
 * objective loss `sum_w w_w (a_w - a'_w) <= sum_w w_w S_w = sum_v s_v M_v`.
 
-So the relaxed LP has the value of `P'(x)` for all nodes AT ONCE, and the
+So the relaxed LP has the value of `P'(x)` for all nodes at once, and the
 penalty characterisation gives an optimal dual of `P'(x)` with
-`h_v <= M_v` for every `v`. An optimal dual of `P'(x)` is an optimal dual of
-`P(x)` with every C1.d `mu` equal to 0. This is the seed `d0`.
+`h_v <= M_v` for every `v`. An optimal dual of `P'(x)` is an optimal dual
+of `P(x)` with every C1.d `mu` at 0: the seed `d0`. The argument is primal
+dominance over an unchanged feasible set, which is why it re-derives on
+`P'` verbatim; the weight `W`, not the count `|R(v)|`, is what the
+objective loss charges.
 
-## The combinations the code builds
+### The combinations the code builds
 
 | combination | where | verdict |
 |---|---|---|
-| reachability + closed form on the same `h_v` | `enable_sd_exact_mode` column bound | **proven**: the closed form fires only on cap rows of nodes that are never a tail (`col_neg = 0`), where `R(v) = {v}` and both bounds equal `w_v`; the seed already satisfies it, and the operator covers it anyway |
-| reachability + capacity on the same `h_v` | capacity cut, `min(m_installed, cap)` | **proven** (seed, then step (i)); step (iv) uses the idle-column conditions that `detect` enforces |
-| reachability on `h_v` + capacity or closed form on another `h_w` | whole SD block | **proven**: the composition lemma with seed = reachability on `P'` |
+| reachability + closed form on the same `h_v` | `enable_sd_exact_mode` column bound | **proven**: the closed form fires only on cap rows of nodes that are never a tail, where `R(v) = {v}` and both bounds equal `w_v`; the operator covers it anyway |
+| reachability + capacity on the same `h_v` | capacity cut, `min(m_installed, cap)` | **proven** (seed, then step (i)); step (iv) uses the idle-column conditions |
+| reachability on `h_v` + capacity or closed form on another `h_w` | whole SD block | **proven**: the composition lemma with the seed on `P'` |
 | any of the above + C1.d pins on `mu_ub(a_v)` | facts table, SD block | **proven**: the seed is derived on `P'`; step (i) and the closed form never raise a pinned `mu` |
 | closed form + closed form on the same column | facts table | **proven** (operator) |
-| closed form + C1.d on the same witness row | `apply_dominated`, `absorption_certified` | **proven**: apply the C1.d shifts first, then the closed-form operator. `absorption_certified` (the shifted dual already meets the closed form) is therefore sufficient but not needed. The argument covers only witness bounds that the closed form stamps as representative-valid, so `absorption_certified` stays as a guard |
-| closed form + C1.d lower-bound side | facts table | **proven** disjoint: an lb witness has a negative coefficient, so the closed form declines every row of that column |
-| any + C1.a, C1.b, C1.c, C1.e pins | facts table | **proven** (universal, downward or independent, given each rule's own certificate) |
-| any + lambda-probe pins, C3 and C5 in Presolver, HiGHS propagation | tree, presolve | **proven**, for two different reasons. The lambda-probe pins, C3 and propagation are valid for every feasible point of the current model, so they hold at the constructed certificate. C5 is an existence argument (it maps every feasible point of the model it runs on to one with the released `lambda` at 0); it is sound here because of the order: it runs in Presolver on the model that already carries every restriction above, so the image of a certificate still satisfies them. C5 needs complementarity pairs, which the exact-SD model carries, so it can run there; no proof covers C5 next to the capacity cut, and the capacity-cut guard switches it off on models with capacity links: see "The pair features next to the capacity cut (#417)" |
-| any + strategy-value cuts | root and tree cuts | **proven**: they involve primal columns only and hold at every bilevel-feasible point (given the idle-column conditions of `detect`) |
-| capacity cut + HiGHS reductions on the exact-SD model (presolve dual reductions, symmetry handling, restart presolve) | presolve, tree, restarts | **proven** for every reduction that runs, under the assumptions of "Status for the paper": with lifting for probing off (`mip_lifting_for_probing` is fixed at -1) the capacity-cut guard leaves only presolve reductions of the classes (V) and (P), and the tree-side restrictions are of the kinds listed; the rest is switched off on this class, not proven: see the next section |
+| closed form + C1.d on the same witness row | `apply_dominated`, `absorption_certified` | **proven**: the C1.d shifts first, then the closed-form operator; `absorption_certified` is therefore sufficient, not needed, and stays as a guard for witness bounds the closed form does not stamp representative-valid |
+| closed form + C1.d lower-bound side | facts table | **proven** disjoint: a lower-bound witness has a negative coefficient, so the closed form declines every row of that column |
+| any + C1.a, C1.b, C1.c, C1.e pins | facts table | **proven** (universal, downward or independent, given each rule's certificate) |
+| any + lambda-probe pins, C3 and C5 in Presolver, HiGHS propagation | tree, presolve | **proven**: the lambda-probe pins, C3 and propagation hold at every feasible point of the current model, so at the constructed certificate; C5 maps every feasible point of the model it runs on to one with the released `lambda` at 0, and it runs on a model that already carries every restriction above, so the image of a certificate still satisfies them. Next to the capacity cut no proof covers C5, and the guard switches it off ([pair features](#the-pair-features-next-to-the-capacity-cut)) |
+| any + strategy-value cuts | root rows | **proven**: primal columns only, valid at every bilevel-feasible point (given the idle-column conditions) |
+| capacity cut + HiGHS reductions (presolve, symmetry, restarts) | presolve, tree, restarts | **proven** for every reduction that runs on this class; the rest is switched off: [next section](#the-capacity-cut-composed-with-highs-reductions) |
 
-The verdicts are conditional on each rule's own single-source certificate
-(C1.a-C1.e as stated in `ll_presolve.h` and `ll_presolve_spec.md`), which this
-section does not re-prove except for the closed form, the reachability bound
-and the capacity bound.
+The verdicts rest on each rule's own certificate (C1.a-C1.e in
+`ll_presolve.h` and [ll_presolve_spec.md](ll_presolve_spec.md)), which this
+section re-proves only for the closed form, the reachability bound and the
+capacity bound.
 
 ## The capacity cut composed with HiGHS reductions
 
