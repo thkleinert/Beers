@@ -10,7 +10,7 @@ PADM-block control of the solve they work for, and PADM's continuous linear bloc
 the engine (bilevel_node_lp_padm_blocks).  The instance must be one whose
 PADM first block is a MIP (a binarized leader), so a block solve has LPs
 of its own (a MIP block runs without sub-MIPs, probing and enumeration,
-issue #104, so its LPs are mostly its cold and root solves).  Its
+so its LPs are mostly its cold and root solves).  Its
 second block is a continuous LP.
 
 Three runs, one thread, deterministic mode:

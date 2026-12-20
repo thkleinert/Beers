@@ -35,7 +35,7 @@ divided by four per call in a row that found nothing; a point that closed a quar
 asked for one restart.
 
 **Measured.**
-- Census on develop d6e0ef35c (`-j 1 -t 300`, seed 0, benchmark machine; per-call data in issue #559): 85 calls
+- Census on develop d6e0ef35c (`-j 1 -t 300`, seed 0, benchmark machine): 85 calls
   on the 89 mip-lp instances, 223.2 s, 1.9 % of the panel's wall, one improvement
   (mod010-0.100000, first call), no final incumbent; 27 calls on the 96 lp-lp instances,
   16.2 s, 2.9 %, no improvement. Priced like a PADM block solve the calls cost 310 and 35
@@ -52,7 +52,7 @@ asked for one restart.
 
 **Why the solver does not have it.** It buys no solve and no time without the heuristic ledger,
 and under the ledger it cannot run the calls its wins need. Its wins at single seeds
-(interKP-400-100-4-4) and on a four-thread panel (issue #278) do not show on the 434 at one
+(interKP-400-100-4-4) and on a four-thread panel do not show on the 434 at one
 thread. With it the solver has no restart request from a sub-MIP point, no own LP-iteration
 counter for it in the solving report, and no stop channel for an inline sub-MIP (the tree's
 stop flag and the calling solve's free-memory floor), which only its calls used.
@@ -62,8 +62,7 @@ stop flag and the calling solve's free-memory floor), which only its calls used.
 A census of the PADM block solves under the heuristic ledger (develop c0c9683e6a; `-r mip-lp`,
 89 instances, `-j 1`, 300 s, seed 0) measured three ideas against the block-solve wall
 without building them. Block solves take 1009.3 s, 8.6 % of the mip-lp run wall (lp-lp:
-12.7 s, 2.3 %). Instrumentation and scripts: branch `archive/padm-block-census-461-ledger`;
-numbers: issue #461, second census comment.
+12.7 s, 2.3 %). Instrumentation and scripts: branch `archive/padm-block-census-461-ledger`.
 
 - **Presolve reuse inside a block solve.** Within a PADM run 736 of the 1325 MIP block solves
   repeat an earlier solve's matrix, column bounds and row sides and differ only in the costs;
@@ -87,7 +86,7 @@ numbers: issue #461, second census comment.
   most of them never reach a second penalty.
 
 Node-PADM admission by the measured cost of the first block solve and a warm start of the
-block's root LP are examined in issue #558.
+block's root LP are examined separately.
 
 ### The no-point offset lapsing to the root's spend alone
 
@@ -161,10 +160,10 @@ newest point when the callback's injection is free. The final form kept one paus
 second root pass or a restarted root continues it), charged every part like the first, and
 paced on ticks in both modes; while a run waited, the lifted and alternate-seed runs were not
 made and node PADM (same instance) waited. Measured on the pacing code on
-top of the removal of repeated block solves (#460); the code is not on any branch.
+top of the removal of repeated block solves; the code is not on any branch.
 
-**Headline** (`-r mip-lp -t 300 -j 1`, seed 0, 89-instance panel of #428 and #447; one paired
-run, cc396e30af against the repeat removal of #460 plus pacing, on an idle machine, the 59
+**Headline** (`-r mip-lp -t 300 -j 1`, seed 0, the 89-instance mip-lp panel; one paired
+run, cc396e30af against the repeat removal plus pacing, on an idle machine, the 59
 instances solved in both arms): wall 0.866 (shift 10), bmilplib 0.444, xuLarge 0.846, general
 0.991, interKP 1.005; root PADM charged 431 -> 315 effort seconds, node PADM 304 -> 235; time
 to the first incumbent 2.9 -> 1.6 s. On the 30 runs unsolved in both arms (the same machine,
@@ -275,7 +274,7 @@ Measured and not kept:
 The rule: skip a root PADM run whose 1st block is a MIP when the run starts
 with a point in hand (from DVS or a completion), and leave the improvement to node PADM;
 a weaker form runs one block alternation only. Both were measured on the 64-instance `-r mip-lp`
-panel of issue #433 plus 25 instances of the families the rule touches (cvs16r128, sorrell3,
+panel plus 25 instances of the families the rule touches (cvs16r128, sorrell3,
 reblock115, five more xuLarge, bmilplib_60_10, interKP, miblp, 2AP05, rndgraph, tree, T1, OR,
 air03, plusBCPIns), `-t 300 -j 1`, seed 0, build feb1d771c1, the three arms of an instance at
 the same time on one L3 group of an idle machine.
@@ -356,7 +355,7 @@ The root heuristics (greedy completion, then PADM) read the root LP vertex, and 
 vertex the root LP returns depends on its pivot path. The minimiser of the branching rule's
 generic face objective over the root LP's optimal face (`faceCanonicalPoint`) is independent
 of that path, so it was tried as the seed on the twelve multidimensional knapsack interdiction
-instances of issue #413 (`-r lp-lp`, seeds 0-4, root only), against the seed the solver uses, the optimum
+instances (`-r lp-lp`, seeds 0-4, root only), against the seed the solver uses, the optimum
 of the plain LP (the presolved model without the strong-duality rows):
 
 | seed of the first pass / of the second pass | mean gap of the root incumbent to the optimum | root incumbent optimal |
@@ -458,8 +457,7 @@ The guessed-cutoff sub-MIP is not in the solver (above); this finding is about i
 LP work of all workers, so a call lasted about k/10 of the elapsed time, during which worker 0
 held no pause and nothing synced (up to 134 s of calls in a 300 s run of interKP-400-100-4-3 at
 `-j 4`). Dividing the allowance by the number of workers keeps the call's wall time at the
-one-thread share. Measured against the undivided allowance under `-r mip-lp` on a 48-core machine
-(panel data in issue #278):
+one-thread share. Measured against the undivided allowance under `-r mip-lp` on a 48-core machine:
 
 * `-j 4`, 9 instances, seeds 0-7: 1.018 in shifted geometric mean, 72 = 72 solved; mod010-0.100000
   1.351 (hits 11 -> 5 in 15 calls), general20-20-20-20-20-8 1.219, K5050W15.KNP 0.854.
@@ -753,7 +751,7 @@ first (3.2x).
 **Decision: `bilevel_mixed_pair_restarts` runs the incumbent trigger alone
 (restart_policy.md).  The restart hold and the other variants below are not
 kept.**  On `-r mip-lp`, the tree after a restart depends on which
-optimal vertex the restarted root returns (issue #87, which lists the candidates).  A "fewest
+optimal vertex the restarted root returns.  A "fewest
 violated pairs" vertex at restarted roots measures as a reshuffle
 (16 against 16 solved).  The measured
 mechanism is the cutoff of the restarted root's complementarity probe, so
@@ -3740,8 +3738,7 @@ Lungo on the LP interface (a 48-core machine, 264 instances, 300 s,
 SGM 0.997/0.999, cleanup 0.88x ms/call and 0.82x iterations/call, time-limit
 node rate 1.003 (1.13 without two outliers). kp/interKP cleanup LPs get
 slower per call (1.12-1.18x), and the guard admits nursesched's 35k x 11k
-cleanup LP, where primal costs 1.79x per call. The measured commits are on the ref of
-PR #24. Do not re-propose without a guard that predicts
+cleanup LP, where primal costs 1.79x per call. Do not re-propose without a guard that predicts
 per-iteration primal cost and seed-paired evidence on solved time; cheaper
 cleanup calls alone did not convert into solved-time gains.
 

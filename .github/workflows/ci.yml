@@ -113,7 +113,7 @@ jobs:
 
   # The library as macOS builds it: beers/CMakeLists.txt makes libbeers a
   # unity build in batches of 8 on Apple, and nothing else compiles that
-  # configuration (issue #474: a stale exclusion broke it unnoticed).  The
+  # configuration (a stale exclusion can break it unnoticed).  The
   # same batches on Linux catch the collisions of file-local names between
   # the sources of one batch.  Compiles the library only; no tests.
   build-unity-linux:

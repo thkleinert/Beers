@@ -307,7 +307,7 @@ LP bounds all of them, on the polytope and on the optimal face (its canonical po
 and p2756 every pair dual the domain leaves unbounded is unbounded on the LP's optimal face.
 Domain bounds at a later restart (tighter cutoff-dependent bounds under a better incumbent)
 and bounds that a node's local domain derives on pair duals are not covered by the
-measurement (issue #676).
+measurement.
 
 The incumbent condition is there because
 `face` skips the λ-cleanup and with it the overlay incumbent of a node whose cleaned duals
@@ -330,7 +330,7 @@ use, the root behaves as with `-C none`:
 the separator returns at the root, a violated pair does not keep the loop open, and the
 root cut lane keeps the loop's 25-round stall limit and its bound-stall exit
 (`BranchAndBoundData::rootComplementarityCuts`). The other separators run as before. The
-reason (issue #435): on the dual-degenerate root LPs of multidimensional knapsack
+reason: on the dual-degenerate root LPs of multidimensional knapsack
 interdiction, each intersection cut removes the returned vertex and leaves the bound
 unchanged, and the re-solve moves to another vertex of the same optimal face. The cuts stay
 tight on that face, so cut ageing does not remove them, and they stay in the LP and the pool

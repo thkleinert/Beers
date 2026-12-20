@@ -535,7 +535,7 @@ again on the iterations and the time the request has left:
      own sides; a third solve restores the sides from the basis it reached
      and answers. Otherwise the claim answers as without the attempt, from
      the basis step 3 reached.
-   - *Measured.* The LP of issue #223 (4 columns, 5 rows, entries 1 to
+   - *Measured.* A feasible LP the radius does not exclude (4 columns, 5 rows, entries 1 to
      1e13, every feasible point has x1 >= 1e6): x1 is scaled by 2^-6, its
      row by 2^-26, so its entry 1.0 is 2.3e-10 scaled; x0 and x1 are
      near-dependent in three rows and every feasible basis holds both, so

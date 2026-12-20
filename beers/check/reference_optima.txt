@@ -149,7 +149,7 @@ synth_gatemix                lp-lp           2.0
 # solved exactly; leader objective = follower value (zero-sum).
 synth_sdjoint                lp-lp           0.5
 
-# Gate budget row with an idle column (issue #181).  All four: a gated
+# Gate budget row with an idle column.  All four: a gated
 # network (cap rows a_v + y_v <= 1, edge rows a_head - a_tail - x_g <= 0,
 # follower max sum a_v), leader binary with sum y <= 1, leader min sum a_v.
 # _clean (positive control, budget row = the two gates only): chain
@@ -183,7 +183,7 @@ synth_gatebud_lb             lp-lp           1.0
 # two discriminating for the feature.
 tree-25_1-3-3_001            lp-lp          13.0
 rndgraph-25_1-3-3_002        lp-lp          15.0
-# Issue #459 regression (root closed by the CLNS ladder at seed 4); Optimal
+# A regression case (the CLNS ladder closes its root at seed 4); Optimal
 # on seeds 0-9 under lp-lp and mip-lp.
 rndgraph-25_2-2-2_015        lp-lp          19.0
 

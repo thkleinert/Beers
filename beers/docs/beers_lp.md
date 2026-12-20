@@ -1817,7 +1817,7 @@ b_j the bound each z_j pairs with,
   Rows that hold only within the rounding of their terms are what the
   claim's own condition calls undecidable, so the engine's usual
   acceptance of an Optimal point does not refute it.
-  - *A feasible LP the radius does not exclude* (issue #223, presolve off
+  - *A feasible LP the radius does not exclude* (presolve off
     and on). Four columns, five rows, entries 1 to 1e13; every feasible
     point has x1 >= 1e6 and x0 - x1 near 1/3. The leaving row
     3e6 x0 - 3000001 x1 <= 0 (scaled by 2^-26) has one entering column,
@@ -1882,7 +1882,7 @@ b_j the bound each z_j pairs with,
     excludes only points whose feasibility a check at tolP cannot decide
     in double precision. It is not a proof for the LP as given, and a
     point beyond the radius can still be feasible with a wide margin
-    (issue #223 above: slack 1e4 on the leaving row at x1 = 1e7). With mu = 0
+    (the feasible LP above: slack 1e4 on the leaving row at x1 = 1e7). With mu = 0
     (a finite ray: on a workspace with the certified rule) it is the
     absolute rule's exact proof.
   - *The standard dual simplex* claims from a fresh rebuild with the
