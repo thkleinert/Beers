@@ -94,8 +94,6 @@ NEAR-WHOLE regions (exclude <= 3) can have entering-cut <= budget
 
 ## TestSdBruteForce scope
 
-The test: `beers/check/TestSdBruteForce.cpp`.
-
 SCOPE -- what this test does and does not prove. The synthetic instance is
 trivially easy: baseline (all flags OFF) already solves it to the correct
 optimum at 0 nodes, so every config reaches Status Optimal whether or not
@@ -116,8 +114,6 @@ reintroducing a declared-type check.
 
 ## TestSdCertRefusal variants
 
-The test: `beers/check/TestSdCertRefusal.cpp`.
-
 - synth_sdcert_ulrow: a second UL row Y1+Y2+Y3 <= 0.5 beside LEADBUD <= 1
   -- a fractional touching row cuts the box+cardinality polytope; contrast
   synth_sdbrute_twobud, where a nested INTEGER second budget must keep the
@@ -136,8 +132,6 @@ fractional-leader LP-LP optimum, so a wrongly-fired binarization visibly
 moves the proven bounds.
 
 ## TestSdBound probe rationales
-
-The test: `beers/check/TestSdBound.cpp`.
 
 TIGHTNESS PROBE (BEERS_SDTEST_MCAP): the certified bound M_v = |R(v)| is only
 known to be VALID; nobody has measured how loose it is. The LP floor of
@@ -172,8 +166,9 @@ The code: `beers/bnb/SdCapBoundCuts.h` (file header).
 
 The SD reformulation installs, per capped follower row, the static McCormick
 row u_v - h_v + M_v * y_v >= 0 with M_v a valid upper bound on the dual
-multiplier h_v.  The globally valid choice is the reachability bound
-M_v = W(R(v)), which on these (symmetric) graphs is the whole connected
+multiplier h_v.  The choice that needs no incumbent is the reachability bound
+M_v = W(R(v)) (valid at some optimal follower dual at every leader point,
+see "Why the reachability bound composes"), which on these (symmetric) graphs is the whole connected
 component -- large enough that the whole block is inert: concealing one unit
 of h_v costs the leader only 1/M_v of budget, so the block is VACUOUS
 whenever sum_v 1/M_v <= Phi.  That is measurably the case on the open
@@ -197,7 +192,7 @@ once-per-process report under BEERS_SD_CAPBOUND_DEBUG.
 
 ## Cache keyed on mapping generation
 
-The code: `SdCapBoundCuts::separateLpSolution`.
+The code: `SdCapBoundCuts::separateLpSolution` in `beers/bnb/SdCapBoundCuts.cpp`.
 
 The emitted_M_ cache must be keyed on the mapping generation, not just the
 link count: the presolve remap drops a VARIABLE subset each round, so after
@@ -253,7 +248,7 @@ Two more retained observations:
 
 ## McCormick coefficient vs column bound
 
-The COLUMN bound h_r <= M comes from the oracle (min over every certified source -- structural and closed form); the McCormick COEFFICIENT stays the provider's own M_r. They are not interchangeable: the envelope's exactness argument is stated for the M it was built with, so swapping a different number into the row would change the row, not just a bound. A tighter column bound only shrinks the domain the envelope must be exact over, which is always safe. (The compact form of this contract is in the code.)
+The column bound and the McCormick coefficient are the same number: the upper end of the oracle's box (`sd_dual_box` in `beers/core/kkt_model.cpp`, the minimum of the column's own bound and every certified source). The column bound is committed first (tighten only) and the row is built from it; the lazy capacity cuts read that value as `m_installed` and only ever emit a stronger row.
 
 ## The capacity bound composes with LL presolve's C1.d
 
@@ -508,7 +503,7 @@ penalty characterisation gives an optimal dual of `P'(x)` with
 | closed form + C1.d on the same witness row | `apply_dominated`, `absorption_certified` | **proven**: apply the C1.d shifts first, then the closed-form operator. `absorption_certified` (the shifted dual already meets the closed form) is therefore sufficient but not needed. The argument covers only witness bounds that the closed form stamps as representative-valid, so `absorption_certified` stays as a guard |
 | closed form + C1.d lower-bound side | facts table | **proven** disjoint: an lb witness has a negative coefficient, so the closed form declines every row of that column |
 | any + C1.a, C1.b, C1.c, C1.e pins | facts table | **proven** (universal, downward or independent, given each rule's own certificate) |
-| any + lambda-probe pins, C3 and C5 in Presolver, HiGHS propagation | tree, presolve | **proven**, for two different reasons. The lambda-probe pins, C3 and propagation are valid for every feasible point of the current model, so they hold at the constructed certificate. C5 is an existence argument (it maps every feasible point of the model it runs on to one with the released `lambda` at 0); it is sound here because of the order: it runs in Presolver on the model that already carries every restriction above, so the image of a certificate still satisfies them. C5 needs complementarity pairs, which the exact-SD model carries, so it can run there; no proof covers C5 next to the capacity cut, and the capacity-cut guard switches it off on models with capacity links: see "The pair features next to the capacity cut" |
+| any + lambda-probe pins, C3 and C5 in Presolver, HiGHS propagation | tree, presolve | **proven**, for two different reasons. The lambda-probe pins, C3 and propagation are valid for every feasible point of the current model, so they hold at the constructed certificate. C5 is an existence argument (it maps every feasible point of the model it runs on to one with the released `lambda` at 0); it is sound here because of the order: it runs in Presolver on the model that already carries every restriction above, so the image of a certificate still satisfies them. C5 needs complementarity pairs, which the exact-SD model carries, so it can run there; no proof covers C5 next to the capacity cut, and the capacity-cut guard switches it off on models with capacity links: see "The pair features next to the capacity cut (#417)" |
 | any + strategy-value cuts | root and tree cuts | **proven**: they involve primal columns only and hold at every bilevel-feasible point (given the idle-column conditions of `detect`) |
 | capacity cut + HiGHS reductions on the exact-SD model (presolve dual reductions, symmetry handling, restart presolve) | presolve, tree, restarts | **proven** for every reduction that runs, under the assumptions of "Status for the paper": with lifting for probing off (`mip_lifting_for_probing` is fixed at -1) the capacity-cut guard leaves only presolve reductions of the classes (V) and (P), and the tree-side restrictions are of the kinds listed; the rest is switched off on this class, not proven: see the next section |
 
@@ -732,11 +727,10 @@ The Theorem needs every restriction of a search round to be of one of the
 kinds Lemma 2 uses. The list below is taken from the code paths that can
 act on an exact-SD model with published links; it was assembled by reading
 the main components, not by tracing every call site, so its completeness is
-assumption (A5) below. When this list was written the exact-SD model
-registered no complementarity pairs, so every feature that needs pairs did
-not act. The pairs are registered next to the rows; the
-pair features act and are classified in "The rows next to the pairs"
-below, which this list must be read together with.
+assumption (A5) below. The table covers the restrictions that act without
+complementarity pairs. The exact-SD model registers pairs next to the rows;
+the pair features that then act are classified in "The rows next to the
+pairs" below, which this list must be read together with.
 
 | restriction | where | kind |
 |---|---|---|
@@ -749,7 +743,7 @@ below, which this list must be read together with.
 | tableau, path-aggregation and mod-k cuts, clique and implied-bound cuts | `CutSeparation`, `HighsCliqueTable`, `HighsImplications` | valid for every point of the system they read (the generic separators run under the annotation `sd_exact_rows`). The tableau, path-aggregation and mod-k separators all build their cut from a homogeneous aggregation `sum_i w_i (a_i x - s_i) = 0` of LP rows with their slack columns (`HighsLpAggregator::addRow`) and pass it with right-hand side 0 to `HighsCutGeneration::generateCut`, which substitutes every slack through `HighsTransformedLp` with its GLOBAL bounds (`LpRelaxation::slackLower` / `slackUpper` read the global domain's row bounds) and every column through global bounds and global variable bounds. The path and mod-k separators also read the LP's own row bounds, which carry node-local row pins (`HighsPathSeparator.cpp:31-50` to classify rows, `HighsModkSeparator.cpp:98-122` to set up the mod-k system that chooses the weights), but those reads only choose WHICH aggregation is tried; the cut's validity rests on the global slack bounds alone. Checked: not a gap. The slack readers are load-bearing for all three |
 | capacity cuts | `SdCapBoundCuts` | (C3) |
 | strategy-value cuts | root cuts of the bilevel layer | valid at every bilevel-feasible point |
-| complementarity cuts, bound-product cuts, node-cut globalization, lambda probing, pair probing and pair reduced-cost tightening, complementarity propagation, dual clean-up, pair restarts | `bilevel_*` features | act on this model; classified one by one in "The pair features next to the capacity cut" |
+| complementarity cuts, bound-product cuts, node-cut globalization, lambda probing, pair probing and pair reduced-cost tightening, complementarity propagation, dual clean-up, pair restarts | `bilevel_*` features | act on this model; classified one by one in "The pair features next to the capacity cut (#417)" |
 | symmetry handling | `HighsSymmetries` | off on this class (guard) |
 | primal heuristics (HiGHS's rounding, diving, feasibility jump, RENS/RINS sub-MIPs; the bilevel greedy, rounding, PADM, dual-vertex searches, root overlay) | `HighsPrimalHeuristics`, `beers/core` | submit solutions through `trySolution`, which change the incumbent and so the limit; the dives and neighbourhood searches also add conflicts from infeasible local domains to the worker conflict pool (conflict analysis, valid for every point); `rootReducedCost` applies lurking reduced-cost bounds in a local copy of the global domain and, when propagation refutes the lurking bounds applied so far at cutoff value `c`, adds the conflict and raises the global lower bound on the objective to `c`: every point with objective below `c` satisfies those bounds, so no such point exists (valid for every point of the system read; cutoff-based where propagation uses the limit). It changes no global column bound. A search for global-domain bound changes in `beers/bnb`, `third_party/highs/highs/mip` (where `HighsPrimalHeuristics` lives) and `beers` found no other in the heuristics |
 | sub-MIPs | `HighsPrimalHeuristics::solveSubMip` | see "Sub-MIPs" below |
@@ -867,7 +861,7 @@ covered (see "Status for the paper"). In the code:
   option `bilevel_presolve_compl_redundancy`): it is an
   existence-based reduction on a dual-block column, the kind the "not shown
   safe" list collects, and it acts because the pairs are registered next to
-  the rows (see "The pair features next to the capacity cut").
+  the rows (see "The pair features next to the capacity cut (#417)").
 
 The guard is coarser than the open items: it also switches off
 applications of class (P), which are proven safe, because the ban sites do
@@ -905,8 +899,7 @@ Instances: 9 gated networks (the vendored `tree-25_1-3-3_001` and
 capacity path publishes links). Runs: `-r lp-lp` and `-r mip-lp`
 (`BEERS_ALLOW_MIP_LP=1`), `-o random_seed=` 0-5, `-t 300 -j 1 -V`, the
 strategy-value cuts on (their default in those binaries),
-`BEERS_SD_CAPBOUND_DEBUG=1`, each under `timeout 400`; 216 runs, logs of
-run `issue182b-scratch/panel2` on that machine. Six runs at a time, each
+`BEERS_SD_CAPBOUND_DEBUG=1`, each under `timeout 400`; 216 runs. Six runs at a time, each
 pinned with `taskset` to one of the CPUs 0, 3, 6, 9, 12, 18, with the off
 and on runs of one cell started next to each other. AGENTS.md allows at
 most three concurrent jobs for timing comparisons, so the times are coarse;
@@ -1009,7 +1002,7 @@ table below instead of being assumed to keep its documented contract. The
 assumption does not vanish: it moves into (A5), which also states that the
 table below is complete.
 
-## The pair features next to the capacity cut
+## The pair features next to the capacity cut (#417)
 
 The complementarity pairs are registered next to the exact rows, so every
 pair feature runs on the model that carries the capacity cuts. The rule,
@@ -1147,9 +1140,9 @@ pinned CPUs, one further single-thread job on the machine.
 | `lp-lp` | 72 / 72 | 72 of 72 | 72 of 72 | 378.7 s / 378.1 s | 2.269 s / 2.270 s |
 | `mip-lp` | 72 / 72 | 72 of 72 | 72 of 72 | 325.2 s / 325.8 s | 2.022 s / 2.030 s |
 
-Every instance publishes capacity links. In the base arm C5 is called in
+Every instance publishes capacity links. Without the guard C5 is called in
 the main presolve (7 calls per run) and releases no pair on any of the 144
-runs, also not in the 22 runs per mode that restart; in the guard arm it
+runs, also not in the 22 runs per mode that restart; with the guard it
 is not called in the main presolve. The trees are identical, so the guard
 costs nothing measurable on this class; the time differences are noise.
 (C5 is still called in sub-MIPs, where the guard is off by design.)
@@ -1247,7 +1240,7 @@ above). The C5 release and the other guarded rules therefore never act on
 the main model while workers run (inside a sub-MIP they act on the
 sub-MIP's own model, which reaches the search only through its solutions),
 and no existence-based tree-side restriction exists on this class (the
-inventory of "The pair features next to the capacity cut" lists none besides
+inventory of "The pair features next to the capacity cut (#417)" lists none besides
 C5, which is off here).
 
 ### (P3): the limits of the workers
@@ -1338,7 +1331,7 @@ node relaxation (`beers/node`). Line numbers are those of commit
 | lambda probe pins, dual clean-up, pair branching, node complementarity cuts | per-worker objects (`LambdaProbe.cpp`, `LambdaCleanup.cpp`, `ComplementarityBranching.cpp`) | local domain, subtree prunes | yes (subtree) | **proven**: local only, as at `-j 1`; no pin is stored globally |
 | primal heuristics in a worker (randomized rounding, RENS, RINS, dives) | `TreeSearchDriver::runHeuristics`, `HighsPrimalHeuristics`, `RootPrimal.cpp:103` | solutions to the worker's buffer; dual-proof conflict cuts of dives to the worker's cut pool | prunes via limits | **proven**: solutions under (P3); proof cuts against `G_i` under the worker's limit (cutoff-based); a sub-MIP copies the clique table, implications and pseudocosts in (`const`) and writes back none of them |
 | node-heuristic hook (node PADM, user `kNode` heuristics) | deferred node points, replayed at the pause (`runDeferredNodeQueries`) | points to the serial acceptance | prunes via limits | **proven**: runs on the main thread with the lock off, as at `-j 1` |
-| restart vote, incumbent restart check | worker 0's vote, the pause (`incumbentCutoffDecides`) | a restart decision; the check's probe decisions into the master domain | yes | **proven**: a restart decision removes no point by itself, and the restart runs as at `-j 1` (P2); the probe decisions are cutoff-based ("root complementarity probe" in the table of "The pair features next to the capacity cut") and are applied on the main thread with the workers parked |
+| restart vote, incumbent restart check | worker 0's vote, the pause (`incumbentCutoffDecides`) | a restart decision; the check's probe decisions into the master domain | yes | **proven**: a restart decision removes no point by itself, and the restart runs as at `-j 1` (P2); the probe decisions are cutoff-based ("root complementarity probe" in the table of "The pair features next to the capacity cut (#417)") and are applied on the main thread with the workers parked |
 | statistics and steering state | pseudocosts (`syncGlobalPseudoCost`), node, leaf and LP counters, `pruned_treeweight` (under `stats_mx`), the cut-use and globalization phases, the branching-point decision (atomics, a mutex), the node-relaxation counters (`node_recoveries_` and its neighbours are `std::atomic`, `beers/bnb/MipCounters.h`), the parallel capacity-cut counts of the `[async-tree]` line (atomics) | numbers | no | **proven**: they choose what to branch on, which heuristics to run and when to restart, never which points to remove; several counters are read without the lock (`checkLocalLimits`), which affects only those choices |
 | warm-start tag of a stolen node | `NodeSearch.cpp:854-855` (the node's `LpStartTag`), `BeersLpRoute.cpp:146-155` (`startSerial`) | the donor's start tags and a liveness holder into the donor's start store; the recipient matches a tag by payload kind and engine generation, not by store, so a foreign tag can select one of the recipient's own kept starts | no | **proven**: it chooses the starting basis of the node LP only; the LP is solved to its own status whatever the start (the holder is an atomic `shared_ptr` count, `BeersLpStartStore.cpp:153`) |
 | dual bound | `updateLowerBound` at pauses and rounds: the minimum over the public queues, the global queue and the bounds of stacks abandoned at a limit; `unsolved_node_lb_` | the reported dual bound | ends the search at the gap tolerance | **proven**: a node's lower bound is valid for every point of `W` in it, and at a pause every worker is parked with its nodes drained into its public queue |
@@ -1460,8 +1453,7 @@ Evidence, not proof. Binary of commit `66b6b62ffb` (Release), copied with its li
 network-interdiction/inter-fire (36 `tree-*`, 36 `rndgraph-*`), `-r lp-lp`
 and `-r mip-lp` (`BEERS_ALLOW_MIP_LP=1`), `-t 300 -V` (the verbose log
 carries the `[async-tree]` line). `-j 1` runs three at a time, each on one
-CPU; `-j 4` runs one at a time on four CPUs, on a 48-core machine. The
-run is `async-capbound-audit-20261213` in the evaluation records.
+CPU; `-j 4` runs one at a time on four CPUs, on a 48-core machine.
 
 | arm | runs | asynchronous tree ran | capacity cuts separated | both | Optimal | objective equal to `-j 1` |
 |---|---|---|---|---|---|---|
@@ -1528,7 +1520,7 @@ For the solver:
   rows, every pair feature that runs on this class is valid for every
   point of the system it reads, cutoff-based, or one of the representative
   dual bounds of "Joint validity of the representative dual bounds"; per
-  feature in the table of "The pair features next to the capacity cut": the front-end rules C1.a-C1.e, C1.d, the
+  feature in the table of "The pair features next to the capacity cut (#417)": the front-end rules C1.a-C1.e, C1.d, the
   closed form and the reachability bound; the complementarity bound
   tightening (C2, C3, the free-dual pass, the pair rules and row pins), the
   prescan C6, the release and drop of resolved pairs and complementarity

@@ -165,8 +165,10 @@ veto and the extra root separation rounds are spent only on templates whose
 STORED boxes already prove coverage (`sdTemplateCoveredOnStoredBoxes`,
 printed as `protected` / `unprotected` on the SD template row).  An
 unprotected template is still installed and still reaches the root whenever
-presolve leaves it mappable (on the espresso subset, 6 of the 45 templates
-whose stored boxes do not prove coverage get a root block).  Paying the protection unconditionally turned
+presolve leaves it mappable (on the espresso subset, 6 of 45 templates that fail the stored-box
+coverage check without folding the constant-factor links get a root block;
+`sdTemplateCoveredOnStoredBoxes` folds those links first, so the set it
+leaves unprotected is the same or smaller).  Paying the protection unconditionally turned
 atlanta-ip_0_100 and nursesched-sprint02_0_100 from Optimal to time limit at
 -t 60.
 

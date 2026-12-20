@@ -170,9 +170,8 @@ Root aggregation derives rows of the same content after presolve and solved
 
 ## Measured and rejected
 
-Each of these was implemented and swept over the 270 on the
-aggregate-and-drop pipeline; the arguments carry over to root aggregation
-unchanged.
+Each of these was implemented, swept over the 270 on the
+aggregate-and-drop pipeline, and is not in the solver.
 
 - **Corners without the dual-optimal row** (no LP at all): 241 solved, geo
   1.081. Loses 3 solves and 14% geomean, concentrated in the helpful bucket

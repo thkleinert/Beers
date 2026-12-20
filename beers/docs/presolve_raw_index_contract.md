@@ -1,7 +1,8 @@
 # The raw-index / presolve-off contract
 
-Every bilevel publisher is remapped through presolve, and every consumer
-refuses on a column-space mismatch; `KktModel::run_mip()` never switches
+Every bilevel publisher is remapped through presolve or read only from the
+original model through the postsolve map, and every consumer refuses on a
+column-space mismatch; `KktModel::run_mip()` never switches
 presolve or restarts off to keep published indices meaningful. This file
 states the contract a new publisher must meet, and what the audits of the
 publishers measured.
@@ -21,10 +22,14 @@ publisher or any new option path.
 
 ## Publishers
 
-| publisher | switch | remap | presolve | consumer-side guard |
+The index-bearing members of `BilevelAnnotations`:
+
+| publisher | published when | remap | presolve | consumer-side guard |
 |---|---|---|---|---|
-| `bilevel_.sd_capbound` | `bilevel_sd_capacity_bounds` | `BranchAndBoundData::remapCapBoundLinks()` | **ON** | `published_num_col` width check + `submip` refusal (`SdCapBoundCuts.cpp`) |
-| `bilevel_.sd_template` mapped column-list | `setup_sd_aggregate_root_template` (the root SD block, `bilevel_sd_root_block`) | `BranchAndBoundData::remapSdTemplate()` affine transform | **ON** | reads the solving model only; the root delivery validates indices against `presolvedModel.num_col_` |
+| `bilevel_.pairs`, `bilevel_.row_pairs` | the KKT model's complementarity pairs | `BranchAndBoundData::remapComplementarityPairs()`; a pair whose side did not survive is dropped | **ON** | consumers read the solving model's copy |
+| `bilevel_.sd_capbound` | `KktModel::publish_capbound_links()`, under `bilevel_sd_capacity_bounds` | `BranchAndBoundData::remapCapBoundLinks()` | **ON** | `published_num_col` width check + `submip` refusal (`SdCapBoundCuts.cpp`) |
+| `bilevel_.sd_template` mapped column-list | `setup_sd_aggregate_root_template`, on every model without the exact strong-duality rows (`solver.cpp`); its consumer, the root SD block, is gated by `bilevel_sd_root_block` | `BranchAndBoundData::remapSdTemplate()` affine transform | **ON** | reads the solving model only; the root delivery validates indices against `presolvedModel.num_col_` |
+| `bilevel_.follower_free_duals` | `KktModel::publish_follower_free_duals()`, when a follower `=` row has a free dual | none, by design (cleared off `presolvedModel` in `runMipPresolve`) | **ON** | read from `orig_model_` only, refused on a `published_num_col` mismatch (`Presolver::okSetInput`); each live presolved column is mapped back through the postsolve stack (`Presolver::complFreeDualUbPass`) |
 
 ## The contract for new publishers
 
@@ -82,6 +87,10 @@ publisher or any new option path.
      carry by default, so forgetting one stops being expressible;
      `remapCapBoundLinks()` uses it.
 
+     Overwrite also every ORIGINAL-space scalar the copy carried over:
+     `remapCapBoundLinks()` resets `orig_first_dual_col` to -1 after the
+     copy, because that index is meaningful only on the original model.
+
      `remapSdTemplate()` deliberately does NOT use this idiom, and the
      asymmetry is the point: it carries index-bearing data in
      `base_index`/`base_value` and `links`, which are conditionally dropped
@@ -106,6 +115,11 @@ publisher or any new option path.
 4. **Guard on the consuming side. Do not range-check; refuse.**
    * A `published_num_col` stamp compared against the model being read.
    * `mipsolver.submip` where the feature depends on a global bound.
+   * A consumer that caches anything derived from an annotation across
+     presolve rounds keys it on the round that produced it
+     (`sd_capbound.mapped_generation = numRestarts + 1`, read by
+     `SdCapBoundCuts::separateLpSolution`), because after a restart
+     position i can name a different item while the count matches.
    * **Do NOT use `model_ != orig_model_` as the guard.**
      `Presolver::okSetInput` repoints `model_` at `presolvedModel`
      *unconditionally*, even for a no-op presolve, so that
@@ -118,7 +132,11 @@ publisher or any new option path.
      check, can read unrelated columns: equal width does not imply an
      identity mapping (presolve can complement or rescale a column in place),
      and an annotation *dropped* by its remap then falls back to raw indices
-     instead of doing nothing. Consumers read the solving model only.
+     instead of doing nothing. Consumers read the solving model's copy.
+     The one alternative is the `follower_free_duals` pattern: read from
+     `orig_model_`, refuse on a `published_num_col` mismatch, and map each
+     live presolved column back through the cumulative postsolve stack,
+     never the reverse.
 
 5. **Validate with a mutation test — and calibrate it.** A remap bug is silent,
    so a passing run proves nothing unless a deliberately-wrong map provably
@@ -140,7 +158,8 @@ orig_model_` holds again and the guard re-opens. Not exploitable in practice
 landmine; keeping the field in `bilevel_` closes it via the existing clear.
 
 Measured, `2AP05` family, `-r lp-lp` with the static strong-duality block
-(the `-R` flag of the measured code, which the command line rejects), product
+(the `-R` flag of the measured code; its present form is the default root
+SD block, `bilevel_sd_root_block`, and the command line rejects the flag), product
 propagation on:
 * **25/25 triples survive** the identity-only remap, on every instance tried.
 * Restarts work: `2AP05-2` shows `gen 2`, a second presolve round
@@ -194,7 +213,7 @@ is correct. (Which presolve reductions the capacity cut composes with is
 proved in [sd_capacity_bound.md](sd_capacity_bound.md), "The capacity cut
 composed with HiGHS reductions".)
 
-## Why loadModel clears the bilevel annotations, and the SD-template measurement
+## Why loadModel clears the bilevel annotations
 
 `LpRelaxation::loadModel` clears `bilevel_` (see the contract, item 1).
 Bilevel annotations are indexed against the model that published them. The
@@ -204,33 +223,15 @@ columns. They are dropped with the pairs; the root solve re-derives the
 presolved-space copies from `orig_model_` in `runMipPresolve`, and a sub-MIP
 must not use them at all (its incumbent is only a LOCAL bound).
 
-This includes the SD template. No path is known on which the template and
-sub-MIPs coexist:
-
-* A template is installed only on a model with complementarity pairs, and
-  with pairs present no stock primal heuristic runs
-  (`BranchAndBoundData::stockHeuristicsApply`, `beers/bnb/RootPrimal.cpp`);
-  the stock heuristics are where sub-MIPs come from. Measured with the lazy
-  SD separator of the measured code (which the solver does not have): max
-  sub-MIP depth 0, and 0 sub-MIP separator calls across clique / xuLarge /
-  general / 2AP05.
-* Sub-MIPs do run on a model with the exact strong-duality rows (the stock
-  heuristics run next to the pairs there) -- but the exact rows replace the
-  root block, so no template is installed on such a model (`solver.cpp`: the
-  template setup is skipped when `problem_.sd_exact_rows_present()`). A
-  sub-MIP of such a model also runs without the generic separators
-  (`genericSeparation` in `beers/bnb/SeparationHelpers.h`).
-
-This is MEASURED, not proved. Leg (b) is structural, but leg (a) leans on
-the pairs staying registered, and presolve DOES release pairs
-(`remapComplementarityPairs` drops a pair whose side did not survive -- on
-OR30x100-0.75_4.dat-0, 100 of 200 column pairs are released). If every
-column AND row pair were released while a template was installed, the stock
-heuristics would switch on, and sub-MIPs would appear. Not observed -- that
-instance still keeps 100 column and 100 row pairs -- but not excluded either.
-
-Clearing is the safe direction if that ever happens: a sub-MIP without the
-template is weaker, never wrong.
+This includes the SD template, and its absence from sub-MIPs is
+structural. The template is installed on every model without the exact
+strong-duality rows (`solver.cpp`), whether or not any pair survives; a
+sub-MIP still never sees it: `loadModel` clears it, and its only consumer,
+the root SD block (`addSdRootAggregateModelRows`), returns on a sub-MIP and
+appends to `presolvedModel` only. A sub-MIP of a model with the exact rows
+runs without the generic separators (`genericSeparation` in
+`beers/bnb/SeparationHelpers.h`). Clearing is the safe direction: a sub-MIP
+without the template is weaker, never wrong.
 
 ## Where to look
 
