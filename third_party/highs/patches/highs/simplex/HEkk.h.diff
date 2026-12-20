@@ -32,7 +32,7 @@
    void ftran(HVector& rhs, const double expected_density);
  
 @@ -91,7 +82,6 @@
-   void setPointers(HighsCallback* callback, HighsOptions* options,
+   void setPointers(HighsCallback* callback, BeersOptions* options,
                     HighsTimer* timer);
    HighsSparseMatrix* getScaledAMatrixPointer();
 -  HighsScale* getScalePointer();

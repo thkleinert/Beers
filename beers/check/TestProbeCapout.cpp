@@ -190,7 +190,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   owner.setOptionValue("output_flag", false);
   owner.setOptionValue("threads", 1);
   check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
-  HighsOptions options = owner.getOptions();
+  BeersOptions options = owner.getOptions();
   options.presolve = "off";
   HighsCallback callback(nullptr);
   HighsSolution solution;

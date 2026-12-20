@@ -130,7 +130,7 @@ class AsyncTreeSearch {
   // The driver members the tree reads, under the driver's names.
   BranchAndBound& mip_;
   BranchAndBoundData* mipdata_;
-  const HighsOptions* options_mip_;
+  const BeersOptions* options_mip_;
   HighsTimer& timer_;
   double& solution_objective_;
   const bool submip;

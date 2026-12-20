@@ -357,7 +357,7 @@ namespace beers
 
     // Batched variant over a contiguous range [from, to]: ONE
     // changeColsIntegrality call. The per-column setter above is O(num_col)
-    // PER CALL inside HiGHS (a full HighsOptions copy plus an isMip() scan
+    // PER CALL inside HiGHS (a full BeersOptions copy plus an isMip() scan
     // of the whole integrality vector), so a loop over it is O(num_col^2)
     // -- 400+ s of the supportcase19_0_100 build went into exactly that.
     //

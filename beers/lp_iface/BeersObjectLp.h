@@ -138,7 +138,7 @@ class BeersObjectLp {
   // the engine selected in `host`, the class of an LP with routes (the
   // node route's states and the cleanup lane); and the host's simplex
   // solver.
-  void setUpRouted(const HighsOptions& host);
+  void setUpRouted(const BeersOptions& host);
   // The host's simplex solver (bilevel_simplex_solver), written only when
   // it differs: under "highs" no object of the run builds the engine,
   // under "beers-lp" none the built-in.
@@ -173,7 +173,7 @@ class BeersObjectLp {
   }
   // Options passed in whole (retained states first), the infinite bound
   // enforced again.
-  HighsStatus passOptions(const HighsOptions& options);
+  HighsStatus passOptions(const BeersOptions& options);
   // A callback run after this LP's own at every callback point it arms
   // (both interrupt points stay armed while it is set); an interrupt it
   // raises is the caller's interrupt.  Routed requests then leave the
@@ -333,10 +333,10 @@ class BeersObjectLp {
   static LpReturn fromHighsLp(const HighsLp& from, LpModel& to);
   // The method a solve with these options and the request's method runs:
   // the analytic centre overrides any method.
-  static LpMethod effectiveMethodOf(const HighsOptions& options,
+  static LpMethod effectiveMethodOf(const BeersOptions& options,
                                     LpMethod method);
   // The option values a request leaves in force.
-  static LpSolveDefaults solveDefaultsOf(const HighsOptions& options);
+  static LpSolveDefaults solveDefaultsOf(const BeersOptions& options);
   // What an LP on a solver object offers, as the request dump records it.
   static const uint32_t kCapabilities;
 

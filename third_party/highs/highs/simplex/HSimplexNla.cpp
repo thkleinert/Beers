@@ -21,7 +21,7 @@
 using std::vector;
 
 void HSimplexNla::setup(const HighsLp* lp, HighsInt* basic_index,
-                        const HighsOptions* options, HighsTimer* timer,
+                        const BeersOptions* options, HighsTimer* timer,
                         HighsSimplexAnalysis* analysis,
                         const HighsSparseMatrix* factor_a_matrix,
                         const double factor_pivot_threshold) {
@@ -50,7 +50,7 @@ void HSimplexNla::setLpAndScalePointers(const HighsLp* for_lp) {
 void HSimplexNla::setPointers(const HighsLp* for_lp,
                               const HighsSparseMatrix* factor_a_matrix,
                               HighsInt* basic_index,
-                              const HighsOptions* options, HighsTimer* timer,
+                              const BeersOptions* options, HighsTimer* timer,
                               HighsSimplexAnalysis* analysis) {
   this->setLpAndScalePointers(for_lp);
   if (factor_a_matrix) factor_.setupMatrix(factor_a_matrix);

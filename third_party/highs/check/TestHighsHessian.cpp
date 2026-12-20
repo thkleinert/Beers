@@ -8,7 +8,7 @@ const bool dev_run = false;
 
 // No commas in test case name.
 TEST_CASE("HighsHessian", "[highs_hessian]") {
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = dev_run;
 
   HighsHessian square_hessian;
@@ -330,7 +330,7 @@ TEST_CASE("HighsHessian", "[highs_hessian]") {
 
 TEST_CASE("square-near-symmetric-hessian", "[highs_hessian]") {
   const double epsilon = 1e-15;
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = dev_run;
 
   HighsHessian square_hessian;

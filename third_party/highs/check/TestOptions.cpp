@@ -80,7 +80,7 @@ TEST_CASE("external-options", "[highs_options]") {
 TEST_CASE("internal-options", "[highs_options]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
   const std::string model_file = test_name + ".mps";
-  HighsOptions options;
+  BeersOptions options;
   HighsLogOptions report_log_options = options.log_options;
   if (!dev_run) options.output_flag = false;
   OptionStatus return_status =
@@ -450,7 +450,7 @@ TEST_CASE("highs-options", "[highs_options]") {
   REQUIRE(return_status == HighsStatus::kOk);
   REQUIRE(highs_option_type == HighsOptionType::kString);
 
-  HighsOptions options = highs.getOptions();
+  BeersOptions options = highs.getOptions();
   REQUIRE(options.small_matrix_value == small_matrix_value);
   REQUIRE(options.allowed_matrix_scale_factor == allowed_matrix_scale_factor);
   REQUIRE(options.mps_parser_type_free == mps_parser_type_free);
@@ -463,7 +463,7 @@ TEST_CASE("default-options", "[highs_options]") {
   Highs h;
   h.setOptionValue("output_flag", dev_run);
   const std::string illegal_solver_value = "fred";
-  HighsOptions options;
+  BeersOptions options;
   options.solver = illegal_solver_value;
   REQUIRE(h.passOptions(options) == HighsStatus::kError);
   options = h.getOptions();

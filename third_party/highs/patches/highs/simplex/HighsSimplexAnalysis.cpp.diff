@@ -8,9 +8,9 @@
 -#include "util/FactorTimer.h"
  
  void HighsSimplexAnalysis::setup(const std::string lp_name, const HighsLp& lp,
--                                 const HighsOptions& options,
+-                                 const BeersOptions& options,
 -                                 const HighsInt simplex_iteration_count_) {
-+                                 const HighsOptions& options) {
++                                 const BeersOptions& options) {
    // Copy Problem size
    numRow = lp.num_row_;
    numCol = lp.num_col_;
@@ -221,7 +221,7 @@
 -  }
 -}
 -
--void HighsSimplexAnalysis::setupSimplexTime(const HighsOptions& options) {
+-void HighsSimplexAnalysis::setupSimplexTime(const BeersOptions& options) {
 -  analyse_simplex_time =
 -      kHighsAnalysisLevelSolverTime & options.highs_analysis_level;
 -  if (analyse_simplex_time) {
@@ -239,7 +239,7 @@
 -  }
 -}
 -
--void HighsSimplexAnalysis::setupFactorTime(const HighsOptions& options) {
+-void HighsSimplexAnalysis::setupFactorTime(const BeersOptions& options) {
 -  analyse_factor_time =
 -      kHighsAnalysisLevelNlaTime & options.highs_analysis_level;
 -  if (analyse_factor_time) {

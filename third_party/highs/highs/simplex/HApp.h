@@ -36,7 +36,7 @@
 
 inline HighsStatus returnFromSolveLpSimplex(HighsLpSolverObject& solver_object,
                                             HighsStatus return_status) {
-  HighsOptions& options = solver_object.options_;
+  BeersOptions& options = solver_object.options_;
   HEkk& ekk_instance = solver_object.ekk_instance_;
   HighsLp& incumbent_lp = solver_object.lp_;
   // Copy the simplex iteration count to highs_info_ from ekk_instance
@@ -94,7 +94,7 @@ inline HighsStatus returnFromSolveLpSimplex(HighsLpSolverObject& solver_object,
 inline HighsStatus solveLpSimplex(HighsLpSolverObject& solver_object) {
   HighsStatus return_status = HighsStatus::kOk;
   HighsStatus call_status;
-  HighsOptions& options = solver_object.options_;
+  BeersOptions& options = solver_object.options_;
   HighsLp& incumbent_lp = solver_object.lp_;
   HighsSolution& solution = solver_object.solution_;
   HighsModelStatus& model_status = solver_object.model_status_;

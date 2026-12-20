@@ -24,7 +24,7 @@ void appendBasicRowsToBasis(HighsLp& lp, HighsBasis& highs_basis,
 void appendBasicRowsToBasis(HighsLp& lp, SimplexBasis& basis,
                             HighsInt XnumNewRow);
 
-void getUnscaledInfeasibilities(const HighsOptions& options,
+void getUnscaledInfeasibilities(const BeersOptions& options,
                                 const HighsScale& scale,
                                 const SimplexBasis& basis,
                                 const HighsSimplexInfo& info,
@@ -33,7 +33,7 @@ void getUnscaledInfeasibilities(const HighsOptions& options,
 void setSolutionStatus(HighsInfo& highs_info);
 // SCALE:
 
-void scaleSimplexCost(const HighsOptions& options, HighsLp& lp,
+void scaleSimplexCost(const BeersOptions& options, HighsLp& lp,
                       double& cost_scale);
 
 bool isBasisRightSize(const HighsLp& lp, const SimplexBasis& basis);

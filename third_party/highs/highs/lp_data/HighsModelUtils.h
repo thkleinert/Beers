@@ -75,7 +75,7 @@ HighsStatus normaliseNames(const HighsLogOptions& log_options, bool column,
 
 HighsFileType getFileType(const std::string filename);
 
-void writeSolutionFile(FILE* file, const HighsOptions& options,
+void writeSolutionFile(FILE* file, const BeersOptions& options,
                        const HighsModel& model, const HighsBasis& basis,
                        const HighsSolution& solution, const HighsInfo& info,
                        const HighsModelStatus model_status,
@@ -87,7 +87,7 @@ void writeGlpsolCostRow(FILE* file, const HighsLogOptions& log_options,
                         const std::string& objective_name,
                         const double objective_function_value);
 
-void writeGlpsolSolution(FILE* file, const HighsOptions& options,
+void writeGlpsolSolution(FILE* file, const BeersOptions& options,
                          const HighsModel& model, const HighsBasis& basis,
                          const HighsSolution& solution,
                          const HighsModelStatus model_status,

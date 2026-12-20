@@ -127,7 +127,7 @@ struct Twin {
     REQUIRE(builtin().lastRequest().entry == request.entry);
     REQUIRE(builtin().lastRequest().hints == request.hints);
     // Completed: never looser than the caller's value or the option
-    const HighsOptions& options = candidate.getOptions();
+    const BeersOptions& options = candidate.getOptions();
     REQUIRE(builtin().lastRequest().iteration_limit <=
             request.iteration_limit);
     if (options.simplex_iteration_limit < kHighsIInf)

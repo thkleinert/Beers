@@ -31,10 +31,10 @@ std::string extractModelName(const std::string& filename);
 
 class Filereader {
  public:
-  virtual FilereaderRetcode readModelFromFile(const HighsOptions& options,
+  virtual FilereaderRetcode readModelFromFile(const BeersOptions& options,
                                               const std::string filename,
                                               HighsModel& model) = 0;
-  virtual HighsStatus writeModelToFile(const HighsOptions& options,
+  virtual HighsStatus writeModelToFile(const BeersOptions& options,
                                        const std::string filename,
                                        const HighsModel& model) = 0;
   static Filereader* getFilereader(const HighsLogOptions& log_options,

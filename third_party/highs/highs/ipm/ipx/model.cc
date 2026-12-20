@@ -38,7 +38,7 @@ Int Model::Load(const Control& control, Int num_constr, Int num_var,
     // dualize = 1 => Perform dualization
     //
     // Was just assert(dualize == -1) since the default value of
-    // HighsOptions::ipx_dualize_strategy is kIpxDualizeStrategyLukas
+    // BeersOptions::ipx_dualize_strategy is kIpxDualizeStrategyLukas
     // = -1, but when refining with IPX in HiPO, dualization must be
     // prevented, so ipx_param.dualize is set to 0 in
     // Solver::prepareIpx()

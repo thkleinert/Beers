@@ -1077,7 +1077,7 @@ void denseSequence(int rows,int repetitions,bool benchmark) {
   reference.setRunEntry(false);
   candidate.initializeSingleThreadedProfiling(&candidate_profile);
   reference.initializeSingleThreadedProfiling(&reference_profile);
-  HighsOptions options;
+  BeersOptions options;
   LpRelaxation::applyRelaxationTuning(candidate.native().highs(),options);
   LpRelaxation::applyRelaxationTuning(reference.native().highs(),options);
   setup(candidate,model,true); setup(reference,model,false);

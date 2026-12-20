@@ -73,7 +73,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 |---|---|
 | `kkt_reformulation.h` | The public problem type `KktReformulation`: the constructor from the instance files and the relaxation mode, the relaxation gate, and the instance. It holds its `KktModel` by pointer. |
 | **`kkt_model.h`** | The centre of the solver (`KktModel`, internal, not installed). Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Highs::run()`. Start here. |
-| `solver.h` | Thin driver (`Solver::solve`, taking the registered options `HighsOptions` with their settings history): sequences the phases, resolves the run's settings once, owns phase timing, and calls `KktModel::run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
+| `solver.h` | Thin driver (`Solver::solve`, taking the registered options `BeersOptions` with their settings history): sequences the phases, resolves the run's settings once, owns phase timing, and calls `KktModel::run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
 | `status_codes.hpp` | Exit statuses. |
 | **Presolve** | |
 | `ll_presolve.h` | Lower-level (follower) presolve: duality fixing, follower-row FBBT, the elastic chain, dominated bounds and empty-D duals. The reduction layer stock HiGHS presolve cannot reproduce, because it exploits *follower optimality*. Results land in the dual-facts table, not on a built model. Spec: [`docs/ll_presolve_spec.md`](docs/ll_presolve_spec.md). |
@@ -395,7 +395,7 @@ and `ctest -L beers_timing` select by them.
   of a run (`bilevel_verbose`, `-V`); the solver reads 78 `BEERS_*` environment variables:
   10 settings (among them the determinism controls), 65 diagnostics and 3 test hooks.
   Both are documented in `solver_options.md`. A program sets the options with
-  `setOptionValue(name, value)` on `Solver::Options` (section "The options object") or the C
+  `setOptionValue(name, value)` on `Solver::Options` (the class `BeersOptions`; section "The options object") or the C
   API's `beers_set_option`; a number given as text takes a decimal point whatever the
   program's locale. An unknown option name stops the run with an error, for a program
   too (the options remember a refused setting and the solve names it), and so does a

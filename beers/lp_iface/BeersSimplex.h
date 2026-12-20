@@ -8,7 +8,7 @@
 // through the factory BeersObjectLp.cpp registers), and every simplex
 // solve of the object then goes to the engine. It is the translating
 // adapter between the object's types (HighsLp, HighsBasis, HighsSolution,
-// HighsInfo, HighsOptions) and the engine's neutral ones; the engine and
+// HighsInfo, BeersOptions) and the engine's neutral ones; the engine and
 // the neutral lp_iface units name none of them.
 //
 // What it answers (beers/docs/simplex_interface.md, "The engine
@@ -210,7 +210,7 @@ class BeersSimplex : public BeersSimplexSolver,
   // The object's members (bind).
   Highs* highs_ = nullptr;
   const HighsLp* lp_ = nullptr;
-  const HighsOptions* options_ = nullptr;
+  const BeersOptions* options_ = nullptr;
   HighsModelStatus* model_status_ = nullptr;
   HighsSolution* solution_ = nullptr;
   HighsBasis* basis_ = nullptr;

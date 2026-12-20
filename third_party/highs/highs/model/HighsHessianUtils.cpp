@@ -19,7 +19,7 @@
 
 using std::fabs;
 
-HighsStatus assessHessian(HighsHessian& hessian, const HighsOptions& options) {
+HighsStatus assessHessian(HighsHessian& hessian, const BeersOptions& options) {
   HighsStatus return_status = HighsStatus::kOk;
   HighsStatus call_status;
 
@@ -89,7 +89,7 @@ HighsStatus assessHessian(HighsHessian& hessian, const HighsOptions& options) {
   return return_status;
 }
 
-HighsStatus assessHessianDimensions(const HighsOptions& options,
+HighsStatus assessHessianDimensions(const BeersOptions& options,
                                     HighsHessian& hessian) {
   if (hessian.dim_ == 0) return HighsStatus::kOk;
 
@@ -101,7 +101,7 @@ HighsStatus assessHessianDimensions(const HighsOptions& options,
                                 hessian.value_);
 }
 
-void completeHessianDiagonal(const HighsOptions& options,
+void completeHessianDiagonal(const BeersOptions& options,
                              HighsHessian& hessian) {
   // Count the number of missing diagonal entries
   HighsInt num_missing_diagonal_entries = 0;
@@ -168,7 +168,7 @@ void completeHessianDiagonal(const HighsOptions& options,
   assert(to_iEl == 0);
 }
 
-bool okHessianDiagonal(const HighsOptions& options, HighsHessian& hessian,
+bool okHessianDiagonal(const BeersOptions& options, HighsHessian& hessian,
                        const ObjSense sense) {
   double min_diagonal_value = kHighsInf;
   double max_diagonal_value = -kHighsInf;
@@ -208,7 +208,7 @@ bool okHessianDiagonal(const HighsOptions& options, HighsHessian& hessian,
   return !certainly_not_positive_semidefinite;
 }
 
-HighsStatus extractTriangularHessian(const HighsOptions& options,
+HighsStatus extractTriangularHessian(const BeersOptions& options,
                                      HighsHessian& hessian) {
   // Viewing the Hessian column-wise, remove any entries in the strict
   // upper triangle
@@ -251,7 +251,7 @@ HighsStatus extractTriangularHessian(const HighsOptions& options,
   return return_status;
 }
 
-HighsStatus normaliseHessian(const HighsOptions& options,
+HighsStatus normaliseHessian(const BeersOptions& options,
                              HighsHessian& hessian) {
   HighsInt dim = hessian.dim_;
   const bool triangular = hessian.format_ == HessianFormat::kTriangular;
