@@ -68,11 +68,29 @@ the largest step of any solve): its mean iteration, or its largest reading
 largest one-iteration charge, engine_max_step).
 (docs/heuristics.md, "PADM penalty stall")
 
-Mode `wall`: wall mode (BEERS_DETERMINISTIC=0) node PADM with and without an
-incumbent: no tick clamp, the same charged measure, and every block solve's
-wall limit is relative to its own start on the persistent model (Highs
-reads time_limit against its cumulative run clock): no solve stops on its
-time limit before that limit has elapsed in its own wall time.
+Mode `wall`: wall mode (BEERS_DETERMINISTIC=0) PADM block solves: no tick
+clamp, the same charged measure, and every block solve's wall limit is
+relative to its own start on the persistent model (Highs reads time_limit
+against its cumulative run clock): no solve stops on its time limit before
+that limit has elapsed in its own wall time.  Three cases:
+  * root: root PADM and its stall rescue run their block solves in wall
+    mode (no tick limit or clamp on the run or on any solve, repeated
+    solves on its persistent model); node runs are not needed and not
+    judged here.  The rounding polish is off and so is PADM's progress
+    probe (see WALL_ROOT_ARGS).
+  * incumbent: node PADM with the completion's incumbent (the point
+    account).
+  * no incumbent: node PADM before any point (the no-point account).
+Whether a node run is admitted must not depend on the machine.  What the
+point account has left in the tree is q W - max(0, root spend - O) less its
+tree spend; the root spend is in wall seconds in wall mode, and W, although
+in ticks, includes the root's complementarity probe, whose stop is
+wall-gated in wall mode (a slower machine probes fewer ticks).  The
+incumbent case therefore lets only the completion run at the root (it finds
+the incumbent and charges the no-point account), so the point account's
+root spend is 0, and sets a policy rate at which W without the probe already
+admits node PADM at the first node (see WALL_RATE).  The no-incumbent case
+runs no root heuristics: its account keeps at least O = 5 in the tree.
 """
 import multiprocessing
 import os
@@ -331,22 +349,96 @@ def scan_mode():
           c1['it'], r1['it'], c1['work'], c1['clamp'], factor(r1)))
 
 
+# Wall mode, incumbent case.  The completion finds the incumbent (on the
+# no-point account); the root engines that would charge the point account
+# in wall seconds -- root PADM, the rounding polish and CLNS -- are off, so
+# that account's root spend is exactly 0 and its tree allowance is q W.
+WALL_INC_ARGS = ['-o', 'bilevel_padm_root=off', '-o', 'bilevel_rounding=off',
+                 '-o', 'bilevel_clns=off']
+# The policy rate of the incumbent case.  The root's work outside the
+# complementarity probe on neos-1337307_0_100 is 3.64e8 ticks in every run
+# (root LP, lambda clean-up, SD root block; measured idle and with 3, 6 and
+# 12 busy loops on three CPUs, before and after PR #603), and the probe only
+# adds to W.  At 1e7 ticks per effort-second q W at the first node is
+# therefore at least 0.05 x 36.4 = 1.82 effort-s, above PADM's floor of 1
+# however little the probe did.  At the default 2.1e8 it was 0.09 plus the
+# probe's share: node PADM was admitted only once the tree's work and an
+# idle machine's probe added up to W = 20 effort-s, which a loaded or slower
+# machine missed within 200 nodes (CI after PR #603, whose tree reaches
+# that W later).  The rate is what carries the case: with these options at
+# the default rate only one node run is admitted, on an idle machine.
+# What else the rate changes, which no assertion depends on: the root
+# lambda overlay fires at the first root LP (its gate, an LP of >= 4
+# effort-s, RootPrimal.cpp), and the node runs' wall budgets, a share of W,
+# grow with it (the first node block solve's limit 9.2 s instead of 1.0 s
+# on an idle machine), so they never bind.
+WALL_RATE = '1e7'
+# Wall mode, root case: the default options but the rounding polish, and
+# PADM's progress probe off.  The polish runs before root PADM and charges
+# the point account in wall seconds: under 12 busy loops on three CPUs it
+# spent 1.26 s, which left root PADM a cap of 1.5 s, and its first 1st-block
+# solve stopped on that limit with no repeated solve.  Without it root PADM
+# starts with what that account has at the root, O + q W >= 5 effort-s (the
+# completion charges the no-point account).  The progress probe would give
+# the first alternation 0.4 of that cap in wall seconds; without it the
+# first alternation (0.4 s idle, 1.8 s under 12 busy loops) has the whole
+# cap.
+WALL_ROOT_ARGS = ['-o', 'bilevel_rounding=off']
+WALL_ROOT_ENV = {'BEERS_PADM_PROBE': '0'}
+# the heuristics report's ledger line: nothing spent on the point account
+# at the end of the root
+P_ROOT_SPENT_RE = re.compile(r'ledger at the end of the root: P \S+ / spent 0\.000000,')
+# ... and nothing on the no-point account (the no-incumbent case has no root
+# heuristics: its tree allowance is then at least O = 5 at every node)
+N_ROOT_SPENT_RE = re.compile(r'ledger at the end of the root: P \S+ / spent \S+, '
+                             r'N \S+ / spent 0\.000000;')
+
+
 def wall_mode():
     env = {'BEERS_DETERMINISTIC': '0', 'BEERS_PADM_SUBSOLVE_TRACE': '1'}
-    for label, freq, args in (('incumbent', None, []),
-                              ('no incumbent', EVERY_NODE, NO_INC_ARGS)):
-        runs, log = solve(env, args + STANDARD_CLOCK, 200, 60, freq=freq)
+    for label, freq, args, rate in (
+            ('root', None, WALL_ROOT_ARGS, None),
+            ('incumbent', EVERY_NODE, WALL_INC_ARGS, WALL_RATE),
+            ('no incumbent', EVERY_NODE, NO_INC_ARGS, None)):
+        run_env = dict(env, BEERS_TICKS_PER_SEC=rate) if rate else dict(env)
+        if label == 'root':
+            run_env.update(WALL_ROOT_ENV)
+        runs, log = solve(run_env, args + STANDARD_CLOCK, 200, 60, freq=freq,
+                          need_runs=label != 'root')
         subs = subsolves(log)
         check_measure(subs, 'wall ' + label, standard_clock=True)
         for r in runs:
             assert r['factor'] == 0.0 and r['budget'] == 0.0, (label, r)
+        if label == 'root':
+            # root PADM ran in wall mode: no tick limit, no clamp, and its
+            # block solves (those traced before its last summary line) are
+            # there to be judged below
+            roots = ROOT_RE.findall(log)
+            assert roots, (label, 'no root PADM run', log)
+            for *_, tick_limit, clamp in roots:
+                assert float(tick_limit) == 0.0 and float(clamp) == 0.0, (label, roots)
+            root_subs = subsolves(log[:log.rindex('[padm-root-dbg]')])
+            assert any(s['run_time0'] > 0 for s in root_subs), \
+                (label, 'no repeated root PADM block solve', root_subs)
+        elif rate:
+            # the point account with the completion's incumbent
+            assert all(r['inc'] for r in runs), (label, runs)
+            assert P_ROOT_SPENT_RE.search(log), (label, 'point account spent at the root', log)
+        else:
+            # the no-point account (its tree floor O = 5, the root spending
+            # none of it) before any point
+            assert not runs[0]['inc'], (label, runs)
+            assert N_ROOT_SPENT_RE.search(log), (label, 'no-point account spent at the root', log)
         for s in subs:
+            assert s['clamp'] == 0, (label, 'tick clamp in wall mode', s)
             assert s['time_limit'] > 0, (label, s)
             if s['status'] == K_TIME_LIMIT:
                 assert s['wall'] >= 0.9 * s['time_limit'], \
                     (label, 'stopped before its own wall limit', s)
         assert any(s['run_time0'] > 0 for s in subs), (label, 'no repeated solve')
-        print('PADM wall mode (%s): %d runs, %d block solves' % (label, len(runs), len(subs)))
+        print('PADM wall mode (%s): %d node runs, %d block solves%s'
+              % (label, len(runs), len(subs),
+                 ', %d of root PADM' % len(root_subs) if label == 'root' else ''))
 
 
 ROOT_RE = re.compile(r'^\[padm-root-dbg\] iters=(\d+) .*? exit=(.+?) limit=(\w+) '
