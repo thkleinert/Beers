@@ -270,7 +270,7 @@ root cuts.
 
 The bounded-dual condition separates the two kinds of models on which `face` was measured.
 Where a pair dual has no finite bound (the general bilevel models derived from MIPLIB: ic97,
-lseu, p0548, pg5, p2756), the face extends along dual directions the LP leaves open; the
+p0548, pg5, p2756), the face extends along dual directions the LP leaves open; the
 face objective sets those duals to zero, so the canonical point resolves pairs the vertex
 violates rather than exposing new ones, and `face` then ranks a nearly complementary point
 without the λ-cleanup and loses. Where every pair dual is boxed (multidimensional knapsack
@@ -278,31 +278,36 @@ interdiction: the derived dual bounds box the link duals, propagation through st
 knapsack-row duals), it wins. The coupled-row condition keeps `face` off knapsack
 interdiction, whose duals are boxed too: with one follower knapsack row the face rule loses.
 
-The condition reads the domain, not the LP's column bounds, and on the models where `auto`
-chooses `face` it is true of the set the face LP optimises over. It counts a pair dual as
-unbounded when one of its bounds in the domain is infinite. The face LP takes the LP's column
-bounds (`LpRelaxation::faceCanonicalPoint`), and until the first restart the LP keeps every
-side of a pair dual that is infinite in the model infinite, whatever the domain derived for
-it (`LpRelaxation::keepModelFreeSides`); after a restart it takes the domain's bounds. On
+The condition reads the domain, not the LP's column bounds, and on the measured models where
+`auto` chooses `face` it is true of the set the face LP optimises over. It counts a pair dual
+as unbounded when one of its bounds in the domain is infinite. The face LP takes the LP's
+column bounds (`LpRelaxation::faceCanonicalPoint`), and until the first restart the LP keeps
+every side of a pair dual that is infinite in the model infinite, whatever the domain derived
+for it (`LpRelaxation::keepModelFreeSides`); after a restart it takes the domain's bounds. On
 multidimensional knapsack interdiction the domain boxes every pair dual while the LP's column
 bounds leave many of them free on one side: on all 323 OR instances (`-r lp-lp`) on which
 `auto` chooses `face`, the domain count is 0 and the count on the LP's column bounds is
-between 102 and 529, so the LP's column bounds cannot serve as the test. The sides are free
-in the LP only as column bounds: the LP's rows bound them. On 10 OR and 3 knapsack
-interdiction instances (seed 0, root LP before and after root separation, every such side
-maximised over the LP polytope and over its optimal face), each of the 101 to 509 sides per
-instance is implied by the LP, with the domain's bound at least 35 % above the LP's maximum
-of the dual on the polytope and at least 76 % above it on the optimal face; the root LP
-value, the face LP's objective, the canonical point (difference at most 3e-13) and its count
-of violated pairs are the same with the domain's bounds passed to the LP. The domain's bounds
-come from propagation through the stationarity rows and, on some instances, from
-cutoff-dependent tightening; neither kind binds in the LP. So the face LP optimises over the
-same set before and after a restart, and a finite domain bound on every pair dual is a
-sufficient test for a face that is bounded in the pair duals. It is not a necessary one: on
-lseu-0.900000 the domain leaves 152 pair duals unbounded and the LP bounds all of them on the
-optimal face, while on ic97, p0548, pg5 and p2756 every pair dual the domain leaves unbounded
-is unbounded on the LP's optimal face. Bounds that a node's local domain derives on pair
-duals are not covered by the measurement (issue #676).
+between 102 and 529, so the LP's column bounds cannot serve as the test. On the measured
+instances the sides are free in the LP only as column bounds: the LP's rows bound them. On
+10 OR instances (9 of which get `face`) and 3 knapsack interdiction instances (which get
+`node`), at seed 0 on the root LP before and after root separation, with every such side
+maximised over the LP polytope and over its optimal face, each of the 101 to 509 sides per
+instance is implied by the LP, with the LP's maximum of the dual at most 65 % of the domain's
+bound on the polytope and at most 25 % of it on the optimal face; the root LP value, the face
+LP's objective, the canonical point (difference at most 3e-13) and its count of violated
+pairs are the same with the domain's bounds passed to the LP. The domain's bounds come from
+propagation through the model's rows; on some instances they are tighter than propagation
+without the cutoff gives, and those do not bind in the LP either. So on these instances the
+face LP optimises over the same set with the LP's column bounds as with the domain's, which
+is the change a restart makes to these columns, and a finite domain bound on every pair dual
+implies a face bounded in the pair duals: there the condition acts as a sufficient test. It
+is not a necessary one: on lseu-0.900000 the domain leaves 152 pair duals unbounded and the
+LP bounds all of them, on the polytope and on the optimal face (its canonical point violates
+12 pairs, so the count condition keeps `face` off there as well), while on ic97, p0548, pg5
+and p2756 every pair dual the domain leaves unbounded is unbounded on the LP's optimal face.
+Domain bounds at a later restart (tighter cutoff-dependent bounds under a better incumbent)
+and bounds that a node's local domain derives on pair duals are not covered by the
+measurement (issue #676).
 
 The incumbent condition is there because
 `face` skips the λ-cleanup and with it the overlay incumbent of a node whose cleaned duals
