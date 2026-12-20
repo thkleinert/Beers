@@ -261,7 +261,7 @@ briefs, plans and records of removed code are in [`docs/internal/`](docs/interna
 
 | Doc | Covers |
 |---|---|
-| [`presolve_paper_analysis.md`](docs/presolve_paper_analysis.md) | Kleinert–Manns–Schmidt–Weninger (EJCO 2021) mapped onto this solver: which bilevel presolve techniques carry over |
+| [`internal/presolve_paper_analysis.md`](docs/internal/presolve_paper_analysis.md) | A study of an earlier code state: Kleinert–Manns–Schmidt–Weninger (EJCO 2021) mapped onto that code; which of its techniques the solver has is in `ll_presolve_spec.md` |
 | [`lambda_bound_tightening.md`](docs/lambda_bound_tightening.md) | Finite λ bounds: the closed form, the oracle and the presolve tightenings |
 | [`propagation_hardening.md`](docs/propagation_hardening.md) | Soundness of complementarity propagation and presolve: audit findings, fixed bugs, rules for working on the code |
 

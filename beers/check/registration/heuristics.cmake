@@ -222,8 +222,12 @@ beers_test(NAME beers_node_padm_load_independent
 #  * work_measure: deterministic, node PADM at every node; every traced
 #    block solve obeys the formula, callback and charge agree, and an
 #    INVERT-bound solve occurs.
-#  * work_wall: wall mode with and without an incumbent; no tick clamp,
-#    the same measure, and per-call wall limits on the persistent models.
+#  * work_wall: wall mode, root PADM (default options) and node PADM with
+#    and without an incumbent; no tick clamp, the same measure, and
+#    per-call wall limits on the persistent models.  Node PADM's admission
+#    there is pinned by tick work, not by the machine's speed (the
+#    incumbent case: no root engine on the point account, policy rate 1e7;
+#    see the checker's WALL_RATE).
 beers_test(NAME beers_padm_work_measure
   COMMAND ${Python3_EXECUTABLE} "${CMAKE_CURRENT_SOURCE_DIR}/check_node_padm_budget.py"
     measure "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}")
