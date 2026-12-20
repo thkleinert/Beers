@@ -64,6 +64,7 @@ pick this repository, then:
 | Setting | Value |
 |---|---|
 | Production branch | `main` |
+| Preview branches (branch control) | custom: include `develop` only |
 | Framework preset | Astro |
 | Root directory | `website` |
 | Build command | `npm run build` |
@@ -79,8 +80,9 @@ outside the root directory; Cloudflare checks out the whole repository, so this 
 paths are the files the build reads, so a commit that changes none of them triggers no site build.
 `CHANGELOG.md` is left out on purpose: every pull request adds a line under `Unreleased`, which the
 site does not show, and a release also changes files under `website/`
-([RELEASING.md](../RELEASING.md)), so the released section still reaches the site. Every other
-branch gets a preview URL when it changes a watched file.
+([RELEASING.md](../RELEASING.md)), so the released section still reaches the site. Of the
+other branches only `develop` gets a preview, when a merge changes a watched file; pull request
+branches are not built.
 
 To keep the site private until the paper is submitted, put
 a self-hosted *Zero Trust → Access → Applications* app in front of both
