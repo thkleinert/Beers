@@ -363,7 +363,7 @@ argument above applies to any cut that stays tight on a degenerate face, but nod
 an explicit opt-in whose effect with the face point was not measured, and a node cut acts
 only on the subtree it was separated in unless it is globalized.
 
-The measurements of the selector are in [solver_options.md](solver_options.md); ctests
+The measurements of the selector and of its variants not kept are in [measured_negatives.md](measured_negatives.md#face-canonical-branching-point-selector-variants-not-kept); ctests
 `beers_branching_point_auto_no_incumbent`, `beers_branching_point_auto_incumbent`,
 `beers_branching_point_auto_unbounded_duals`, `beers_branching_point_auto_integer_columns`
 (the integer condition, with `beers_branching_point_face_no_root_cuts` as its control), and

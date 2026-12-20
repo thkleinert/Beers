@@ -5,9 +5,10 @@ are already-measured losses, and a few are measured *unsound*. Each entry below 
 tried, what it measured, and why — so the next person can disagree with the evidence rather
 than rediscover it.
 
-This file is deliberately not a plan or a work list. It records closed questions. Per-flag
-negatives with their measurements live in [`solver_options.md`](solver_options.md), marked
-**NEGATIVE** in the evidence column; the subsystem docs carry the positive design history.
+This file is deliberately not a plan or a work list. It records closed questions, with the
+measurements behind them. [`solver_options.md`](solver_options.md) states each control's
+verdict and its reason and links here for the evidence of a negative; the subsystem docs
+carry the positive design history.
 
 A note on what "measured" means here: a time-limited incumbent is sensitive
 to wall budget and machine load. Matched-budget gap/bound progress can be
@@ -388,7 +389,9 @@ differ by what the cuts do to the tree's starting bound:
 Under `-r mip-lp` the census (242 against 238 solved, off/on 1.043) shows the same unmoved
 class paying in the tree: on its 87 instances with dearer node LPs the cuts halve the nodes
 (0.44) and win 1.124 (weish11.dat-50 6.9 s against 124 s, plusBCPIns_15_9_4 3.6 s against 108
-s, trento1_0_100 1.5 s against 47 s).
+s, trento1_0_100 1.5 s against 47 s). On part of the generalized-interdiction family the cuts
+send `-r mip-lp` down slower primal paths (general30-20-20-20-20-4 106-134 s against 17 s on
+all 3 seeds).
 
 An unmoved bound is the dual degenerate case: an intersection cut cuts off the root vertex, the
 re-solve moves to another vertex of the same optimal face, and the bound-stall exit ends the
@@ -445,8 +448,7 @@ Variants measured or ruled out alongside:
   (1.70x) and one solve fewer: the tree uses pool cuts that are slack at the root.
 * **A stricter efficacy floor** was not run: efficacy measures the distance of the cut from the
   root vertex, and on a dual degenerate face a deep cut moves the vertex without moving the
-  objective, so it cannot see the case the gate is about. A bound-stall exit after one round
-  instead of five is measured in solver_options.md (it loses lotsize).
+  objective, so it cannot see the case the gate is about.
 
 
 ### Guessed-cutoff allowance divided by the asynchronous tree's workers
@@ -1761,8 +1763,9 @@ family/count gate nor resolves h80x or ordinary-MIP memory costs.
 
 **The max-product rule is the baseline, not a shortcut.** Score `|s|·|λ|`, the complementarity
 residual. `pseudocost`, `probe` (probe-seeded pseudocost) and `maxminviolation` all measured
-*worse* on the interdiction/general family, by large margins on some instances, with rough
-parity on bmilplib. `maxminviolation` discards magnitude and ties coarsely; pseudocost is a
+*worse* on the interdiction/general family, by large margins on some instances
+(general20-20-10-20-20-4: 1172 nodes for max-product against 14k for pseudocost, 98k for probe
+and 122k for maxminviolation; ad-hoc runs), with rough parity on bmilplib. `maxminviolation` discards magnitude and ties coarsely; pseudocost is a
 poorly-matched signal for complementarity. All three are kept as opt-in knobs. The external
 literature on pair branching (Yu–Mitchell–Pang; Fischer–Pfetsch, for SOS1) arrives at the same
 product rule independently, and adds to it rather than replacing it.
@@ -4062,7 +4065,7 @@ The numbers that decided them:
 ### Exact strong-duality rows: forms tried
 
 Two forms of `bilevel_sd_exact_row` measured against the single builder
-(solver_options.md, the option's row; benchmark machine, `-t 300`, one
+(benchmark machine, `-t 300`, one
 thread per run, three runs at a time, pinned binaries).
 
 - **The structural mode without pairs.** Implied binarity and the
@@ -4108,6 +4111,46 @@ thread per run, three runs at a time, pinned binaries).
   node columns only), and the restriction cost 37 of 700 small gated
   networks their rows under `-r mip-lp`. Coverage is a precondition of
   the implied-binarity source and of the capacity links.
+
+### Exact strong-duality rows: the option off, and the cost per node
+
+`bilevel_sd_exact_row` (default on) measured with the heuristics and the dual vertex search off
+on these models (`-t 300`, one thread per run, three runs at a time, pinned binaries; reference:
+the build before the single builder). The rows are kept for their gains; this entry records
+where they lose.
+
+- *Declared-binary class*, the 80 instances of the 434 where the gate fires under `-r mip-lp`
+  (interKP 37, OR 17, K5050 16, interdiction 7, weish 3): 56 solved, against 53 with two rows
+  per product and 40 with the option off; nothing lost against either. On the 53 both forms
+  solve, total time 530 s against 1157 s, shifted geometric mean (1 s) 1.34 s against 2.12 s.
+  On the 40 all three arms solve, 127 s against 173 s (two rows) and 123 s (option off), mean
+  0.47 s against 0.66 s and 1.17 s: by total time the option off is slightly faster there. On
+  the 24 neither form solves, median gap 3.5 % against 4.1 %, smaller on 20. No optimum
+  differs. `interKP-500-100-2-4` stays slower than with the option off (75 s against 33 s).
+  One seed.
+- *Inter-fire* (36 `tree-*`, 36 `rndgraph-*`), against the builder without pairs, by family over
+  three seeds: `tree-50` under `-r lp-lp` is faster on every seed (0.92 / 0.85 / 1.04 s against
+  1.18 / 1.21 / 1.21 s); `rndgraph-50` is slower, under `-r mip-lp` on every seed (9.43 / 8.80 /
+  9.77 s against 6.98 / 6.90 / 7.29 s) and under `-r lp-lp` on two of three (7.81 / 9.27 /
+  9.61 s against 8.12 / 6.48 / 7.14 s); `rndgraph-80` under `-r mip-lp` is slower on every seed
+  (12.60 / 11.38 / 13.62 s against 11.58 / 10.27 / 12.87 s). The `rndgraph` cost is work per
+  node, not tree size: over the 36 `rndgraph-50` runs under `-r mip-lp` 145 050 nodes against
+  149 213, 9.6 M LP iterations against 7.8 M, 3.4 ms per node against 2.3 ms.
+- *Unchanged elsewhere*: 37 instances outside both classes under `-r lp-lp` have identical
+  status, nodes and LP iterations.
+
+### Neutral censuses behind two presolve defaults
+
+- **`bilevel_presolve_compl_dual_fixing`** (presolve only, on the 80 instances of the 434 set
+  where the upper-level pure-leader dual fixing fires, 285 761 fixings): with that front-end
+  rule off and this rule on, the presolved model is identical on 73 and smaller on 7
+  (lectsched x4 about 15 % fewer rows and columns at equal pairs; co-100 x2 1-2 columns;
+  neos-787933_50_50 2152 fewer columns but 277 more pairs); with this rule on, the front-end
+  rule makes no difference; presolve time 78.3 against 78.7 s.
+- **The soundness guard of `bilevel_derived_dual_bounds`** (it declines closed-form λ bounds
+  it cannot prove): on the 434 set it changes no solved status (342 = 342, no objective
+  disagreement) while it declines 63 % of the derived λ bounds on 9 instances. The option off
+  has no measurement of its own.
 
 ### Exact strong-duality rows: a per-term mix (considered, not built)
 
@@ -4272,6 +4315,199 @@ measured against the one kept. All numbers: benchmark machine, `-r mip-lp
   aggregation is 96 % of the root separation time on the 400- and 500-item
   instances (0.4 to 0.7 s per round whatever the round yields), and no
   tree node of any run was branched on a pair.
+
+### Strategy-value root cuts as a default
+
+`bilevel_strategy_value_cuts` (value-function minorants of the follower,
+separated by exact tree dynamic programming and added as model rows before
+the MIP presolve, on the gated-network instances) is off by default.
+
+**Measured.** All 72 instances of BOBILib network-interdiction/inter-fire
+(36 `tree-*`, 36 `rndgraph-*`; 10 of them are in the 434 set), `-r lp-lp`
+and `-r mip-lp`, `-j 1`, `-t 300`, on against off: 144 of 144 runs solve in
+both arms with equal objectives. `tree-*`: every run under 6 s, shifted
+geometric mean (shift 1 s) off/on 0.885, summed time 128.4 s off against
+145.6 s on. `rndgraph-*`: every run under 77 s, off/on 0.877 (lp-lp 0.923,
+mip-lp 0.833), summed time 789.2 s against 831.6 s. Every instance of the
+family is detected as implied-binary and solved by the exact strong-duality
+formulation (`bilevel_sd_exact_row`): the cuts raise the first root LP value
+(`tree-50_1-5-5_007`: 10.8 against 0) but not the root bound after cut
+separation (16.2 against 15.4; `tree-80_2-2-2_002`: 58.9 against 58.8;
+`-r lp-lp`, on against off; on the 47 `rndgraph-*` runs that reach a node-0
+line in both arms the bound off/on lies between 0.77 and 1.10, median 1.00).
+Under the pair formulation (`bilevel_sd_exact_row=off`) they do raise it:
+`tree-50_1-5-5_007` `-r lp-lp`, root bound after separation 10.8 against 6.4.
+
+**Why it is off.** The exact strong-duality rows reach the root bound the
+cuts would give, so the cuts only add rows and time.
+
+### The lazy strong-duality separator
+
+The root strong-duality block (`bilevel_sd_root_block`) is a static block. A lazy separator
+of strong-duality rows in its place, on the 434 set at 300 s (`-r lp-lp -j 1`, seed 0), solves
+5 fewer instances and is about 1.3x slower. The solver has no lazy strong-duality separator.
+
+### Node complementarity cuts, their globalization and root bound-product cuts
+
+The default cut placement is `-C root`: complementarity intersection cuts at
+the root, none at the tree nodes (`bilevel_compl_node_cuts` off). Setup: the
+434 set, `-r lp-lp -t 300 -j 1`, seed 0, against the same build with the one
+setting switched.
+
+- **Root and node separation against root only**, both with the first-LP
+  heuristics and the bound-stall exit of the root loop: 352 against 351
+  solved for `root`, faster on every aggregate. Node separation's one
+  structural win (lotsize_0_100) is root content that the root pass
+  delivers once.
+- **No cuts against root and node separation** (`-C none` against
+  `-C both`): a small aggregate win for `none`, 351 = 351 solved,
+  sgeo(10) 2.68 against 2.75. Delivering the node cuts only as pooled global
+  variants measured the local rows at about -0.3 %: the trees grow almost
+  everywhere and the wall clock does not follow, so the cuts cost what they
+  save.
+- **Shifted-apex globalization with node separation on**
+  (`bilevel_node_cut_globalization`, value 2, against off, value 0): 351
+  solved on, 350 off, geometric mean of the per-instance time ratios off/on
+  0.9761, so globalization on is 2.4 % slower; the harm is concentrated
+  (plusBCPIns 0.655, 2AP05 0.826). The mechanism is a self-amplifying
+  node-cut cascade. Under `-C root` the node pass never runs, so the option
+  changes nothing there.
+- **Bound-product cuts at the root** (`-C root`, bound-product cuts off
+  against on): 349 = 349 solved, sgeo(1) 1.63 = 1.63, sgeo(10)
+  3.23 = 3.23, direct sgeo 0.9991 over 429 instances. The cuts were not
+  idle: 115 of 434 logs carry a bound-product line, about 16 000 cuts, all
+  without effect. The root therefore never separates them
+  (`emitBoundProductCuts` returns at the root).
+- **The cut-use detector** (`bilevel_cut_use_detector`) latches node cuts
+  off when they stop lifting the bound and has no cost term. With its
+  signal corrected (node-local cuts visible to the detector) the latch
+  fires on 5 instances against 16, so node cuts that cost more than they
+  save stay on.
+
+Here sgeo(s) is the shifted geometric mean of the wall times with shift s
+seconds.
+
+### Face-canonical branching point: selector variants not kept
+
+The `auto` branching point (`bilevel_complementarity_branching_point`,
+[branching_policies.md](branching_policies.md#7-branching-point-strategies))
+decides once per solve, on the root LP before root separation, with the
+structural conditions listed there.
+
+- **The selector with its structural tests, for reference** (espresso,
+  155 instances, and lungo, 264 instances, `-t 300`, one thread per run,
+  seed 0, four arms: engine on or off, face-canonical point on or off):
+  lungo total 0.971x (B&B 0.965x) against the vertex rule with the Beers
+  LP, OFF-FACE/OFF 0.979; multidimensional knapsack interdiction (OR)
+  0.835x and one more solved (OR10x500-10), big OR cells 0.31-0.72x, worst
+  1.15x (OR5x500-7, 13 s); with native node LPs OR 0.872x; espresso 0.997x
+  (0.996 with native node LPs); every other family within 0.2 % because the
+  selector does not fire.
+- **Without the coupled-row and ratio tests**: the selector makes interKP
+  1.85x slower.
+- **A decision at the first branching, with root cuts**, loses against the
+  decision before root separation without root cuts; the numbers are in
+  [branching_policies.md](branching_policies.md#7-branching-point-strategies).
+- **Without the incumbent condition** (measured with a decision at the first
+  pair branching; these models have integer columns and get `node` from the
+  integer condition as well): `face` skips the λ-cleanup and its overlay
+  incumbent, the incumbent source of the bmilplib and xuLarge families under
+  `-r mip-lp`. At 180 s, seeds 0 to 3, bmilplib_360_4 on seed 2,
+  xuLarge500-4 on seed 0 and xuLarge500-6 on seeds 0 and 2 chose `face` and
+  ended at the time limit without an incumbent; with the condition all 16
+  runs of these and bmilplib_460_1 solve, and the 12 runs whose decision is
+  `node` either way have the same node counts. On the 434 set under
+  `-r mip-lp` the condition takes the solved count from 219 to 221; the 219
+  instances solved by both have the same node and LP iteration counts. The
+  tightness-0.50 instances of multidimensional knapsack interdiction under
+  `-r mip-lp` also have no incumbent at the first branching and go from
+  `face` to `node` (25 run pairs at 300 s: no run solves in either mode,
+  equal dual bounds, primal bounds within -1.8 % and +4.0 %, geometric mean
+  1.000).
+
+### Leverage-promoted branching: the gate at 0.1 of the root gap
+
+`BEERS_BRANCH_LEVERAGE_FRAC` sets the gate of the leverage promotion
+([compl_probe.md](compl_probe.md#leverage-promoted-branching-candidates));
+it is 0.3. At 0.1 the first sweep of the 434 set showed one real
+regression, `lseu-0.900000` 19875 -> 40864 nodes (+3.88 s), from a single
+marginally qualifying pair. The separation is wide: the harmful pair drops
+out between 0.1 and 0.2 while both useful pairs survive to 0.5, and raising
+the gate cut the incidental churn from 30 moved instances to 6. At 0.3, on
+the 434 set (`-r lp-lp -t 300 -j 1`, seed 0): 352 = 352 solved, no
+objective disagreement; six instances move, net -50.3 s
+(neos-2978193-inde_50_50 -19.7 s, mushroom-best both splits -15.4 s each)
+against +0.21 s of residual churn.
+
+### Skipping the entry propagation at tree nodes
+
+On xuLarge the entry propagation of a tree node costs 2-16 ms per node (up
+to 69 % of the node LP's time, which is 14-24 ms per node there, against
+about 0.3 ms on small general models) and prunes almost nothing directly
+(`BEERS_NODE_PROFILE`). An A/B that skips it is neutral to harmful:
+xuLarge600 269 against 183 nodes. Its value is the tightening of the LP
+relaxation, not pruning, and it pays for itself.
+
+### λ-probe gates: no yield gate, clock-based gates
+
+`bilevel_lambda_probing` against the same binary with the probe off
+(clock-based gates, reference machine, `-r lp-lp -t 120`, 3 seeds,
+seed-paired): lift wall 0.69 and nodes 0.30, held-out
+OR and interKP wall 0.90, 2AP, nolift and nosd neutral, no soundness flag.
+The probe removes the cheap nodes and the simplex work is conserved
+(LP-iteration ratio OR 0.885, interKP 1.034), so the wall saving is the
+per-node overhead of the removed nodes. With the work-based gates on the 434
+set (two runs with the probe on, with and without the yield back-off):
+352 = 352 solved, common sgeo(10) 2.22 against 2.43 for the run without the
+probe, no objective disagreement.
+
+- **No yield gate.** On the OR time-limit instances the probe without the
+  gate leaves the dual bound at the limit worse in 22 of 30 runs; with it the
+  bound is mostly neutral (OR5x250-0.25 -0.9 %). On the zero-pin OR
+  time-limit instances the gated exploring evaluations were about 95 % of
+  the probe time; the back-off cuts it 2.5-9x on 5 of 6 (Mac, `-r lp-lp
+  -t 120`; OR30x100-0.25 re-opens the gate and stays at about 5 s), with the
+  dual bound at the limit equal or better on all 8 OR time-limit instances
+  tried, while every instance on which the gate never closes is unchanged
+  bit for bit.
+- **Gates on the clock** instead of work (Mac dev set, 12 instances x 3
+  seeds, OR30x250 under a 15000-node limit; work gates against clock
+  gates): nodes OR 0.95, general 1.01, interKP 1.00, 2AP, nosd, plusBCPIns
+  and mushroom-best 1.00 (geometric mean), pins within 1 %; probe time
+  interKP 0.63x, mushroom-best 0.07x (the clock gate spent about 3.5 s in
+  4232 deep probes over its 4 nodes, the work gate 2 deep probes and about
+  0.3 s), OR30x250 1.15x.
+
+### Node PADM: cadence variants and node runs without root improvement rounds
+
+Full-set sweep (`scripts/results/padm_sweep/`, 6 configurations x 95
+mixed-integer instances, time limit 180 s): xuLarge solved 33/59 with PADM
+off, 57/59 with root PADM, 58/59 with node PADM; shifted geometric mean of
+the time 86 s, 55 s and 52 s.
+
+- **A depth gate and a node pattern for the cadence**: within noise, each
+  losing 2 solves at the time-limit edge.
+- **Node PADM behind a root run without the objective-cut improvement
+  rounds** (the root stopping at the first feasible point or at the
+  stationary point): 55/59, despite about 60 % more node-run improvements.
+  Node runs cannot act before their first cadence point, so the early tree
+  pays for the weaker root cutoff (mean gap 1.45 % against 0.69 %).
+
+### Root-PADM probe fractions below 0.4
+
+`BEERS_PADM_PROBE` aborts a root PADM run that has closed no ADM alternation
+after this fraction of its budget ([heuristics.md](heuristics.md#padm-root-stopping-rule-measured)).
+Measured on the scan-charged PADM tick measure (`-t 300`, seeds 0-4, both
+launch orders, fractions 0.25, 0.33, 0.4 and 0.5): 0.4 is the smallest
+fraction that restores nursesched-sprint02's root incumbent 1089.5 /
+1090.5 on every seed; 0.25 loses it (B&B 5.2x), 0.33 keeps it on 3 of 4
+seeds. On the espresso instances whose probe fires the fraction is neutral
+(same incumbents, B&B 0.98-1.01); a dead run (no alternation closed) runs
+1.0-2.0 s longer before the probe aborts it. A smaller fraction, 0.2, as part
+of a re-tune of the heuristic clock is recorded in
+[Wall-calibrated work clock for the heuristics](#wall-calibrated-work-clock-for-the-heuristics). On the 434 set the probe is part of a
+heuristic-budget bundle (332 against 329 solved for the bundle), so its own
+share is not separable.
 
 ## 2. Unsound reductions — do not re-enable
 
