@@ -175,9 +175,13 @@ beers_test_executable(beers-test-options-history TestOptionsHistory.cpp)
 beers_test(NAME beers_unit_options_history COMMAND beers-test-options-history)
 
 # Option text with a number is parsed in the classic locale: the same
-# results as atof there, and a decimal point under a comma-decimal locale.
+# results as atof there, and a decimal point under a comma-decimal C
+# locale (skipped when none is installed; CI generates de_DE.UTF-8).
 beers_test_executable(beers-test-option-text TestOptionText.cpp)
-beers_test(NAME beers_unit_option_text COMMAND beers-test-option-text)
+beers_test(NAME beers_unit_option_text COMMAND beers-test-option-text classic)
+beers_test(NAME beers_unit_option_text_comma_locale
+  COMMAND beers-test-option-text comma
+  SKIP_RETURN_CODE 77)
 
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records

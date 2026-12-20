@@ -1,15 +1,16 @@
 // Option text with a number, set through setOptionValue(name, text), is
-// parsed with the classic "C" locale whatever locale the program sets:
-//   * in the classic locale every text gives the status and the value that
-//     the parser with atof gives (the reference below: trim the spaces,
-//     lower case, "inf" / "+inf" / "-inf", only the characters
-//     +-.0123456789eE, then atof); the grammar is the same;
-//   * under a comma-decimal locale "0.5" is 0.5 (atof would read 0), for
-//     the options object and for a solver object; integer text is read as
-//     before.
-// The comma-decimal C locale is a named one (de_DE, fr_FR) when one is
-// installed; without one that part is skipped and only the global C++
-// locale gets a comma decimal point.
+// parsed with the classic "C" locale whatever locale the program sets.
+//   beers-test-option-text classic: in the classic locale every text gives
+//     the status and the value that the parser with atof gives (the
+//     reference below: trim the spaces, lower case, "inf" / "+inf" /
+//     "-inf", only the characters +-.0123456789eE, then atof); the grammar
+//     is the same.
+//   beers-test-option-text comma: under a comma-decimal C locale (a named
+//     one, de_DE or fr_FR) "0.5" is 0.5 (atof reads 0 there), for the
+//     options object and for a solver object, every text of the table
+//     gives its classic-locale result, and integer text is read as
+//     before.  Exit 77 (skipped) when no comma-decimal C locale is
+//     installed.
 // Available under the MIT License; see LICENSE.
 
 #include <cctype>
@@ -80,9 +81,9 @@ const char* const kNumberTexts[] = {
 
 }  // namespace
 
-int main() {
-  // The classic locale: the new parser gives what atof gives.
-  std::setlocale(LC_ALL, "C");
+namespace {
+
+void classicTable() {
   for (const char* text : kNumberTexts) {
     const Parsed want = referenceParse(text);
     const Parsed got = optionsParse(text);
@@ -91,34 +92,37 @@ int main() {
           std::string("classic locale, text '") + text + "': " +
               (want.accepted ? "accepted" : "refused") + " with atof");
   }
+}
 
-  // A comma-decimal C locale, when one is installed.
-  std::string named;
+// The name of an installed comma-decimal C locale, set as the C locale and
+// the global C++ locale, or "" when none is installed.
+std::string setCommaLocale() {
   for (const char* name : {"de_DE.UTF-8", "de_DE.utf8", "de_DE", "fr_FR.UTF-8",
                            "fr_FR.utf8", "fr_FR"}) {
     if (std::setlocale(LC_ALL, name) != nullptr &&
         std::strcmp(std::localeconv()->decimal_point, ",") == 0) {
-      named = name;
-      break;
+      try {
+        std::locale::global(std::locale(name));
+      } catch (const std::runtime_error&) {
+      }
+      std::setlocale(LC_ALL, name);
+      return name;
     }
     std::setlocale(LC_ALL, "C");
   }
-  if (named.empty()) {
-    std::printf("skipped: no comma-decimal C locale is installed; the "
-                "global C++ locale gets a comma decimal point\n");
-    struct CommaPunct : std::numpunct<char> {
-      char do_decimal_point() const override { return ','; }
-      char do_thousands_sep() const override { return '.'; }
-      std::string do_grouping() const override { return "\3"; }
-    };
-    std::locale::global(std::locale(std::locale::classic(), new CommaPunct));
-  } else {
-    std::printf("comma-decimal C locale %s (atof(\"0.5\") = %g)\n",
-                named.c_str(), std::atof("0.5"));
-    std::locale::global(std::locale(named.c_str()));
-    std::setlocale(LC_ALL, named.c_str());
-  }
+  return "";
+}
 
+int commaLocale() {
+  std::setlocale(LC_ALL, "C");
+  const std::string named = setCommaLocale();
+  if (named.empty()) {
+    std::printf("skipped: no comma-decimal C locale (de_DE, fr_FR) is "
+                "installed\n");
+    return 77;
+  }
+  std::printf("comma-decimal C locale %s (atof(\"0.5\") = %g)\n",
+              named.c_str(), std::atof("0.5"));
   {
     Options options;
     check(options.setOptionValue("mip_rel_gap", "0.5") == HighsStatus::kOk &&
@@ -148,14 +152,27 @@ int main() {
     const Parsed got = optionsParse(text);
     std::setlocale(LC_ALL, "C");
     const Parsed want = referenceParse(text);
-    if (!named.empty()) std::setlocale(LC_ALL, named.c_str());
+    std::setlocale(LC_ALL, named.c_str());
     check(want.accepted == got.accepted &&
               (!want.accepted || sameDouble(want.value, got.value)),
           std::string("comma-decimal locale, text '") + text +
               "': the classic-locale result");
   }
-
   std::locale::global(std::locale::classic());
   std::setlocale(LC_ALL, "C");
   return beers_test::failures ? 1 : 0;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+  const std::string mode = argc > 1 ? argv[1] : "";
+  if (mode == "classic") {
+    std::setlocale(LC_ALL, "C");
+    classicTable();
+    return beers_test::failures ? 1 : 0;
+  }
+  if (mode == "comma") return commaLocale();
+  std::fprintf(stderr, "usage: %s classic|comma\n", argv[0]);
+  return 2;
 }
