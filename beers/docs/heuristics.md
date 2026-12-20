@@ -696,6 +696,18 @@ with the gate):
 root PADM finds the optimum 24 in 0.7 s and the run is Optimal in 1.7 s; neos-950242_0_100 stays
 without an incumbent.
 
+**Where an incumbent does not help under `mip-lp`.** Measured with every heuristic off under
+`-r mip-lp` whenever the leader has integer columns (434 instances, `-r mip-lp -t 300 -j 1`,
+build 86aacff8c0, against a matched `lp-lp` reference): 213 runs end unsolved; 63 of them run
+the tree without an incumbent and 8 find the first one after 150 s. An incumbent would not close
+them. The 38 instances without integer leader columns, where the `mip-lp` model is the `lp-lp`
+model, are a natural experiment: `lp-lp` with heuristics solves the same 19 as `mip-lp` without
+them. 60 of the 63 incumbent-less runs are MIPLIB-derived leaders with thousands of binaries, and
+for 9 of them the `lp-lp` optimum already lies above the run's dual bound. The 129 runs with an
+early incumbent and a large gap sit in families `lp-lp` solves outright: the blocker there is the
+tree that leader integrality adds, not the heuristics. On the incumbent-less runs, `lp-lp`'s first
+incumbent comes from completion in 22, PADM in 15 and dual vertex search in 9.
+
 What PADM costs with MIP blocks, measured with budgets sized for LP blocks (the root run without
 an incumbent got a no-point cap of 45 effort seconds at `-t 120`, node PADM a clamp of 5x its
 remaining budget without an incumbent). Under `mip-lp` root PADM without an incumbent spent the
