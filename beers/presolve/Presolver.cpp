@@ -52,6 +52,7 @@
 #include "mip/HighsObjectiveFunction.h"
 #include "beers/bnb/SdRootAggregate.h"
 #include "beers/presolve/PresolveTiming.h"
+#include "beers/presolve/PresolverInternal.h"
 #include "mip/MipTimer.h"
 #include "beers/presolve/PostsolveStack.h"
 #include "util/HFactor.h"
@@ -1240,16 +1241,6 @@ Presolver::Result Presolver::removeSlacks(
   return Result::kOk;
 }
 
-Presolver::Result Presolver::checkTimeLimit() {
-  assert(timer);
-  if (options->time_limit < kHighsInf &&
-      timer->read() >= options->time_limit) {
-    time_limit_stopped_ = true;
-    return Result::kStopped;
-  }
-  return Result::kOk;
-}
-
 Presolver::Result Presolver::checkLimits(PostsolveStack& postsolve_stack) {
   size_t numreductions = postsolve_stack.numReductions();
 
@@ -1317,10 +1308,6 @@ double Presolver::problemSizeReduction() const {
       oldNumRow;
 
   return std::max(rowReduction, colReduction);
-}
-
-bool Presolver::silentLog() const {
-  return mipsolver && mipsolver->mipdata_->numRestarts > 0;
 }
 
 HighsModelStatus Presolver::run(PostsolveStack& postsolve_stack) {
@@ -1605,12 +1592,6 @@ HighsInt Presolver::debugGetCheckRow() const {
     }
   }
   return check_row;
-}
-
-bool Presolver::capacityGuard() const {
-  return mipsolver != nullptr && !mipsolver->submip &&
-         mipsolver->orig_model_ != nullptr &&
-         !mipsolver->orig_model_->bilevel_.sd_capbound.links.empty();
 }
 
 bool Presolver::capacityGuardKeepsCol(

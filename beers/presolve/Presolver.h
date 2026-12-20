@@ -903,5 +903,190 @@ class Presolver {
   Result presolveRuleTestColStuffing(PostsolveStack& postsolve_stack);
 };
 
+// The small accessors and tests of Presolver, defined here so that every
+// source file of Presolver can inline them.
+
+inline bool Presolver::isLowerImplied(HighsInt col) const {
+  return (model->col_lower_[col] == -kHighsInf ||
+          implColLower[col] >= model->col_lower_[col] - primal_feastol);
+}
+
+inline bool Presolver::isLowerStrictlyImplied(HighsInt col, double* tolerance) const {
+  return (model->col_lower_[col] == -kHighsInf ||
+          implColLower[col] >
+              model->col_lower_[col] +
+                  (tolerance != nullptr ? *tolerance : primal_feastol));
+}
+
+inline bool Presolver::isUpperImplied(HighsInt col) const {
+  return (model->col_upper_[col] == kHighsInf ||
+          implColUpper[col] <= model->col_upper_[col] + primal_feastol);
+}
+
+inline bool Presolver::isUpperStrictlyImplied(HighsInt col, double* tolerance) const {
+  return (model->col_upper_[col] == kHighsInf ||
+          implColUpper[col] <
+              model->col_upper_[col] -
+                  (tolerance != nullptr ? *tolerance : primal_feastol));
+}
+
+inline bool Presolver::isImpliedFree(HighsInt col) const {
+  return isLowerImplied(col) && isUpperImplied(col);
+}
+
+inline bool Presolver::isEquation(HighsInt row) const {
+  return (model->row_lower_[row] == model->row_upper_[row]);
+}
+
+inline bool Presolver::isRanged(HighsInt row) const {
+  return (model->row_lower_[row] != -kHighsInf &&
+          model->row_upper_[row] != kHighsInf);
+}
+
+inline bool Presolver::isRedundant(HighsInt row) const {
+  return (impliedRowBounds.getSumLower(row) >=
+              model->row_lower_[row] - primal_feastol &&
+          impliedRowBounds.getSumUpper(row) <=
+              model->row_upper_[row] + primal_feastol);
+}
+
+inline bool Presolver::yieldsImpliedLowerBound(HighsInt row, double val) const {
+  return ((val < 0 && model->row_upper_[row] != kHighsInf) ||
+          (val > 0 && model->row_lower_[row] != -kHighsInf));
+}
+
+inline bool Presolver::yieldsImpliedUpperBound(HighsInt row, double val) const {
+  return yieldsImpliedLowerBound(row, -val);
+}
+
+inline bool Presolver::isImpliedEquationAtLower(HighsInt row) const {
+  // if the implied lower bound on a row dual is strictly positive then the row
+  // is an implied equation (using its lower bound) due to complementary
+  // slackness
+  return model->row_lower_[row] != -kHighsInf &&
+         implRowDualLower[row] > options->dual_feasibility_tolerance;
+}
+
+inline bool Presolver::isImpliedEquationAtUpper(HighsInt row) const {
+  // if the implied upper bound on a row dual is strictly negative then the row
+  // is an implied equation (using its upper bound) due to complementary
+  // slackness
+  return model->row_upper_[row] != kHighsInf &&
+         implRowDualUpper[row] < -options->dual_feasibility_tolerance;
+}
+
+inline void Presolver::markChangedRow(HighsInt row) {
+  complState_.redundancy.touchRow(row);
+  if (!changedRowFlag[row]) {
+    changedRowIndices.push_back(row);
+    changedRowFlag[row] = true;
+  }
+  singleEquationChecked[row] = false;
+}
+
+inline void Presolver::markChangedCol(HighsInt col) {
+  complState_.redundancy.touchCol(col);
+  if (!changedColFlag[col]) {
+    changedColIndices.push_back(col);
+    changedColFlag[col] = true;
+  }
+}
+
+inline double Presolver::getMaxAbsColVal(HighsInt col) const {
+  double maxVal = 0.0;
+
+  for (const auto& nz : getColumnVector(col))
+    maxVal = std::max(std::abs(nz.value()), maxVal);
+
+  return maxVal;
+}
+
+inline HighsTripletListSlice Presolver::getColumnVector(HighsInt col) const {
+  return HighsTripletListSlice(Arow.data(), Avalue.data(), Anext.data(),
+                               colhead[col]);
+}
+
+inline HighsTripletTreeSlicePreOrder Presolver::getRowVector(HighsInt row) const {
+  return HighsTripletTreeSlicePreOrder(
+      Acol.data(), Avalue.data(), ARleft.data(), ARright.data(), rowroot[row]);
+}
+
+inline void Presolver::markColDeleted(HighsInt col) {
+  assert(!colDeleted[col]);
+
+  // prevents col from being added to change vector
+  complState_.redundancy.touchCol(col);
+  changedColFlag[col] = true;
+  colDeleted[col] = true;
+  ++numDeletedCols;
+}
+
+inline void Presolver::storeRow(HighsInt row) { getRowPositions(row, rowpositions); }
+
+inline HighsTripletPositionSlice Presolver::getStoredRow() const {
+  return HighsTripletPositionSlice(Acol.data(), Avalue.data(),
+                                   rowpositions.data(), rowpositions.size());
+}
+
+inline double Presolver::computeImpliedLowerBound(HighsInt col, HighsInt boundCol,
+                                           double boundColValue,
+                                           HighsInt boundColCoeffPattern) {
+  double lowerBound;
+  computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern,
+                   &lowerBound);
+  return lowerBound;
+}
+
+inline double Presolver::computeImpliedUpperBound(HighsInt col, HighsInt boundCol,
+                                           double boundColValue,
+                                           HighsInt boundColCoeffPattern) {
+  double upperBound;
+  computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern, nullptr,
+                   &upperBound);
+  return upperBound;
+}
+
+inline double Presolver::computeWorstCaseLowerBound(HighsInt col, HighsInt boundCol,
+                                             double boundColValue,
+                                             HighsInt boundColCoeffPattern) {
+  double lowerBound;
+  computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern, nullptr,
+                   nullptr, &lowerBound);
+  return lowerBound;
+}
+
+inline double Presolver::computeWorstCaseUpperBound(HighsInt col, HighsInt boundCol,
+                                             double boundColValue,
+                                             HighsInt boundColCoeffPattern) {
+  double upperBound;
+  computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern, nullptr,
+                   nullptr, nullptr, &upperBound);
+  return upperBound;
+}
+
+inline Presolver::Result Presolver::checkTimeLimit() {
+  assert(timer);
+  if (options->time_limit < kHighsInf &&
+      timer->read() >= options->time_limit) {
+    time_limit_stopped_ = true;
+    return Result::kStopped;
+  }
+  return Result::kOk;
+}
+
+inline void Presolver::removeFixedCol(HighsInt col) {
+  const bool logging_on = analysis_.logging_on_;
+  if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleFixedCol);
+  removeFixedCol(col, model->col_lower_[col]);
+  analysis_.logging_on_ = logging_on;
+  if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleFixedCol);
+}
+
+inline bool Presolver::capacityGuard() const {
+  return mipsolver != nullptr && !mipsolver->submip &&
+         mipsolver->orig_model_ != nullptr &&
+         !mipsolver->orig_model_->bilevel_.sd_capbound.links.empty();
+}
+
 }  // namespace presolve
 #endif

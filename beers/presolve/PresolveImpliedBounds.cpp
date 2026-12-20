@@ -69,30 +69,6 @@ bool Presolver::rowCoefficientsIntegral(HighsInt row, double scale) const {
   return true;
 }
 
-bool Presolver::isLowerImplied(HighsInt col) const {
-  return (model->col_lower_[col] == -kHighsInf ||
-          implColLower[col] >= model->col_lower_[col] - primal_feastol);
-}
-
-bool Presolver::isLowerStrictlyImplied(HighsInt col, double* tolerance) const {
-  return (model->col_lower_[col] == -kHighsInf ||
-          implColLower[col] >
-              model->col_lower_[col] +
-                  (tolerance != nullptr ? *tolerance : primal_feastol));
-}
-
-bool Presolver::isUpperImplied(HighsInt col) const {
-  return (model->col_upper_[col] == kHighsInf ||
-          implColUpper[col] <= model->col_upper_[col] + primal_feastol);
-}
-
-bool Presolver::isUpperStrictlyImplied(HighsInt col, double* tolerance) const {
-  return (model->col_upper_[col] == kHighsInf ||
-          implColUpper[col] <
-              model->col_upper_[col] -
-                  (tolerance != nullptr ? *tolerance : primal_feastol));
-}
-
 bool Presolver::isStrictlyImpliedForDual(HighsInt col,
                                          bool isLowerBound) const {
   // checks whether the lower (upper) bound of a column is strictly implied by
@@ -103,10 +79,6 @@ bool Presolver::isStrictlyImpliedForDual(HighsInt col,
   double impliedMargin = colsize[col] != 1 ? primal_feastol : -primal_feastol;
   return isLowerBound ? isLowerStrictlyImplied(col, &impliedMargin)
                       : isUpperStrictlyImplied(col, &impliedMargin);
-}
-
-bool Presolver::isImpliedFree(HighsInt col) const {
-  return isLowerImplied(col) && isUpperImplied(col);
 }
 
 bool Presolver::isDualImpliedFree(HighsInt row) const {
@@ -134,47 +106,6 @@ void Presolver::dualImpliedFreeGetRhsAndRowType(
     rhs = model->row_lower_[row];
     if (relaxRowDualBounds) changeRowDualLower(row, -kHighsInf);
   }
-}
-
-bool Presolver::isEquation(HighsInt row) const {
-  return (model->row_lower_[row] == model->row_upper_[row]);
-}
-
-bool Presolver::isRanged(HighsInt row) const {
-  return (model->row_lower_[row] != -kHighsInf &&
-          model->row_upper_[row] != kHighsInf);
-}
-
-bool Presolver::isRedundant(HighsInt row) const {
-  return (impliedRowBounds.getSumLower(row) >=
-              model->row_lower_[row] - primal_feastol &&
-          impliedRowBounds.getSumUpper(row) <=
-              model->row_upper_[row] + primal_feastol);
-}
-
-bool Presolver::yieldsImpliedLowerBound(HighsInt row, double val) const {
-  return ((val < 0 && model->row_upper_[row] != kHighsInf) ||
-          (val > 0 && model->row_lower_[row] != -kHighsInf));
-}
-
-bool Presolver::yieldsImpliedUpperBound(HighsInt row, double val) const {
-  return yieldsImpliedLowerBound(row, -val);
-}
-
-bool Presolver::isImpliedEquationAtLower(HighsInt row) const {
-  // if the implied lower bound on a row dual is strictly positive then the row
-  // is an implied equation (using its lower bound) due to complementary
-  // slackness
-  return model->row_lower_[row] != -kHighsInf &&
-         implRowDualLower[row] > options->dual_feasibility_tolerance;
-}
-
-bool Presolver::isImpliedEquationAtUpper(HighsInt row) const {
-  // if the implied upper bound on a row dual is strictly negative then the row
-  // is an implied equation (using its upper bound) due to complementary
-  // slackness
-  return model->row_upper_[row] != kHighsInf &&
-         implRowDualUpper[row] < -options->dual_feasibility_tolerance;
 }
 
 bool Presolver::checkUpdateRowDualImpliedBounds(HighsInt col,
@@ -761,42 +692,6 @@ void Presolver::changeImplRowDualLower(HighsInt row, double newLower,
     if (newDualImplied && isImpliedFree(nonzero.index()))
       substitutionOpportunities.emplace_back(row, nonzero.index());
   }
-}
-
-double Presolver::computeImpliedLowerBound(HighsInt col, HighsInt boundCol,
-                                           double boundColValue,
-                                           HighsInt boundColCoeffPattern) {
-  double lowerBound;
-  computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern,
-                   &lowerBound);
-  return lowerBound;
-}
-
-double Presolver::computeImpliedUpperBound(HighsInt col, HighsInt boundCol,
-                                           double boundColValue,
-                                           HighsInt boundColCoeffPattern) {
-  double upperBound;
-  computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern, nullptr,
-                   &upperBound);
-  return upperBound;
-}
-
-double Presolver::computeWorstCaseLowerBound(HighsInt col, HighsInt boundCol,
-                                             double boundColValue,
-                                             HighsInt boundColCoeffPattern) {
-  double lowerBound;
-  computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern, nullptr,
-                   nullptr, &lowerBound);
-  return lowerBound;
-}
-
-double Presolver::computeWorstCaseUpperBound(HighsInt col, HighsInt boundCol,
-                                             double boundColValue,
-                                             HighsInt boundColCoeffPattern) {
-  double upperBound;
-  computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern, nullptr,
-                   nullptr, nullptr, &upperBound);
-  return upperBound;
 }
 
 void Presolver::computeColBounds(HighsInt col, HighsInt boundCol,

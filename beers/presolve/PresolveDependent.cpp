@@ -43,6 +43,7 @@
 #include "mip/HighsObjectiveFunction.h"
 #include "beers/bnb/SdRootAggregate.h"
 #include "beers/presolve/PresolveTiming.h"
+#include "beers/presolve/PresolverInternal.h"
 #include "mip/MipTimer.h"
 #include "beers/presolve/PostsolveStack.h"
 #include "util/HFactor.h"

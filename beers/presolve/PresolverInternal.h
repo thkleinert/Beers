@@ -5,11 +5,15 @@
 
 /**@file beers/presolve/PresolverInternal.h
  * @brief What the source files of Presolver by concern share: the
- * return-on-failure wrapper of a presolve call and the evidence log switch
- * of the complementarity rules.
+ * return-on-failure wrapper of a presolve call, the evidence log switch
+ * of the complementarity rules, and the inline members that need types the
+ * installed header Presolver.h does not include.
  */
 #ifndef BEERS_PRESOLVE_PRESOLVER_INTERNAL_H_
 #define BEERS_PRESOLVE_PRESOLVER_INTERNAL_H_
+
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/presolve/Presolver.h"
 
 // The return-on-failure wrapper of a presolve call, as Presolver.cpp
 // defines it.
@@ -25,6 +29,10 @@ namespace presolve {
 // stack) for the complementarity tighten rules; acceptance tooling for the
 // scratch-FBBT certificates.
 bool complFbbtLog();
+
+inline bool Presolver::silentLog() const {
+  return mipsolver && mipsolver->mipdata_->numRestarts > 0;
+}
 
 }  // namespace presolve
 

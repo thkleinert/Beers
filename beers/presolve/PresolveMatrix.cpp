@@ -150,32 +150,6 @@ void Presolver::unlink(HighsInt pos) {
   freeslots.push_back(pos);
 }
 
-void Presolver::markChangedRow(HighsInt row) {
-  complState_.redundancy.touchRow(row);
-  if (!changedRowFlag[row]) {
-    changedRowIndices.push_back(row);
-    changedRowFlag[row] = true;
-  }
-  singleEquationChecked[row] = false;
-}
-
-void Presolver::markChangedCol(HighsInt col) {
-  complState_.redundancy.touchCol(col);
-  if (!changedColFlag[col]) {
-    changedColIndices.push_back(col);
-    changedColFlag[col] = true;
-  }
-}
-
-double Presolver::getMaxAbsColVal(HighsInt col) const {
-  double maxVal = 0.0;
-
-  for (const auto& nz : getColumnVector(col))
-    maxVal = std::max(std::abs(nz.value()), maxVal);
-
-  return maxVal;
-}
-
 double Presolver::getMaxAbsRowVal(HighsInt row) const {
   double maxVal = 0.0;
 
@@ -265,16 +239,6 @@ void Presolver::addToMatrix(const HighsInt row, const HighsInt col,
   }
 }
 
-HighsTripletListSlice Presolver::getColumnVector(HighsInt col) const {
-  return HighsTripletListSlice(Arow.data(), Avalue.data(), Anext.data(),
-                               colhead[col]);
-}
-
-HighsTripletTreeSlicePreOrder Presolver::getRowVector(HighsInt row) const {
-  return HighsTripletTreeSlicePreOrder(
-      Acol.data(), Avalue.data(), ARleft.data(), ARright.data(), rowroot[row]);
-}
-
 HighsTripletTreeSliceInOrder Presolver::getSortedRowVector(HighsInt row) const {
   return HighsTripletTreeSliceInOrder(Acol.data(), Avalue.data(), ARleft.data(),
                                       ARright.data(), rowroot[row]);
@@ -296,16 +260,6 @@ void Presolver::markRowDeleted(HighsInt row) {
   ++numDeletedRows;
 }
 
-void Presolver::markColDeleted(HighsInt col) {
-  assert(!colDeleted[col]);
-
-  // prevents col from being added to change vector
-  complState_.redundancy.touchCol(col);
-  changedColFlag[col] = true;
-  colDeleted[col] = true;
-  ++numDeletedCols;
-}
-
 void Presolver::getRowPositions(HighsInt row,
                                 std::vector<HighsInt>& myrowpositions) const {
   myrowpositions.clear();
@@ -317,13 +271,6 @@ void Presolver::getRowPositions(HighsInt row,
     ++complTiming.nStoreRowCalls;
     complTiming.nStoreRowNz += (int64_t)myrowpositions.size();
   }
-}
-
-void Presolver::storeRow(HighsInt row) { getRowPositions(row, rowpositions); }
-
-HighsTripletPositionSlice Presolver::getStoredRow() const {
-  return HighsTripletPositionSlice(Acol.data(), Avalue.data(),
-                                   rowpositions.data(), rowpositions.size());
 }
 
 bool Presolver::okFromCSC(const std::vector<double>& Aval,
@@ -802,14 +749,6 @@ void Presolver::removeRow(HighsInt row) {
     assert(Arow[rowiter] == row);
     unlink(rowiter);
   }
-}
-
-void Presolver::removeFixedCol(HighsInt col) {
-  const bool logging_on = analysis_.logging_on_;
-  if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleFixedCol);
-  removeFixedCol(col, model->col_lower_[col]);
-  analysis_.logging_on_ = logging_on;
-  if (logging_on) analysis_.stopPresolveRuleLog(kPresolveRuleFixedCol);
 }
 
 void Presolver::removeFixedCol(HighsInt col, double fixval) {
