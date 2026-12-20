@@ -422,7 +422,9 @@ Debug build.  `BEERS_PROBE_TRACE` prints the per-pass count in the
 `[probe-par] ... decisions merged` line, together with the side-worker
 proofs and the deferred solutions.  It also prints the first accesses by
 name.  ctest `beers_bmilplib_410_8_{lplp,miplp}_j4_probe_side_threads`
-require the count to be 0 while the paths that can race run.
+require the count to be 0 while the paths that can race run;
+`beers_unit_parallel_probe_side_workers` requires it on a hand-built model
+whose side workers must build proofs at every seed.
 
 **What breaks without the rules.**  `parallelLockActive()` concerns the
 tree workers and is false during the root probe, so it does not guard a
