@@ -182,7 +182,8 @@ namespace beers { namespace core {
       // after it: the subtrahend is time already spent, so the clamp stops
       // binding exactly when it is needed: with the callback entered at
       // 20 s of -t 300 and a completion that spends 150 s, PADM would start
-      // at 170 s holding a 280 s deadline.
+      // at 170 s holding a 280 s deadline; the worst-case overrun of such a
+      // stale read is one whole bnb_time_limit.
       //
       // wall_left therefore adds the steady-clock time elapsed since
       // note_callback_entry to the running_time read there; padm_run_root,

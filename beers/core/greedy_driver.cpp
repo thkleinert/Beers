@@ -290,7 +290,9 @@ namespace beers
         ensure_rounding();
 
         // 5 s.  A smaller global cap is the wrong axis to contain the
-        // polish's cost; the producer gate below removes the futile work.
+        // polish's cost; the producer test at the call site
+        // (RootHeuristicPass::polish_and_push polishes greedy candidates
+        // only) removes the futile work.
         //
         // What a cut to 2 s or 1 s costs: opm2-z7-s2_0_100 is the ONE instance in 434
         // where this lane changes the reported answer, and it runs
