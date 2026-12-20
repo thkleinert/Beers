@@ -540,7 +540,7 @@ LpSolveResult engineSolve(Fixture& f, uint32_t hints, double& wall) {
 // from the engine at its first clock read.
 TEST_CASE("BeersObjectLp-engine-takes-time-limit", "[beers_object_lp]") {
   for (const uint32_t hints : {kLpHintBilevelPairTree, kLpHintBilevelCleanup}) {
-    INFO("hints " << hints);
+    INFO((hints == kLpHintBilevelCleanup ? "cleanup lane" : "node route"));
     // Control: without the routes' wall the engine reaches the optimum
     // within the time limit
     Fixture control_fixture("beers-lp");
