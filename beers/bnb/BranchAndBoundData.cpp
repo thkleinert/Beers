@@ -2991,6 +2991,14 @@ restart:
     }
   }
 
+  // The branching-point strategy's root hook, on the root LP before any
+  // root cut: "auto" decides here between the node and the face point, and
+  // a face point takes the root's complementarity cuts off
+  // (rootComplementarityCuts; branching_policies.md, section 7).
+  if (!mipsolver.submip &&
+      mipsolver.model_->bilevel_.hasComplementarityPairs())
+    beers::bnb::complementarityBranchingPointRoot(mipsolver, getLp());
+
   // begin separation
   if (profiling->mip_) {
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
@@ -3195,6 +3203,19 @@ restart:
     printDisplayLine();
   }
 
+  // A branching-point decision of the root hook: its row follows the root
+  // heuristics' rows and precedes the separation summary.
+  if (sentence_root_log) {
+    std::string row;
+    {
+      std::lock_guard<std::mutex> lock(compl_branch_point_.mutex);
+      row.swap(compl_branch_point_.root_row);
+    }
+    if (!row.empty())
+      highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+                   "%s",
+                   beers::util::log_row("Branching point", row).c_str());
+  }
   if (sentence_root_log && nseparounds > 0) {
     double lb, ub;
     limitsToGap(lower_bound, upper_bound, lb, ub);

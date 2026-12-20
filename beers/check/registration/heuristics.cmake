@@ -277,8 +277,8 @@ endforeach()
 
 # ---------------------------------------------------------------------------
 # User-defined bilevel heuristics (beers/core/bilevel_heuristic.h,
-# Solver::add_heuristic; design record
-# beers/docs/internal/user_heuristics_plan.md).  TestUserHeuristics.cpp runs
+# Solver::add_heuristic; guide: beers/docs/heuristics.md, "User-defined
+# heuristics").  TestUserHeuristics.cpp runs
 # each case's solve in a child process and asserts on what its heuristics
 # observed AND on the log (table row order, injection star, Src letter).
 # ---------------------------------------------------------------------------

@@ -114,18 +114,18 @@ function** is $\varphi(x)=\min_y\{f^\top y : Cx+Dy\le b,\ \underline y\le y\le\o
 
 ### 2.2 What our solver actually builds
 
-`Model_Builder::hpr()` (`incl/util/model_builder.hpp:78`) creates the primal variables and the
+`Model_Builder::hpr()` creates the primal variables and the
 `Ax+By≥a`, `Cx+Dy≤b` rows plus the leader objective. `Model_Builder::dual_lower_level()`
-(`incl/util/model_builder.hpp:192`) then appends the lower-level KKT system, using the
+then appends the lower-level KKT system, using the
 `μ = −y` substitution so the stationarity rows read
 
 $$
 -\,D^\top \lambda + \lambda_{\text{lb}} - \lambda_{\text{ub}} = -\,d_l ,\qquad \lambda,\lambda_{\text{lb}},\lambda_{\text{ub}}\ge 0 .
 $$
 
-`add_complementarity_slacks()` (`mps_aux_problem.hpp:125`) turns each optimality condition into an
+`add_complementarity_slacks()` turns each optimality condition into an
 explicit complementarity pair `(slack, dual)` of one of three kinds
-(`enum class Compl_Kind { CONSTRAINT, VAR_LB, VAR_UB }`, `mps_aux_problem.hpp:84`):
+(`enum class Compl_Kind { CONSTRAINT, VAR_LB, VAR_UB }`):
 
 | Kind | Complementarity | Slack column | Notes |
 |---|---|---|---|
@@ -133,10 +133,9 @@ explicit complementarity pair `(slack, dual)` of one of three kinds
 | `VAR_LB` | `(y_j−lb) ⊥ λ_{lb,j}` | `y_j` itself if `lb=0` (Tier-1), else slack `s_{lb,j}` | one per LL var with finite lb |
 | `VAR_UB` | `(ub−y_j) ⊥ λ_{ub,j}` | slack `s_{ub,j}` | one per LL var with finite ub |
 
-Pairs are registered with the fork via `addComplementarityPair()`
-(`incl/util/highs/hgs_c_wrapper.hpp:385`), and only those **surviving presolve** are registered
-(`mps_aux_problem.hpp:245`). Branching fixes one side to zero (`fix_ub_to_zero`,
-`mps_aux_problem.hpp:554`); intersection cuts are described in `docs/intersection_cuts.md`.
+Pairs are registered with the fork via `addComplementarityPair()`,
+and only those **surviving presolve** are registered. Branching fixes one side to zero
+(`fix_ub_to_zero`); intersection cuts are described in `docs/intersection_cuts.md`.
 
 Let **`k` = number of registered complementarity pairs.** DFS reaches a leaf at depth ≈ `k`; the tree
 is worst-case `2^k`. **`k` is the master cost driver.**
@@ -223,20 +222,20 @@ These are stated verbatim in §9.
 ### 4.0 "Doesn't HiGHS presolve already do this?" — the decisive question
 
 HiGHS's own presolve (`incl/highs_bilevel/highs/highs/presolve/Presolver.cpp`) **does** implement
-dominated columns (`dominatedColumns`, L1048), dual fixing (`dualFixing`, L4682), parallel
-rows/columns (`detectParallelRowsAndCols`, L7259), substitution and aggregation. So the question is
+dominated columns (`dominatedColumns`), dual fixing (`dualFixing`), parallel
+rows/columns (`detectParallelRowsAndCols`), substitution and aggregation. So the question is
 sharp and correct. The answer is **no for two of these techniques and mostly-yes for one**, and the
 fork's source shows exactly why:
 
 1. **Generic reductions deliberately skip complementarity columns.** The fork marks every column that
    participates in a complementarity pair and excludes it from the generic reductions:
-   - `Presolver.cpp:124` — "Mark columns participating in complementarity pairs so that presolve
+   - `Presolver::okSetInput` — "Mark columns participating in complementarity pairs so that presolve
      avoids them."
-   - `Presolver.cpp:7362` — parallel row/col detection: `if (isComplMember(i) ||
-     isComplMember(parallelColCandidate)) continue;` (and L7359 for merges).
-   - `Presolver.cpp:2891, 3125, 3402, 6800` — `substitute`/`substituteFreeCol`/aggregator never
-     substitute out a complementarity-pair column.
-   The **only** complementarity-aware reduction is our custom `complementarityBoundTighten` (L5732),
+   - `Presolver::detectParallelRowsAndCols` — parallel row/col detection: `if (isComplMember(i) ||
+     isComplMember(parallelColCandidate)) continue;` (and the same skip for merges).
+   - `Presolver::substitute`, `substituteFreeCol` and `aggregator` never substitute out a
+     complementarity-pair column.
+   The **only** complementarity-aware reduction is our custom `complementarityBoundTighten`,
    i.e. Phase 1. This is by design: generic reductions are not complementarity-safe (cf. the fixes
    already needed — clearing `complementarity_pairs_` in LP copies, the `flushDomain` continuous-column
    fix). **Every follower variable, its bound slacks, and every constraint slack are complementarity
@@ -264,10 +263,10 @@ Per-technique verdict:
 
 | # | Technique (paper §) | Reduces `k`? | Already done by HiGHS? | Effort | Status |
 |---|---|---|---|---|---|
-| 4.1 | Duality fixing (Thm 2, §3.4) | **yes** (removes VAR_LB+VAR_UB pairs + column) | **No** — cols are compl. members (L7362 skip); HiGHS uses leader obj, not `f=dl` | low | built (C1.a) |
+| 4.1 | Duality fixing (Thm 2, §3.4) | **yes** (removes VAR_LB+VAR_UB pairs + column) | **No** — cols are compl. members (skipped in `detectParallelRowsAndCols`); HiGHS uses leader obj, not `f=dl` | low | built (C1.a) |
 | 4.2 | Bound moving (Obs. 1, §3.1) | **yes** (removes a bound pair) | **No** — moving a bound *out of the follower* is a bilevel-model act HiGHS can't infer | medium | partial (Tier-1, C1.b bound releases) |
 | 4.3 | Leader bound strengthening (§3.1) | no (tightens LP / McCormick) | **Mostly yes** — leader vars are *not* compl. members, so HiGHS propagates them. Additive only for (a) full LP-based OBBT and (b) tightening *before* McCormick constants are baked in | medium | see 4.3 |
-| 4.4 | Parallel columns (§3.2) | **yes** (fewer LL vars ⇒ fewer bound pairs) | **No** for the follower block — masked by stationarity + skipped by L7362 | medium | not built |
+| 4.4 | Parallel columns (§3.2) | **yes** (fewer LL vars ⇒ fewer bound pairs) | **No** for the follower block — masked by stationarity + skipped in `detectParallelRowsAndCols` | medium | not built |
 | 4.5 | Parallel rows (§3.3) | **yes** (fewer LL rows ⇒ fewer constraint pairs) | **No** for the follower block — slacks break parallelism | medium | not built |
 | 4.6 | Move inactive follower constr. → leader (Thm 3) | **yes** | Partial — Phase 1 is the safe computable special case | — | partial (Phase 1, C1.b dead rows) |
 
@@ -367,7 +366,7 @@ paper reports is an argument for the *adaptive* application in E1: apply only if
 `i` from follower to leader keeps `(x*, y*)` optimal — and removes a complementarity.
 
 **Relation to our code.** We cannot know `(x*, y*)` a priori, but our **Phase 1** presolve
-(`mps_aux_problem.hpp:720`) is the safe, computable specialization: if a row is *provably* never tight
+is the safe, computable specialization: if a row is *provably* never tight
 over the whole feasible region (`b_i − max activity > ε`), fixing `λ_i = 0` achieves the same effect —
 the constraint no longer contributes a live complementarity. E2 (below) generalizes this from
 "provably never tight" to "conditionally implied."
@@ -470,11 +469,11 @@ Ordered for compounding value and risk control. What the solver has of each step
 end of the step.
 
 1. **Duality fixing (4.1 / E4).** Lowest effort, safe, removes pairs. Sign test over `Instance_Data.dl`
-   and columns of `D`; fix the variable and skip its pairs in `add_complementarity_slacks()`
-   (`mps_aux_problem.hpp:125`). **Use the `≤`-convention signs in §4.1, not the paper's.** Guard
+   and columns of `D`; fix the variable and skip its pairs in `add_complementarity_slacks()`.
+   **Use the `≤`-convention signs in §4.1, not the paper's.** Guard
    `|dl_j| ≤ ε` (defer to E5). *Built: rule C1.a.*
 2. **`Δk` instrumentation (E6).** Extend the complementarity-pair breakdown reporting
-   (`mps_aux_problem.hpp:255`) to log pairs removed per technique; surface in the compare scripts.
+   to log pairs removed per technique; surface in the compare scripts.
    Do this second so every later change is measured. *Built for the follower presolve: its report
    prints the pairs removed.*
 3. **Bound moving (4.2) + leader/follower OBBT (4.3).** OBBT over `Ω`; move implied follower bounds to
@@ -524,7 +523,7 @@ not merely a convenience, it is the guard. This is the strongest reason to keep 
 ### 7.3 The linchpin: objective = follower objective
 
 Set the standalone model's **objective to the follower objective `f = dl`**. Then HiGHS's existing
-`dualFixing` / `dominatedColumns` (`Presolver.cpp:4682, 1048`) compute *exactly* the paper's Theorem 2
+`dualFixing` / `dominatedColumns` (`Presolver::dualFixing`, `Presolver::dominatedColumns`) compute *exactly* the paper's Theorem 2
 duality fixing, with no reimplementation. (On the real reformulation this is impossible — there the
 objective is the leader's `d`, and `f` lives in the stationarity RHS; see §4.0.)
 
@@ -532,7 +531,7 @@ Two guards this choice forces:
 
 - **`isLeaderVar` guard.** `x` has zero follower-objective coefficient, so `dualFixing`/`substitute`
   would fix or eliminate `x` — invalid (it is a leader decision ranging over `X`). Add a guard
-  analogous to the existing `isComplMember` guard (`Presolver.cpp:7362`): reasoning *with* `x` is
+  analogous to the existing `isComplMember` guard (`Presolver::detectParallelRowsAndCols`): reasoning *with* `x` is
   allowed, acting *on* `x` (fix/substitute/delete) is forbidden.
 - **Skip `dl_j == 0`** (optimistic-tie ambiguity, Thm 2 / E5).
 

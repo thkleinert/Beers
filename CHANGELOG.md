@@ -124,6 +124,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Code comments on the LP route's declines, the presolve pair release and the
   probe route outcomes say that a declined request is returned unanswered and
   name the functions that release resolved pairs.
+- The docs state no headline performance numbers: benchmark-set solved
+  counts and whole-set time ratios go from the design documents (the option
+  verdicts in `solver_options.md` and `measured_negatives.md` keep theirs),
+  the `LP routes` block in `beers_lp.md` is described from the report code,
+  and source line numbers in three documents are replaced by function names.
 - Every Beers file derived from a HiGHS file opens with the Beers
   banner, a line "Derived from HiGHS <release> <file>; modified for
   Beers." or "Portions derived from ..." and HiGHS's copyright notice:
@@ -138,6 +143,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   files and the files derived from them are, and quotes the ERGO-Code
   copyright lines of IPX and BASICLU, which are distributed as part of
   HiGHS; the README's licence section points to it.
+- The internal notes describe the code as it is: `misc.md` keeps present-tense
+  reasons behind the code comments that cite it, and the presolve-ownership
+  brief and the user-heuristics plan are deleted, their remaining true content
+  moved into `heuristics.md`.
 - `measured_negatives.md` states its remaining entries as findings about
   the present solver: entries measured with a code path the solver no
   longer has (the decline fallback to the built-in simplex, the λ-cleanup
@@ -155,6 +164,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Code comments in the Beers sources state what the code does: they cite
   docs and headings that exist, name files, classes and functions that
   exist, and carry no dates, history wording or internal labels.
+- The automatic branching point (`bilevel_complementarity_branching_point`
+  `auto`) decides once, on the root LP before the root separation loop, and
+  chooses the node point on a model with integer columns (implied-integer
+  columns included), in a sub-MIP and under a node relaxation other than
+  the default; while pair branching uses the face-canonical point (`face`,
+  or `auto` when it chose it) the root of the main solve separates no
+  complementarity cuts, as with `-C none` (a sub-MIP under `face` keeps its
+  root cuts, and under a node relaxation other than the default the root
+  keeps them); branching-point strategies gain an optional root hook
+  (`root()`) (#435).
 - The domain change type of HiGHS origin, the companion type of
   `VariableDomain`, is a file Beers owns and drops its HiGHS prefix, with no
   compatibility header or alias: `HighsDomainChange` is `DomainChange`, its

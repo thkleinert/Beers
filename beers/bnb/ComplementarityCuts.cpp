@@ -2121,9 +2121,7 @@ void ComplementarityCuts::separateLpSolution(
   // plunge) into the GLOBAL cutpool -- an invalid globalization whenever
   // local != global.
   const bool atRoot = mip.mipdata_->root_eval_active_;
-  if (atRoot &&
-      !beers::util::compl_root_cuts_lane(*mip.options_mip_))
-    return;
+  if (atRoot && !mip.mipdata_->rootComplementarityCuts()) return;
   if (!atRoot &&
       !beers::util::compl_node_cuts_lane(*mip.options_mip_))
     return;

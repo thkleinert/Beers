@@ -25,9 +25,7 @@ its optimum a closed-form test decides whether the aggregated row could add
 anything; only then is the extended formulation (EF) of the strong-duality
 condition — a throwaway SIDE LP, never the solved model — solved once, cold
 with its own LP presolve, and its dual-aggregated row appended.  Corners and
-aggregated row are permanent model rows.  Root aggregation was certified
-over three 434-instance sweeps (347 solved against aggregate-and-drop's 346,
-ahead on every metric) with an earlier root order than the one above.
+aggregated row are permanent model rows.
 
 Two other deliveries were measured and are not in the solver: the static
 block kept as model rows and columns (the `-R` block above), and
@@ -72,7 +70,7 @@ classic-only rule. One rule (`sdLinkCovered` in `beers/bnb/SdRootAggregate.cpp`)
 serves the root gate in `deriveSdBlockAndCorners` and the stored-box check
 `sdTemplateCoveredOnStoredBoxes`, and it mirrors the facet emission term for
 term, so every accepted link really gets an emitted facet and no term is
-silently dropped. Accepting C1/C2 coverage is inert on the curated 434 (without
+silently dropped. Accepting C1/C2 coverage is inert on the benchmark set (without
 a lambda range the newly-acceptable links have free duals, which C1/C2 decline
 too); it bites only where a link has an open `C_p x` box, a closed `D_p y` box
 and a finite lambda corner. The coverage census was taken with a temporary
@@ -130,28 +128,16 @@ full-model EF LP copy, dual-aggregates the block rows, and deletes the block
 again. Its measured record is the baseline root aggregation was certified
 against:
 
-**Full curated set, 434 instances, `-t 300`, `-j 1`, `--jobs 3`**
-(`sdagg-C-434` vs `greedy-unify-300`):
+Against the static block (`-R`) on the benchmark set (`-t 300`, `-j 1`), with
+0 objective disagreements, it gains three instances and loses none, all three
+timing out with the static block: `OR5x250-0.50_9` 300 → 2.3 s,
+`OR10x100-0.50_1` 300 → 1.8 s, `OR10x500-0.50_6` 300 → 5.2 s.
 
-| | solved | geo | sgm10 |
-|---|---|---|---|
-| static block (`-R`) | 343 | 1.000 | 1.000 |
-| aggregate-and-drop | **346** | **0.952** | **0.977** |
-
-**0 objective disagreements over 434.** Three gains, no losses, all three timing
-out with the static block: `OR5x250-0.50_9` 300 → 2.3 s, `OR10x100-0.50_1` 300 → 1.8 s,
-`OR10x500-0.50_6` 300 → 5.2 s.
-
-Confined to where the block builds, verified rather than assumed:
-
-| population | n | geo | solved |
-|---|---|---|---|
-| block builds (the 270) | 270 | **0.922** | 241 → **244** |
-| gate-skipped / SD-exact | 164 | 1.003 | 102 → 102 |
-
-Of the 164, every instance that finishes is **node-identical** to the baseline
-(132/132); the 32 that differ are all at the 300 s wall clock, i.e. the known
-timeout jitter.
+The effect is confined to where the block builds (270 instances), verified
+rather than assumed: on the 164 gate-skipped or SD-exact instances every
+instance that finishes is **node-identical** to the baseline (132/132); the
+32 that differ are all at the 300 s wall clock, i.e. the known timeout
+jitter.
 
 By label on the 270: harmful (20) **0.25**, helpful (59) **1.17**, neutral
 (191) **0.97**. Per family vs the block: OR 0.22, general 0.74, KNP 0.80,
@@ -165,8 +151,9 @@ It also rests on a **contiguity** condition: deleting the block from
 `model_` is correct only while its rows and columns are contiguous at the end
 of the model. Root aggregation never builds the block into `model_`.
 
-Root aggregation derives rows of the same content after presolve and solved
-347 against 346 over three 434-instance sweeps.
+Root aggregation derives rows of the same content after presolve, and it
+is ahead of aggregate-and-drop on every metric over three sweeps of the
+benchmark set.
 
 ## Measured and rejected
 

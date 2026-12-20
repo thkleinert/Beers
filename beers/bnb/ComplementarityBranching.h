@@ -130,6 +130,7 @@
 
 class VariableDomain;
 class BranchAndBound;
+class LpRelaxation;
 class HighsPseudocost;
 class BeersOptions;
 
@@ -441,6 +442,20 @@ class ComplementarityBranchingPointStrategy {
  public:
   virtual ~ComplementarityBranchingPointStrategy() {}
   virtual const char* name() const = 0;
+  // The root hook: called on the root LP of the solve, after the heuristics
+  // on the first root LP and before the root separation loop, in every root
+  // evaluation (a restart re-enters the root), not in sub-MIPs.  The context
+  // is the root's: node_point the root LP's column values (whatever its
+  // status; ctx.lp->optimal() tells), localdom the global domain, depth 0;
+  // ctx.lp is nullptr unless the node relaxation is the default one, whose
+  // nodes all give the joint LP (a strategy then records no face point).
+  // The engine calls it on an instance it creates for that call, so a
+  // decision taken here belongs in ctx.solve_state.  A strategy that will
+  // build its candidates from a point of the node LP's optimal face sets
+  // ctx.solve_state.face_point; the root separation loop then separates no
+  // complementarity cuts (branching_policies.md, section 7).  The default
+  // does nothing.
+  virtual void root(const ComplBranchPointContext&) {}
   virtual ComplBranchPoint prepare(
       const ComplBranchPointContext& ctx) = 0;
   virtual void outcome(ComplBranchPointOutcome) {}
@@ -451,9 +466,10 @@ class ComplementarityBranchingPointStrategy {
 //   "node"  the node LP point (the ordinary path; no auxiliary LP);
 //   "face"  the face-canonical point at every pair-branching node outside
 //           heuristic dives, lambda-cleanup skipped while it is used;
-//   "auto"  decides once per solve, at the first tree branching, between
-//           "node" and "face" (the selector rules are in the .cpp and in
-//           branching_policies.md).
+//   "auto"  decides once per solve, on the root LP before the root
+//           separation loop, between "node" and "face" (the selector rules
+//           are in the .cpp and in branching_policies.md); "node" on a
+//           model with integer columns and in a sub-MIP.
 // One instance per NodeSearch, created with the policy's lifetime.
 class ComplementarityBranchingPointRegistry {
  public:
@@ -498,6 +514,13 @@ struct ComplBranchingState {
   std::vector<ComplBranchCandidate> candidates;
   std::vector<ComplBranchCandidate> promoted;
 };
+
+// The engine's root call of the branching-point strategy (its root hook):
+// the strategy the options select, on the root LP `lp` and the global
+// domain.  Called by the root evaluation of the main solve before the root
+// separation loop.
+void complementarityBranchingPointRoot(BranchAndBound& mipsolver,
+                                       LpRelaxation& lp);
 
 }  // namespace bnb
 }  // namespace beers
