@@ -121,6 +121,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The engine's unit tests check against certificates and known optima,
+  not a second solver: `beers-test-lp-dual-simplex` solves nothing on a
+  solver object (its reference solves are gone; hand, soundness and
+  cost-regression LPs carry their known optima, a new `instances` part
+  solves 20 check LPs of `beers/check/lp_known_optima.txt` to their Netlib
+  optima or known statuses) and asserts it per part; `beers-test-lp-node-lp`
+  names its comparison the solver-object path, checks the fixed LPs'
+  known optima and asserts that the HiGHS simplex answers none of its
+  solves.
 - Texts name Beers and the HiGHS simplex: the solving report's LP routes
   row `built-in simplex: <n> solves, <n> it` reads `HiGHS simplex: <n>
   solves, <n> it`; the plain-LP report line `HiGHS run time` reads `Beers
