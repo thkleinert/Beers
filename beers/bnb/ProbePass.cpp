@@ -67,7 +67,10 @@ constexpr double kFallbackFutileSecs = 2.0;
 // it counts as a miss, so a side that only refutes idly stops after
 // stall_limit evals.  The gate stands down for the rest of a pass once
 // one of its verdicts was moving.  The bit set: stall rule 1,
-// informative-batch rule 4; see solver_options.md for the measurements.
+// informative-batch rule 4; the alternatives measured worse are in
+// measured_negatives.md ("Probe decision-value gate refinement", "Probe
+// decision-value gate: gate mode 1 is not a default"), the gate's study in
+// solver_options.md ("Rules of the engine route").
 constexpr int kProbeValueGate = 5;
 // Abort a pass once the effort since its last decision exceeds
 // max(kProbeTailMin, kProbeTailFrac x effort spent up to that decision)

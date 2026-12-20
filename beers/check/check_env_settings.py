@@ -29,9 +29,8 @@ solver_options.md.
     program's variable by a test program; a CMake package hint is read by
     nothing;
   * solver_options.md has a description row for every table entry outside
-    its `Removed options` section and outside the printed table of kinds,
-    and no such row for any other BEERS_* name.  (TestEnvironmentSettings
-    compares the printed table in that file.)
+    the printed table of kinds, and no such row for any other BEERS_* name.
+    (TestEnvironmentSettings compares the printed table in that file.)
 
 usage: check_env_settings.py --root <repository>
 """
@@ -157,7 +156,6 @@ for name in sorted(per_solve):
         errors.append("%s: kPerSolve, but the snapshot reads no %s"
                       % (name, table[name][0]))
 
-section = ""
 documented = set()
 in_table = False
 for line in open(DOC):
@@ -167,10 +165,7 @@ for line in open(DOC):
         in_table = False
     if in_table:
         continue
-    if line.startswith("#"):
-        section = line
-        continue
-    if line.startswith("| ") and "Removed options" not in section:
+    if line.startswith("| "):
         first = line.split("|")[1]
         documented.update(re.findall(r"`(BEERS_[A-Z0-9_]+)`", first))
 for name in sorted(set(table) - documented):
