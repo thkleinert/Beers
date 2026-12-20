@@ -14,7 +14,7 @@
 # reference_optima.txt, the solver's status and the patterns the test names.
 # Instances are vendored under instances/.
 #
-# beers links the fork's libbeers directly (RPATH), so no LD_LIBRARY_PATH is
+# beers links this build's libbeers directly (RPATH), so no LD_LIBRARY_PATH is
 # needed.
 # ---------------------------------------------------------------------------
 
@@ -34,7 +34,7 @@ if(BUILD_BEERS)
   include("${CMAKE_CURRENT_SOURCE_DIR}/registration/helpers.cmake")
 
   # The bilevel primal heuristics that run under -r mip-lp with integer
-  # leader columns (issue #104).  A case that tests a tree mechanism
+  # leader columns.  A case that tests a tree mechanism
   # under -r mip-lp switches them off (their early incumbents close the
   # tree it needs); the C++ drivers
   # use the same set (TestUtil.hpp, kMipLpTreeHeuristicsOff).

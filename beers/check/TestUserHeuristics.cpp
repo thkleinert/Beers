@@ -10,7 +10,7 @@
 ///
 ///         Every case runs its solve in a CHILD process (this binary,
 ///         `child <case> ...`): the bilevel driver is a one-solve-per-process
-///         program (the env cadence knobs, the HiGHS thread scheduler), and
+///         program (the env cadence knobs, the task scheduler), and
 ///         several assertions are about the LOG -- the Heuristics table's row
 ///         order and injection star, the tree table's Src letter -- which the
 ///         parent captures through popen.  The child prints `RESULT key=value`
@@ -279,7 +279,7 @@ namespace
     lp.a_matrix_.num_col_ = nf;
     lp.a_matrix_.num_row_ = nr;
     // On its own thread: an auxiliary solve must not run on the MIP engine
-    // thread (its HiGHS scheduler is the solve's).
+    // thread (its task scheduler is the solve's).
     Highs h;
     bool solved = false;
     std::thread([&] {
@@ -781,9 +781,9 @@ namespace
             note(os.str());
             note(std::string("opt=") + status_name(sink.submit_primal(fr.leader, fr.y)));
             // A finite value at/over infinite_bound right after a valid
-            // submission: HiGHS would refuse it as a bound and keep the
-            // completion LP at the PREVIOUS request, so the earlier point
-            // must not be queued again in its place.
+            // submission: the solver object would refuse it as a bound and
+            // keep the completion LP at the PREVIOUS request, so the earlier
+            // point must not be queued again in its place.
             {
               std::vector<double> xbig(fr.leader);
               if (!xbig.empty()) xbig[0] = 1e30;
@@ -1437,7 +1437,7 @@ namespace
         if (which == "accept_miplp")
           {
             // the user heuristic runs under -r mip-lp with integer leader
-            // columns (issue #104) and its response is integral
+            // columns and its response is integral
             check(result(out, "relax") == "mip-lp" && result(out, "kkt_mip") == "1",
                   "accept_miplp: the solve ran -r mip-lp on a model with "
                   "integer columns");
@@ -1703,7 +1703,7 @@ namespace
         const std::vector<std::string> rows = table_rows(out);
         check(index_of(rows, "*uh-flood-good") >= 0,
               "flood: the best ACCEPTED point is the injected one");
-        // (-V prints HiGHS's raw tree table, Src in the first column)
+        // (-V prints the MIP solver's raw tree table, Src in the first column)
         check(std::regex_search(out, std::regex(R"(\n  M +[0-9]+s )"))
                 || std::regex_search(out, std::regex(R"(\n M +[0-9]+ )")),
               "flood: ... and the incumbent (letter M)");

@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 // A MIP solve with output_flag=false writes nothing to std::cout, also
-// in the verbose log and under BEERS_NODE_PROFILE (issue #445).
+// in the verbose log and under BEERS_NODE_PROFILE.
 //
 // The root PADM lanes solve MIP blocks on their own threads, each a
 // top-level Highs with output_flag=false, and nothing redirects std::cout

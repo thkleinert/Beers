@@ -8,11 +8,11 @@
 /// @brief  The solver's feature controls: one on/off option (or bit mask,
 ///         or the name of a registered implementation, or one of a fixed
 ///         list of values) per feature,
-///         registered as ordinary HiGHS options.
+///         registered as ordinary options of the solver object.
 ///
 ///         FeatureControlFields is a base of BeersOptionsStruct, so every
 ///         BeersOptions copy (sub-MIPs, saved options) carries the fields,
-///         and a read site uses the stock form `options_mip_->bilevel_x`.
+///         and a read site uses the plain form `options_mip_->bilevel_x`.
 ///         The table in beers/lp_data/FeatureControlTable.cpp lists every
 ///         control once: its option record, the banner rows
 ///         (beers/core/feature_control_banner.cpp), the retired-environment
@@ -65,7 +65,7 @@ namespace beers { namespace util {
     bool bilevel_root_dual_overlay = true;
     bool bilevel_plain_optimum_seed = true;
     bool bilevel_user_solution_dual_repair = true;
-    // Complementarity rules inside HiGHS presolve.
+    // Complementarity rules inside presolve (Presolver).
     bool bilevel_presolve_compl_tightening = true;
     bool bilevel_presolve_compl_redundancy = true;
     bool bilevel_presolve_compl_prescan = true;

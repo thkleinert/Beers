@@ -65,9 +65,10 @@ namespace beers
       using Index     = int;
 
       /// Smallest time limit worth handing a sub-solve.  At or below this the
-      /// solve is skipped and reported as TIME_LIMIT: HiGHS aborts a ~0-second
-      /// solve at iteration 0 with model status kNotset, which becomes
-      /// HighsStatus::kError and throws out of hgs_check.  See solve_1st.
+      /// solve is skipped and reported as TIME_LIMIT: the solver object aborts
+      /// a ~0-second solve at iteration 0 with model status kNotset, which
+      /// becomes HighsStatus::kError and throws out of hgs_check.  See
+      /// solve_1st.
       static constexpr Real kMinSolveSecs = 1e-4;
 
       using RealVector   = std::vector<Real>;
@@ -222,9 +223,9 @@ namespace beers
       /**
        *  @brief  Configure both PADM models' solver (threads, output).
        *
-       *  When PADM runs embedded in another HiGHS-based solver, its LP
-       *  solves must use the same thread count as the host: HiGHS has one
-       *  global thread scheduler and a mismatching solve breaks later ones.
+       *  When PADM runs embedded in another solve, its LP solves must use
+       *  the same thread count as the host: every solve on a thread shares
+       *  its task scheduler, and a mismatching solve breaks later ones.
        *  Options are set on the solver instances, so this may be called
        *  before build_models().
        */
@@ -428,7 +429,7 @@ namespace beers
        *  lower-level primal row hard: that is what makes each
        *  lambda_i * slack_i term non-negative, so a gap of zero forces every
        *  term to zero instead of letting them cancel.  A sub-solve that came
-       *  back SUBOPTIMAL (HiGHS kUnknown) is exactly the case where that
+       *  back SUBOPTIMAL (kUnknown) is exactly the case where that
        *  premise is not guaranteed, so PadmHeuristic checks it rather than
        *  assuming it.
        */

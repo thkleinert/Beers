@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 // Presolve's dependent-equations search: its outcome does not depend on
-// the time limit or the machine's load, and its two stops (issue #229).
+// the time limit or the machine's load, and its two stops.
 //
 // The search factorizes the equations to find the dependent ones.  The
 // factorization runs under a limit on its work, counted in matrix entries

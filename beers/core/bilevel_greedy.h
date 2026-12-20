@@ -164,11 +164,11 @@ namespace beers
         ///
         /// Without it the LPs are never actually bounded by the time we have
         /// left.  `budget` below comes from heur_budget(), which is denominated
-        /// in DET PSEUDO-SECONDS (ticks), while HiGHS compares its time_limit
+        /// in DET PSEUDO-SECONDS (ticks), while the LP compares its time_limit
         /// against a WALL clock -- and determinism.md documents the calibration
         /// tolerance as "a budget calibrated to T seconds lands within roughly
         /// 3x of T".  Adding a tick quantity to a wall one and handing the sum
-        /// to HiGHS is therefore an allowance that can be several times the
+        /// to the LP is therefore an allowance that can be several times the
         /// wall time actually remaining.  Measured: with the pool ceiling
         /// lifted, cuanza and jarama were still inside the root heuristics when
         /// a hard kill fired at 700s on -t 300 solves.
@@ -295,10 +295,10 @@ namespace beers
 
         /// The time limit of a model's next solve when it is given `budget`
         /// seconds OF ITS OWN, on a model that is solved repeatedly.  See
-        /// the long note in solve_follower_on: HiGHS read options_.time_limit
-        /// against the object's CUMULATIVE run clock, so a bare per-solve
-        /// budget was a countdown that had already expired.  The LP
-        /// interface's limit is per solve, which is that reading.
+        /// the long note in solve_follower_on: the solver object reads
+        /// options_.time_limit against its CUMULATIVE run clock, so a bare
+        /// per-solve budget would be a countdown that has already expired.
+        /// The LP interface's limit is per solve, which is that reading.
         double solve_time_limit(Real budget) const;
 
         // The duals shipped with the follower solve foll_ is holding right
@@ -442,7 +442,7 @@ namespace beers
         const char* completion_seed_ = "root-lp";
 
         // ---- the completion's HPR fallback seed ---------------------------
-        /// the follower LP's objective over ALL primal columns, in HiGHS MIN
+        /// the follower LP's objective over ALL primal columns, in the LP's MIN
         /// convention, derived once.
         std::vector<Real> foll_obj_all_;
         /// column bounds and lower-level row senses of the source model, kept

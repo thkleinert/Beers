@@ -24,7 +24,7 @@
 #include <beers/util/det_effort.hpp>
 
 namespace beers { namespace core {
-  // ---- The heuristic ledger (issue #461) ---------------------------------
+  // ---- The heuristic ledger ----------------------------------------------
   // One per solve; nothing in it is reset per pass or at a restart.  Unit:
   // effort seconds, what the engines charge (BEERS_TICKS_PER_SEC work units
   // under BEERS_DETERMINISTIC, wall seconds otherwise).  Reference: W, the
@@ -194,7 +194,7 @@ namespace beers { namespace core {
       //
       // FRAME OF REFERENCE (checked, not assumed): bnb_time_limit is re-based
       // to `-t minus preparation` by set_heuristic_time_budget, and
-      // running_time is the HiGHS MIP timer, which starts after prep.  Both
+      // running_time is the MIP solver's timer, which starts after prep.  Both
       // sides measure from the same origin, so the subtraction is sound.
       //
       // WALL, deliberately, and NOT via heur_clock: this is the user's

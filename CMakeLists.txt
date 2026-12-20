@@ -239,11 +239,11 @@ if (BUILD_CXX)
   endif()
 
   if(MSVC)
-    # This option is only available when building with MSVC. By default, highs
-    # is build using the cdecl calling convention, which is useful if you're
-    # writing C. However, the CLR and Win32 API both expect stdcall.
+    # This option is only available when building with MSVC. By default, the
+    # library is built using the cdecl calling convention, which is useful if
+    # you're writing C. However, the CLR and Win32 API both expect stdcall.
     #
-    # If you are writing a CLR program and want to link to highs, you'll want
+    # If you are writing a CLR program and want to link to libbeers, you'll want
     # to turn this on by invoking CMake with the "-DSTDCALL=ON" argument.
     option(STDCALL "Build highs with the __stdcall convention" OFF)
   endif()
@@ -476,7 +476,8 @@ if(MSVC)
   endif()
 
   #
-  # This fouls up building HiGHS as part of a larger CMake project: see #1129.
+  # This fouls up building Beers as part of a larger CMake project: see
+  # HiGHS #1129.
   # Setting it will speed up run-time in debug (and compile-time?)
   #
   # add_definitions(-D_ITERATOR_DEBUG_LEVEL=0)
@@ -633,7 +634,7 @@ elseif (DEBUG_MEMORY STREQUAL "Memory")
   endif()
 endif()
 
-# HiGHS coverage update in progress
+# Code coverage (HIGHS_COVERAGE), Linux only
 if(HIGHS_COVERAGE)
   if(WIN32)
     message(FATAL_ERROR "Error: code coverage analysis is only available under Linux for now.")
@@ -699,7 +700,7 @@ if(BUILD_TESTING)
   enable_testing()
   add_subdirectory(third_party/highs/check check)
   # The Beers test cases (guarded by BUILD_BEERS internally), after
-  # upstream's suite, whose program unit_tests they also run.
+  # the vendored HiGHS suite, whose program unit_tests they also run.
   add_subdirectory(beers/check beers/check)
 endif()
 

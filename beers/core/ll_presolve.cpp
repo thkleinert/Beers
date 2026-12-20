@@ -746,8 +746,8 @@ LLPresolve::build_ll_structure(const InstanceData& data)
 void
 LLPresolve::duality_fixing(InstanceData& data)
       {
-        // MUST be the HiGHS infinity (1e30), not numeric_limits::infinity():
-        // data.primal_vars holds bounds verbatim from HiGHS, so a FREE
+        // MUST be kHighsInf (1e30), not numeric_limits::infinity():
+        // data.primal_vars holds bounds verbatim from the model, so a FREE
         // variable reads -+1e30 and `lb > -numeric_limits::infinity()` is
         // true for it.  The variable would then be "fixed" at lb = -1e30 and
         // fixed_side_ set, driving apply_dual_side's mu zeroing and pair

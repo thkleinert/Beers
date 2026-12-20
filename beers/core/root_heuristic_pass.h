@@ -58,7 +58,7 @@ namespace beers
     //
     // "pass" is the field's word for one sweep over the primal heuristics
     // at a point in the search (SCIP runs its heuristics loop by plugin
-    // priority; this fork's own MIP side calls the native one
+    // priority; the MIP side calls its own
     // runRootHeuristicsPass).  Not "chain": the OUTPUTS do chain here --
     // the polished greedy point becomes PADM's seed -- so that word names
     // the wrong thing.  The closing log line still says "chain stopped",

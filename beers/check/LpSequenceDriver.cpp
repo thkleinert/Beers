@@ -7,7 +7,7 @@
 // per solve: status, objective (17 digits), simplex iterations, and hashes
 // of the basis statuses and of the primal and dual values (bitwise).
 //
-// The same source is compiled against the fork's in-tree HiGHS (target
+// The same source is compiled against the in-tree HiGHS code (target
 // beers-lp-sequence-driver) and against pristine HiGHS 1.15.1 in the
 // reference sub-build (beers_pristine_sequence_driver,
 // beers/cmake/pristine-lp-reference.cmake).  The two outputs must be identical:

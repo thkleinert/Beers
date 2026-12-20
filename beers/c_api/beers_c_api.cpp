@@ -35,7 +35,8 @@ namespace
 {
   constexpr double kInf = std::numeric_limits<double>::infinity();
 
-  // Bounds of magnitude at least 1e20 are infinite, as in HiGHS.
+  // Bounds of magnitude at least 1e20 are infinite, as under the default
+  // infinite_bound of the solver object.
   double normalized_bound(double t_value)
   {
     if (t_value >= 1e20) return kInf;

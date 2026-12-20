@@ -156,6 +156,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Code comments on the LP route's declines, the presolve pair release and the
   probe route outcomes say that a declined request is returned unanswered and
   name the functions that release resolved pairs.
+- Code comments in the bilevel core, the tests, the build files and the other
+  Beers directories describe the code without origin narration ("stock",
+  "upstream", "the fork", "vanilla", "HiGHS" for Beers's own components) and
+  without Beers issue numbers; citations of HiGHS issues and references to
+  real HiGHS components stay.
 - The docs state no headline performance numbers: benchmark-set solved
   counts and whole-set time ratios go from the design documents (the option
   verdicts in `solver_options.md` and `measured_negatives.md` keep theirs),

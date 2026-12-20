@@ -3,8 +3,8 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// The feature controls as HiGHS options (beers/util/feature_controls.h,
-// beers/lp_data/FeatureControlTable.h):
+// The feature controls as options of the solver object
+// (beers/util/feature_controls.h, beers/lp_data/FeatureControlTable.h):
 //
 //   options  every control is an option record bound to its own object's
 //            field: setOptionValue reaches the field, a copy (the form the

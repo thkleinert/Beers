@@ -144,7 +144,7 @@ namespace beers
                   Real entry_bound = Real(1e300));
 
       // Shared injection tail: integrality gate, assembly, and the
-      // user-solution handoff. Returns true when HiGHS ACCEPTED the
+      // user-solution handoff. Returns true when the MIP solver ACCEPTED the
       // point (trySolution's verdict), false when it was turned down -- in
       // which case the point is disarmed and the caller may offer another.
       bool

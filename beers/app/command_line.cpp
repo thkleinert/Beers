@@ -149,9 +149,9 @@ start_run_log()
   // Anchors the phase clock (log_layout.hpp): every block's close line
   // reports elapsed since here.
   beers::util::log_clock_start();
-  // The executable's run log is stdout, whatever HiGHS log options a run
-  // passes (-o log_file, log_to_console, output_flag direct the HiGHS log
-  // only), so the run log does not follow the solver object's log.
+  // The executable's run log is stdout, whatever log options of the solver
+  // object a run passes (-o log_file, log_to_console, output_flag direct the
+  // solver object's log only), so the run log does not follow that log.
   beers::util::set_log_stream(&std::cout);
   // The live terminal footer draws the run's progress from the first block
   // title on (an interactive terminal only, never under -V).
@@ -332,7 +332,7 @@ parse_arguments(int argc, char** argv, RunSettings& run)
           break;
         case kOptOptionsFile:
           {
-            // The options-file format of upstream HiGHS: one
+            // The options-file format of HiGHS: one
             // `name = value` per line; blank lines and comment lines (the
             // first character other than a space or tab is '#') are
             // skipped.  The settings take the file's place in the command

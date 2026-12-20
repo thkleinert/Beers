@@ -12,7 +12,7 @@
 # Included by beers/check/CMakeLists.txt; the helpers are in helpers.cmake.
 # ---------------------------------------------------------------------------
 
-# Fractional bounds on integer leader columns (issue #165).  UL row
+# Fractional bounds on integer leader columns.  UL row
 # X1 + 11 X2 >= 9 with X1 in [4, 7] and X2 in {0, 1}; the follower row
 # X1 + Y <= 5 with Y >= 1 forces X1 = 4, so X2 = 1 and the mip-lp optimum
 # of min X1 + X2 is 5.  The X2 lower bound 2/11 comes from the leader FBBT
@@ -30,8 +30,8 @@ beers_instance_test(beers_synth_intbound_fbbt_lplp
   "synthetic/synth_intbound_fbbt" 30
   --threads 1 --require-optimal)
 
-# Dual reductions after the last complementarity pair is released (issue
-# #367).  Presolve resolves every pair of these small binary-leader
+# Dual reductions after the last complementarity pair is released.
+# Presolve resolves every pair of these small binary-leader
 # instances, which opens the dual reductions.  The implied row-dual bounds
 # recorded before a complementarity pin fixed y0 = 0 (_inf) are stale: used,
 # they make y4 look weakly dominated, and fixing it at 0 empties the row
@@ -203,7 +203,7 @@ beers_instance_test(beers_synth_sd_margin_singleton_b_miplp_preset_literature
   --solver-arg=--preset --solver-arg=literature
   --require "^  Primal bound +-2$")
 
-# The same margined dual bound moved by a doubleton equation (issue #397):
+# The same margined dual bound moved by a doubleton equation:
 # the free dual of f0 gets the margined upper bound 1e-9, a doubleton
 # equation substitutes it out and gives that bound to the stay column, and
 # the stay column is fixed there.  The folded strong-duality row reads
@@ -394,7 +394,7 @@ beers_instance_test(beers_synth_gatemix "synthetic/synth_gatemix" 30)
 beers_instance_test(beers_synth_gatemix_classicgate "synthetic/synth_gatemix" 30
   ENVIRONMENT "BEERS_SD_GATE_MIX=0")
 
-# Gate budget row of the gated-network detector (issue #181; derivations
+# Gate budget row of the gated-network detector (derivations
 # in reference_optima.txt).  All four switch the strategy-value cuts on
 # (bilevel_strategy_value_cuts is off by default).  _clean is the positive
 # control: a budget row of gates only, detected, and the strategy-value
@@ -416,7 +416,7 @@ foreach(_gb attract forced lb)
 endforeach()
 
 # Unit test pinning the duality-fixing SIGN CONVENTION (the spec's #1 trap:
-# the fork stores the follower objective dl in MAXIMIZE convention).  Plain
+# the solver stores the follower objective dl in MAXIMIZE convention).  Plain
 # assert-style binary; see TestLLPresolve.cpp for the case table.
 beers_test_executable(beers-test-ll-presolve TestLLPresolve.cpp)
 beers_test(
@@ -456,7 +456,7 @@ beers_test(
 )
 # ULPresolve on integer leaders: the FBBT bound 2/11 of X2 is rounded to 1
 # (and counted as fixed) only when the KKT model keeps the leader
-# integrality; the lp-lp arm keeps 2/11 (issue #165).
+# integrality; the lp-lp arm keeps 2/11.
 beers_test(
   NAME beers_unit_ul_presolve_integer
   COMMAND beers-test-ll-presolve "${BEERS_INSTANCE_ROOT}/synthetic/synth_intbound_fbbt"

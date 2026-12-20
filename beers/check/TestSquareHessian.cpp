@@ -9,7 +9,7 @@
 
 // A square Hessian passed to the solver object, which holds it in
 // triangular form; a model with a quadratic objective is refused, since
-// there is no QP solver.  The model is that of upstream's case of the same
+// there is no QP solver.  The model is that of HiGHS's case of the same
 // name in check/TestQpSolver.cpp of HiGHS 1.15.1.
 #include "beers/lp_data/Highs.h"
 #include "catch.hpp"

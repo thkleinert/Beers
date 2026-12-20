@@ -3,8 +3,8 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Symmetry detection's initial partition refinement stops at the time limit
-// (issue #127).  BranchAndBoundData::startSymmetryDetection runs
+// Symmetry detection's initial partition refinement stops at the time limit.
+// BranchAndBoundData::startSymmetryDetection runs
 // HighsSymmetryDetection::initializeDetection on the calling thread at the
 // root, before the first LP.  The refinement splits the cells of the model's
 // graph until the partition is equitable.  This chain of overlapping

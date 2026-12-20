@@ -171,7 +171,7 @@ namespace beers
                           bool tick_mode, Real* effort_used,
                           Real wall_limit);
       // The model's infinite_bound: a submitted value at or beyond it cannot
-      // be a primal value (HiGHS reads it as an infinite bound).
+      // be a primal value (the solver object reads it as an infinite bound).
       double
       user_value_limit() const;
       // The non-simplex part of one certification, in ticks (det mode).

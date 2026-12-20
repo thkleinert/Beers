@@ -155,8 +155,8 @@ namespace beers
           new PadmProblem(v_.data));
         // Output stays OFF regardless of -V.  -V is the HOST solve's
         // verbosity; PADM's two block LPs are internal machinery re-solved
-        // once per ADM iteration, so forwarding it printed a full HiGHS
-        // solve banner per iteration per block.  Measured: on
+        // once per ADM iteration, so forwarding it would print a full solve
+        // banner per iteration per block.  Measured: on
         // ctg-paper-defaults-R the single log for exp-1-500-5-5_50_50
         // reached 37 MB, 65205 copies of "Solving LP with useful basis so
         // presolve not used" -- `-V` runs averaged 64.8 MB/run against
@@ -190,8 +190,9 @@ namespace beers
       PadmDriver::ensure_padm_problem()
       {
         if (padm_.problem) return;
-        // same thread count as the host solve: HiGHS has one global thread
-        // scheduler and a mismatching LP solve breaks later ones
+        // same thread count as the host solve: every solve on this thread
+        // shares its task scheduler (HighsTaskExecutor), and a mismatching
+        // LP solve breaks later ones
         padm_.problem = build_padm_instance(
           IntValue(options_.padm_root.threads), nullptr);
       }

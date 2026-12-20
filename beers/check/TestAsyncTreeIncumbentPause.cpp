@@ -6,8 +6,7 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The incumbent check and the incumbent trigger of a pair model
-///         with integer columns at a pause of the asynchronous tree (issues
-///         #192, #271, #299).
+///         with integer columns at a pause of the asynchronous tree.
 ///
 ///         beers-test-async-tree-incumbent-pause <check|trigger> <instance>
 ///                                               <seed> <node limit>
@@ -41,8 +40,8 @@
 ///         its own (std::thread, RootProbe::runParallelPass), not on the
 ///         held scheduler threads, and its side workers exchange decisions
 ///         through a shared bus as they find them: which sides the pass
-///         decides depends on their timing, and with it the next tree
-///         (issue #491).  Without it the run is the same in every repeat:
+///         decides depends on their timing, and with it the next tree.
+///         Without it the run is the same in every repeat:
 ///         the same restarts, nodes and incumbents.  Two wall-clock
 ///         thresholds remain and are far from binding here: the tree
 ///         pauses unconditionally 5 s after its last pause, and a root LP

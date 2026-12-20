@@ -36,7 +36,8 @@
 
 #include <vector>
 
-// HiGHS types for the user-solution callback (PADM root heuristic)
+// The solver object's types for the user-solution callback (PADM root
+// heuristic)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunused-parameter"
 #include "beers/lp_data/Highs.h"

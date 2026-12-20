@@ -7,7 +7,7 @@
 /// @file
 /// @brief  Cut-validity acceptance test.
 ///
-///         Every separator in the fork claims its cuts hold at all
+///         Every separator of Beers claims its cuts hold at all
 ///         BILEVEL-FEASIBLE points (complementarity-feasible points of the
 ///         KKT model).  The
 ///         test constructs a set of provably bilevel-feasible points and
@@ -211,7 +211,7 @@ main(int argc, char** argv)
   const std::string aux = FileHandling::get_aux_filename(stem);
 
   // Build the SAME KKT model the solver will solve (LL/UL presolve
-  // included; HiGHS presolve stays off in both this build and the solver
+  // included; presolve stays off in both this build and the solver
   // runs below, so the column spaces match).
   Problem problem(mps, aux);
   problem.model().build_model();   // registers the complementarity pairs too

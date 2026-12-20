@@ -3,6 +3,6 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Upstream include path of class Highs, the solver object: a Beers file
+// HiGHS's include path of class Highs, the solver object: a Beers file
 // that forwards to beers/lp_data/Highs.h.
 #include "beers/lp_data/Highs.h"

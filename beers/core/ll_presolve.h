@@ -24,7 +24,7 @@
 ///         follower-independent), with leader integrality relaxed to its box
 ///         (a relaxation, so certificates stay sound in lp-lp AND mip-lp).
 ///
-///         SIGN CONVENTION (the spec's #1 trap, verified against this fork):
+///         SIGN CONVENTION (the spec's #1 trap, verified against this code):
 ///         the follower objective `data.dl` is stored in MAXIMIZE convention
 ///         (code witnesses: docs/ll_presolve_spec.md).  The stationarity rows
 ///         built by ModelBuilder::ll_stationarity_constraints()
@@ -428,7 +428,7 @@ namespace beers
       //
       // The consumer is greedy's dual shift (BilevelGreedy's dom_shift_),
       // which replays this same aggregation on the duals greedy read off its
-      // PRIVATE follower LP, so HiGHS cannot hand back a discarded
+      // PRIVATE follower LP, so the solver object cannot hand back a discarded
       // representative.  Both sides need it for the same reason: greedy assembles mu_lb and mu_ub from the same
       // reduced costs (BilevelGreedy::package_duals, max(0, +-rc)), and a
       // multiplier is nonzero exactly when its bound is tight.  The lb side
@@ -654,7 +654,7 @@ namespace beers
       // shared per-row interval-activity scan: finite-part sums plus per-side
       // infinity counters.  fbbt_fixpoint needs the counters for its
       // single-inf residual trick; row_activity saturates them back to +-inf.
-      // HiGHS stores an infinite bound as +-kHighsInf (1e30), but the FBBT
+      // The model stores an infinite bound as +-kHighsInf (1e30), but the FBBT
       // machinery below detects infinity with `== +-numeric_limits::infinity()`
       // and saturates to it.  Seeds therefore have to be normalized on the way
       // in, or the infinity COUNTERS never fire: n_lo_inf/n_hi_inf stay 0, the

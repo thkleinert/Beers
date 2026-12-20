@@ -25,7 +25,7 @@
 ///         reformulation's exact column layout, injection goes through the
 ///         KKT MIP's acceptance gate, and greedy must package duals onto
 ///         the model's C1.d representatives.  Generic MIP heuristics live
-///         inside HiGHS itself.
+///         inside the MIP solver itself.
 ///
 ///         SolverHeuristics (solver_heuristics.h) owns one HeuristicManager
 ///         (`heur_`) and re-exports the nested types (PadmRootOptions,

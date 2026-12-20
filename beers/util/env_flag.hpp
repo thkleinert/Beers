@@ -152,8 +152,8 @@ namespace beers { namespace util {
   /// report), and -V adds the per-mechanism detail behind them.
   ///
   /// Inside a VerboseScope it is the scope's value, the same on every
-  /// thread.  Outside one -- a model built before Solver::solve, or a HiGHS
-  /// object driven directly -- it is false.  Defined in the library
+  /// thread.  Outside one -- a model built before Solver::solve, or a solver
+  /// object (Highs) driven directly -- it is false.  Defined in the library
   /// (log_layout.cpp), so the executable and libbeers share the value.
   bool beers_verbose();
 

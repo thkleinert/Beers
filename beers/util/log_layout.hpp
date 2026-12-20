@@ -110,8 +110,9 @@ namespace beers { namespace util {
   constexpr int kLogWidth = 64;
   /// Width of the label column in a row (value starts at kLogIndent + this).
   ///
-  /// 19, not 17 or upstream's 18, so that BOTH levels clear their longest
-  /// label with a separating space and put their values in the SAME column:
+  /// 19, not 17 or the 18 the MIP report keeps for a model the driver did
+  /// not produce, so that BOTH levels clear their longest label with a
+  /// separating space and put their values in the SAME column:
   /// "Max sub-MIP depth" is 17 at the row level, and "Completion (alt)" is 16
   /// at the sub-row level, whose width is kLogLabel - kLogIndent.  At 17 the
   /// first exactly filled the column, at 18 the second did, and in each case
@@ -120,8 +121,8 @@ namespace beers { namespace util {
   /// Indent of a row inside a block.
   constexpr int kLogIndent = 2;
 
-  /// Reason row of a solving report with status "Unbounded relaxation"
-  /// (issue #156), printed by the MIP report.  The ray belongs to the
+  /// Reason row of a solving report with status "Unbounded relaxation",
+  /// printed by the MIP report.  The ray belongs to the
   /// relaxation (complementarity and integrality relaxed), so the report
   /// must not read as a verdict on the bilevel problem.
   constexpr const char* kUnboundedRelaxationReason =
@@ -341,7 +342,7 @@ namespace beers { namespace util {
   /// otherwise, while a solve runs, to the log of the solve's solver object
   /// (RunLogSink, installed by the solve: its output_flag, log_to_console,
   /// log_file and log callback, the options the blocks the MIP layer writes
-  /// through the HiGHS log follow), so the solver object's log options
+  /// through the solver object's log follow), so those log options
   /// direct the whole run log; otherwise (a line written outside every
   /// solve) to std::cout.  The sink hands on whole lines: a thread's line
   /// waits for its newline or a flush.  Two solves that overlap in time in
@@ -355,14 +356,14 @@ namespace beers { namespace util {
   /// log follows the solver object's log, see log_out).  A stream set wins
   /// over the solver object's log; std::cout is a stream like any other
   /// (the beers executable sets it, so its run log stays on stdout whatever
-  /// HiGHS log options a run passes).  The
+  /// log options of the solver object a run passes).  The
   /// setting is process-wide: two solves that run at once in one process
   /// write to the same stream.  Call before a solve, not while one runs; the
   /// stream must outlive every solve and the process's exit handlers.  With
   /// a stream other than std::cout set, styling is off everywhere
   /// (log_styled): the rows written
-  /// through the HiGHS log and the live display's frame come unstyled too;
-  /// the live rows themselves still follow the terminal test
+  /// through the solver object's log and the live display's frame come
+  /// unstyled too; the live rows themselves still follow the terminal test
   /// (live_rows_enabled).  Writes from several threads of one
   /// solve reach it as they reach std::cout: a stream that is not safe for
   /// concurrent writes needs a solve at one thread or a synchronising
@@ -437,9 +438,9 @@ namespace beers { namespace util {
   /// Whether the tree view is recording (log_plot_begin ran): only then
   /// does it replace the tree table.
   bool log_tree_recording();
-  /// The tree view replaces HiGHS's tree table in every log but -V's (which
-  /// keeps it as the diagnostic view): a table with a row for the root, one
-  /// per strict improvement and one for the final state.  With a live
+  /// The tree view replaces the MIP solver's tree table in every log but -V's
+  /// (which keeps it as the diagnostic view): a table with a row for the root,
+  /// one per strict improvement and one for the final state.  With a live
   /// display it is pinned above the footer and live while the tree runs; it
   /// is printed once, final, at the end of the Branch-and-bound block (the
   /// dashboard's log_stats.py reads it there in a piped log).

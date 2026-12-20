@@ -26,7 +26,7 @@ namespace beers_test
   inline int failures = 0;
 
   // The bilevel primal heuristics that run under -r mip-lp with integer
-  // leader columns (issue #104: the completion with its polish, root
+  // leader columns (the completion with its polish, root
   // and node PADM, the three dual vertex search lanes), as option pairs
   // that switch them off.  A test of a tree mechanism under -r mip-lp sets
   // them: their early incumbents close the trees such a test needs.  The

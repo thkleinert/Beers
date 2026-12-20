@@ -54,7 +54,7 @@ endif()
 add_library(libbeers)
 set_target_properties(libbeers PROPERTIES OUTPUT_NAME beers EXPORT_NAME beers)
 add_library(beers::beers ALIAS libbeers)
-# The vendored tests and example link the library by its upstream names.
+# The vendored tests and example link the library by its HiGHS names.
 add_library(highs ALIAS libbeers)
 add_library(${PROJECT_NAMESPACE}::highs ALIAS libbeers)
 add_dependencies(libbeers beers-version)
@@ -200,7 +200,7 @@ if(ZLIB AND ZLIB_FOUND)
   target_link_libraries(libbeers PRIVATE ZLIB::ZLIB)
 endif()
 
-# allow consumers of highs to be aware of potential external dependencies
+# allow consumers of libbeers to be aware of potential external dependencies
 # without forcing them to explicitly call target_include_directories
 target_include_directories(libbeers PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/third_party/highs/extern>

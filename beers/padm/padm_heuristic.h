@@ -374,7 +374,7 @@ namespace beers
       bool        iterates_dist_valid_;  //< Whether the distance was measured this iteration
       StatusCode status_code_;            //< Solution status
       bool        infeasible_from_1st_;    //< Infeasibility came from the 1st model
-      /// Set when the LAST sub-solve returned SUBOPTIMAL (HiGHS kUnknown),
+      /// Set when the LAST sub-solve returned SUBOPTIMAL (kUnknown),
       /// i.e. handed back a point it did not certify.  Cleared by the next
       /// OPTIMAL 1st solve.  Read by eval_bilevel_feasible.
       bool        last_solve_uncertified_ = false;
@@ -436,8 +436,8 @@ namespace beers
 	// A strong-duality gap that has gone NEGATIVE is numerical trouble --
 	// but "how negative counts as trouble" is not the same number as "how
 	// small counts as feasible".  kStrongDualityErrorTol (1e-8) is the
-	// ACCEPTANCE threshold, an order of magnitude below HiGHS's own primal
-	// feasibility tolerance; used as the noise threshold it would turn a
+	// ACCEPTANCE threshold, an order of magnitude below the solver object's own
+	// primal feasibility tolerance; used as the noise threshold it would turn a
 	// -1e-7 relative gap from ordinary round-off into an aborted run.  The
 	// guard has its own floor: never below the tolerance the sub-solves
 	// themselves work to.
@@ -451,8 +451,8 @@ namespace beers
 	// A NUMERIC status arriving from a sub-solve must stop the loop too:
 	// it is not in the terminal list below, so a numerically failed
 	// solve_1st would leave the loop running -- update_2nd() would then
-	// build the next dual block on top of a solution HiGHS had disowned.
-	// Both blocks can report it (the exit-code mappers are total).
+	// build the next dual block on top of a solution the solver object had
+	// disowned.  Both blocks can report it (the exit-code mappers are total).
 	if (status_code == StatusCode::NUMERIC)
 	  {
 	    return true;

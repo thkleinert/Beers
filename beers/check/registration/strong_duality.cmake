@@ -64,7 +64,7 @@ beers_instance_test(beers_sd_exact_rndgraph25
   "benchmark-network-interdiction/rndgraph-25_1-3-3_002" 30
   --require-optimal)
 
-# Issue #459: an incumbent found since the last root LP evaluation can
+# An incumbent found since the last root LP evaluation can
 # leave the global domain infeasible before rootReducedCost; the
 # heuristic must then return at once, as RENS and RINS do.  At seed 4 the
 # CLNS ladder closes the domain (the -V log says end=global-infeasible).
@@ -487,7 +487,7 @@ beers_instance_test(beers_synth_sd_capguard_c5_miplp_runs
 # corner keeps a 4.4e-16 coefficient whose drop it cannot pay for over
 # the column's box, so the delivery refuses the row instead of letting
 # addRow drop the coefficient (sdRootDeliverRow).  A row that addRow
-# trims lands uncounted, and the stock restart that follows the root PADM
+# trims lands uncounted, and the general restart that follows the root PADM
 # incumbent then throws in its presolve (vector::_M_default_append).
 # The run must restart and prove the reference optimum 67/5.
 beers_instance_test(beers_synth_sd_rowwise_lb02104_miplp_literature_tiny_coefficient

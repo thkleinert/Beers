@@ -144,7 +144,7 @@ namespace beers
                                        const char* site);
 
     // A wall budget over the life of one persistent LP: what an absolute
-    // HiGHS time_limit written on such an instance meant, since its run
+    // time_limit written on such an instance means, since its run
     // clock accumulates over every solve.  limit() is the per-solve limit
     // that leaves the same total (kLpInf when the budget is infinite);
     // charge() adds a solve's seconds.

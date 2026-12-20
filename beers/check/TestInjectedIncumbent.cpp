@@ -5,8 +5,8 @@
 
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  The restart rules of a pair model (restart_policy.md, issues
-///         #87 and #271) and the candidate one-opt on incumbents the test
+/// @brief  The restart rules of a pair model (restart_policy.md) and the
+///         candidate one-opt on incumbents the test
 ///         hands the tree at set moments, so they do not wait for a seed's
 ///         tree to find one.
 ///

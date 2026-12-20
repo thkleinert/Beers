@@ -147,7 +147,7 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
         // in C). They are decoupled from the follower and are never
         // complementarity members, so ordinary dual reductions (dominated /
         // dual-fixing) are sound on them even under complementarity -- where
-        // HiGHS currently disables those reductions wholesale. This counts the
+        // presolve disables those reductions wholesale. This counts the
         // eligible universe for a UL dual-fixing lever.
         Index pure_leader_in_rows = 0;
         for (Index v : leadvars)

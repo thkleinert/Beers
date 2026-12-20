@@ -4,7 +4,7 @@
 # SPDX-License-Identifier: MIT
 
 # A consumer of the installed package: builds one example, a program that
-# includes headers by upstream HiGHS's spellings, a program that includes
+# includes headers by HiGHS's spellings, a program that includes
 # the options class by its Beers path and a program that includes the
 # headers of the branch-and-bound layer a user extension includes against
 # the install tree through find_package(beers) (ctest

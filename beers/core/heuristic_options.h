@@ -98,7 +98,7 @@ namespace beers { namespace core {
       // the ladder's budget (measured: root optimum 272 -> 277 of 299,
       // run repairwarm-clns1-300)
       Real clns_cap = Real(1);
-      // The stock HiGHS heuristics, one admission per call (issue #559):
+      // The stock heuristics, one admission per call:
       // the CLNS values.  The cap is the call's sub-MIP LP iteration limit
       // (beers::util::mip_iteration_limit); a RINS sub-MIP cost about 0.7
       // effort-s in the census.

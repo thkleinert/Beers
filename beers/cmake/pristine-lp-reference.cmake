@@ -6,13 +6,13 @@
 # Test fixture, not a solver component: pristine HiGHS 1.15.1 (04024d701f),
 # fetched by its archive hash and built as a separate CMake project, with
 # only the LP solve sequence driver linked against it.  The agreement tests
-# (third_party/highs/check/CMakeLists.txt, beers_untuned_lp_agreement_*) require the in-tree
-# HiGHS to print the same status, objective, iterations and basis and value
-# hashes as this reference on every LP of the sequence: the standing proof
-# that the in-tree LP side is 1.15.1 plus work counters, correctness fixes
-# and bilevel functionality.  Off by default because it downloads the
-# archive at configure time (or reads BEERS_PRISTINE_LP_REFERENCE_ARCHIVE);
-# CI turns it on.
+# (beers/check/registration/upstream_suite.cmake,
+# beers_untuned_lp_agreement_*) require the in-tree HiGHS to print the same
+# status, objective, iterations and basis and value hashes as this reference on
+# every LP of the sequence: the standing proof that the in-tree LP side is
+# 1.15.1 plus work counters, correctness fixes and bilevel functionality.  Off
+# by default because it downloads the archive at configure time (or reads
+# BEERS_PRISTINE_LP_REFERENCE_ARCHIVE); CI turns it on.
 option(BEERS_PRISTINE_LP_REFERENCE
   "Build pristine HiGHS 1.15.1 as the reference of the LP agreement tests" OFF)
 set(BEERS_PRISTINE_LP_REFERENCE_ARCHIVE "" CACHE FILEPATH
@@ -69,7 +69,7 @@ if(BEERS_PRISTINE_LP_REFERENCE)
       "-DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT}"
       "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}"
     BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR> --parallel 3
-    # The driver source lives in the fork: let the inner build decide.
+    # The driver source lives in this repository: let the inner build decide.
     BUILD_ALWAYS ON
     BUILD_BYPRODUCTS "${BEERS_PRISTINE_SEQUENCE_DRIVER}"
     INSTALL_COMMAND "")

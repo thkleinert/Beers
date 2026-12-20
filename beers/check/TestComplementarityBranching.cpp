@@ -1046,8 +1046,8 @@ void registerTestStrategies() {
 
 // n gadgets with a dual-degenerate optimal face: a_i in [0,1] (cost -1)
 // complementary to c_i, and b_i + c_i = 1 with b_i, c_i zero-cost in
-// [0,1].  The node LP's vertex takes b_i or c_i basic at 1 (pivot luck;
-// HiGHS takes c_i here); the face-canonical point moves the mass onto the
+// [0,1].  The node LP's vertex takes b_i or c_i basic at 1 (pivot
+// luck); the face-canonical point moves the mass onto the
 // unpaired b_i and resolves those pairs.  Plus the coupled model of buildModel(4), so the
 // tree also branches where the face does not resolve, and a free-above
 // zero-cost column t with no row (the unbounded face objective).

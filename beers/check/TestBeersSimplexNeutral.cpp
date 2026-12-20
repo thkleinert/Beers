@@ -8,7 +8,7 @@
 // counts, a ray known at once or only on demand, a ray that is a row of
 // B^-1 of the final basis). Each runs under both
 // simplex solvers (bilevel_simplex_solver = highs and beers-lp) and keeps
-// the part of the upstream case that holds for any correct simplex: the
+// the part of the HiGHS case that holds for any correct simplex: the
 // answer's status and objective, a ray that proves what it claims. See
 // beers/docs/simplex_interface.md, "Selection".
 #include <cmath>
@@ -139,7 +139,7 @@ TEST_CASE("beers-neutral-user-small-cost-scale", "[beers_simplex_neutral]") {
 
 // get-fixed-lp: the fixed LP of a MIP solution, solved from the retained
 // solution and from the fixed LP the object builds, gives the objective of
-// the MIP solve it was fixed from; the upstream case's iteration counts (0)
+// the MIP solve it was fixed from; the HiGHS case's iteration counts (0)
 // are the pivot path of the built-in's completion of a basis built from the
 // solution.  The second MIP solve (presolve off) may end on another
 // incumbent, one whose integer values lie inside the integrality
@@ -196,7 +196,7 @@ TEST_CASE("beers-neutral-get-fixed-lp", "[beers_simplex_neutral]") {
 
 // check-set-lp-solution: a run from the saved optimal solution (and from
 // the sparse solution file) is optimal with the same objective. The
-// upstream case's fewer-iterations check measures the start the built-in
+// HiGHS case's fewer-iterations check measures the start the built-in
 // builds from a solution, not the answer.
 TEST_CASE("beers-neutral-set-lp-solution", "[beers_simplex_neutral]") {
   for (const char* selector : kSelectors) {
@@ -239,7 +239,7 @@ TEST_CASE("beers-neutral-set-lp-solution", "[beers_simplex_neutral]") {
 // Rays, Rays-galenet, Rays-464a: the rays a simplex reports prove what
 // they claim, whichever basis they came with and whenever they became
 // known. A dual ray proves infeasibility as a Farkas certificate checked
-// without the basis (the upstream check reads the final basis's statuses
+// without the basis (the HiGHS check reads the final basis's statuses
 // and so assumes a ray that is a row of B^-1 of it); a primal ray is a
 // direction of unboundedness (checkPrimalRayValue).
 TEST_CASE("beers-neutral-rays", "[beers_simplex_neutral]") {

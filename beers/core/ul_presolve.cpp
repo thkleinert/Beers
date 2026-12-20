@@ -98,7 +98,7 @@ ULPresolve::fbbt_leader_boxes(InstanceData& data)
         auto improves = [](Real cand, Real cur) {
           // Replacing an INFINITE bound with a finite one always improves.
           // Without this the |cand - cur| test evaluates to inf > inf (or,
-          // with HiGHS's 1e30, to a 1e21-scale threshold) and is false, so
+          // with kHighsInf (1e30), to a 1e21-scale threshold) and is false, so
           // the lever could never do the one thing run()'s own comment gives
           // as its purpose: "make an infinite bound finite" to enable a
           // dual-fix below.

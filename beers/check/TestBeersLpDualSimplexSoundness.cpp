@@ -119,7 +119,7 @@ void testResiduePairFeasible() {
 }
 
 // A feasible, badly scaled LP whose feasible points all need a column at
-// 1e6 or more (issue #223; zero costs, all rows <=):
+// 1e6 or more (zero costs, all rows <=):
 //   r0: 2 x0 - 1e13 x1 + x2 <= 0       r3: 3e6 x0 - 3000001 x1 <= 0
 //   r1: x2 + 1e7 x3 <= 0               r4: -x0 + x1 - 2 x2 + x3 <= -1
 //   r2: -x0 + x1 - 1e7 x3 <= 0         x0, x1, x2 >= 0, x3 free.

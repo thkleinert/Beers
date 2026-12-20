@@ -401,16 +401,16 @@ BilevelGreedy::build_follower(const Highs& src)
               return;
             }
           // PRESOLVE.  The model is PERSISTENT and only the leader column
-          // bounds move between solves, so from the second solve on HiGHS has
-          // a warm basis and presolve is pure overhead -- that is why it was
-          // off.  But the FIRST solve has neither, and on a 65k-column model
-          // that one solve is the whole cost of the phase.  So presolve runs
-          // on the FIRST solve only -- pay for it exactly where there is no
-          // basis to lose, then drop back to the warm path (ex9_0_100
-          // greedy-root 22.9 -> 5.4 s against never presolving).
+          // bounds move between solves, so from the second solve on the LP has
+          // a warm basis and presolve is pure overhead.  But the FIRST solve
+          // has neither, and on a 65k-column model that one solve is the whole
+          // cost of the phase.  So presolve runs on the FIRST solve only --
+          // pay for it exactly where there is no basis to lose, then drop back
+          // to the warm path (ex9_0_100 greedy-root 22.9 -> 5.4 s against
+          // never presolving).
           foll_presolve_on_ = true;
           // d_l is stored in MAX convention (the follower maximizes d_l^T y,
-          // as strategy_cuts documents); HiGHS minimizes, so negate.
+          // as strategy_cuts documents); the LP minimizes, so negate.
           // Kept as a member: the optimal-follower completion below builds a
           // SECOND LP that needs the very same objective row, and re-deriving
           // it there would be a second chance to get the sign wrong.
@@ -702,9 +702,9 @@ BilevelGreedy::solve_follower_on(BeersObjectLp& m, const std::vector<Real>& lead
           // (neos-5049753-cuanza and neos-5104907-jarama at -t 300 were still
           // inside greedy at 400s; ex10_0_100 took 33.99s against a 15s cap).
           //
-          // The floor mirrors PadmReformulation::solve_1st: HiGHS aborts at
-          // iteration 0 with model status kNotset for a ~0 limit, which
-          // surfaces as kError and throws.  Declining to solve is the
+          // The floor mirrors PadmReformulation::solve_1st: the solver object
+          // aborts at iteration 0 with model status kNotset for a ~0 limit,
+          // which surfaces as kError and throws.  Declining to solve is the
           // honest answer when we have no time to give.
           if (!(time_limit > Real(1e-4)))
             return FollowerStatus::ABORT;
@@ -731,15 +731,16 @@ BilevelGreedy::solve_follower_on(BeersObjectLp& m, const std::vector<Real>& lead
               ::beers::util::aux_lp_set_ub(m, v, leader[v]);
             }
           // THE TIME LIMIT ON A PERSISTENT MODEL IS CUMULATIVE, NOT PER-SOLVE.
-          // HiGHS compares options_.time_limit against timer_.read() -- the
-          // object's run clock -- and HighsTimer::start() ACCUMULATES into
-          // clock_time[] rather than zeroing it; only the constructor zeroes.
-          // So on a model that is solved over and over (which is the entire
-          // design of this one) "time_limit = my remaining budget" means "stop
-          // once TOTAL wall across every solve ever made on this object
-          // exceeds my remaining budget" -- and since the budget SHRINKS while
-          // the total GROWS, every solve after the model has cumulatively run
-          // longer than the budget left is refused at iteration 0.
+          // The solver object compares options_.time_limit against
+          // timer_.read() -- the object's run clock -- and HighsTimer::start()
+          // ACCUMULATES into clock_time[] rather than zeroing it; only the
+          // constructor zeroes.  So on a model that is solved over and over
+          // (which is the entire design of this one) "time_limit = my
+          // remaining budget" means "stop once TOTAL wall across every solve
+          // ever made on this object exceeds my remaining budget" -- and since
+          // the budget SHRINKS while the total GROWS, every solve after the
+          // model has cumulatively run longer than the budget left is refused
+          // at iteration 0.
           //
           // MEASURED on neos-5049753-cuanza_0_100 (-t 300, two-seed
           // completion, cap 84.20s):
@@ -751,12 +752,12 @@ BilevelGreedy::solve_follower_on(BeersObjectLp& m, const std::vector<Real>& lead
           // It also silently truncates the bound-move SWEEP, whose budget
           // shrinks with every candidate while the model's total only grows.
           //
-          // Pass the budget in the units HiGHS actually reads it in (the LP
+          // Pass the budget in the units the LP actually reads it in (the LP
           // interface's per-solve limit, solve_time_limit).
           const double solve_limit = solve_time_limit(time_limit);
           // ---- the FIRST solve is the cold one; treat it as such ---------
           // Everything about this model is tuned for the warm path: it is
-          // persistent, only the leader bounds move, so HiGHS keeps the basis
+          // persistent, only the leader bounds move, so the LP keeps the basis
           // and presolve would be overhead.  None of that is true of the very
           // first solve, which starts from nothing -- and on the large models
           // the first solve IS the phase (eilA101-2_0_100, 65832 cols: one
@@ -1131,8 +1132,9 @@ BilevelGreedy::package_duals(const BeersObjectLp& m, std::vector<Real>& out) con
 
           // Model stationarity is  D^T lambda - lambda_lb + lambda_ub = d_l
           // with lambda >= 0 for <= rows.  The follower LP min (-d_l)^T y has
-          // HiGHS KKT  -d_l = D^T y_H + z_H, so lambda = -y_H (row duals
-          // negated) and lambda_lb = max(0, z_H), lambda_ub = max(0, -z_H).
+          // the KKT conditions  -d_l = D^T y_H + z_H (its row duals y_H and
+          // reduced costs z_H), so lambda = -y_H (row duals negated) and
+          // lambda_lb = max(0, z_H), lambda_ub = max(0, -z_H).
           for (Index r = 0; r < data_.ll_num_primal_constraints; ++r)
             if (r < Index(row_dual.size()))
               out[r] = -Real(row_dual[r]);

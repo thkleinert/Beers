@@ -14,15 +14,15 @@
 //   stream    the stream holds the Beers blocks of the solve (block titles,
 //             rows of the bilevel presolve and of the reformulation).
 //   stdout    stdout holds none of those lines, and does hold the blocks
-//             the MIP layer writes through the HiGHS log (the Solving
-//             report): those follow the HiGHS log options, not the stream,
+//             the MIP layer writes through the solver object's log (the
+//             Solving report): those follow its log options, not the stream,
 //             and their presence shows the capture worked.
 //   silent    with log_to_console=false as well, stdout gets nothing at all.
 //   reset     set_log_stream(nullptr) gives std::cout back.
 //   follow    with no stream set, the run log follows the solver object's
 //             log options: with log_to_console=false and a log_file, stdout
 //             gets nothing, and the log file holds the Beers blocks and
-//             the blocks written through the HiGHS log.
+//             the blocks written through the solver object's log.
 //   quiet     with no stream set and output_flag=false, stdout gets nothing.
 //   sink      the sink on log options with a log callback and a log file:
 //             pieces written through log_out() reach the callback as whole
@@ -68,7 +68,7 @@ const char* const kBeersLines[] = {
     "\n  Coefficients       matrix [",
 };
 
-// A block title the MIP layer writes through the HiGHS log.
+// A block title the MIP layer writes through the solver object's log.
 const char* const kHighsLogLine = "Solving report\n";
 
 // The line without its newlines, for a verdict.

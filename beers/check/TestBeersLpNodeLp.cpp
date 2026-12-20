@@ -3,10 +3,10 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Tests of the node-LP engine composite (BeersLpKernel over the HiGHS LP
-// LP): the composite's routes and fallbacks, the neutral route surface (hints, kept
-// starts, retained bytes), the checkpoint cache and the cleanup lane, each
-// compared with the native solver on the same LPs.
+// Tests of the node-LP engine composite (BeersLpKernel over the solver
+// object's LP): the composite's routes and fallbacks, the neutral route
+// surface (hints, kept starts, retained bytes), the checkpoint cache and the
+// cleanup lane, each compared with the native solver on the same LPs.
 #include <algorithm>
 #include <chrono>
 #include <cmath>

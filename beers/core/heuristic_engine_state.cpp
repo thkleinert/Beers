@@ -102,9 +102,9 @@ char
 UserHeuristicState::validate_source_letter(char c, const std::string& name)
       {
         // Every letter a built-in MipSolutionSource prints (BranchAndBoundData::
-        // solutionSourceToString), upstream's and the fork's, both cases --
-        // 'U' included ("Unbounded").  A user letter must not be mistaken
-        // for any of them, so the default is 'E' (external).
+        // solutionSourceToString), the general and the bilevel ones, both
+        // cases -- 'U' included ("Unbounded").  A user letter must not be
+        // mistaken for any of them, so the default is 'E' (external).
         static const std::string kBuiltin = "ABCDFGHIJLNOPRSTUWXZlpuz";
         const bool alnum = (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z')
                            || (c >= '0' && c <= '9');

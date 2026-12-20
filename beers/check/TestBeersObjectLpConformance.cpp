@@ -12,7 +12,8 @@
 // compiled into the build.
 // It asserts LP-independent truths -- optima, statuses, sign
 // conventions, basis and tableau identities, limits -- not bitwise equality
-// (the bitwise cases above stay HiGHS-only).
+// (bitwise equality with a raw Highs is tested in
+// TestBeersObjectLpCalls.cpp and TestBeersObjectLpViews.cpp).
 
 std::vector<BeersLpSource> conformanceBackends() {
   return {BeersLpSource::kDefault};
@@ -245,7 +246,7 @@ TEST_CASE("LpIfaceConformanceDualSigns", "[lp_iface]") {
         REQUIRE(std::fabs(be->rowDuals()[i] - ref.row_dual[i]) < 1e-9);
       }
       // Both ranged rows are nonbasic, one at each end: the status mapping
-      // of ranged rows ('R' on CPLEX) in both directions.
+      // of ranged rows in both directions.
       REQUIRE(be->rowBasisStatus(0) == LpBasisStatus::kUpper);
       REQUIRE(be->rowBasisStatus(1) == LpBasisStatus::kLower);
       REQUIRE(be->colBasisStatus(0) == LpBasisStatus::kUpper);
@@ -256,8 +257,8 @@ TEST_CASE("LpIfaceConformanceDualSigns", "[lp_iface]") {
 }
 
 // Statuses agree, where kLower and kUpper of an equality row or a fixed
-// column are the same thing (contract, LpBasisStatus: HiGHS may report
-// either; CPLEX's 'E' row and a fixed column read back as kLower).
+// column are the same thing (contract, LpBasisStatus: the solver object
+// may report either).
 void requireSameStatuses(const LpModel& model, const LpBasis& a,
                          const LpBasis& b) {
   REQUIRE(a.col_status.size() == b.col_status.size());
@@ -1007,10 +1008,9 @@ TEST_CASE("LpIfaceConformanceTableau", "[lp_iface]") {
       REQUIRE(be->tableauColumn(n, column) == LpReturn::kError);
       if (f.name != "ranged") continue;
       // After edits the factorization may be gone; if it is still there,
-      // it describes the current basis and matrix (CPLEX keeps it across
-      // column bound, cost and nonbasic-coefficient edits, HiGHS across
-      // bound and cost edits).  r2 (a '>=' row with a basic logical) then
-      // changes kind twice.
+      // it describes the current basis and matrix (the solver object keeps it
+      // across bound and cost edits).  r2 (a '>=' row with a basic logical)
+      // then changes kind twice.
       INFO("after edits");
       requireFactorizationCurrent(*be);
       const LpIndex c1 = 1;
@@ -1583,8 +1583,8 @@ TEST_CASE("LpIfaceConformanceIndexRange", "[lp_iface]") {
 }
 
 // A warm re-solve after crossing a column or a row is kInfeasible with no
-// iterations, on factory instances of every LP and on the HiGHS
-// optimizeLp entry.
+// iterations, on factory instances of every LP and on the optimizeLp
+// entry of the solver object.
 void requireWarmCrossedVerdict(BeersTestLp& be, int what) {
   LpSolveRequest request;
   request.presolve = LpToggle::kOff;
@@ -1630,8 +1630,8 @@ TEST_CASE("LpIfaceConformanceCrossedBoundsWarm", "[lp_iface]") {
       requireWarmCrossedVerdict(*be, what);
     }
   }
-  // The HiGHS optimizeLp entry, plus a crossing that a deletion and an
-  // addition carry.
+  // The optimizeLp entry of the solver object, plus a crossing that a deletion
+  // and an addition carry.
   for (int what = 0; what < 2; what++) {
     INFO("HiGHS optimizeLp entry" << (what ? " row" : " column"));
     std::unique_ptr<BeersTestLp> be = makeEntryLp(BeersTestEntry::kOptimizeLp);
@@ -1713,9 +1713,10 @@ TEST_CASE("LpIfaceConformanceRowwiseHighsLp", "[lp_iface]") {
 
 // An infeasible LP whose barrier iterates diverge: 20 random rows
 // a_i x <= b_i on a box and their sum >= sum b_i + 1.  With no cutoff in
-// the request, no LP may report kObjectiveCutoff.  CPLEX's barrier
-// stops with CPX_STAT_ABORT_DUAL_OBJ_LIM when its objective leaves
-// CPX_PARAM_BAROBJRNG; that is no certificate and maps to kUnknown.
+// the request, no LP may report kObjectiveCutoff: the barrier solve (with
+// and without crossover and presolve) answers kInfeasible,
+// kUnboundedOrInfeasible or kUnknown, and dual simplex then proves
+// infeasibility.
 static LpModel divergingInfeasibleLp() {
   const LpIndex n = 20, m = 20;
   LpModel model;
