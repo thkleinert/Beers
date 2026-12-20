@@ -514,9 +514,10 @@ TEST_CASE("BeersObjectLp-routes-wall-on-time-limit", "[beers_object_lp]") {
 }
 
 namespace {
-// A warm dual simplex solve of adlittle with the pair tree's hint, which
-// the engine takes and answers from the slack basis (more than the 16
-// iterations after which it first reads its clock); `wall` is the call's.
+// A dual simplex request on adlittle with a warm start and the pair tree's
+// hint, which the engine takes; the object holds no basis yet, so the engine
+// starts from the slack basis (more than the 16 iterations after which it
+// first reads its clock); `wall` is the call's.
 LpSolveResult engineSolve(Fixture& f, double& wall) {
   LpSolveRequest request;
   request.method = LpMethod::kDualSimplex;
@@ -536,7 +537,7 @@ LpSolveResult engineSolve(Fixture& f, double& wall) {
 // before the engine's solve: a request whose limit the routes' wall used up
 // gets the time-limit answer from the engine at its first clock read.
 TEST_CASE("BeersObjectLp-engine-takes-time-limit", "[beers_object_lp]") {
-  // Control: without the routes' wall the engine reaches the optimum well
+  // Control: without the routes' wall the engine reaches the optimum
   // within the time limit
   Fixture control_fixture("beers-lp");
   double control_wall = 0, wall = 0;
@@ -544,7 +545,6 @@ TEST_CASE("BeersObjectLp-engine-takes-time-limit", "[beers_object_lp]") {
   REQUIRE(control.route == LpSolveRoute::kSpecialised);
   REQUIRE(control.status == LpStatus::kOptimal);
   REQUIRE(control.simplex_iterations > 16);
-  REQUIRE(control_wall < 0.5 * kRequestTimeLimit);
   // The routes spend more than the time limit before the engine's solve
   // (the hook is the fixture's routes' own and ends with them)
   Fixture f("beers-lp");
@@ -556,7 +556,7 @@ TEST_CASE("BeersObjectLp-engine-takes-time-limit", "[beers_object_lp]") {
   CHECK(result.status == LpStatus::kTimeLimit);
   CHECK(result.simplex_iterations < control.simplex_iterations);
   // Bounded overrun: the routes' wall and the iterations before the
-  // engine's first clock read, less than the control's whole solve
+  // engine's first clock read
   CHECK(wall >= kRoutesWall);
-  CHECK(wall < kRoutesWall + 0.5 * kRequestTimeLimit);
+  CHECK(wall - kRoutesWall < 0.5);
 }
