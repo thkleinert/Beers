@@ -15,6 +15,10 @@
 #include "beers/bnb/BranchAndBoundData.h"
 #include "beers/presolve/Presolver.h"
 
+// Sparsification of pure LP models: off (presolve and the parallel rows and
+// columns read it).
+#define ENABLE_SPARSIFY_FOR_LP 0
+
 // The return-on-failure wrapper of a presolve call, as Presolver.cpp
 // defines it.
 #define PRESOLVER_CHECKED_CALL(presolveCall)                           \

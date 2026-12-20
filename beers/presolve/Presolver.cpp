@@ -65,8 +65,6 @@
 
 using namespace beers::bnb;
 
-#define ENABLE_SPARSIFY_FOR_LP 0
-
 #define PRESOLVER_CHECKED_CALL(presolveCall)                           \
   do {                                                                 \
     Presolver::Result __result = presolveCall;                         \
