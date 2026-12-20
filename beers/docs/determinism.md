@@ -410,9 +410,15 @@ the cap by up to one engine iteration's charge (`engine_max_step`).
 `BEERS_PADM_SUBSOLVE_TRACE` prints one `[padm-sub]` line per LP block
 solve with every term, the clamp, the solve's own time limit
 (`time_limit`) and the limit set on the block's persistent solver object
-(`time_limit_set`): its run clock before the solve (`run_time0`) plus
-`time_limit`, less the call's time before the set-up
-(`BeersObjectLp::applyRequest`).
+(`time_limit_set`). Where the solver object's own solve runs (the host
+solve; under `bilevel_simplex_solver=highs` every block solve), the set-up
+deducts the call's time before it from `time_limit`
+(`BeersObjectLp::setUpOf`) and adds the run clock before the solve
+(`run_time0`, `BeersObjectLp::applyRequest`). `time_limit_set` is `inf`
+where no limit was set on the solver object: the request set none, or the
+engine answered by its own path, which reads the request's relative limit
+(under the default `bilevel_simplex_solver=beers-lp` and
+`bilevel_node_lp_padm_blocks=true`, every solve the engine answers).
 
 ### PADM block solves: PRICE/CHUZC/CHUZR scan work
 

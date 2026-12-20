@@ -79,9 +79,14 @@ relative to its own start on the persistent model (Highs reads time_limit
 against its cumulative run clock): the limit set on the solver object
 (time_limit_set) is run_time0 + time_limit less the call's time before the
 set-up (time_limit_set_ok), and no solve stops on its time limit before
-that limit has elapsed in its own wall time.  A MIP block's bare limit (the
-MIP solver's clock starts at zero in every solve) is TestPadmBlock's
-mipTimeLimit; these lp-lp runs solve no MIP block.  Three cases:
+that limit has elapsed in its own wall time.  The runs pass STANDARD_CLOCK
+(bilevel_simplex_solver=highs), so every LP block solve is the host solve
+on the solver object, the path that needs the offset; a solve the engine
+answers by its own path reads the request's relative limit, needs no
+offset and prints time_limit_set=inf.  The checks read the [padm-sub]
+lines, LP block solves only; a MIP block's bare limit (the MIP solver's
+clock starts at zero in every solve) is TestPadmBlock's mipTimeLimit.
+Three cases:
   * root: root PADM and its stall rescue run their block solves in wall
     mode (no tick limit or clamp on the run or on any solve, repeated
     solves on its persistent model); node runs are not needed and not
@@ -403,14 +408,18 @@ N_ROOT_SPENT_RE = re.compile(r'ledger at the end of the root: P \S+ / spent \S+,
 
 
 def time_limit_set_ok(s):
-    """An LP block solve's time limit as set on its persistent solver object
-    (time_limit_set) is its own limit offset by the run clock its earlier
-    solves accumulated (run_time0), less the call's time before the set-up,
-    which is part of the solve's wall: run_time0 + time_limit - wall <=
-    time_limit_set <= run_time0 + time_limit.  The fields print with %.17g
-    (exact doubles), so the tolerance covers only the sum's rounding.  A bare
-    limit (no offset) falls below the lower bound wherever run_time0 > wall."""
+    """An LP block's host solve (STANDARD_CLOCK): its time limit as set on its
+    persistent solver object (time_limit_set) is its own limit offset by the
+    run clock its earlier solves accumulated (run_time0), less the call's time
+    before the set-up, which is part of the solve's wall: run_time0 +
+    time_limit - wall <= time_limit_set <= run_time0 + time_limit.  The fields
+    print with %.17g (exact doubles), so the tolerance covers only the sum's
+    rounding.  A bare limit (no offset) falls below the lower bound wherever
+    run_time0 > wall."""
     expect = s['run_time0'] + s['time_limit']
+    if expect == float('inf'):
+        # no limit: none is set on the solver object
+        return s['time_limit_set'] == float('inf')
     tol = 1e-9 * max(1.0, abs(expect))
     return expect - s['wall'] - tol <= s['time_limit_set'] <= expect + tol
 

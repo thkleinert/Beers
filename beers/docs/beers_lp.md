@@ -1351,6 +1351,10 @@ Off, the block is the solver object alone and no request carries the hint.
   an unrouted block). The raw counters of the solver object's own solve are 0 for a
   solve the engine answered, and the callback readings (`cb_*`) are -1 (a
   callback chain would keep the solve on the solver object's own solve).
+  `time_limit_set` is the limit set on the solver object (its run clock
+  plus the request's limit, less the call's time before the set-up) where
+  the solver object's own solve ran, and `inf` on a solve the engine
+  answered by its own path, which reads the request's relative limit.
 - **Reduction under a clamp.** The reduction in front of a cold solve is
   not interrupted by the clamp; its work is charged whole before the reduced
   solve starts, so a clamp below it is overshot by it (2.6e6 policy ticks on
