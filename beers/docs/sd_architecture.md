@@ -168,13 +168,14 @@ unprotected template is still installed and still reaches the root whenever
 presolve leaves it mappable.  `sdTemplateCoveredOnStoredBoxes` passes a
 link with a constant factor without a coverage test, since the root folds
 it (`foldConstantSdLinks`).  Paid on every template, the protection buys
-nothing measured: on the 46 unprotected templates of the espresso set the
-root bound and the root round count stay the default's, and where the veto
-changes presolve (13 instances) the template it keeps mappable is skipped at
-the root as vacuous on 11; atlanta-ip_0_100 and nursesched-sprint02_0_100
-reach the same optimum on ten seeds in both arms.  The policy rests on that
-absence of gain: the veto forgoes presolve reductions for a template the root
-then skips.  The numbers are in
+nothing measured under `lp-lp`: at seed 0 and a one-node limit, the root
+bound and the root round count on the 46 unprotected templates of the
+espresso set stay the default's, and where the veto changes presolve (13
+instances) the template it keeps mappable is skipped at the root as vacuous
+on 11; atlanta-ip_0_100 and nursesched-sprint02_0_100 reach the same optimum
+on ten seeds in both arms.  The policy rests on that absence of gain: the
+veto forgoes presolve reductions for a template the root then skips (11 of
+13) or builds without a row (1).  The numbers and the scope are in
 [measured_negatives.md](measured_negatives.md#strong-duality-cuts-and-the-root-strong-duality-block).
 
 ## Aggregate vs corners
