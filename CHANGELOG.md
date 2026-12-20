@@ -1370,6 +1370,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- `standalone_split.py names` carries a branch across a develop merge that
+  brings in lines spelling the old name of a token row the branch added and
+  applied itself: such a row counts as applied (its old name occurs nowhere
+  in the code of the branch's side of the merge) and the merge check skips
+  it, where it refused with "the two names would merge". A row committed on
+  the branch but not applied stays checked.
+
 - Option text with a fractional number, such as
   `setOptionValue("mip_rel_gap", "0.5")` or the C API's
   `beers_set_option(p, "mip_rel_gap", "0.5")`, is read with a decimal point

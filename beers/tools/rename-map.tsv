@@ -66,12 +66,17 @@
 #        python3 beers/tools/standalone_split.py manifest
 #        python3 beers/tools/standalone_split.py records
 #      and commit the result: names renames and moves what the branch's own
-#      lines and files still spell the old way.  A token row may not bring
-#      in a name the code has already (the two names would merge); the check
-#      skips the rows of the map at the merge base of HEAD and origin/develop,
-#      which develop has applied, so after the merge is committed the names
-#      develop carries do not count.  A row added on the branch is always
-#      checked; without origin/develop every row is (git fetch updates it).
+#      lines and files and the lines the merge brought in still spell the
+#      old way.  A token row may not bring in a name the code has already
+#      (the two names would merge); the check skips the rows that count as
+#      applied: the rows of the map at the merge base of HEAD and
+#      origin/develop, which develop has applied, and the rows of the
+#      branch's committed map (HEAD while the merge is open, HEAD^1 once it
+#      is committed) whose old name no code of that commit spells, which
+#      the branch has applied in its own commits.  Every other row is
+#      checked, a row added on the branch and not yet applied too; without
+#      origin/develop only the branch's applied rows are skipped (git fetch
+#      updates it).
 #   2. Or carry the commits as patches: on the renamed develop,
 #        git format-patch -o /tmp/carry <base>..<branch>
 #        python3 beers/tools/standalone_split.py names --apply-to /tmp/carry/*.patch

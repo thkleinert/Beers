@@ -1432,8 +1432,9 @@ SOURCE_SUFFIX_RE = re.compile(SOURCE_SUFFIX)
 
 # The branch whose applied rows count as settled (committed_tokens).
 DEVELOP_REF = "origin/develop"
-MERGE_HINT = (" (a row of develop's map counts as applied once develop is "
-              "merged; a stale origin/develop: git fetch)")
+MERGE_HINT = (" (a row counts as applied once develop's map has it, or once "
+              "the branch's committed code spells its old name nowhere; a "
+              "stale origin/develop: git fetch)")
 
 
 def merge_hits(text, new, python, skip):
@@ -1867,9 +1868,8 @@ class RenameMap:
         # mention of one of them, which names the upstream file, not the
         # Beers file.
         self.upstream = set()
-        # The old names of the token rows of the map at the merge base of
-        # HEAD and origin/develop, rows that develop has applied: the merge
-        # checks skip them.
+        # The old names of the token rows that count as applied
+        # (committed_tokens): the merge checks skip them.
         self.established = set()
 
     def upstream_spans(self, text, base):
@@ -2001,9 +2001,9 @@ class RenameMap:
             out.append(new)
             last = m.end()
         out.append(text[last:])
-        # Only code can merge two names; a row develop has applied is
-        # carried over (a branch that merged develop spells the old name in
-        # its own lines).
+        # Only code can merge two names; a row that counts as applied
+        # (committed_tokens) is carried over: a merge brings in lines that
+        # spell its old name.
         for old in sorted(used) if code else ():
             new, flags = self.token_of[old]
             if old in self.established or new not in text:
@@ -2076,20 +2076,91 @@ def load_rename_map(root, files=None, missing_ok=False):
 
 
 def committed_tokens(root):
-    """The old names of the token rows of the rename map at the merge base
-    of HEAD and origin/develop; none when that has no answer (no
-    origin/develop, a shallow clone, no git)."""
+    """The old names of the token rows that count as applied, which the merge
+    checks skip:
+      * the rows of the rename map at the merge base of HEAD and
+        origin/develop: develop has applied them;
+      * the rows of the committed map on the branch's side of a merge (HEAD
+        while MERGE_HEAD exists, HEAD^1 once the merge is committed, HEAD
+        otherwise) whose old name no code of that commit spells any more:
+        the branch has applied them in its own commits, and the old name
+        that develop's lines bring in is carried over.
+    A row committed on the branch whose old name that commit still spells is
+    not applied and stays checked.  Without git or origin/develop (a shallow
+    clone) only the second kind can count."""
     out = set()
     base = run_git(root, "merge-base", "HEAD", DEVELOP_REF,
                    check=False).strip()
-    if not base:
-        return out
-    text = run_git(root, "show", base + ":" + RENAME_MAP, check=False)
-    for line in text.splitlines():
+    if base:
+        out |= token_rows_at(root, base).keys()
+    side = "HEAD"
+    merging = run_git(root, "rev-parse", "-q", "--verify", "MERGE_HEAD",
+                      check=False).strip()
+    if not merging and run_git(root, "rev-parse", "-q", "--verify", "HEAD^2",
+                               check=False).strip():
+        side = "HEAD^1"
+    rows = {o: f for o, f in token_rows_at(root, side).items()
+            if o not in out}
+    out |= set(rows) - spelled_at(root, side, rows)
+    return out
+
+
+def token_rows_at(root, commit):
+    """old name -> flags of the token rows of the rename map at a commit;
+    empty when the commit or the map is unknown."""
+    rows = {}
+    text = run_git(root, "show", commit + ":" + RENAME_MAP, check=False)
+    for line in (text or "").splitlines():
         cols = line.split("\t")
         if len(cols) >= 3 and cols[0] == "token":
-            out.add(cols[1])
-    return out
+            rows[cols[1]] = frozenset(cols[3].split(",")) \
+                if len(cols) > 3 and cols[3] else frozenset()
+    return rows
+
+
+def spelled_at(root, commit, rows):
+    """The old names of the rows (old name -> flags) that a file the names
+    command rewrites spells at the commit, where the row would rename them:
+    in the row's scope, in a code file outside its literals unless the row
+    has the strings flag."""
+    if not rows:
+        return set()
+    args = ["grep", "-o", "-w", "-F"]
+    for old in rows:
+        args += ["-e", old]
+    hits = {}
+    for line in run_git(root, *(args + [commit, "--"]),
+                        check=False).splitlines():
+        parts = line.split(":")
+        if len(parts) >= 3 and parts[-1] in rows:
+            hits.setdefault(":".join(parts[1:-1]), set()).add(parts[-1])
+    found = set()
+    for path, olds in sorted(hits.items()):
+        if not is_names_target(path):
+            continue
+        text = run_git(root, "show", commit + ":" + path, check=False) or ""
+        code = path.endswith(NAMES_CODE_EXT)
+        spans = None
+        for old in sorted(olds - found):
+            flags = rows[old]
+            if not in_scope(path, flags):
+                continue
+            skip = []
+            if code and "strings" not in flags:
+                if spans is None:
+                    spans = literal_spans(text, path.endswith(".py"))
+                skip = spans
+            pat = re.compile(r"(?<![A-Za-z0-9_])" + re.escape(old) +
+                             TOKEN_END)
+            k = 0
+            for m in pat.finditer(text):
+                while k < len(skip) and skip[k][1] <= m.start():
+                    k += 1
+                if k < len(skip) and skip[k][0] <= m.start() < skip[k][1]:
+                    continue
+                found.add(old)
+                break
+    return found
 
 
 class Normalizer:
@@ -2176,9 +2247,9 @@ def names_plan(root):
             changed.append((p, new_text))
     # A token row that still renames something may not bring in a name the
     # code of the tree has already (comments aside): the two names would
-    # merge.  A row of the map at the merge base with origin/develop is one
-    # develop has applied: a branch that merged develop spells the old name
-    # in its own lines, and names carries them over.
+    # merge.  A row that counts as applied (committed_tokens: develop's, or
+    # the branch's own applied in its commits) is skipped: a merge brings in
+    # lines that spell its old name, and names carries them over.
     for old in sorted(rmap.used - rmap.established):
         new, flags = rmap.token_of[old]
         for p, text in sorted(texts.items()):
@@ -2961,6 +3032,51 @@ def self_test():
                text("beers/cfile/A.cpp") == "NewTok a;\n")
         put(RENAME_MAP, mapped)
         run_git(root, "rm", "-q", "-r", "-f", "beers/cfile")
+
+        # A row the branch applied in its own commits carries over the old
+        # name that a merge of develop brings in; a row committed on the
+        # branch but not applied (its old name still in the code) is checked.
+        root = os.path.join(tmp, "carrytree")
+        put("cmake/sources.cmake", SELFTEST_TREE["cmake/sources.cmake"])
+        put("beers/c/A.cpp", "OldTok a;\n")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP])
+        run_git(root, "init", "-q")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "base")
+        gitc("checkout", "-q", "-b", "dev")
+        put("beers/c/C.cpp", "OldTok c;\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "develop spells the old name")
+        run_git(root, "update-ref", "refs/remotes/" + DEVELOP_REF, "HEAD")
+        gitc("checkout", "-q", "-b", "feature", "HEAD~1")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+        run("names")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "row applied")
+        gitc("checkout", "-q", "-b", "feature-merging")
+        gitc("merge", "-q", "--no-commit", "--no-ff", "dev")
+        code, out = run("names")
+        expect("an applied row of the branch carries over during a merge: " +
+               out, code == 0 and text("beers/c/C.cpp") == "NewTok c;\n")
+        gitc("reset", "-q", "--hard")
+        gitc("checkout", "-q", "-f", "feature")
+        gitc("merge", "-q", "--no-edit", "dev")
+        code, out = run("names")
+        expect("an applied row of the branch carries over after the merge: " +
+               out, code == 0 and text("beers/c/C.cpp") == "NewTok c;\n" and
+               text("beers/c/A.cpp") == "NewTok a;\n" and
+               run("names", "--check")[0] == 0)
+        run_git(root, "checkout", "-q", "-f", "dev")
+        gitc("checkout", "-q", "-b", "unapplied", "HEAD~1")
+        put(RENAME_MAP, SELFTEST_TREE[RENAME_MAP] + "token\tOldTok\tNewTok\n")
+        put("beers/c/B.cpp", "struct NewTok {};\n")
+        run_git(root, "add", ".")
+        gitc("commit", "-q", "-m", "row not applied")
+        gitc("merge", "-q", "--no-edit", "dev")
+        code, out = run("names", "--check")
+        expect("a row of the branch not applied is checked after the merge: " +
+               out, code == 2 and "would merge" in out)
+        root = os.path.join(tmp, "tree")
 
         # Forwarding headers made before the move: one names run converges.
         root = os.path.join(tmp, "fwdtree")
