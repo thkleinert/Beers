@@ -365,7 +365,7 @@ class ComplementarityBranchingPolicyRegistrar {
 //     is still the original disjunction {primal side pinned} | {dual := 0}.
 //     If none is branchable there, the engine rebuilds the candidates from
 //     the node point (and drops the cleanup ranking).
-//   - Rejected-leaf branching (issue #36) always evaluates its pairs at the
+//   - Rejected-leaf branching always evaluates its pairs at the
 //     node point: they are the pairs the original-space check rejected
 //     there.
 //

@@ -63,7 +63,7 @@ struct RootRaceShared {
   std::atomic<bool> lane_stop{false};
   std::atomic<int> winner{-1};  // 0 = dual simplex on lpsolver, k = lane k
 };
-// When a HiGHS lane's IPM phase ended.  IPX passes the iteration number
+// When an IPX lane's IPM phase ended.  IPX passes the iteration number
 // to the IPM interrupt callback only from IPM iterations; its crossover and
 // inner linear solves call it with -1.  So the last callback with a count >= 0 marks the end of IPM.  Another
 // LP has no such hook: its lane reports its whole wall as IPM.
@@ -236,9 +236,9 @@ LpRelaxation::RaceOutcome LpRelaxation::raceLp(
   // iterations/s against ~5,400/s uninterrupted and never finished (time
   // limit against 73 s) -- with no lanes at all, so the restart alone.
   // The LP is copied here, before the dual starts: during a simplex solve
-  // the LP may hold the model inside its solver (HiGHS moves it), so
-  // it cannot be read from another thread later.  Each lane loads the copy
-  // on its own thread once the grace has passed.
+  // the LP may hold the model inside its solver (the solver object moves
+  // it), so it cannot be read from another thread later.  Each lane loads the
+  // copy on its own thread once the grace has passed.
   auto shared = std::make_shared<RootRaceShared>();
   // With the node-LP engine a barrier lane runs no simplex clean-up of its
   // own: its crossover basis, when the LP cannot confirm it optimal,
@@ -250,7 +250,7 @@ LpRelaxation::RaceOutcome LpRelaxation::raceLp(
       lane_basis_only ? lane_finish_hints : (uint32_t)kLpHintNone;
   const LpSettings finish_settings = lane_settings;
   // The lanes stop when another has won AND when the MIP's own deadline
-  // has passed: on netdiversion_0_100 at j = 2 both HiGHS lanes reported
+  // has passed: on netdiversion_0_100 at j = 2 both lanes reported
   // their own "time limit reached" only after 477 s of a 300 s limit -- each
   // sub-solver's internal accounting disagreed with the MIP clock -- so the
   // race, and with it the run, overran by 60 %.  The launcher thread watches
@@ -279,8 +279,8 @@ LpRelaxation::RaceOutcome LpRelaxation::raceLp(
       // The lane solves in the relaxation's environment: its LpSettings
       // (tolerances, seed, LP presolve: the relaxation's first root solve
       // runs with presolve as configured, and on ex10_0_100 IPX costs
-      // 28.5 s with presolve and 137 s without), and on HiGHS the same
-      // relaxation tuning.  Only what makes it a lane is overridden.
+      // 28.5 s with presolve and 137 s without), and on its solver object
+      // the same relaxation tuning.  Only what makes it a lane is overridden.
       LpSettings settings = lane_settings;
       settings.output = LpToggle::kOff;
       settings.threads = LpThreads::kFixed;
@@ -370,8 +370,9 @@ LpRelaxation::RaceOutcome LpRelaxation::raceLp(
               ~Done() { n.fetch_sub(1); }
             } done{lanes_running};
             try {
-              // A HiGHS solve needs the calling thread in a task scheduler of
-              // the lane's size, and a profiling target of its own.
+              // A solve of the solver object needs the calling thread in a
+              // task scheduler of the lane's size, and a profiling target of
+              // its own.
               highs::parallel::initialize_scheduler(lane.threads);
               lane.lp->setWorkAccount(&lane.work);
               lane.profiling.reset(new HighsProfiling());

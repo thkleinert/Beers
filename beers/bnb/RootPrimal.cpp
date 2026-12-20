@@ -6,8 +6,8 @@
 // Root primal stack, MIP side (beers/bnb/root_primal.hpp,
 // beers/docs/heuristics.md "Root primal stack"): complementarity RINS
 // (bilevel_clns) and the lambda overlay on the root LP point (bilevel_root_dual_overlay).
-// Kept out of the stock BranchAndBoundData / HighsPrimalHeuristics
-// translation units, which only carry the call sites.
+// Kept out of the BranchAndBoundData / HighsPrimalHeuristics translation
+// units, which only carry the call sites.
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -78,7 +78,7 @@ StockHeuristicScope::StockHeuristicScope(BranchAndBoundData& md,
   if (MipHeuristicHook* hook = stockLedgerHook(md)) {
     ledger_ = true;
     // mip_heuristic_effort = 0 switches the stock heuristics off; without
-    // a ledger it keeps its meaning in the stock rule.
+    // a ledger it keeps its meaning in moreHeuristicsAllowed.
     if (!(md.heuristic_effort > 0.0)) return;
     if (master_)
       hook->noteSolveWork(md.solveWork().total() /
@@ -616,7 +616,7 @@ int HighsPrimalHeuristics::complementarityLns(
   VariableDomain& localdom = heur.getLocalDomain();
   heur.setHeuristic(true);
   // Publish under CLNS's own letter instead of the generic "H": this dive is
-  // a named bilevel lane, and "H" is also every stock HiGHS heuristic.
+  // a named bilevel lane, and "H" is also every stock heuristic.
   heur.setHeuristicSource(kSolutionSourceBilevelComplRins);
 
   // zero-side mask of a pair value: bit 0 = dual side zero, bit 1 = primal

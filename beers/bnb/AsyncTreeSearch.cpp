@@ -52,7 +52,8 @@ AsyncTreeSearch::AsyncTreeSearch(TreeSearchDriver& driver,
       k(driver.num_workers),
       W(mipdata_->workers),
       tally(mipdata_->limits_.async_queue_tally_),
-      // The stock vote runs only where the serial tree's does:
+      // The huge-tree restart vote (TreeSearchDriver::checkRestart) runs
+      // only where the serial tree's does:
       // restartAllowed() is false on a pure-pair model (and only a restart
       // can make it false later), so on those the worker loop runs without
       // restarts.  It reads the options, the restart state and the model,
@@ -102,7 +103,7 @@ AsyncTreeSearch::AsyncTreeSearch(TreeSearchDriver& driver,
 //    between workers decodes to a subproblem that differs from the
 //    original by a region holding no improving solution -- wasted work at
 //    worst, never a lost optimum.  Each pause re-equalises the copies.
-//  * Tree restarts (issue #82): worker 0 casts the stock huge-tree vote at
+//  * Tree restarts: worker 0 casts the general huge-tree restart vote at
 //    its dive ends on the statistics all workers flushed, a verdict asks
 //    for a pause, and the pause re-casts it on the synced state; a
 //    confirmed restart stops the parked workers, and the driver restarts
@@ -205,20 +206,21 @@ void AsyncTreeSearch::wakeQueuedWorkers() {
 
 // --- the worker loop ---------------------------------------------------
 // A worker loop runs for the whole tree.  It is spawned as a scheduler
-// task, and HiGHS's deque runs stolen tasks INLINE while a thread waits
-// on a nested TaskGroup -- so any code inside a plunge that spawned tasks
-// (parallel simplex, the clique table's for_each) could start a second
-// worker loop on a thread already running one, double-counting `running`
-// and deadlocking the pause.  Today nothing under the parallel lock
-// spawns (parallel simplex is disabled upstream, the clique for_each is
-// lock-gated, sub-MIPs run one worker); this guard turns a future
-// violation into an assert instead of a hang.  The pause itself runs
-// with the lock off and may spawn nested tasks (the clique table's
-// for_each, for one).  That is fine: the main thread's taskWait on such
-// a nested group pops only tasks above the group's deque head, never an
-// older, still queued worker-loop task; an idle thread may steal such a
-// task during the pause, and that worker increments `running`, sees
-// `pausing` and parks before it touches shared state.
+// task, and the scheduler's deque (HighsSplitDeque) runs stolen tasks
+// INLINE while a thread waits on a nested TaskGroup -- so any code inside
+// a plunge that spawned tasks (parallel simplex, the clique table's
+// for_each) could start a second worker loop on a thread already running
+// one, double-counting `running` and deadlocking the pause.  Nothing under
+// the parallel lock spawns (after the root LP the MIP's LPs run with
+// parallel off, LpRelaxation::setSerialNodeLps, so neither simplex spawns;
+// the clique for_each is lock-gated, sub-MIPs run one worker); this guard
+// turns a future violation into an assert instead of a hang.  The pause
+// itself runs with the lock off and may spawn nested tasks (the clique table's
+// for_each, for one).  That is fine: the main thread's taskWait on such a
+// nested group pops only tasks above the group's deque head, never an older,
+// still queued worker-loop task; an idle thread may steal such a task during
+// the pause, and that worker increments `running`, sees `pausing` and parks
+// before it touches shared state.
 static thread_local bool in_worker_loop = false;
 void AsyncTreeSearch::workerLoop(HighsInt i) {
   assert(!in_worker_loop);
@@ -255,7 +257,7 @@ void AsyncTreeSearch::workerLoop(HighsInt i) {
       plunge(i);
       if (W[i].search_ptr_->checkLocalLimits()) st.stop.store(true);
       if (i == 0 && stock_votes && !st.restart_due) {
-        // The stock restart vote at worker 0's dive ends, on the
+        // The huge-tree restart vote at worker 0's dive ends, on the
         // statistics every worker flushed into mipdata so far (read
         // under the same lock the flushes take) and the fixing rate of
         // the last pause.  A restart verdict asks for a pause, which
@@ -573,7 +575,7 @@ void AsyncTreeSearch::pauseAndSync() {
   mipdata_->printDisplayLine();
   if (mipdata_->checkLimits()) st.stop.store(true);
   // Tree restart, decided on the synced state (incumbents, bounding,
-  // domain): the stock vote that worker 0 found due is cast again here,
+  // domain): the huge-tree vote that worker 0 found due is cast again here,
   // since an incumbent this pause accepted can retract it.  Only with
   // open nodes left and nothing abandoned (an abandoned stack means a
   // limit fired).  The workers are parked, so after a stop here none
@@ -774,8 +776,7 @@ bool AsyncTreeSearch::finish() {
 // says so.  queues-peak: the largest footprint of all worker queues
 // together; live-peak: the largest footprint of one live queue.
 void AsyncTreeSearch::reportAsyncTree(const char* tail) {
-  // A silenced solve (output_flag=false) writes nothing to the run log
-  // (issue #445).
+  // A silenced solve (output_flag=false) writes nothing to the run log.
   if (!submip && options_mip_->output_flag &&
       beers::util::beers_verbose()) {
     double live_peak = 0;

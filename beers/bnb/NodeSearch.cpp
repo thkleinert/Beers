@@ -61,9 +61,10 @@ NodeSearch::NodeSearch(TreeWorker& mipworker, HighsPseudocost& pseudocost)
   childselrule = mipsolver.submip ? ChildSelectionRule::kHybridInferenceCost
                                   : ChildSelectionRule::kRootSol;
   // setDomainChangeStack overwrites the infeasibility flag, so a global domain
-  // that is ALREADY infeasible would silently become feasible here.  Upstream
-  // guarded that with `assert(!localdom.infeasible())`, i.e. it assumed the
-  // case never arises -- but it does: BranchAndBound::run calls resetSearch()
+  // that is ALREADY infeasible would silently become feasible here.  This
+  // differs from the constructor in HiGHS's highs/mip/HighsSearch.cpp,
+  // which asserts `!localdom.infeasible()`, i.e. assumes the case never
+  // arises -- but it does: BranchAndBound::run calls resetSearch()
   // on the master worker after the root phase, and root propagation against
   // the objective cutoff can prove that nothing better than the incumbent
   // exists, which IS an infeasible global domain.  (hp1.dat-100 reaches here
@@ -880,10 +881,10 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
   // so that any further recursion solves at the ordinary tolerance.
   const bool tight_retry = tightLeafRetry_;
   tightLeafRetry_ = false;
-  // One upper limit per node evaluation (issue #155): in the asynchronous
-  // tree, the limits other workers publish are read once, here, and used
-  // until this call returns -- for the solve's cutoff, the prunes, the
-  // reduced-cost step and the conflicts.
+  // One upper limit per node evaluation: in the asynchronous tree, the limits
+  // other workers publish are read once, here, and used until this call
+  // returns -- for the solve's cutoff, the prunes, the reduced-cost step and
+  // the conflicts.
   const EvalLimitPin eval_limit_pin(*this);
   if (!inheuristic && currnode.lower_bound > getOptimalityLimit())
     return NodeResult::kSubOptimal;
@@ -1090,8 +1091,8 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
             // The prune above and the context below read one limit, and a
             // relaxation's bound never exceeds the node's lower bound: a
             // node whose bound is its objective cannot reach the reductions
-            // past the limit (issue #155).  Only a bound weaker than the
-            // objective lets one through (issue #128).
+            // past the limit.  Only a bound weaker than the objective lets one
+            // through.
             assert(!(outcome.bound >= outcome.objective) ||
                    outcome.objective <= getUpperLimit());
             const double _rc_t0 = _prof_eval ? mipsolver.timer_.read() : 0.0;
@@ -1921,8 +1922,8 @@ bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
     // node and put it to the queue to backtrack further.
     // Solves that never had complementarity pairs (plain MIPs, bilevel
     // models whose pairs the bilevel presolve removed, and their sub-MIPs)
-    // skip this check and plunge depth-first, as upstream HiGHS does from
-    // 1.16 (ERGO-Code/HiGHS#3192).  The postponement ends plunges early, and
+    // skip this check and plunge depth-first, as HiGHS does from 1.16
+    // (ERGO-Code/HiGHS#3192).  The postponement ends plunges early, and
     // each new plunge runs the heuristics again; inside sub-MIPs that means
     // more nested sub-MIPs.  A solve that started with pairs keeps the check
     // until a restart removes every pair.
@@ -2501,12 +2502,12 @@ void NodeSearch::pinSharedLimits() {
 }
 
 // evaluateNode's node solve: the request to the node relaxation and the
-// purpose the LP solve carries, in the place of upstream's LP calls.
+// purpose the LP solve carries.
 const beers::NodeSolveOutcome& NodeSearch::solveNodeRelaxation(
     const bool tight_retry) {
   // Rejected-leaf retry: the node LP's primal feasibility tolerance is the
   // absolute mip_feasibility_tolerance in presolved (scaleMIP) units,
-  // which can be far looser in original units (issue #36).  Re-solve once
+  // which can be far looser in original units.  Re-solve once
   // at a 1000x tighter tolerance.
   const beers::NodeSolveRequest request{
       localdom, getUpperLimit(),
@@ -2558,14 +2559,13 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
     // A point rejected by the original-space check does not bound
     // this subtree: closing the node would discard it together with
     // every feasible point below it.  The presolved test passed only
-    // because presolve scaling amplifies the tolerance (issue #36),
-    // so keep the node open and let complementarityBranch branch on
-    // the pairs the point violates in the original space; a branch
-    // pins a member exactly, which no tolerance can undo.  With no
-    // such pair (the violation is elsewhere) nothing can be branched
-    // on, and the node is closed like an accepted leaf.
-    // Pair models only: without pairs a rejected leaf is closed as in
-    // stock HiGHS, with no retry and no extra work.
+    // because presolve scaling amplifies the tolerance, so keep the node open
+    // and let complementarityBranch branch on the pairs the point violates in
+    // the original space; a branch pins a member exactly, which no tolerance
+    // can undo.  With no such pair (the violation is elsewhere) nothing can be
+    // branched on, and the node is closed like an accepted leaf.
+    // Pair models only: without pairs a rejected leaf is closed at once,
+    // with no retry and no extra work.
     if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
       rejected = false;
     if (tight_retry && !rejected)

@@ -146,7 +146,7 @@ TreeSearchDriver::TreeSearchDriver(BranchAndBound& mipsolver,
   max_num_workers = mip_.getMaxNumWorkers();
   num_workers = 1;
   // Asynchronous tree search for pair models (the second half of run()).
-  // Models without pairs keep upstream's barrier loop.
+  // Models without pairs run the barrier loop.
   async_tree =
       !submip && max_num_workers > 1 &&
       model_->bilevel_.hasComplementarityPairs();
@@ -190,7 +190,7 @@ TreeSearchDriver::TreeSearchDriver(BranchAndBound& mipsolver,
 // atomics take mipdata's ACCEPTED limits.  A worker lowers its own copy (and,
 // under complementarityFeasible, the atomics) the moment it accepts a point;
 // if the serial acceptance then rejects that point, nothing else would ever
-// raise them back -- upstream's per-worker copies had that hole too.
+// raise them back.
 void TreeSearchDriver::rebaseWorkerLimits() {
   for (TreeWorker& w : mipdata_->workers) {
     w.upper_bound = mipdata_->upper_bound;
@@ -881,7 +881,7 @@ bool TreeSearchDriver::parallelArmed() {
       }
       return parallel_armed;
     }
-    // The barrier loop (models without pairs) ramps at once, as upstream.
+    // The barrier loop (models without pairs) ramps at once.
     parallel_armed = true;
     return true;
 }
@@ -957,7 +957,7 @@ bool TreeSearchDriver::run() {
     // Process nodes (separation / heuristics / dives). Plunge length = barrier
     // interval, 100 nodes.  (The async tree's serial pre-phase runs here with
     // one worker and must stay the -j 1 search; the barrier loop of a model
-    // without pairs keeps upstream's length.)
+    // without pairs keeps the same length.)
     const HighsInt plunge_limit = 100;
     processNodes(search_indices, workerRestartVotes, root_node, nodeLim,
                  plunge_limit,
@@ -968,8 +968,8 @@ bool TreeSearchDriver::run() {
     // Sync statistics, check infeasibility, and flush nodes from worker queues.
     // Pair models flush limit-aware: once a limit is hit the rest of a
     // worker's node stack is abandoned (NodeSearch::abandonOpenNodes) and
-    // only its bound kept -- and the loop then stops below.  Plain MIPs keep
-    // upstream's flush.
+    // only its bound kept -- and the loop then stops below.  Plain MIPs
+    // flush every open node to the queue.
     const bool pair_model = model_->bilevel_.hasComplementarityPairs();
     double abandoned_lb = kHighsInf;
     int64_t abandoned_open = 0;

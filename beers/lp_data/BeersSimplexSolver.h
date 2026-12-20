@@ -696,7 +696,7 @@ class BeersSimplexSolver {
   // pending (under the built-in it sees the new one), so it calls the
   // getter again after each solve.
   //
-  // (a) Model edits keep what HiGHS keeps: the validity flags fall as
+  // (a) Model edits keep what the object keeps: the validity flags fall as
   // before and the vectors stay the last answer's. A part therefore
   // stays pending across an edit that only invalidates it (cost,
   // objective sense and offset, integrality edits, and the solution
@@ -713,7 +713,7 @@ class BeersSimplexSolver {
   // (b) Setting from outside. setBasis drops a pending basis, which the
   // new basis replaces as a whole (the alien basis of an LP without rows
   // is written in place, so there the basis is exported first), and
-  // keeps pending solution parts, because HiGHS keeps the solution
+  // keeps pending solution parts, because the object keeps the solution
   // across setBasis: the implementation still owes them after
   // onNewBasis, whatever start it takes from the new basis. getIterate
   // drops a pending basis once it has replaced it. setSolution,

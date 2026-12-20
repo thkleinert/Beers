@@ -352,8 +352,8 @@ void LpRelaxation::loadModel() {
   lpmodel.bilevel_.clear();
   HighsInt num_col = lpmodel.num_col_;
   lpsolver.clearSolver();
-  // HiGHS keeps the HighsLp as it is (names, the bilevel_ residue); passModel
-  // clears the incumbent model first.
+  // The solver object keeps the HighsLp as it is (names, the bilevel_
+  // residue); passModel clears the incumbent model first.
   lpsolver.passModel(std::move(lpmodel));
   colLbBuffer.resize(num_col);
   colUbBuffer.resize(num_col);
@@ -1089,7 +1089,7 @@ bool LpRelaxation::computeDualProof(const VariableDomain& globaldomain,
   // Clique extraction writes the shared cliquetable and the live global
   // domain: never while shared writes are deferred (the parallel root probe:
   // side workers run beside the main thread, and worker 0 must not write
-  // what they read; issue #125).  The pass hands its harvested proofs to the
+  // what they read).  The pass hands its harvested proofs to the
   // extraction after the join.
   if (extractCliques && sharedWritesDeferred()) ++shared_writes_.deferred_proofs;
   if (extractCliques && !sharedWritesDeferred() &&
@@ -1128,7 +1128,8 @@ void LpRelaxation::storeDualInfProof() {
     }
   }
 
-  // The multipliers of a Farkas proof: the negated HiGHS dual ray.
+  // The multipliers of a Farkas proof: the negated dual ray of the solver
+  // object.
   lp_object_.farkasRay(hasdualproof, row_ep);
 
   if (!hasdualproof) {
@@ -1332,8 +1333,8 @@ void LpRelaxation::setObjectiveLimit(double objlim) {
     offset = std::max(1000.0 * mipsolver.mipdata_->feastol,
                       std::abs(objlim) * kHighsTiny);
 
-  // Sticky: every solve carries it as its cutoff (makeRequest; the HiGHS
-  // LP writes it to objective_bound for that solve).
+  // Sticky: every solve carries it as its cutoff (makeRequest; the LP's
+  // solver object writes it to objective_bound for that solve).
   solve_settings_.objective_cutoff = objlim + offset;
 }
 
@@ -1349,8 +1350,8 @@ void LpRelaxation::setWorkTally(beers::bnb::LpWorkTally* tally) {
 
 LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
   // Every solve below carries makeRequest()'s per-solve fields: the time the
-  // MIP has left (HiGHS adds its run clock to it), the objective cutoff and
-  // the work deadline.
+  // MIP has left (the solver object adds its run clock to it), the
+  // objective cutoff and the work deadline.
   const bool valid_basis = lpsolver.basisValid();
   // Diagnostic (BEERS_LP_DUMP): the first solve of the main MIP's root LP
   // is the request class "root".
@@ -1405,8 +1406,8 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
   // Solve a COLD main-MIP LP that has NO OBJECTIVE with the PRIMAL simplex.
   //
   // WHY.  Presolve absorbs every nonzero cost into the objective offset on some
-  // KKT models (neos-873061: HiGHS itself reports "Initially have 0 nonzero
-  // costs ( 0%) but perturb as if max cost was 1", and the whole bound
+  // KKT models (neos-873061: the built-in simplex reports "Initially have 0
+  // nonzero costs ( 0%) but perturb as if max cost was 1", and the whole bound
   // 258644.419889 IS the offset).  With c == 0 the LP is a pure FEASIBILITY
   // problem and every primal-feasible basis is optimal.
   //
@@ -1418,8 +1419,9 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
   //     c == 0 every basis is trivially dual feasible, the dual objective is
   //     identically CONSTANT, and the dual ratio test -- reduced cost over
   //     pivot element -- ties at 0 for every candidate.  The algorithm has no
-  //     descent measure left, so only HiGHS's artificial cost perturbation
-  //     breaks the ties: it invents a random objective and chases it.  On
+  //     descent measure left, so only the dual simplex's artificial cost
+  //     perturbation breaks the ties: it invents a random objective and
+  //     chases it.  On
   //     neos-873061 that is 49k degenerate pivots creeping -6.4e-3 -> -5.3e-3
   //     before "Perturbation cleanup" resets it to exactly 0.
   //
@@ -1514,10 +1516,10 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
 
   }
 
-  // An LP without columns (HiGHS: kModelEmpty after any solve) took the
-  // unexpected-status branch, whatever its rows say; keep that.  HiGHS's
-  // kObjectiveTarget (merged into kUnknown) needs objective_target, which
-  // no relaxation sets.
+  // An LP without columns (the solver object: kModelEmpty after any solve)
+  // took the unexpected-status branch, whatever its rows say; keep that.
+  // The status kObjectiveTarget (merged into kUnknown) needs objective_target,
+  // which no relaxation sets.
   const bool model_empty = lpsolver.getNumCol() == 0;
 
   // An answer with a non-finite value in a vector its consumers read is
@@ -1665,8 +1667,8 @@ LpRelaxation::Status LpRelaxation::run(bool resolve_on_error) {
         // check if only root presolve is allowed
         const bool use_presolve =
             !mipsolver.options_mip_->mip_root_presolve_only;
-        // HiGHS-only set-up: profiling target, the MIP's solve entry, and
-        // the barrier solver.
+        // Set-up on the solver object itself, outside the neutral request:
+        // profiling target, the MIP's solve entry, and the barrier solver.
         probeSideThreadNote("shared profiler (recovery IPM)");
         ipm->highs().setProfiling(mipsolver.profiling_);
         ipm->setRunEntry(false);
@@ -2307,7 +2309,8 @@ void LpRelaxation::beersLpProbeRestore(const VariableDomain* dom) {
 LpSolveRequest LpRelaxation::makeRequest(LpMethod method) const {
   LpSolveRequest request;
   request.method = method;
-  // Per solve: the time the MIP has left (HiGHS adds its run clock to it).
+  // Per solve: the time the MIP has left (the solver object adds its run
+  // clock to it).
   // Clamped at 0 (stop at once).
   request.time_limit = std::max(
       mipsolver.options_mip_->time_limit - mipsolver.timer_.read(), 0.0);

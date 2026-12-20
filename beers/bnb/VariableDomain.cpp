@@ -2263,24 +2263,25 @@ void VariableDomain::markPropagate(HighsInt row) {
 
 void VariableDomain::computeRowActivities() {
   // Re-seed the five row-indexed vectors below from the model, not just resize
-  // them.  This is upstream's de-facto "the model changed" hook, and the fork
-  // added row-indexed state to the domain that it did not cover:
+  // them.  This is the domain's de-facto "the model changed" hook, and it
+  // covers the domain's row-indexed state:
   //
-  //   * row_lower_/row_upper_ were snapshotted ONCE in the constructor.
+  //   * row_lower_/row_upper_ are snapshotted ONCE in the constructor.
   //     runSetup rounds integral rows' bounds AFTER that snapshot
-  //     (ceil/floor at BranchAndBoundData.cpp), so the domain kept the looser
-  //     un-rounded values and propagated with them, feeding stale bounds into
-  //     the node LP via LpRelaxation::resetToGlobalDomain.
+  //     (ceil/floor at BranchAndBoundData.cpp), so without the re-seed the
+  //     domain would keep the looser un-rounded values and propagate with
+  //     them, feeding stale bounds into the node LP via
+  //     LpRelaxation::resetToGlobalDomain.
   //     REACHABLE ON THE PRESOLVE-OFF PATH ONLY.  With presolve on, Presolver
   //     rounds integral rows' sides itself during implied-integrality
   //     detection and setupDomainPropagation rebuilds the domain from that
   //     model, so runSetup's rounding finds nothing left to round.  Measured:
-  //     over 23 curated bilevel instances and 4 vanilla MIPs, 63 calls, ZERO
+  //     over 23 curated bilevel instances and 4 plain MIPs, 63 calls, ZERO
   //     with any differing row bound; the synthetic fractional-RHS MIP differs
   //     on 5/5 rows only under --presolve off.
-  //   * rowLowerPos_/rowUpperPos_/changedrowsflags_ were only sized in the
+  //   * rowLowerPos_/rowUpperPos_/changedrowsflags_ are sized in the
   //     constructor, so if numRow grew between the last full domain rebuild
-  //     and here, propagate() read row_upper_[i] past the end.
+  //     and here, propagate() would read row_upper_[i] past the end.
   //
   // Safe to re-seed here: both callers (runSetup and setupDomainPropagation)
   // run on the GLOBAL domain during setup, never on a node-local domain that
@@ -2295,7 +2296,7 @@ void VariableDomain::computeRowActivities() {
   // resize block below.  They are row-indexed too, and they are the pair
   // propagate() dereferences, so if numRow ever DID change across this call a
   // stale propagateinds_ entry would index propagateflags_ out of range.  Not
-  // reproducible today (sizes matched numCol/numRow at all 63 calls); left
+  // reproducible (sizes matched numCol/numRow at all 63 calls); left
   // alone rather than changing propagation state on an unmeasured path.
   row_lower_ = mipsolver->model_->row_lower_;
   row_upper_ = mipsolver->model_->row_upper_;

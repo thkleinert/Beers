@@ -985,8 +985,8 @@ HighsStatus Highs::run() {
 
   // A bilevel model reports its own size and coefficient ranges as rows of
   // the Single-level Reformulation block (KktModel::print_kkt_model_rows), in the
-  // log's one geometry and once rather than twice; a vanilla MIP gets the
-  // stock sentence here.
+  // log's one geometry and once rather than twice; any other model gets
+  // the model statistics (reportModelStats) here.
   if (!model_.lp_.bilevel_.from_bilevel_driver() ||
       beers::util::beers_verbose())
     this->reportModelStats();
@@ -2520,7 +2520,7 @@ HighsStatus Highs::getIterate() {
                  "getIterate: no simplex iterate to get\n");
     return HighsStatus::kError;
   }
-  // Get the iterate and the corresponding HiGHS basis (which replaces a
+  // Get the iterate and the corresponding HighsBasis (which replaces a
   // pending one; the simplex solver may hold the new one back)
   dropSimplexAnswer(kBeersSimplexPartBasis);
   HighsStatus call_status = simplex_->getIterate(model_.lp_, basis_);

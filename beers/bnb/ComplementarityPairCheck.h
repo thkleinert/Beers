@@ -30,18 +30,18 @@ inline double complMinViolation(double primal, double dual) {
   return std::min(std::fabs(primal), std::fabs(dual));
 }
 
-// ORIGINAL-SPACE complementarity pair judgement (issue #38).  A pair's
-// residual side is "zero" when `value` (a column value, or a row activity
-// from calculateRowValuesQuad) lies within `tol` of the pair's reference
-// bound `bound`.  That is tested in exactly the rounded form of the stock
-// bound tests in BranchAndBound::solutionFeasible (`value < lower - tol`,
-// `value > upper + tol`), NOT as fabs(bound - value) <= tol: where ulp(bound)
-// exceeds tol (|bound| ~ 1e10 with tol = 1e-6) `bound - tol` rounds to
-// bound - 1 ulp, so the bound form accepts a 1-ulp miss that the residual
-// form rejects -- and a row-bound test and a row-pair test with the same tol
-// then disagree on the same point.  The test is symmetric in the side, so a
-// pair's at_upper flag does not enter it.  It is weakly more permissive than
-// the residual form: wherever the residual form accepts, so does this one.
+// ORIGINAL-SPACE complementarity pair judgement.  A pair's residual side is
+// "zero" when `value` (a column value, or a row activity from
+// calculateRowValuesQuad) lies within `tol` of the pair's reference bound
+// `bound`.  That is tested in exactly the rounded form of the bound tests in
+// BranchAndBound::solutionFeasible (`value < lower - tol`, `value > upper +
+// tol`), NOT as fabs(bound - value) <= tol: where ulp(bound) exceeds tol
+// (|bound| ~ 1e10 with tol = 1e-6) `bound - tol` rounds to bound - 1 ulp, so
+// the bound form accepts a 1-ulp miss that the residual form rejects -- and a
+// row-bound test and a row-pair test with the same tol then disagree on the
+// same point.  The test is symmetric in the side, so a pair's at_upper flag
+// does not enter it.  It is weakly more permissive than the residual form:
+// wherever the residual form accepts, so does this one.
 inline bool complResidualWithinTol(double value, double bound, double tol) {
   return !(value < bound - tol) && !(value > bound + tol);
 }

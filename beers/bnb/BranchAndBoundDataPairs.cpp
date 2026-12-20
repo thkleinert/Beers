@@ -263,7 +263,7 @@ bool BranchAndBoundData::hasViolatedComplementarityPair(
 // the root separation loop turns them off in the same way as -C none: the
 // separator returns at the root and the loop is not entered for violated
 // pairs, while the lane flag keeps the 25-round stall limit and the
-// bound-stall exit (issue #435: the root cuts stay tight on the degenerate
+// bound-stall exit (the root cuts stay tight on the degenerate
 // optimal face without moving the bound, and the face point then depends
 // on the root vertex).
 bool BranchAndBoundData::rootComplementarityCuts() {

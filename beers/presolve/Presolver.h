@@ -697,7 +697,7 @@ class Presolver {
 
   // The time-limit check of a loop whose iterations can be long without a
   // reduction, for which checkLimits (once per 1024 reductions) reads the
-  // clock too rarely (issue #131).  Reads it when iteration & (interval - 1)
+  // clock too rarely.  Reads it when iteration & (interval - 1)
   // is 0 (interval a power of two); at the limit, logs the loop at dev level
   // and returns kStopped.  Call it only where a stop leaves no reduction
   // half applied.
@@ -743,7 +743,7 @@ class Presolver {
   // Set when checkTimeLimit stopped the run (time limit or tree stop).
   bool time_limit_stopped_ = false;
   // Set while finaliseProbing applies what the enumeration found before a
-  // time-limit stop (issue #153).  checkLimits then does not read the clock,
+  // time-limit stop.  checkLimits then does not read the clock,
   // which is past the limit, so every fixing and substitution of the
   // finished rows reaches the model; the reduction and work limits still
   // apply.

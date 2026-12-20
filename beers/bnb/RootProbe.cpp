@@ -300,7 +300,7 @@ void RootProbe::runParallelPass() {
   // (objective propagation), and an incumbent added mid-pass would
   // propagate the global domain and re-enter this function.  So every
   // pass LP defers: candidates are buffered per worker, proofs skip the
-  // clique extraction (issue #125; docs/compl_probe.md).
+  // clique extraction (docs/compl_probe.md).
   mipdata.compl_probe_.lp->setDeferredSharedWrites(&workers[0].sols);
   const int64_t side_hits0 = probeSideThreadHits();
   {
@@ -371,8 +371,8 @@ void RootProbe::runParallelPass() {
   proved_no_improvement |= share.proved.load(std::memory_order_relaxed);
   if (probeEnv().trace) {
     // Dual proofs the side workers' LPs (pre-sniff copies included)
-    // built: each skipped the clique extraction, which writes shared state
-    // (issue #125); the ctest reads this count to show that path ran.
+    // built: each skipped the clique extraction, which writes shared state;
+    // the ctest reads this count to show that path ran.
     // Side-thread shared accesses: probeSideThreadNote hits on the side
     // threads during the pass; must be 0.
     long long side_proofs = 0;
