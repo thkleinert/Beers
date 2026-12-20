@@ -176,6 +176,35 @@ AuxRead readAux(const std::string& path) {
   return r;
 }
 
+// A bilevel solve through the library on test.mps and test.aux, with its
+// solution dump (BEERS_WRITE_SOL): status, objective and the dump's text.
+struct BilevelRun {
+  int status = -1;
+  double objective = 0;
+  std::string dump;
+};
+
+BilevelRun solveBilevel(const std::string& d, const std::string& label) {
+  BilevelRun r;
+  const std::string dump = d + "/" + label + "-kkt.sol";
+  ::setenv("BEERS_WRITE_SOL", dump.c_str(), 1);
+  try {
+    beers::core::KktReformulation problem(d + "/test.mps", d + "/test.aux",
+                                          beers::core::RelaxationMode::LP_LP);
+    beers::core::Solver solver(problem);
+    beers::core::Solver::Options options;
+    beers_test::set_option(options, "time_limit", 30.0);
+    solver.solve(options);
+    r.status = static_cast<int>(solver.status());
+    r.objective = solver.incumbent();
+  } catch (const std::exception& e) {
+    std::printf("%s: the bilevel solve threw: %s\n", label.c_str(), e.what());
+  }
+  ::unsetenv("BEERS_WRITE_SOL");
+  r.dump = slurp(dump);
+  return r;
+}
+
 // Reads every input file and writes and rereads every output file in the
 // locale in force; `label` names the locale in the messages.  `reads`
 // receives every number read, `texts` the text of every file written.
@@ -251,35 +280,6 @@ void readAndWrite(const std::string& d, const std::string& label,
         label + ": the bilevel solve ran and its dump prints decimal points");
   texts.push_back(run.dump);
   reads.push_back({double(run.status), run.objective});
-}
-
-// A bilevel solve through the library on test.mps and test.aux, with its
-// solution dump (BEERS_WRITE_SOL): status, objective and the dump's text.
-struct BilevelRun {
-  int status = -1;
-  double objective = 0;
-  std::string dump;
-};
-
-BilevelRun solveBilevel(const std::string& d, const std::string& label) {
-  BilevelRun r;
-  const std::string dump = d + "/" + label + "-kkt.sol";
-  ::setenv("BEERS_WRITE_SOL", dump.c_str(), 1);
-  try {
-    beers::core::KktReformulation problem(d + "/test.mps", d + "/test.aux",
-                                          beers::core::RelaxationMode::LP_LP);
-    beers::core::Solver solver(problem);
-    beers::core::Solver::Options options;
-    beers_test::set_option(options, "time_limit", 30.0);
-    solver.solve(options);
-    r.status = static_cast<int>(solver.status());
-    r.objective = solver.incumbent();
-  } catch (const std::exception& e) {
-    std::printf("%s: the bilevel solve threw: %s\n", label.c_str(), e.what());
-  }
-  ::unsetenv("BEERS_WRITE_SOL");
-  r.dump = slurp(dump);
-  return r;
 }
 
 std::string setCommaLocale() {
