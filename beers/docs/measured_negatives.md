@@ -2160,7 +2160,7 @@ air04/air05) is iteration-neutral on the other traces but, made sticky per
 LP, changed enigma's whole-solver trees (26-33k -> 36-51k nodes, outside the
 reference range); the solver's rule is structural (free-column density) only.
 The fallback and the candidate-threshold arms reproduced HiGHS constants and
-are not in the solver (`solver_options.md` Removed options).
+are not in the solver.
 
 ### Beers LP entry perturbation from the literature
 
@@ -3045,7 +3045,7 @@ are the special case of an unchanged contributing side.
 
 ### Lambda-probe propagation: per-entry costs
 
-In the solver: the one-infinity pre-test (a constant; see solver_options and
+In the solver: the one-infinity pre-test (a constant; see
 [lambda_probe_propagation.md](lambda_probe_propagation.md)).  Measured and
 dropped (seed 0, anatomy buckets in 2 alternating runs per arm, PC-sampling profiles):
 all were bitwise and did not move the probe's row-scan time beyond noise, or
@@ -3076,7 +3076,7 @@ OR30x100 against 80M row scans).
 ### Lambda-probe propagation: what else was measured
 
 In the solver: the row pre-test's relative clause, the one-scan propagation of two-sided rows
-(both constants) and the hoisted activity updates (see solver_options and
+(both constants) and the hoisted activity updates (see
 [lambda_probe_propagation.md](lambda_probe_propagation.md)). Measured and
 dropped (seed 0 traces of every deep probe):
 **A deep gate on the shallow round's yield**: deep probes whose first round
@@ -3701,8 +3701,8 @@ base re-solves were idle but whose fixings still mattered: h80x6320d 4294
 OR10x250-0.50_1/_2 46/40 -> 12/15, sp97ar 3189 -> 2840. An idle base
 re-solve only says the LP optimum already satisfies the decided side; the
 fixing still feeds propagation, separation and the final root bound. The
-panel below had no such instance. The solver has no switch for gate mode 1
-(solver_options, Removed options); the gate it has is mode 5 (entry above).
+panel below had no such instance. The solver has no switch for gate mode 1;
+the gate it has is mode 5 (entry above).
 
 Measured on that panel with gate mode 1 on (idle refutations do not revive the
 yield stall): **The dead-tail clock alone (bit 2)** stops ns1688347 at
@@ -4035,7 +4035,7 @@ tuned HiGHS simplex of the measured builds. The numbers:
 ### Engine refactor policies and cutoff-trigger modes not in the solver
 
 The engine keeps none of these opt-in alternatives (a lever ends as default or is deleted);
-taking them out left the defaults bitwise unchanged (the knobs are rows of [Removed options](solver_options.md#removed-options)).
+taking them out left the defaults bitwise unchanged.
 The numbers that decided them:
 
 - **The cost refactor rule** (the cost rule ends every epoch,

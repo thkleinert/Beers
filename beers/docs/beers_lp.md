@@ -215,8 +215,7 @@ engine answers.
   neighbourhood search have one (section 4.2, dive route), and so do the
   root re-solves (section 4.2).
 - Two other engine designs (a dense tableau and a LAPACK-anchored revised
-  simplex) measured slower than this engine (solver_options' Removed
-  options).
+  simplex) measured slower than this engine.
 - `kLpHintNoQualityMeasures` lets a lane skip its O(n + m) infeasibility
   measures (bitwise).
 
@@ -1447,8 +1446,8 @@ engine of its own.
   left is a work stop without a pivot. The caller reads the status as it
   does from the solver object's own solve (the cleanup falls back for that node).
   (An iteration cap derived from the remaining work measured negative:
-  solver_options' Removed options. The limit on the charged work itself
-  needs no rate estimate.)
+  [measured_negatives.md](measured_negatives.md#opt-in-paths-without-measured-value-second-set).
+  The limit on the charged work itself needs no rate estimate.)
 - **Warm and cold.** Warm solves apply the column-bound, row-side and cost
   edits since the previous lane solve and run kAuto (primal phase 2 after
   cost-only edits, else dual); cold requests, the first solve and every
@@ -2470,8 +2469,7 @@ for each. The engine and its adapter read all ten from one snapshot of the
 environment (`beers/lp/Env.cpp`), taken once per process when the first
 engine or adapter LP is built. Every other engine setting is a constant (a `Config`,
 `Tolerances` or `BasisFactor` default, or a named constant of the adapter
-or the probe route), and the knobs measured for it are in solver_options'
-Removed options with their numbers. By kind:
+or the probe route). By kind:
 
 | kind | names | contract |
 |---|---|---|

@@ -226,8 +226,8 @@ void BranchAndBoundData::complementarityAddRootRedcost(
 // The root probe (option bilevel_root_probing) probes the column pairs (the
 // column loop, its pre-sniff, its fallback and its share of the propagation
 // sweep) and the row pins, LP-backed.  Passes run only while the tree is
-// empty (in-tree probing measured neutral: solver_options.md, Removed
-// options).  (measurements: docs/compl_probe.md)
+// empty (in-tree probing measured neutral).  (measurements:
+// docs/compl_probe.md)
 
 void BranchAndBoundData::complementarityProbeSeedLp(
     LpRelaxation& lprelax) {

@@ -196,7 +196,8 @@ struct Config {
   // the lower bound is finite, -1 otherwise (towards the finite lower bound:
   // at optimality the perturbed objective picks the optimal-face vertex with
   // least multiplier mass); magnitudes in the costs as stored.  The
-  // measured-negative variants are in solver_options.md, Removed options.
+  // measured alternatives of the sign rule are in measured_negatives.md
+  // ("Beers LP entry perturbation from the literature").
   // entryPerturb is set programmatically only: off on the cleanup lane's
   // LPs below its row gate (BeersLpCleanupLane) and on workspaces of models
   // outside the pair-tree route (BeersLpRoute), off or on in the tests.

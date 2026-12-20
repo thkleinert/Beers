@@ -61,10 +61,10 @@ Use current code and docs for instrument names, not old memory recipes.
   infeasible and time-limit statuses; interpret them explicitly.
 - Update [solver_options.md](../../../beers/docs/solver_options.md)
   in the same commit as any option or default change; its Verdict cells
-  state the direction and the reason, without benchmark numbers. Retain
-  measured negative evidence in
-  [measured_negatives.md](../../../beers/docs/measured_negatives.md) and,
-  for a removed option, in the deliberate `Removed options` section.
+  state the direction and the reason, without benchmark numbers, and it
+  lists only the options that exist. Retain measured negative evidence,
+  including the measurement behind a removed option, in
+  [measured_negatives.md](../../../beers/docs/measured_negatives.md).
 
 ## Performance work
 
