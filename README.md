@@ -82,7 +82,8 @@ settings with a value are in its table "HiGHS options added by the fork" and the
 options in "Built-in solver options"; the website's [Tap list](https://beers-solver.com/tap-list/)
 shows all three lists.
 A program that links `libbeers` sets the same options on one object, `Solver::Options` (the class
-`BeersOptions`, header `beers/lp_data/BeersOptions.h`), with `setOptionValue(name, value)`; [The options object](beers/docs/solver_options.md#the-options-object-c-library)
+`BeersOptions`, header `beers/lp_data/BeersOptions.h`), with `setOptionValue(name, value)` (a number
+given as text takes a decimal point, whatever the program's locale); [The options object](beers/docs/solver_options.md#the-options-object-c-library)
 shows the calls.
 The solver reads 78 `BEERS_*` environment variables: 65 diagnostics and reports, 10 settings
 (the determinism controls, the gate of the internal `-r mip-lp`, heuristic budgets and a few search

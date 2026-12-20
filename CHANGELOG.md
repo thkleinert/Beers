@@ -1380,6 +1380,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Option text with a fractional number, such as
+  `setOptionValue("mip_rel_gap", "0.5")` or the C API's
+  `beers_set_option(p, "mip_rel_gap", "0.5")`, is read with a decimal point
+  whatever locale the program sets: under a comma-decimal C locale
+  (`de_DE.UTF-8`) it read 0 and reported success. Every text gives the
+  value it gave in the classic locale; a decimal comma (`0,5`) stays
+  refused.
+
 - `solver_options.md` and `parallel_tree_search.md` said that the parallel
   root probe pass (`bilevel_parallel_root_probe`) and the parallel tree
   run at `-j >= 2` only "in wall mode". Since 2026-11-20 both also run
