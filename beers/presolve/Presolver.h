@@ -389,7 +389,8 @@ class Presolver {
   // Bound-redundancy answers for DUAL consumers (modifyImpliedRowDualBound):
   // identical to isLower/isUpperImplied except that a complementarity member
   // is never redundant on the strength of an implied bound.  Do not collapse
-  // these back into the plain predicates -- see the comment in PresolveImpliedBounds.cpp.
+  // these back into the plain predicates -- see the comment in
+  // PresolveImpliedBounds.cpp.
   bool isLowerImpliedForDual(HighsInt col) const;
 
   bool isUpperImpliedForDual(HighsInt col) const;
@@ -730,7 +731,7 @@ class Presolver {
   template <typename storageFormat>
   HighsCDouble computeDynamism(const HighsMatrixSlice<storageFormat>& vector);
 
-  bool silentLog() const;
+  inline bool silentLog() const;
 
   // Deterministic work counter: matrix entries inserted into or removed
   // from the row and column structures (link / unlink), the loading
@@ -911,7 +912,8 @@ inline bool Presolver::isLowerImplied(HighsInt col) const {
           implColLower[col] >= model->col_lower_[col] - primal_feastol);
 }
 
-inline bool Presolver::isLowerStrictlyImplied(HighsInt col, double* tolerance) const {
+inline bool Presolver::isLowerStrictlyImplied(HighsInt col,
+                                              double* tolerance) const {
   return (model->col_lower_[col] == -kHighsInf ||
           implColLower[col] >
               model->col_lower_[col] +
@@ -923,7 +925,8 @@ inline bool Presolver::isUpperImplied(HighsInt col) const {
           implColUpper[col] <= model->col_upper_[col] + primal_feastol);
 }
 
-inline bool Presolver::isUpperStrictlyImplied(HighsInt col, double* tolerance) const {
+inline bool Presolver::isUpperStrictlyImplied(HighsInt col,
+                                              double* tolerance) const {
   return (model->col_upper_[col] == kHighsInf ||
           implColUpper[col] <
               model->col_upper_[col] -
@@ -1006,7 +1009,8 @@ inline HighsTripletListSlice Presolver::getColumnVector(HighsInt col) const {
                                colhead[col]);
 }
 
-inline HighsTripletTreeSlicePreOrder Presolver::getRowVector(HighsInt row) const {
+inline HighsTripletTreeSlicePreOrder Presolver::getRowVector(
+    HighsInt row) const {
   return HighsTripletTreeSlicePreOrder(
       Acol.data(), Avalue.data(), ARleft.data(), ARright.data(), rowroot[row]);
 }
@@ -1021,43 +1025,44 @@ inline void Presolver::markColDeleted(HighsInt col) {
   ++numDeletedCols;
 }
 
-inline void Presolver::storeRow(HighsInt row) { getRowPositions(row, rowpositions); }
+inline void
+Presolver::storeRow(HighsInt row) { getRowPositions(row, rowpositions); }
 
 inline HighsTripletPositionSlice Presolver::getStoredRow() const {
   return HighsTripletPositionSlice(Acol.data(), Avalue.data(),
                                    rowpositions.data(), rowpositions.size());
 }
 
-inline double Presolver::computeImpliedLowerBound(HighsInt col, HighsInt boundCol,
-                                           double boundColValue,
-                                           HighsInt boundColCoeffPattern) {
+inline double Presolver::computeImpliedLowerBound(
+    HighsInt col, HighsInt boundCol, double boundColValue,
+    HighsInt boundColCoeffPattern) {
   double lowerBound;
   computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern,
                    &lowerBound);
   return lowerBound;
 }
 
-inline double Presolver::computeImpliedUpperBound(HighsInt col, HighsInt boundCol,
-                                           double boundColValue,
-                                           HighsInt boundColCoeffPattern) {
+inline double Presolver::computeImpliedUpperBound(
+    HighsInt col, HighsInt boundCol, double boundColValue,
+    HighsInt boundColCoeffPattern) {
   double upperBound;
   computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern, nullptr,
                    &upperBound);
   return upperBound;
 }
 
-inline double Presolver::computeWorstCaseLowerBound(HighsInt col, HighsInt boundCol,
-                                             double boundColValue,
-                                             HighsInt boundColCoeffPattern) {
+inline double Presolver::computeWorstCaseLowerBound(
+    HighsInt col, HighsInt boundCol, double boundColValue,
+    HighsInt boundColCoeffPattern) {
   double lowerBound;
   computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern, nullptr,
                    nullptr, &lowerBound);
   return lowerBound;
 }
 
-inline double Presolver::computeWorstCaseUpperBound(HighsInt col, HighsInt boundCol,
-                                             double boundColValue,
-                                             HighsInt boundColCoeffPattern) {
+inline double Presolver::computeWorstCaseUpperBound(
+    HighsInt col, HighsInt boundCol, double boundColValue,
+    HighsInt boundColCoeffPattern) {
   double upperBound;
   computeColBounds(col, boundCol, boundColValue, boundColCoeffPattern, nullptr,
                    nullptr, nullptr, &upperBound);

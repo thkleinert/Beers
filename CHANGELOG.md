@@ -245,9 +245,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   matrix storage, the bound bookkeeping and the single-row and
   single-column reductions, and one file per presolve technique holds the
   rest, named as upstream's split of `HPresolve.cpp` without the `H`
-  (`PresolveSparsify.cpp`, `PresolveProbing.cpp`, ...); the small
-  accessors and tests are inline members in `Presolver.h` and
-  `PresolverInternal.h`. The function bodies are unchanged.
+  (`PresolveSparsify.cpp`, `PresolveProbing.cpp`, ...). The function
+  bodies are unchanged. 28 small accessors and tests (`getColumnVector`,
+  `getRowVector`, `isEquation`, `capacityGuard`, `silentLog`, ...) are
+  inline private members, defined in `Presolver.h` and
+  `PresolverInternal.h`, and the library no longer exports them: a program
+  built against an earlier installed `Presolver.h` whose inline members
+  call one of them must be rebuilt.
 - The branch-and-bound classes of HiGHS origin keep their member functions
   in their own source files and in files named by concern: the member files
   `MipWorkerMembers.cpp`, `SearchMembers.cpp`, `NodeQueueMembers.cpp`,
