@@ -1231,7 +1231,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   files the site build reads (`website/*`, `beers/docs/solver_options.md`,
   `beers/app/presets.cpp`, `beers/app/command_line.cpp`,
   `beers/app/run_steps.h`), so a pull request that changes none of them
-  triggers no site build (#PRNUM).
+  triggers no site build (#671).
 
 ### Removed
 
