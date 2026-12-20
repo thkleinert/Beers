@@ -138,9 +138,7 @@ Measured with a frozen-base rewind on the HiGHS simplex route
 rewind.  The Beers LP route restores an engine checkpoint of the pass base
 before each forced side (`LpRelaxation::beersLpProbeCheckpoint` /
 `beersLpProbeRestore`); on LPs with at least 10000 rows a side after a capped
-side starts from the capped state (`kProbeChainCappedRows`).  The
-alternatives measured worse on that route are in
-[solver_options.md, Removed options](solver_options.md#removed-options).  The O(n+m) rewind cuts the measured ~47 chained iters/probe toward the
+side starts from the capped state (`kProbeChainCappedRows`).  The O(n+m) rewind cuts the measured ~47 chained iters/probe toward the
 ~19-iter restore floor without the ~m^2 LU copy that makes getIterate-restore
 a net loss. Mode 1 (rewind after every solve) is a measured LOSS: from-base
 re-solves cost ~2x the pivots of chaining on the far solves; mode 2 rewinds

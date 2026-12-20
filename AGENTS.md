@@ -8,8 +8,8 @@ rules; private Claude memory is historical context, not an alternative
 operating procedure. Later explicit user instructions take precedence.
 
 - [Solver options](beers/docs/solver_options.md) owns current flags,
-  environment knobs, defaults, its policy on removed options, and each
-  control's verdict with its reason, without benchmark numbers.
+  environment knobs, defaults, and each control's verdict with its reason,
+  without benchmark numbers; it lists the options that exist.
 - [Measured negatives](beers/docs/measured_negatives.md) is the evidence
   record of what was tried and lost; read the relevant entry before
   proposing an experiment.
@@ -78,9 +78,10 @@ plain LP or MIP solve. The upstream unit tests kept in `third_party/highs/check`
 are part of the test suite and must pass.
 
 Any flag, environment knob, bitmask bit or default change updates
-`beers/docs/solver_options.md` in the same commit. Follow that file's
-current preamble: generic tombstone rows belong in git history, while its
-`Removed options` section deliberately retains measured negative results.
+`beers/docs/solver_options.md` in the same commit. That file lists the
+options that exist, each with its verdict and reason; a removed option
+leaves it, and the measurement behind a removal belongs in
+[measured_negatives.md](beers/docs/measured_negatives.md), the evidence record.
 
 ## Validation and benchmarks
 

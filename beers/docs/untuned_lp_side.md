@@ -48,9 +48,7 @@ option the two tests are not registered.
   variable, and the node LP's HiGHS-only set-up writes only pristine HiGHS
   options (`LpRelaxation::applyRelaxationTuning` forwards five of the
   MIP's; the feasibility pump zeroes
-  `primal_simplex_bound_perturbation_multiplier`). The removed
-  ones with a measured verdict are listed in
-  [solver_options.md, Removed options](solver_options.md#removed-options).
+  `primal_simplex_bound_perturbation_multiplier`).
   `BEERS_NODE_PROFILE` prints MIP-side lines only.
 - One compile flag of the fork's build is not part of pristine 1.15.1's
   build: `-fno-semantic-interposition` on the shared library
