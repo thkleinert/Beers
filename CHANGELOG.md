@@ -142,6 +142,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   whose columns presolve reordered. The cold root LP of
   supportcase19_50_50 (10614 rows, 1.18M columns after LP presolve) takes
   6082 instead of 15320 iterations and about 3 s instead of about 130 s.
+  The kernel line of the node LP report counts the dual steps above 1e15
+  (`huge_steps`).
 - The LP request replay tool `beers-lp-replay` names its arms for what
   they run: `native` is `solver-object` and `native-presolve` is
   `solver-object-presolve` (the solver object's own solve by its selected

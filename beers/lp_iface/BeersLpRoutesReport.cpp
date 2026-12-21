@@ -506,6 +506,7 @@ void BeersLpRoutes::BeersLpRoute::reportNodeLines() {
     Line("BEERS_LP_NODE_SPARSE_KERNEL")
         .i("refactors", s.refactors)
         .i("bound_flips", s.bound_flips)
+        .i("huge_steps", s.huge_steps)
         .i("shifts", s.shifts)
         .i("primal_cleanups", s.primal_cleanups)
         .i("stalls", s.stalls)

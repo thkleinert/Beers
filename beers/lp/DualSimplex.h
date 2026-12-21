@@ -333,6 +333,7 @@ struct Counters {
   int64_t zeroPivotSolves = 0;
   int64_t iterations = 0;
   int64_t boundFlips = 0;  // BFRT flips
+  int64_t hugeSteps = 0;   // dual steps above 1e15 (no candidate bounds them)
   int64_t refactors = 0;
   int64_t refactorReasons[kRefactorReasonCount] = {};  // by RefactorReason
   int64_t accuracyFailures = 0;

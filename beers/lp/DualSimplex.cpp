@@ -1724,6 +1724,7 @@ void DualSimplex::prepareUpdate(Pivot& P) {
   // Zero dual steps (dual degenerate vertex); after perturbAfterDegenerate
   // of them tied candidates are perturbed.
   degenerateSteps_ += ratio_.step() == 0;
+  counters_.hugeSteps += ratio_.step() > 1e15;
   P.exactUpdate = exactUpdate;
   P.thetaD = thetaD;
   P.logThetaP = logThetaP;

@@ -215,6 +215,7 @@ void BeersLpRoutes::BeersLpRoute::accumulateWorkspace() {
   const beers::lp::Counters& c = w.ds.counters();
   t.refactors += c.refactors;
   t.bound_flips += c.boundFlips;
+  t.huge_steps += c.hugeSteps;
   t.shifts += c.costShifts;
   t.primal_cleanups += c.primalCleanups;
   t.boxed_scans += c.boxedScans;
