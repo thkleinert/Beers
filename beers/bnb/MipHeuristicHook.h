@@ -34,7 +34,10 @@
 #ifndef BEERS_BNB_MIP_HEURISTIC_HOOK_H_
 #define BEERS_BNB_MIP_HEURISTIC_HOOK_H_
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -76,31 +79,83 @@ inline bool heuristicPointInHand(double best, double bound) {
   return (best - bound) / scale <= kHeuristicPointGap;
 }
 
+// The tree's optimality tolerances, published to the heuristics with every
+// hook call (MipHeuristicHook::noteGapTolerances): the gap options, the
+// objective offset of the solving model (original objective = solving
+// objective + offset), the feasibility tolerance, the integral scale of an
+// integral objective (0: not integral) and the tree's epsilon.
+struct MipGapTolerances {
+  double rel_gap = 0.0;         // mip_rel_gap
+  double abs_gap = 0.0;         // mip_abs_gap
+  double offset = 0.0;
+  double feastol = 0.0;         // mip_feasibility_tolerance
+  double integral_scale = 0.0;  // > 0: the objective is integral
+  double epsilon = 0.0;
+};
+
+// The tree's optimality limit of an incumbent of solving-space objective
+// `ub` with the gaps `abs_gap` and `rel_gap`
+// (BranchAndBoundData::computeNewUpperLimit, which is this function): a
+// node or bound above it cannot hold a point the gaps count as better.
+inline double mipNewUpperLimit(double ub, double abs_gap, double rel_gap,
+                               const MipGapTolerances& t) {
+  double new_upper_limit;
+  if (t.integral_scale > 0.0) {
+    new_upper_limit =
+        (std::floor(t.integral_scale * ub - 0.5) / t.integral_scale);
+
+    if (rel_gap != 0.0)
+      new_upper_limit = std::min(
+          new_upper_limit,
+          ub - std::ceil(rel_gap * std::fabs(ub + t.offset) *
+                             t.integral_scale -
+                         t.epsilon) /
+                   t.integral_scale);
+
+    if (abs_gap != 0.0)
+      new_upper_limit = std::min(
+          new_upper_limit,
+          ub - std::ceil(abs_gap * t.integral_scale - t.epsilon) /
+                   t.integral_scale);
+
+    // add feasibility tolerance so that the next best integer feasible
+    // solution is definitely included in the remaining search
+    new_upper_limit += t.feastol;
+  } else {
+    new_upper_limit =
+        std::min(ub - t.feastol,
+                 std::nextafter(ub, -std::numeric_limits<double>::infinity()));
+
+    if (rel_gap != 0.0)
+      new_upper_limit =
+          std::min(new_upper_limit, ub - rel_gap * std::fabs(ub + t.offset));
+
+    if (abs_gap != 0.0)
+      new_upper_limit = std::min(new_upper_limit, ub - abs_gap);
+  }
+  return new_upper_limit;
+}
+
 // The closed-gap stop of every heuristic: true when an incumbent of
-// objective `obj` would be optimal within the solver's own tolerances
-// against the dual bound `bound`, both in the original objective space (the
-// space of HighsCallbackOutput::mip_primal_bound / mip_dual_bound).  It is
-// the termination test of the tree (BranchAndBoundData::
-// computeNewUpperLimit for a continuous objective):
-//     obj - bound <= max(rel_gap * |obj|, abs_gap),
-// with rel_gap = mip_rel_gap and abs_gap = mip_abs_gap and |obj| the
-// original-space objective.  Not rel_gap * max(1, |obj|): below |obj| = 1
-// that grants an absolute gap the solver does not.  The tree's test differs
-// only at the margin: it is strict, floored at the feasibility tolerance,
-// and rounds an integral objective (which mostly stops it earlier); the
-// solving side applies the tree's own test (BranchAndBoundData::gapClosed).
-// False without a usable bound or objective.
+// objective `obj` would be optimal within the tree's tolerances against
+// the dual bound `bound`, both in the original objective space (the space of
+// HighsCallbackOutput::mip_primal_bound / mip_dual_bound).  It is the
+// tree's termination test, bound > optimality limit of obj
+// (mipNewUpperLimit, in the solving space), integral objectives included;
+// the solving side applies the same test to its own state
+// (BranchAndBoundData::gapClosed).  False without a usable bound or
+// objective.
 //
 // Soundness: `bound` must be a bound on every feasible point of the whole
 // problem (the root or global dual bound), never a node's own bound.  Then
 // no feasible point lies below `bound`, so once the test holds no
 // heuristic can find a point the tree would still take as an improvement.
-inline bool heuristicGapClosed(double obj, double bound, double rel_gap,
-                               double abs_gap) {
+inline bool heuristicGapClosed(double obj, double bound,
+                               const MipGapTolerances& t) {
   if (!(bound < 1e30 && bound > -1e30) || !(obj < 1e30 && obj > -1e30))
     return false;
-  const double scaled = rel_gap * (obj < 0.0 ? -obj : obj);
-  return obj - bound <= (scaled > abs_gap ? scaled : abs_gap);
+  return bound - t.offset >
+         mipNewUpperLimit(obj - t.offset, t.abs_gap, t.rel_gap, t);
 }
 
 // One engine's row of the heuristics report (the Heuristics table of the
@@ -184,6 +239,10 @@ class MipHeuristicHook {
   virtual void noteSolveWork(double solve_work) {}
   // The end of the first root evaluation: the ledger's tree phase starts.
   virtual void noteRootEnd() {}
+  // The tree's optimality tolerances (MipGapTolerances), handed over on the
+  // solving thread before every runHeuristics: the closed-gap stop of the
+  // hook's engines reads them (heuristicGapClosed).
+  virtual void noteGapTolerances(const MipGapTolerances& tolerances) {}
   // The hook runs heuristics at its call points (runHeuristics).  A hook
   // that only carries the ledger (every bilevel engine off) does not: the
   // MIP solver then treats its call points as if no hook were installed.

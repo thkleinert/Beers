@@ -118,13 +118,16 @@ nothing, so the completions are uncapped and charged what they used.
 
 **The closed-gap stop.** No heuristic starts, and none continues past its
 next check point, once the incumbent is optimal within the solver's gap
-tolerances against the global dual bound: `obj - bound <= max(mip_rel_gap
-x |obj|, mip_abs_gap)` in the original objective space, the tree's own
-termination test for a continuous objective (`heuristicGapClosed`,
-`MipHeuristicHook.h`). The solving side tests it as the tree does
-(`BranchAndBoundData::gapClosed`: `lower_bound > optimality_limit`, which
-also covers the rounding of an integral objective) before every call of the
-heuristic hook (all call points, the user heuristics included), before every
+tolerances against the global dual bound. The test is the tree's own
+termination test: the bound lies above the optimality limit of the
+incumbent (`mipNewUpperLimit`, which `computeNewUpperLimit` is), with
+`mip_rel_gap`, `mip_abs_gap`, the feasibility tolerance and, for an
+integral objective, its rounding (`heuristicGapClosed`, `MipHeuristicHook.h`;
+the tolerances reach the hook's engines with every call,
+`noteGapTolerances`). The solving side applies it to its own state
+(`BranchAndBoundData::gapClosed`: `lower_bound > optimality_limit`) before
+every call of the heuristic hook (all call points, the user heuristics included) and of the
+user-solution callback, before every
 stock heuristic call (`StockHeuristicScope`; another tree worker tests its
 own incumbent against the solve's dual bound, which moves only between the
 workers' parallel phases), before and inside the CLNS

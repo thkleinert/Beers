@@ -769,7 +769,11 @@ static void closedGapStop(const std::string& stem) {
     params.time_limit(60.0).max_iteration(200).objective_cut(cut);
     if (lb > -1e30)
       params.gap_closed([lb, rel, abs_gap](double obj) {
-        return heuristicGapClosed(obj, lb, rel, abs_gap);
+        MipGapTolerances gap;
+        gap.rel_gap = rel;
+        gap.abs_gap = abs_gap;
+        gap.feastol = 1e-6;
+        return heuristicGapClosed(obj, lb, gap);
       });
     if (ext < 1e30) h.set_external_incumbent(ext);
     h.solve(params);

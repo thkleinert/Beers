@@ -419,12 +419,12 @@ TEST_CASE("stop-objective-absolute-gap", "[dvs][stop]") {
   // counts as at the bound.
   Params p = roomy();
   p.stop_obj = -12.0;
-  p.stop_abs_gap = 5.0 + 1e-7;
+  p.stop_tol.abs_gap = 5.0 + 1e-7;
   Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
   CHECK(result_is(w, "bound"));
   CHECK(w.stats.iters == 0);
   CHECK_FALSE(w.improved);
-  p.stop_abs_gap = 5.0 - 1e-7;
+  p.stop_tol.abs_gap = 5.0 - 1e-7;
   w = walk(bard(), bard_r1_vertex(), -7.0, p);
   CHECK(result_is(w, "bound"));
   CHECK(w.stats.iters == 1);
@@ -435,11 +435,11 @@ TEST_CASE("stop-objective-relative-gap", "[dvs][stop]") {
   // -7 - (-10.5) = 3.5 = 0.5 * |-7|.
   Params p = roomy();
   p.stop_obj = -10.5;
-  p.stop_gap = 0.5 + 1e-9;
+  p.stop_tol.rel_gap = 0.5 + 1e-9;
   Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
   CHECK(result_is(w, "bound"));
   CHECK(w.stats.iters == 0);
-  p.stop_gap = 0.5 - 1e-9;
+  p.stop_tol.rel_gap = 0.5 - 1e-9;
   w = walk(bard(), bard_r1_vertex(), -7.0, p);
   CHECK(result_is(w, "bound"));
   CHECK(w.best_obj == Approx(-12.0).margin(1e-9));
@@ -569,8 +569,8 @@ TEST_CASE("driver-stop-objective-is-the-root-dual-bound", "[dvs][driver]") {
 TEST_CASE("driver-budget-mode", "[dvs][driver]") {
   REQUIRE(models::deterministic_effort());
   DvsHarness h(bard());
-  h.options.rel_gap = 0.25;
-  h.options.abs_gap = 0.125;
+  h.facts.gap.rel_gap = 0.25;
+  h.facts.gap.abs_gap = 0.125;
   h.out.running_time = 30.0;
   Params p;
   p.time_cap = 0.5;
@@ -580,8 +580,8 @@ TEST_CASE("driver-budget-mode", "[dvs][driver]") {
   // deterministic: the wall cap is only the deadline (100 - 30), no
   // relative clamp on the cap
   CHECK(p.wall_cap == 70.0);
-  CHECK(p.stop_gap == 0.25);
-  CHECK(p.stop_abs_gap == 0.125);
+  CHECK(p.stop_tol.rel_gap == 0.25);
+  CHECK(p.stop_tol.abs_gap == 0.125);
 }
 
 TEST_CASE("driver-call-needs-more-than-the-minimum-budget", "[dvs][driver]") {
@@ -906,9 +906,17 @@ TEST_CASE("round-measures-against-its-own-call", "[dvs][driver]") {
   CHECK(rc.best_obj() == -11.0);
   CHECK(rc.point_in_hand());
   // the root-bound stop reads the same bound
-  beers::core::HeuristicOptions options;
-  CHECK(rc.at_bound(-12.0, options));
-  CHECK_FALSE(rc.at_bound(-11.0, options));
+  MipGapTolerances gap;
+  gap.rel_gap = 1e-4;
+  gap.abs_gap = 1e-6;
+  CHECK(rc.at_bound(-12.0, gap));
+  CHECK_FALSE(rc.at_bound(-11.0, gap));
+  // an integral objective: the tree's rounding closes a gap below 1
+  gap.integral_scale = 1.0;
+  gap.feastol = 1e-6;
+  CHECK(rc.at_bound(-11.5, gap));
+  gap.integral_scale = 0.0;
+  CHECK_FALSE(rc.at_bound(-11.5, gap));
 }
 
 TEST_CASE("driver-no-point-cap", "[dvs][driver]") {

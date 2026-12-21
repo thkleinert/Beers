@@ -373,6 +373,7 @@ void BranchAndBoundData::runHeuristicHook(
   // The heuristic ledger's reference: W, in effort seconds.
   callback->mip_heuristic_hook->noteSolveWork(
       solveWork().total() / beers::util::det_ticks_per_sec());
+  callback->mip_heuristic_hook->noteGapTolerances(gapTolerances());
   callback->mip_heuristic_hook->runHeuristics(
       call_point, callback->data_out, callback->data_in);
   callback->data_out.effective_col_lower = nullptr;

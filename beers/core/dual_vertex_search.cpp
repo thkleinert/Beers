@@ -18,7 +18,6 @@
 
 #include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "beers/bnb/MipHeuristicHook.h"
 
 namespace beers
 {
@@ -718,8 +717,7 @@ namespace beers
       // better point exists, the rest of the walk is pure wall clock
       const auto at_bound = [&]() {
         return best_obj_ <= P.stop_obj + 1e-9 * std::max(1.0, std::fabs(P.stop_obj))
-          || heuristicGapClosed(best_obj_, P.stop_obj, P.stop_gap,
-                                P.stop_abs_gap);
+          || heuristicGapClosed(best_obj_, P.stop_obj, P.stop_tol);
       };
       if (cur.feas)
         {

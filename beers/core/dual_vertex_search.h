@@ -46,6 +46,7 @@
 #include <beers/lp_data/Highs.h>
 
 #include "beers/lp_iface/BeersObjectLp.h"
+#include "beers/bnb/MipHeuristicHook.h"
 
 namespace beers
 {
@@ -84,14 +85,11 @@ namespace beers
         // stop as soon as the best point reaches this objective (the root
         // dual bound: nothing better exists); -inf = never
         double stop_obj = -1e300;
-        // ... to within the solver's own optimality gap: the walk stops once
-        // best - stop_obj <= max(stop_gap * |best|, stop_abs_gap)
-        // (heuristicGapClosed, the closed-gap stop of every heuristic,
-        // stop_gap = mip_rel_gap, stop_abs_gap = mip_abs_gap), i.e. at the
-        // point where the tree would declare the incumbent optimal anyway.
-        // Both 0 = a fixed 1e-9 relative test.
-        double stop_gap = 0.0;
-        double stop_abs_gap = 0.0;
+        // ... or once the best point is optimal within the tree's
+        // tolerances against it (heuristicGapClosed, the closed-gap stop of
+        // every heuristic), i.e. where the tree would declare the incumbent
+        // optimal anyway.  All zero: the 1e-9 relative test alone.
+        MipGapTolerances stop_tol;
         // count Stats::int_row_viol (a diagnostic printed on the log path
         // only: it costs a column-wise copy and a pass over the matrix)
         bool count_row_viol = false;

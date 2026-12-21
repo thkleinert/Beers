@@ -60,11 +60,11 @@ namespace beers { namespace core {
       // kHeuristicPointGap of the dual bound (no bound: any point;
       // heuristicPointInHand).
       bool point_in_hand() const;
-      // True when `obj` is within the solver's own gap
-      // max(opt_gap_tol() * |obj|, mip_abs_gap) of the dual bound (false
-      // without a usable bound or point): every root-primal-stack
-      // heuristic skips / stops there (the heur_proves_optimal idiom).
-      bool at_bound(double obj, const HeuristicOptions& options) const;
+      // True when an incumbent of objective `obj` is optimal within the
+      // tree's tolerances `gap` against the dual bound (heuristicGapClosed;
+      // false without a usable bound or point): every heuristic skips /
+      // stops there (the heur_proves_optimal idiom).
+      bool at_bound(double obj, const MipGapTolerances& gap) const;
   };
 
   struct HeuristicFacts
@@ -81,6 +81,10 @@ namespace beers { namespace core {
       // the first call that carries them (KktHeuristics::adopt_effective_bounds,
       // their writer).  Empty until then; every reader falls back to model_.
       RealVector eff_lb_, eff_ub_;
+      // The tree's optimality tolerances of the current hook call
+      // (MipHeuristicHook::noteGapTolerances; writer: the hook adapter,
+      // before every call).  Read by every closed-gap stop.
+      MipGapTolerances gap;
       // Leader/follower twin classes of the KKT model, found once by
       // leader_lift (their writer): per class the leader and the follower
       // columns of one identical KKT column.  Empty on a model without

@@ -497,10 +497,10 @@ namespace beers
         RoundPoints r;
         r.primal_bound = round.primal_bound;
         r.dual_bound = round.dual_bound;
-        const HeuristicOptions& options = options_;
+        const MipGapTolerances gap = facts_.gap;
         const Real c = v_.data.ul_obj_const;
-        return [r, &options, c](Real obj) {
-          return r.at_bound(double(obj + c), options);
+        return [r, gap, c](Real obj) {
+          return r.at_bound(double(obj + c), gap);
         };
       }
 

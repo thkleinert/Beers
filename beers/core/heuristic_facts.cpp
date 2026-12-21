@@ -66,12 +66,11 @@ namespace beers
       }
 
       bool
-      RoundPoints::at_bound(double obj, const HeuristicOptions& options) const
+      RoundPoints::at_bound(double obj, const MipGapTolerances& gap) const
       {
         // The one closed-gap stop of every heuristic (heuristicGapClosed,
         // MipHeuristicHook.h) against the dual bound of the round's call.
-        return heuristicGapClosed(obj, dual_bound, options.opt_gap_tol(),
-                                  options.abs_gap_tol());
+        return heuristicGapClosed(obj, dual_bound, gap);
       }
 
 

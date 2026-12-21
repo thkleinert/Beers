@@ -127,8 +127,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 - No heuristic starts, and none continues past its next check point, once
   the incumbent is optimal within `mip_rel_gap` / `mip_abs_gap` against the
-  global dual bound: the heuristic hook's call points (user heuristics
-  included), the stock heuristics, and inside a call the root pass, the dual
+  global dual bound, by the tree's own termination test (integral objectives
+  included): the heuristic hook's call points (user heuristics included), the
+  user-solution callback, the stock heuristics, and inside a call the root pass, the dual
   vertex search and a PADM run, which starts no improvement round once its
   point or the external incumbent closes the gap.
 - `RELEASING.md` numbers releases by semantic versioning (`X.Y.Z`), and
