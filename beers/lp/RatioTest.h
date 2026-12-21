@@ -14,8 +14,8 @@
 // candidates Q, group G = {r_j <= tMax}; when the slope |delta| exceeds the
 // group capacity sum |ahat_j| range_j by more than a tolerance (see
 // Input::primalTol), the whole group is flipped (BFRT) and the slope reduced; otherwise the entering variable is the
-// largest |ahat| in G (ties within 10% broken by a seeded hash), step t = max(r_q, 0).  At most 64 passes, then the
-// entering variable is chosen in the current group.  Q exhausted: no candidate (dual unbounded ray).
+// largest |ahat| in G (ties within 10% broken by a seeded hash), step t = max(r_q, 0).  Every flipping pass
+// removes its group from Q, so the passes end.  Q exhausted: no candidate (dual unbounded ray).
 // A pass reads only a window of Q, the candidates with the smallest ratios,
 // grown when it cannot decide the pass; tMax and G are those of a scan of
 // all of Q, and G keeps the order of the pivotal row's index.
@@ -64,7 +64,6 @@ class RatioTest {
     double pivotAbs = 1e-7;
     double pivotRel = 1e-9;
     uint64_t seed = 0;  // tie-break seed
-    int maxPasses = 64;
     // When set (the large-LP tie-break mode 2), the seeded tie-break among the
     // members within 10% of the largest |ahat| prefers the fewest entries
     // of the constraint column (colNnz[j]; logicals 1), hash on equal

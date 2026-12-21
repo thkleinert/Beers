@@ -98,7 +98,7 @@ RatioTest::Result RatioTest::run(const Input& in) {
   win_.clear();
   size_t remaining = nq;
   double tWin = -kLpInf;  // no window yet
-  size_t want = std::max(size_t(kWindowMin), 2 * size_t(std::max(in.maxPasses, 1)));
+  size_t want = kWindowMin;
   for (;;) {
     if (remaining == 0) return kNoCandidate;
     double tMax = kLpInf;
@@ -152,7 +152,7 @@ RatioTest::Result RatioTest::run(const Input& in) {
       group_.clear();
       return kRejected;
     }
-    if (slope - cap > slopeTol && passes_ < in.maxPasses) {
+    if (slope - cap > slopeTol) {
       slope -= cap;
       for (int32_t a : group_) {
         flips_.push_back(qIdx[a]);
