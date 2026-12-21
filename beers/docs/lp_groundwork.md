@@ -92,7 +92,7 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   |---|---|
   | ROWS | `type row`, type `N`, `L`, `G` or `E`; the first `N` row is the objective, the others are free rows whose entries are ignored |
   | COLUMNS | `column row value [row value]`, or `marker 'MARKER' 'INTORG'` / `'INTEND'` |
-  | RHS | `[set] row value [row value]`; on the objective row the value is the negated objective constant |
+  | RHS | `[set] row value [row value]`; on the objective row the value is the negated objective constant; on a free N row it is ignored with a warning naming the line |
   | RANGES | `set row value [row value]`; a range on an N row is ignored with a warning |
   | BOUNDS | `type [set] column value` for `UP`, `LO`, `FX`, `LI`, `UI`, `SI` and `SC`; `type [set] column [value]` for `MI`, `PL`, `BV` and `FR`, whose value is ignored |
 
@@ -104,15 +104,21 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   |---|---|---|---|
   | ROWS | -- | text after the row name | -- |
   | COLUMNS | a row that ROWS does not define | text after the last field; an undefined row followed by a word that is not a number, or on a line of other than 3 or 5 words; no value after a row name; a value that does not start like a number | -- |
-  | RHS | a row that ROWS does not define | text after the last field; an undefined row followed by a word that is not a number, or on a line of other than 2 to 5 words | -- |
+  | RHS | a row that ROWS does not define | text after the last field; an undefined row followed by a word that is not a number, or on a line of other than 2 to 5 words | a right-hand side of a free N row: ignored |
   | RANGES | a row that ROWS does not define | text after the last field; an undefined row followed by a word that is not a number, or on a line of other than 3 or 5 words | a range on an N row: ignored |
   | BOUNDS | -- | text after the last field (a word that is not a number after an `MI`, `PL`, `BV` or `FR` column) | a column that COLUMNS does not define: it is added, with its bound |
 
   A row name with a space ends in the ROWS error, and a column, RHS, RANGES or bound set
-  name with one space in an error of its section: its line has one word too many.  A name
-  with two or more spaces can read wrongly when its words are row names and numbers of the
-  model (a column `X 1 2` on a line `X 1 2 R 3.0` of a model with rows `1` and `R`).  A
-  warning in any section makes the read a warning.  QUADOBJ, QMATRIX, QSECTION, QCMATRIX,
+  name with one space mostly in an error of its section: its line has one word too many.
+  Two cases read wrongly without a message:
+
+  - a name with two or more spaces whose words are row names and numbers of the model (a
+    column `X 1 2` on a line `X 1 2 R 3.0` of a model with rows `1` and `R`);
+  - an `MI`, `PL`, `BV` or `FR` bound on a column with one space whose second word is a
+    number, when that column appears in BOUNDS only and the column of its first word exists
+    (`FR BND Y 2` for a column `Y 2` sets `Y` free: the `2` reads as the ignored value).
+
+  A warning in any section makes the read a warning.  QUADOBJ, QMATRIX, QSECTION, QCMATRIX,
   CSECTION and SOS do not check for these cases.  The advice says that MPS names cannot
   contain spaces and that the blanks are to be replaced (for example with `_`) in the MPS
   file and, for a bilevel instance, in the `.aux` file:
