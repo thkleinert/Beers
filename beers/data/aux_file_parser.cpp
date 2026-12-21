@@ -140,10 +140,16 @@ AUXFileParser::parse_aux_file(const std::string& filename,
 		std::vector<std::string> tokens;
 		while (iss >> token)
 		  tokens.push_back(token);
-		if (tokens.size() != 2)
+		if (tokens.size() < 2)
 		  {
 		    std::string e_where("AUX_FILE_PARSER");
-		    std::string e_msg("Variable line \"" + line + "\" must hold a name and an objective coefficient; names cannot contain spaces.");
+		    std::string e_msg("Variable line \"" + line + "\" has no objective coefficient.");
+		    throw beers::util::DefaultException(e_where, e_msg);
+		  }
+		if (tokens.size() > 2)
+		  {
+		    std::string e_where("AUX_FILE_PARSER");
+		    std::string e_msg("Variable line \"" + line + "\" has more than a name and an objective coefficient; names cannot contain spaces.");
 		    throw beers::util::DefaultException(e_where, e_msg);
 		  }
 		const Real coeff =
