@@ -24,7 +24,7 @@
 //   - an entry for a row that ROWS does not define is an error naming the
 //     line, the section and the row, whatever the spacing of its line; the
 //     objective row, a free row, the objective constant and a range on an N
-//     row read; a bound on an undefined column adds it with a warning;
+//     row read; a bound on a column that COLUMNS does not define is an error;
 //   - the right-hand side of a free N row is ignored with a warning;
 //   - an MI, PL, BV or FR bound reads with or without a number after the
 //     column name, which it ignores;
@@ -445,8 +445,8 @@ void checkSpacedNamesInSections(const std::string& d) {
        "BOUNDS\n"
        " BV BND 1     X\n"
        "ENDATA\n",
-       "MPS file line 10, BOUNDS section: text \"X\" after the last field, as "
-       "if a name contained a space. " + kAdvice},
+       "MPS file line 10, BOUNDS section: column \"1\" is not defined in the "
+       "COLUMNS section, as if a name contained a space. " + kAdvice},
       {"bound_column",
        "NAME          D\n"
        "ROWS\n"
@@ -487,19 +487,34 @@ void checkSpacedNamesInSections(const std::string& d) {
     check(r.status == HighsStatus::kError && contains(r.log, c.want),
           std::string(c.name) + ": refused with \"" + c.want + "\"");
   }
-  // A bound on a column that COLUMNS does not define adds the column, with
-  // a warning naming the line
-  const Read added = readText(d, "bound_new_column",
-                              "NAME test\nROWS\n N obj\n L R1\nCOLUMNS\n"
-                              " X obj 1 R1 1\nBOUNDS\n UP BND Z 4\nENDATA\n");
-  check(added.status == HighsStatus::kWarning &&
-            contains(added.log,
-                     "MPS file line 8, BOUNDS section: column \"Z\" is not "
-                     "defined in COLUMNS: added as a new column") &&
-            added.lp.num_col_ == 2 &&
-            added.lp.col_names_ == std::vector<std::string>({"X", "Z"}) &&
-            added.lp.col_upper_ == std::vector<double>({kHighsInf, 4}),
-        "a bound on an undefined column adds it with a warning");
+  // A bound on a column that COLUMNS does not define is an error naming the
+  // line and the column, with the advice only where a word that is not a
+  // number, or more than one word, follows the column name
+  struct Bound {
+    const char* name;
+    const char* line;
+    bool advice;
+  };
+  const Bound bounds[] = {
+      {"bound_undefined_up", " UP BND Z 4", false},
+      {"bound_undefined_bv", " BV BND Z", false},
+      {"bound_undefined_bv_value", " BV BND Z 1", false},
+      {"bound_undefined_word", " UP BND Z W", true},
+      {"bound_undefined_two_words", " UP BND Z 2 4", true},
+  };
+  for (const Bound& b : bounds) {
+    const Read r = readText(d, b.name,
+                            std::string("NAME test\nROWS\n N obj\n L R1\n"
+                                        "COLUMNS\n X obj 1 R1 1\nBOUNDS\n") +
+                                b.line + "\nENDATA\n");
+    const std::string want =
+        "MPS file line 8, BOUNDS section: column \"Z\" is not defined in the "
+        "COLUMNS section" +
+        std::string(b.advice ? ", as if a name contained a space. " + kAdvice
+                             : "\n");
+    check(r.status == HighsStatus::kError && contains(r.log, want),
+          std::string("\"") + b.line + "\" is refused with \"" + want + "\"");
+  }
 }
 
 // The right-hand side of a free N row is ignored with a warning naming the

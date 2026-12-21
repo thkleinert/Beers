@@ -394,10 +394,12 @@ TEST_CASE("mps-warnings", "[highs_filereader]") {
       std::string(HIGHS_DIR) + "/check/instances/warnings.mps";
   Highs h;
   h.setOptionValue("output_flag", dev_run);
-  // Its entries of the undefined rows R11 to R15 are errors
+  // Its entries of the undefined rows R11 to R15 and its bound on the
+  // undefined column C10 are errors
   HighsStatus return_status = h.readModel(model_file);
   REQUIRE(return_status == HighsStatus::kError);
-  // With those entries on the rows R1 to R5 the file gives warnings only
+  // With those entries on the rows R1 to R5 and without the bound on C10 the
+  // file gives warnings only
   std::ifstream in(model_file);
   std::stringstream text;
   text << in.rdbuf();
@@ -408,6 +410,10 @@ TEST_CASE("mps-warnings", "[highs_filereader]") {
          pos = defined.find(row, pos))
       defined.replace(pos, 3, to);
   }
+  const size_t c10 = defined.find("C10");
+  REQUIRE(c10 != std::string::npos);
+  const size_t line_start = defined.rfind('\n', c10) + 1;
+  defined.erase(line_start, defined.find('\n', c10) + 1 - line_start);
   const std::string defined_file = "mps-warnings-defined-rows.mps";
   {
     std::ofstream out(defined_file);
