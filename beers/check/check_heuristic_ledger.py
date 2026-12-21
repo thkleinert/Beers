@@ -18,6 +18,11 @@ refused in the tree (`skipped`), and RENS and RINS calls end on their cap
 (it is their sub-MIPs' LP iteration limit); with mip_heuristic_effort = 0
 no stock heuristic runs.  The rows add up to the ledger's spend.
 
+Mode `stock-gap`: the closed-gap stop of the stock heuristics
+(StockHeuristicScope).  With mip_abs_gap = 1e9 any incumbent closes the gap,
+so no stock heuristic call starts with a point (the rows' point-at-start
+count is 0), at -j 1 and at -j 2, where other tree workers run them too.
+
 Mode `nopoint`: mine-90-10_50_50 is bilevel infeasible, so every heuristic
 run starts without a point.  A low policy rate (BEERS_TICKS_PER_SEC) makes
 the runs' effort large against the root's no-point offset N = 45.  At the
@@ -51,13 +56,14 @@ ROW = re.compile(
     r"(?P<stops>\d+(?:/\d+){6})  (?P<rest>.*)$", re.M)
 
 
-def solve(instance, relaxation, time_limit, extra_env=None, extra_args=()):
+def solve(instance, relaxation, time_limit, extra_env=None, extra_args=(),
+          threads=1):
     env = dict(os.environ, BEERS_DETERMINISTIC="1")
     if relaxation == "mip-lp":
         env["BEERS_ALLOW_MIP_LP"] = "1"  # internal relaxation (solver_options.md)
     env.update(extra_env or {})
     run = subprocess.run([solver, "-i", os.path.join(instances, instance),
-                          "-r", relaxation, "-t", str(time_limit), "-j", "1",
+                          "-r", relaxation, "-t", str(time_limit), "-j", str(threads),
                           "-V", *extra_args], env=env, text=True,
                          stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, timeout=900)
@@ -175,6 +181,23 @@ elif mode == "stock":
                          "Feasibility jump") if n in rows]
     assert not stock, ("stock rows with mip_heuristic_effort = 0", stock)
     print("rndgraph-80_3-3-3_002 lp-lp, mip_heuristic_effort = 0: no stock row")
+elif mode == "stock-gap":
+    STOCK = ("Randomized rounding", "Shifting", "ZI round", "Root reduced cost",
+             "RENS", "RINS", "Feasibility pump", "Central rounding",
+             "Feasibility jump")
+    for threads in (1, 2):
+        rc, out = solve("benchmark-network-interdiction/rndgraph-80_3-3-3_002",
+                        "lp-lp", 120, extra_args=("-o", "mip_abs_gap=1e9"),
+                        threads=threads)
+        assert rc == 0, out[-4000:]
+        rows = {r["name"].strip(): r for r in ROW.finditer(out)}
+        stock = {n: rows[n] for n in STOCK if n in rows}
+        assert stock, ("no stock row", out[-4000:])
+        late = [r.group(0).strip() for r in stock.values()
+                if int(r["pt0"]) > 0]
+        assert not late, ("stock calls started with a point", late)
+        print(f"rndgraph-80_3-3-3_002 lp-lp -j {threads}, mip_abs_gap = 1e9:",
+              ", ".join(f"{n} {r['calls']} call(s)" for n, r in stock.items()))
 else:
     sys.exit(f"unknown mode {mode}")
 print("PASS")

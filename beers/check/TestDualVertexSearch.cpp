@@ -49,6 +49,7 @@
 #include <beers/core/heuristic_report.h>
 #include <beers/core/heuristic_results.h>
 #include <beers/core/kkt_model.h>
+#include <beers/core/padm_driver.h>
 #include <beers/util/det_effort.hpp>
 
 #include "HeuristicTestModels.hpp"
@@ -917,6 +918,35 @@ TEST_CASE("round-measures-against-its-own-call", "[dvs][driver]") {
   CHECK(rc.at_bound(-11.5, gap));
   gap.integral_scale = 0.0;
   CHECK_FALSE(rc.at_bound(-11.5, gap));
+}
+
+TEST_CASE("padm-gap-test-adds-the-objective-constant", "[padm][driver]") {
+  // PADM's objective omits the leader objective constant, which the call's
+  // bounds include: the run's closed-gap stop (padm_gap_test) adds it.
+  // Bard's model with the constant 50 (objective-row RHS -50).
+  std::string mps = models::bard_mps();
+  const std::string rhs = "RHS\n";
+  mps.insert(mps.find(rhs) + rhs.size(), "    RHS       OBJ          -50.0\n");
+  const auto kkt = models::build_kkt("bardc", mps, models::bard_aux());
+  DvsHarness h(kkt->model());
+  const double c = h.v.data.ul_obj_const;
+  REQUIRE(c == 50.0);
+  beers::core::PadmState padm;
+  beers::core::PadmDriver driver(h.v, padm, h.ctx);
+  h.facts.gap.rel_gap = 1e-4;
+  h.facts.gap.abs_gap = 1e-6;
+  h.facts.gap.feastol = 1e-6;
+  h.out.mip_primal_bound = 30.0;  // original space, constant included
+  h.out.mip_dual_bound = 30.0;
+  const auto closed = driver.padm_gap_test(h.points());
+  CHECK(closed(30.0 - c));            // on the bound, constant added
+  CHECK_FALSE(closed(30.0));          // the constant counts
+  CHECK_FALSE(closed(30.0 - c + 1.0));
+  // the integral rounding of the tree reaches the run too
+  h.facts.gap.integral_scale = 1.0;
+  const auto closed_int = driver.padm_gap_test(h.points());
+  CHECK(closed_int(30.5 - c));
+  CHECK_FALSE(closed_int(31.0 - c));
 }
 
 TEST_CASE("driver-no-point-cap", "[dvs][driver]") {
