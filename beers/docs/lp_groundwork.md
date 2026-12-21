@@ -85,22 +85,36 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   PL, FR or BV bound) and warns about the ignored entries.  The LP reader, the solution file
   reader and the `.aux` parser read their numbers through the same grammar.
 - One reader reads every MPS file: the free-format reader, which also reads a file in the
-  fixed column layout whose names contain no space.  A name contains no space.  Text after
-  the row name of a ROWS line is an error, a `$` among it: `$` is a character of a name, as
-  everywhere in the file.  In COLUMNS, an entry whose row name is no row of the model and
-  whose value field is no number is an error; it is what a column name with a space gives.
-  Both errors name the line and the text, and say that MPS names cannot contain spaces and
-  that the blanks are to be replaced (for example with `_`) in the MPS file and, for a
-  bilevel instance, in the `.aux` file:
+  fixed column layout whose names contain no space.  `$` is a character of a name; no
+  section has in-line comments.  What a name with a space gives, by section:
+
+  | Section | Error naming the line, with the advice | Warning only |
+  |---|---|---|
+  | ROWS | text after the row name | -- |
+  | COLUMNS | text after the last field; an undefined row whose value is not a number; no value after a row name; a value that is not a number and does not start like one | an undefined row whose value is a number: the entry is ignored |
+  | RHS, RANGES | text after the last field; an undefined row whose value is not a number | an undefined row whose value is a number: the entry is ignored |
+  | BOUNDS | text after the last field | a column that COLUMNS does not define: it is added, with its bound |
+
+  A row name with a space ends in the ROWS error, and a column, RHS, RANGES or bound set
+  name with one space in an error of its section: its line has one word too many.  A name
+  with two or more spaces can read wrongly when its words are row names and numbers of the
+  model (a column `X 1 2` on a line `X 1 2 R 3.0` of a model with rows `1` and `R`).  The warnings keep the read status a warning whichever section raises
+  them.  QUADOBJ, QMATRIX, QSECTION, QCMATRIX, CSECTION and SOS do not check for these
+  cases.  The advice says that MPS names cannot contain spaces and that the blanks are to be
+  replaced (for example with `_`) in the MPS file and, for a bilevel instance, in the `.aux`
+  file:
 
   ```
   MPS file line 4, ROWS section: text "1" after the row name "c". MPS names cannot contain spaces: replace the blanks in the names (for example with "_") in the MPS file and, for a bilevel instance, in the .aux file
   MPS file line 6, COLUMNS section: "1" is not a row name and "obj" after it is not a number, as if a name contained a space. MPS names cannot contain spaces: [...]
+  MPS file line 7, COLUMNS section: text "4.0" after the last field, as if a name contained a space. MPS names cannot contain spaces: [...]
+  MPS file line 6, COLUMNS section: no value after the row name "3.0": a missing value, or a name that contains a space. MPS names cannot contain spaces: [...]
+  MPS file line 7, COLUMNS section: cannot convert "R1" to a number, as if a name contained a space. MPS names cannot contain spaces: [...]
+  MPS file line 8, BOUNDS section: column "Z" is not defined in COLUMNS: added as a new column   (a warning)
   ```
 
-  An entry of an undefined row whose value is a number is ignored with a warning, whatever
-  the spacing of its line.  The `.aux` parser refuses a variable line with more than a name
-  and a coefficient.
+  The `.aux` parser refuses a variable line with more than a name and a coefficient, and a
+  follower row name with a space is not found in the model, with the same advice.
 
   What other solvers do with a name that contains a space (from their documentation or
   reader source; a blank cell is not documented):
