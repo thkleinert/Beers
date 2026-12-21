@@ -90,23 +90,42 @@ RatioTest::Result RatioTest::run(const Input& in) {
   // the group G of a pass over every remaining candidate.  Otherwise (or
   // when W runs empty) T grows to the K-th smallest remaining ratio (K
   // doubling) and W is rebuilt, up to T = inf (W = every remaining
-  // candidate).  W is sorted by ratio (ties by position, NaN last) with the
-  // suffix minima of the relaxed ratios, so the remaining part of W is a
-  // suffix, tMax is its suffix minimum and G its prefix with r_j <= tMax: a
-  // pass costs O(|G| log |G|) (G back in position order), a build of W
-  // O(nq + |W| log |W|), at most log2(nq / kWindowMin) + 2 builds a run.
-  // G keeps the candidate order (the order of the row's index).
+  // candidate).  A pass scans W in candidate order (the order of the row's
+  // index), so G keeps that order.  A window that has served kSortAfter
+  // passes is sorted by ratio (ties by position, NaN last) with the suffix
+  // minima of the relaxed ratios: its remaining part is then a suffix, tMax
+  // its suffix minimum and G its prefix with r_j <= tMax, sorted back to
+  // candidate order.  A build of W costs O(nq), at most
+  // log2(nq / kWindowMin) + 2 builds a run; a window costs at most
+  // kSortAfter scans and one sort, O(|W| log |W|).
   if (removed_.size() < nq) removed_.resize(nq + nq / 2 + 16);
   std::fill(removed_.begin(), removed_.begin() + std::ptrdiff_t(nq), uint8_t(0));
   win_.clear();
-  size_t wp = 0;  // W's remaining part is win_[wp, end)
+  size_t wp = 0;  // sorted W: its remaining part is win_[wp, end)
+  bool sortedWin = false;
+  size_t winPasses = 0;  // passes served by the current window
   size_t remaining = nq;
   double tWin = -kLpInf;  // no window yet
   size_t want = kWindowMin;
   for (;;) {
     if (remaining == 0) return kNoCandidate;
-    double tMax = wp < win_.size() ? sufMin_[wp] : kLpInf;
-    if (wp == win_.size() || !(tMax <= tWin)) {
+    double tMax = kLpInf;
+    bool winEmpty;
+    if (sortedWin) {
+      winEmpty = wp == win_.size();
+      if (!winEmpty) tMax = sufMin_[wp];
+    } else {
+      // Drop the members the last pass removed; tMax over the rest.
+      size_t k = 0;
+      for (int32_t a : win_) {
+        if (removed_[size_t(a)]) continue;
+        win_[k++] = a;
+        tMax = std::min(tMax, qRelaxed[a]);
+      }
+      win_.resize(k);
+      winEmpty = k == 0;
+    }
+    if (winEmpty || !(tMax <= tWin)) {
       // Rebuild W from every remaining candidate.
       if (remaining <= kWindowFactor * want) {
         tWin = kLpInf;
@@ -124,8 +143,18 @@ RatioTest::Result RatioTest::run(const Input& in) {
       }
       win_.clear();
       wp = 0;
-      for (size_t a = 0; a < nq; ++a)
-        if (!removed_[a] && (tWin == kLpInf || qRatio[a] <= tWin)) win_.push_back(int32_t(a));
+      sortedWin = false;
+      winPasses = 0;
+      tMax = kLpInf;
+      for (size_t a = 0; a < nq; ++a) {
+        if (removed_[a] || !(tWin == kLpInf || qRatio[a] <= tWin)) continue;
+        win_.push_back(int32_t(a));
+        qRelaxed[a] = relaxed(a);
+        tMax = std::min(tMax, qRelaxed[a]);
+      }
+      // A finite T whose window cannot decide the pass grows again.
+      if (tWin != kLpInf && !(tMax <= tWin)) continue;
+    } else if (!sortedWin && winPasses >= kSortAfter) {
       std::sort(win_.begin(), win_.end(), [qRatio](int32_t x, int32_t y) {
         const double rx = qRatio[x], ry = qRatio[y];
         const bool nx = std::isnan(rx), ny = std::isnan(ry);
@@ -134,28 +163,30 @@ RatioTest::Result RatioTest::run(const Input& in) {
       });
       sufMin_.resize(win_.size() + 1);
       sufMin_[win_.size()] = kLpInf;
-      for (size_t k = win_.size(); k-- > 0;) {
-        const int32_t a = win_[k];
-        qRelaxed[a] = relaxed(size_t(a));
-        sufMin_[k] = std::min(sufMin_[k + 1], qRelaxed[a]);
-      }
-      tMax = sufMin_[0];
-      // A finite T whose window cannot decide the pass grows again.
-      if (tWin != kLpInf && !(tMax <= tWin)) continue;
+      for (size_t k = win_.size(); k-- > 0;)
+        sufMin_[k] = std::min(sufMin_[k + 1], qRelaxed[win_[k]]);
+      wp = 0;
+      sortedWin = true;
     }
     ++passes_;
-    // Group G = {r_j <= tMax}: the sorted prefix of W's remaining part,
-    // then in candidate order.
-    size_t q = wp;
-    while (q < win_.size() && qRatio[win_[q]] <= tMax) ++q;
-    group_.assign(win_.begin() + std::ptrdiff_t(wp), win_.begin() + std::ptrdiff_t(q));
-    wp = q;
+    ++winPasses;
+    // Group G = {r_j <= tMax} in candidate order.
+    if (sortedWin) {
+      size_t q = wp;
+      while (q < win_.size() && qRatio[win_[q]] <= tMax) ++q;
+      group_.assign(win_.begin() + std::ptrdiff_t(wp), win_.begin() + std::ptrdiff_t(q));
+      wp = q;
+      std::sort(group_.begin(), group_.end());
+    } else {
+      group_.clear();
+      for (int32_t a : win_)
+        if (qRatio[a] <= tMax) group_.push_back(a);
+    }
     const size_t gn = group_.size();
     if (gn == 0) {
       // Only possible with NaN data; treat as the minimum relaxed ratio.
       return kRejected;
     }
-    std::sort(group_.begin(), group_.end());
     double cap = 0;
     for (int32_t a : group_) cap += std::fabs(qAhat[a]) * (in.upper[qIdx[a]] - in.lower[qIdx[a]]);
     if (slope - cap > slopeTol) {
