@@ -65,8 +65,8 @@ error that names the line, the section and the text, and the run exits with code
 reader reads the MPS file, in free format or in the fixed column layout, and a name in it
 contains no space: a name with a space in the ROWS, COLUMNS, RHS, RANGES or BOUNDS section
 is an error that names the line and says to replace the blanks (for example with `_`) in the
-`.mps` and the `.aux` file. An entry of a row that ROWS does not define is an error too, a
-bound on a column that COLUMNS does not define a warning; [the MPS reading
+`.mps` and the `.aux` file. An entry of a row that ROWS does not define, and a bound on a
+column that COLUMNS does not define, is an error too; [the MPS reading
 notes](beers/docs/lp_groundwork.md) list each case, with the two kinds of spaced names that
 read wrongly without a message. Sample instances are vendored in [`beers/check/instances`](beers/check/instances).
 

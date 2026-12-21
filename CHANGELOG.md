@@ -1655,24 +1655,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   (`beers/lp_data/FeatureControlTable.h`) loses its `replaces` member, and
   `beers/lp_data/RetiredEnvironment.h` is no longer installed. The verbose
   `Env knobs` row lists the `BEERS_*` variables only.
-- The fixed-format MPS reader and the option `mps_parser_type_free` are
-  removed: one reader reads every MPS file, in free format or in the fixed
-  column layout, so `LI`, `UI` and `BV` bounds, a file without an RHS
-  section and names longer than eight characters read as they spell. A name
-  with a space in ROWS, COLUMNS, RHS, RANGES or BOUNDS is, but for two rare
-  forms, an error naming the line and the text, with the advice to replace
-  the blanks (for example with `_`) in the MPS and the `.aux` file: text
-  after a row name (a `$` comment among it) or after the last field of a
-  line, an undefined row followed by a word that is not a number or on a
-  line of the wrong length, a COLUMNS entry without a value. An entry of a
-  row that ROWS does not define is an error, also with a number; a number
-  after an `MI`, `PL`, `BV` or `FR` column is ignored; the right-hand side
-  of a free row is ignored with a warning (it set the objective constant); a
-  bound on an undefined column adds it with a warning naming the line; a
-  warning in any section makes the read a warning. The MPS writer writes
-  free format only; the `.aux` parser refuses a variable line with more than
-  a name and a coefficient, and a follower row name with a space that is not
-  found gets the same advice (#700).
+- The fixed-format MPS reader, its option `mps_parser_type_free` and the
+  writer's fixed format are removed: one reader reads every MPS file, free
+  or in fixed column layout, so `LI`, `UI` and `BV` bounds, a file without
+  an RHS section and names over eight characters read as they spell. Errors
+  naming the line: text after a ROWS name or after the last field of a
+  COLUMNS, RHS, RANGES or BOUNDS line, a row that ROWS does not define
+  (COLUMNS, RHS, RANGES), a bound on a column that COLUMNS does not define;
+  where a name with a space is the likely cause the error says to replace
+  the blanks in the `.mps` and the `.aux` file. Warnings, which make the
+  read a warning: the right-hand side of a free N row and a range on an N
+  row, both ignored. The `.aux` parser refuses a variable line of more than
+  a name and a coefficient (#700).
 
 ### Fixed
 

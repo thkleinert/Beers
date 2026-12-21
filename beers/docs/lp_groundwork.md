@@ -94,7 +94,7 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   | COLUMNS | `column row value [row value]`, or `marker 'MARKER' 'INTORG'` / `'INTEND'` |
   | RHS | `[set] row value [row value]`; on the objective row the value is the negated objective constant; on a free N row it is ignored with a warning naming the line |
   | RANGES | `set row value [row value]`; a range on an N row is ignored with a warning |
-  | BOUNDS | `type [set] column value` for `UP`, `LO`, `FX`, `LI`, `UI`, `SI` and `SC`; `type [set] column [value]` for `MI`, `PL`, `BV` and `FR`, whose value is ignored |
+  | BOUNDS | `type [set] column value` for `UP`, `LO`, `FX`, `LI`, `UI`, `SI` and `SC`; `type [set] column [value]` for `MI`, `PL`, `BV` and `FR`, whose value is ignored; the column is one of the COLUMNS section |
 
   An RHS line has no set name when its first word is a row of the model, a BOUNDS line none
   when the word after the type is a column.  What breaks these lines is an error naming
@@ -106,7 +106,7 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   | COLUMNS | a row that ROWS does not define | text after the last field; an undefined row followed by a word that is not a number, or on a line of other than 3 or 5 words; no value after a row name; a value that does not start like a number | -- |
   | RHS | a row that ROWS does not define | text after the last field; an undefined row followed by a word that is not a number, or on a line of other than 2 to 5 words | a right-hand side of a free N row: ignored |
   | RANGES | a row that ROWS does not define | text after the last field; an undefined row followed by a word that is not a number, or on a line of other than 3 or 5 words | a range on an N row: ignored |
-  | BOUNDS | -- | text after the last field (a word that is not a number after an `MI`, `PL`, `BV` or `FR` column) | a column that COLUMNS does not define: it is added, with its bound |
+  | BOUNDS | a column that COLUMNS does not define | text after the last field (a word that is not a number after an `MI`, `PL`, `BV` or `FR` column); an undefined column followed by a word that is not a number, or by more than one word | -- |
 
   A row name with a space ends in the ROWS error, and a column, RHS, RANGES or bound set
   name with one space mostly in an error of its section: its line has one word too many.
@@ -115,11 +115,14 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   - a name with two or more spaces whose words are row names and numbers of the model (a
     column `X 1 2` on a line `X 1 2 R 3.0` of a model with rows `1` and `R`);
   - an `MI`, `PL`, `BV` or `FR` bound on a column with one space whose second word is a
-    number, when that column appears in BOUNDS only and the column of its first word exists
-    (`FR BND Y 2` for a column `Y 2` sets `Y` free: the `2` reads as the ignored value).
+    number, when a column named by the first word exists (`FR BND Y 2`, meant for a column
+    `Y 2`, sets the column `Y` free: the `2` reads as the ignored value).  Such a column
+    can only appear in BOUNDS, since COLUMNS refuses its name; without a column `Y` the line
+    is the error of an undefined column.
 
   A warning in any section makes the read a warning.  QUADOBJ, QMATRIX, QSECTION, QCMATRIX,
-  CSECTION and SOS do not check for these cases.  The advice says that MPS names cannot
+  CSECTION and SOS do not check for these cases, and add a column they name that COLUMNS
+  does not define.  The advice says that MPS names cannot
   contain spaces and that the blanks are to be replaced (for example with `_`) in the MPS
   file and, for a bilevel instance, in the `.aux` file:
 
@@ -131,7 +134,8 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   MPS file line 10, BOUNDS section: text "4.0" after the last field, as if a name contained a space. MPS names cannot contain spaces: [...]
   MPS file line 6, COLUMNS section: no value after the row name "R1": a missing value, or a name that contains a space. MPS names cannot contain spaces: [...]
   MPS file line 7, COLUMNS section: cannot convert "R1" to a number, as if a name contained a space. MPS names cannot contain spaces: [...]
-  MPS file line 8, BOUNDS section: column "Z" is not defined in COLUMNS: added as a new column   (a warning)
+  MPS file line 8, BOUNDS section: column "Z" is not defined in the COLUMNS section
+  MPS file line 10, BOUNDS section: column "1" is not defined in the COLUMNS section, as if a name contained a space. MPS names cannot contain spaces: [...]
   ```
 
   The `.aux` parser refuses a variable line with more than a name and a coefficient, and a
