@@ -22,9 +22,9 @@
    solver-object-presolve, beers-lp, presolve-beers-lp) agrees on the
    objective (1e-6 relative); the solver-object arms name the simplex
    the solver object selected (simplex=beers-lp under the default).
-7. An unknown arm name is a usage error that lists the arms.
 6. stop:before ends the process at the selected request: the dump is
    written without an outcome.
+7. An unknown arm name is a usage error that lists the arms.
 
 usage: check_lp_replay.py <beers> <beers-lp-replay> <instance-root> <work-dir>
 """

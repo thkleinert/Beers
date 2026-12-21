@@ -117,7 +117,7 @@ heuristics).
   backend payload (edge weights, engine tags) is not dumped. For an LP
   with the engine's routes this is the object's view: while the node route's engine holds
   the LP it is the engine's basis, after a cleanup-lane or face-lane answer it
-  is that lane's, otherwise the native one. A warm node-route solve
+  is that lane's, otherwise the solver object's own. A warm node-route solve
   continues from the engine's own live state, which can differ.
 - **Native options**: every option of the LP's solver object that
   differs from its default, typed, and its solve entry point (full run or the

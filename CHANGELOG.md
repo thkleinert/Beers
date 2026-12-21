@@ -131,18 +131,21 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   simplex, which is Beers LP under the default `bilevel_simplex_solver`),
   `beers-lp` and `presolve-beers-lp` keep their names; the old names are
   unknown arms. Each `LPREPLAY` line names the simplex the arm's solver
-  object selects (`simplex=beers-lp|highs`, `-` for `beers-lp`), the
-  `LPREPLAY_VERTEX` keys are `mass_solver_object` / `positive_solver_object`
-  and the `LPREPLAY_ROUNDTRIP` key is `solver_object`; an unknown arm's
+  object selects (`simplex=beers-lp|highs`, `-` for `beers-lp`); the
+  `LPREPLAY_VERTEX` keys `mass_native` / `positive_native` are
+  `mass_solver_object` / `positive_solver_object` and the
+  `LPREPLAY_ROUNDTRIP` key `native=` is `solver_object=`; an unknown arm's
   error lists the arms.
 - The lambda-cleanup trace replay `beers-lp-cleanup-replay` names its arm
   `native` (the cleanup lane off: the solver object's own solve by its
   selected simplex) `solver-object`; `--arms` takes exact names, an
   unknown one is a usage error that lists the arms. Each arm's summary
-  line names the simplex its solver objects select (`simplex=`), the
-  comparison lines are `G0 solver-object-vs-capture` and
-  `BEERS-LP-vs-SOLVER-OBJECT` (`solver_object_only_cleaned`), and the
-  `--tsv` column of the solver object's own iterations is `<arm>_oit`.
+  line names the simplex its solver objects select (`simplex=`); the
+  comparison lines `G0 native-vs-capture` and `BEERS-LP-vs-NATIVE` are
+  `G0 solver-object-vs-capture` and `BEERS-LP-vs-SOLVER-OBJECT`, the key
+  `native_only_cleaned` is `solver_object_only_cleaned`, the `--tsv`
+  columns `native_*` are `solver-object_*`, and the column of the solver
+  object's own iterations `<arm>_nit` is `<arm>_oit`.
 - The engine's tests check against certificates and known optima and
   statuses, not a second solver: `beers-test-lp-dual-simplex` and
   `beers-test-lp-primal` solve nothing on a solver object and assert it
