@@ -102,7 +102,7 @@ class RatioTest {
   static constexpr size_t kWindowMin = 128;
   static constexpr size_t kWindowFactor = 4;
   std::vector<int32_t> qIdx_;
-  std::vector<double> qAhat_, qRatio_, qRelaxed_, qRange_;
+  std::vector<double> qAhat_, qRatio_, qRelaxed_;
   std::vector<int32_t> flips_;
   std::vector<int32_t> group_;
   std::vector<int32_t> passed_;

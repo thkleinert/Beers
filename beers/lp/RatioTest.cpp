@@ -42,13 +42,11 @@ RatioTest::Result RatioTest::run(const Input& in) {
     qAhat_.resize(cap);
     qRatio_.resize(cap);
     qRelaxed_.resize(cap);
-    qRange_.resize(cap);
   }
   int32_t* const qIdx = qIdx_.data();
   double* const qAhat = qAhat_.data();
   double* const qRatio = qRatio_.data();
   double* const qRelaxed = qRelaxed_.data();
-  double* const qRange = qRange_.data();
   size_t nq = 0;
   double maxAbs = 0, sumAbs = 0;
   for (int a = 0; a < cnt; ++a) {
@@ -56,36 +54,33 @@ RatioTest::Result RatioTest::run(const Input& in) {
     const double ahat = in.sign * av[j];
     sumAbs += std::fabs(ahat);
     const uint8_t s = in.status[j];
-    double sgn;
     if (s == kVarLower) {
       if (ahat <= in.candidateTol) continue;
-      sgn = 1;
     } else if (s == kVarUpper) {
       if (ahat >= -in.candidateTol) continue;
-      sgn = -1;
     } else if (s == kVarFree) {
       if (std::fabs(ahat) <= in.candidateTol) continue;
-      // A free column's relaxed ratio is exact (no Harris slack): a d_j = 0
-      // free column pins tMax at 0 (degenerate step, Harris group of exact
-      // ties only).
-      sgn = 0;
     } else {
       continue;
     }
-    const double dj = in.d[j];
-    const double r = dj / ahat;
-    const double tolH = sgn == 0 ? 0.0 : in.harrisFactor * in.dualTol[j];
-    const double rr = (dj + sgn * tolH) / ahat;
-    const double range = in.upper[j] - in.lower[j];
     qIdx[nq] = j;
     qAhat[nq] = ahat;
-    qRatio[nq] = r;
-    qRelaxed[nq] = rr;
-    qRange[nq] = range;
+    qRatio[nq] = in.d[j] / ahat;
     ++nq;
     maxAbs = std::max(maxAbs, std::fabs(ahat));
   }
   numCandidates_ = int(nq);
+  // Relaxed ratio of candidate a, computed when it enters a window (the
+  // passes read it only there).  A free column's relaxed ratio is exact (no
+  // Harris slack): a d_j = 0 free column pins tMax at 0 (degenerate step,
+  // Harris group of exact ties only).
+  auto relaxed = [&](size_t a) {
+    const int j = qIdx[a];
+    const uint8_t s = in.status[j];
+    const double sgn = s == kVarLower ? 1.0 : s == kVarUpper ? -1.0 : 0.0;
+    const double tolH = sgn == 0 ? 0.0 : in.harrisFactor * in.dualTol[j];
+    return (in.d[j] + sgn * tolH) / qAhat[a];
+  };
   const double pivotMin = std::max(in.pivotAbs, in.pivotRel * maxAbs);
   double slope = in.slope;
   const double slopeTol = in.primalTol * (1 + sumAbs);
@@ -126,7 +121,10 @@ RatioTest::Result RatioTest::run(const Input& in) {
       }
       win_.clear();
       for (size_t a = 0; a < nq; ++a)
-        if (!removed_[a] && (tWin == kLpInf || qRatio[a] <= tWin)) win_.push_back(int32_t(a));
+        if (!removed_[a] && (tWin == kLpInf || qRatio[a] <= tWin)) {
+          win_.push_back(int32_t(a));
+          qRelaxed[a] = relaxed(a);
+        }
       tMax = kLpInf;
       for (int32_t a : win_) tMax = std::min(tMax, qRelaxed[a]);
       // A finite T whose window cannot decide the pass grows again.
@@ -140,7 +138,7 @@ RatioTest::Result RatioTest::run(const Input& in) {
     double cap = 0;
     for (int32_t a : win_) {
       if (qRatio[a] <= tMax) {
-        cap += std::fabs(qAhat[a]) * qRange[a];
+        cap += std::fabs(qAhat[a]) * (in.upper[qIdx[a]] - in.lower[qIdx[a]]);
         group_.push_back(a);
         ++gn;
       } else {
