@@ -1659,15 +1659,17 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   removed: one reader reads every MPS file, in free format or in the fixed
   column layout, so `LI`, `UI` and `BV` bounds, a file without an RHS
   section and names longer than eight characters read as they spell.  A
-  name with a space in ROWS, COLUMNS, RHS, RANGES or BOUNDS is an error
+  name with one space in ROWS, COLUMNS, RHS, RANGES or BOUNDS is an error
   naming the line and the text, with the advice to replace the blanks (for
   example with `_`) in the MPS and the `.aux` file: text after a row name
   (a `$` comment among it) or after the last field of a line, an undefined
-  row whose value is not a number, a COLUMNS entry without a value.  An
-  entry of an undefined row with a number is ignored with a warning
-  whatever the spacing of its line, a bound on an undefined column adds it
-  with a warning naming the line, and a warning in any section makes the
-  read a warning.  The MPS writer writes free format only; the `.aux`
+  row followed by a word that is not a number or on a line of the wrong
+  length, a COLUMNS entry without a value.  An entry of a row that ROWS
+  does not define is an error, also with a number; a number after an `MI`,
+  `PL`, `BV` or `FR` column is ignored; the right-hand side of a free row is
+  ignored (it set the objective constant); a bound on an undefined column
+  adds it with a warning naming the line; a warning in any section makes
+  the read a warning.  The MPS writer writes free format only; the `.aux`
   parser refuses a variable line with more than a name and a coefficient,
   and a follower row name with a space that is not found gets the same
   advice (#700).

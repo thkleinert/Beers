@@ -4629,10 +4629,12 @@ BOUNDS section of a file without an RHS section as right-hand sides (its bounds 
 warning), and names longer than eight characters cut.  Of the 204 MPS files of the
 repository, 13 read through it to a model different from the free-format read (dimensions,
 bounds, costs, matrix, integrality or names) and 66, written in free layout, were refused.
-No MPS file of the repository or of the BOBILib collection (2858 files) has a name with a
-space; with the reader removed, every one of them reads to the same model as before (status,
-dimensions, sense, offset, costs, bounds, matrix, integrality and names).  Other solvers do not
-agree on such a name in fixed format (kept, `_`, deleted; see "MPS reading" in
+Of the 2858 MPS files of the repository and the BOBILib collection, only two test files of
+the hand-over to that reader have a name with a space.  With the reader removed, every other
+file reads to the same model and status as before (dimensions, sense, offset, costs, bounds,
+matrix, integrality and names), except the upstream fixture `warnings.mps`, whose entries of
+undefined rows are errors.  Other solvers do not agree on a name with a space in fixed format
+(kept, `_`, deleted; see "MPS reading" in
 [lp_groundwork.md](lp_groundwork.md)), so the reader refuses it with an error instead.
 
 ## 2. Unsound reductions — do not re-enable
