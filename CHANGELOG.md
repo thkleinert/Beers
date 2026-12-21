@@ -125,6 +125,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The LP request replay tool `beers-lp-replay` names its arms for what
+  they run: `native` is `solver-object` and `native-presolve` is
+  `solver-object-presolve` (the solver object's own solve by its selected
+  simplex, which is Beers LP under the default `bilevel_simplex_solver`),
+  `beers-lp` and `presolve-beers-lp` keep their names; the old names are
+  unknown arms. Each `LPREPLAY` line names the simplex the arm's solver
+  object selects (`simplex=beers-lp|highs`, `-` for `beers-lp`), the
+  `LPREPLAY_VERTEX` keys are `mass_solver_object` / `positive_solver_object`
+  and the `LPREPLAY_ROUNDTRIP` key is `solver_object`; an unknown arm's
+  error lists the arms.
 - The engine's tests check against certificates and known optima and
   statuses, not a second solver: `beers-test-lp-dual-simplex` and
   `beers-test-lp-primal` solve nothing on a solver object and assert it

@@ -18,8 +18,11 @@
    objective, iterations) on every dump whose in-solver engine started from
    the dumped basis on a fresh engine (the node route's first tree solve and
    the cleanup lane's cold first solves); at least one of each is required.
-5. The root LP from slack on all four arms (native, native-presolve,
-   beers-lp, presolve-beers-lp) agrees on the objective (1e-6 relative).
+5. The root LP from slack on all four arms (solver-object,
+   solver-object-presolve, beers-lp, presolve-beers-lp) agrees on the
+   objective (1e-6 relative); the solver-object arms name the simplex
+   the solver object selected (simplex=beers-lp under the default).
+7. An unknown arm name is a usage error that lists the arms.
 6. stop:before ends the process at the selected request: the dump is
    written without an outcome.
 
@@ -93,7 +96,7 @@ assert written == len(files), (written, len(files))
 print(f"print-only: {plain}; {len(files)} dumps ({sorted(classes)})")
 
 # 3. Round trip, and every dump complete with an outcome.
-code, text = replay_run([str(f) for f in files] + ["--roundtrip", "--arms", "native"])
+code, text = replay_run([str(f) for f in files] + ["--roundtrip", "--arms", "solver-object"])
 assert code == 0, text
 ok = re.findall(r"^LPREPLAY_ROUNDTRIP .* ok=1$", text, re.M)
 assert len(ok) == len(files), text
@@ -115,9 +118,12 @@ print(f"in-solver answers reproduced: {len(node)} node, {len(lane)} lane "
 # 5. Root LP from slack, all four arms agree.
 code, text = replay_run([str(dumps / "root-1.blpd"), "--start", "slack", "--agree"])
 assert code == 0, text
-arms = re.findall(r"^LPREPLAY .* arm=(\S+) status=Optimal", text, re.M)
-assert sorted(arms) == sorted(["native", "native-presolve", "beers-lp",
-                               "presolve-beers-lp"]), text
+arms = re.findall(r"^LPREPLAY .* arm=(\S+) simplex=(\S+) status=Optimal", text,
+                  re.M)
+assert sorted(arms) == sorted([("solver-object", "beers-lp"),
+                               ("solver-object-presolve", "beers-lp"),
+                               ("beers-lp", "-"),
+                               ("presolve-beers-lp", "beers-lp")]), text
 assert re.search(r"^LPREPLAY_AGREE .*definitive=4 of=4 .* ok=1$", text, re.M), text
 print("root LP: four arms Optimal, objectives agree")
 
@@ -127,6 +133,13 @@ stop.mkdir()
 proc = run({"BEERS_LP_DUMP": f"{stop},root:1,stop:before"}, check=False)
 assert proc.returncode == 0 and "stopping the process before" in proc.stdout, proc.stdout
 assert "Primal bound" not in proc.stdout, proc.stdout
-code, text = replay_run([str(stop / "root-1.blpd"), "--arms", "native"])
+code, text = replay_run([str(stop / "root-1.blpd"), "--arms", "solver-object"])
 assert code == 0 and re.search(r"^LPREPLAY_DUMP .*outcome=no .*complete=0", text, re.M), text
 print("stop:before: dump written, process stopped before the solve")
+
+# 7. An unknown arm.
+code, text = replay_run([str(stop / "root-1.blpd"), "--arms", "beers-lp,native"])
+assert code == 1 and re.search(
+    r"^unknown arm 'native'; the arms are solver-object solver-object-presolve "
+    r"beers-lp presolve-beers-lp$", text, re.M), text
+print("unknown arm: usage error listing the arms")

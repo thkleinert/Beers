@@ -100,13 +100,14 @@ CASES = [
 
 
 def check(replay, path, status, reason, proof=None, config="node"):
-    p = subprocess.run([replay, path, "--arms", "native,beers-lp",
+    p = subprocess.run([replay, path, "--arms", "solver-object,beers-lp",
                         "--beers-config", config, "--agree"],
                        capture_output=True, text=True, timeout=600)
     out = p.stdout + p.stderr
     lines = out.splitlines()
     engine = [l for l in lines if l.startswith("LPREPLAY ") and " arm=beers-lp " in l]
-    native = [l for l in lines if l.startswith("LPREPLAY ") and " arm=native " in l]
+    solver_object = [l for l in lines
+                     if l.startswith("LPREPLAY ") and " arm=solver-object " in l]
     agree = re.search(r"^LPREPLAY_AGREE .*definitive=(\d+) of=(\d+) .*ok=(\d)", out, re.M)
     name = os.path.basename(path)
     errors = []
@@ -122,7 +123,7 @@ def check(replay, path, status, reason, proof=None, config="node"):
         errors.append("not answered by an exact rule")
     elif proof not in (None, "-") and f" proof={proof} " not in engine[0]:
         errors.append(f"not answered with proof={proof}")
-    if len(native) != 1 or f" status={status} " not in native[0]:
+    if len(solver_object) != 1 or f" status={status} " not in solver_object[0]:
         errors.append(f"the standard solver did not answer {status}")
     if not agree or agree.group(1) != "2" or agree.group(3) != "1":
         errors.append("the two answers do not agree")

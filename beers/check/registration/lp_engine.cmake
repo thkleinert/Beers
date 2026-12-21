@@ -93,8 +93,9 @@ beers_test_executable(beers-lp-cleanup-replay
   ${PROJECT_SOURCE_DIR}/beers/tools/BeersLpCleanupReplay.cpp
   INCLUDE_DIRECTORIES
     ${CMAKE_CURRENT_SOURCE_DIR})
-# beers-lp-replay solves LP request dumps (BEERS_LP_DUMP) with the HiGHS
-# simplex and with Beers LP (beers/docs/lp_request_dump.md).
+# beers-lp-replay solves LP request dumps (BEERS_LP_DUMP) with the solver
+# object (its selected simplex) and with Beers LP
+# (beers/docs/lp_request_dump.md).
 beers_test_executable(beers-lp-replay BeersLpReplay.cpp)
 beers_test_executable(beers-test-recovery-budget TestRecoveryBudget.cpp
   DEFINITIONS
