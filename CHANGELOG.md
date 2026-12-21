@@ -1654,6 +1654,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The dual-simplex test program's Farkas check decides the side of a ray
+  entry whose sign its own evaluation leaves unresolved by the entry's exact
+  sign: an entry on the finite side of a half-bounded column is charged
+  against that bound and is no label finding. Every run, the fuzz mode
+  included, requires zero label findings.
 - The cleanup lane takes the time the call spent before its engine's solve
   (the routes before the lane, the lane's workspace load) off the request's
   time limit, as the node route does; before, it passed on the whole limit

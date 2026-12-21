@@ -2576,14 +2576,14 @@ count as zero) the LP with every bound loosened by tolP; an absolute-rule
 claim (exact, or tolerance-labelled) the LP as given, in exact arithmetic;
 the recovery chain's tolerance claim, which states that no point lies
 within a radius of the infinite sides its ray leans on, the LP as given
-with those entries within their rounding bound (a stricter demand). The
-engine labels a ray certified when an infinite-side entry evaluates to zero
-in doubles but is not exactly zero (such a ray is a rounding-skip tolerance
-ray by `beers/lp/Decline.h`): the test holds it to its label's rule with
-that entry, within its rounding bound, taken as zero and counts it; the
-default runs meet none, the fuzz random part one, the row-event and
-column-edit fuzz, whose trajectory differs between machines, a few in
-60 000 certified and exact claims (bounded at 2e-4 of them); an Unbounded answer an improving ray (exactly, or at the
+with those entries within their rounding bound (a stricter demand). An
+entry whose sign the test's own evaluation leaves unresolved on a column
+with an infinite bound pairs with the side its exact sign names: an exact
+zero adds nothing, a finite side is charged with the entry's rounding
+bound, an infinite side counts as an entry on that side. A certified or
+exact ray with a nonzero infinite-side entry within its rounding bound (a
+rounding-skip tolerance ray by `beers/lp/Decline.h`) is a label finding;
+every run, the fuzz mode included, must meet none; an Unbounded answer an improving ray (exactly, or at the
 rounding of its rows for a tolerance claim), a cutoff or limit answer a
 bound no larger than the Lagrangian bound of its exported duals. Fixed LPs
 carry their known status and optimum: the hand-written, soundness and

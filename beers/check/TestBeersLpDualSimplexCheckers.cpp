@@ -223,6 +223,66 @@ void testCheckers() {
               mislabelled,
           "checkers: an entry within its rounding bound under an exact label is a label finding");
   }
+  {
+    // An entry whose sign the check's own evaluation leaves unresolved, on
+    // a column with one infinite bound: the column and ray of a certified
+    // claim of the random fuzz (13 entries, 4 of them with w_i != 0).  z =
+    // w^T a is 7.8e-21 in exact arithmetic, below the rounding of its long
+    // double evaluation; its exact sign (+) pairs it with the lower bound.
+    // Each row's bound on the side its w_i pairs with is -1 (w_i > 0: the
+    // upper bound) or 1, so the ray proves infeasibility once z is placed.
+    const std::vector<double> a{0x1.47ae147ae147bp-4,  -0x1.a36e2eb1c432dp-12, 0x1.4f8b588e368f1p-16,
+                                0x1.a36e2eb1c432dp-14, -0x1.8p+1,              -0x1.5ep+9,
+                                -0x1.0c6f7a0b5ed8ep-17, 0x1.3333333333333p-1,  0x1.797cc39ffd60fp-14,
+                                -0x1.cp+2,             0x1.a36e2eb1c432dp-13,  -0x1.9p+8,
+                                -0x1.0c6f7a0b5ed8ep-18};
+    const std::vector<double> w{0.0, 0x1.7785078d78f01p+2, 0.0, 0x1.17c6dbf2cd205p+6, 0.0, 0.0, 0x1.e99c00e8e6f8ap+8,
+                                -0x1.3f2e4ac1a7278p-10, 0.0, 0.0, 0.0, 0.0, 0.0};
+    const int m = int(a.size());
+    std::vector<double> rl(size_t(m), -inf), ru(size_t(m), inf);
+    for (int i = 0; i < m; ++i) {
+      if (w[size_t(i)] > 0) ru[size_t(i)] = -1;
+      if (w[size_t(i)] < 0) rl[size_t(i)] = 1;
+    }
+    for (const double lower : {0.0, 5.0}) {
+      // [lower, inf): the exact sign names the finite side, which is
+      // charged; a certified claim is accepted and no label finding.
+      Dense A{m, 1, a};
+      const LpModel md = toModel(A, {0}, {lower}, {inf}, rl, ru);
+      bool mislabelled = true;
+      check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, 1e-7, false,
+                        &mislabelled) &&
+                !mislabelled,
+            "checkers: an unresolved entry whose exact sign names a finite side is charged, no label finding");
+    }
+    {
+      // (-inf, 0]: the exact sign names the infinite lower side.  Refused
+      // under the exact rule, a label finding when findings are reported,
+      // accepted by the rounding skip (within its rounding bound).
+      Dense A{m, 1, a};
+      const LpModel md = toModel(A, {0}, {-inf}, {0}, rl, ru);
+      refuses(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, 1e-7, false),
+              "an unresolved entry whose exact sign names an infinite side (exact rule)");
+      bool mislabelled = false;
+      check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, 1e-7, false,
+                        &mislabelled) &&
+                mislabelled,
+            "checkers: an unresolved entry whose exact sign names an infinite side is a label finding");
+      check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, 1e-7, true),
+            "checkers: the rounding skip accepts an unresolved entry on an infinite side");
+    }
+  }
+  {
+    // x <= -1, -x <= -1, x free: the ray (1, 1) has z_x = 1 - 1, exactly
+    // zero on a column with both sides infinite: skipped, no label finding.
+    Dense A{2, 1, {1.0, -1.0}};
+    const LpModel md = toModel(A, {0}, {-inf}, {inf}, {-inf, -inf}, {-1, -1});
+    bool mislabelled = true;
+    check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, {1.0, 1.0}, nullptr, 1e-7, false,
+                      &mislabelled) &&
+              !mislabelled,
+          "checkers: an exactly zero entry on infinite sides is skipped, no label finding");
+  }
   // The part guard counts a solver-object solve on either simplex solver.
   for (const char* solver : {"highs", "beers-lp"}) {
     LpRouteCounts before;
