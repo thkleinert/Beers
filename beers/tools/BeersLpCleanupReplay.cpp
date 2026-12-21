@@ -7,14 +7,20 @@
 // (BEERS_LAMBDA_CLEANUP_TRACE, format in beers/bnb/LambdaCleanup.cpp)
 // against the resident solver object and the Beers LP cleanup lane.
 //
-//   beers-lp-cleanup-replay FILE.trace [--cpu C] [--arms native,beers-lp] [--reps R]
-//                      [--tsv FILE] [--max-calls N]
+//   beers-lp-cleanup-replay FILE.trace [--cpu C] [--arms solver-object,beers-lp]
+//                      [--reps R] [--tsv FILE] [--max-calls N]
 //
 // Each arm is one test LP with the engine routes (makeTestLp(true)) per
 // traced worker LP, configured as
 // buildWorkerLp configures it (output off, presolve off, serial, the traced
-// iteration limit, carried densities / DSE weights); the Beers LP arm enables
-// the cleanup lane (enableCleanup), the native arm does not.  Every call
+// iteration limit, carried densities / DSE weights).  The arms:
+//   solver-object  the cleanup lane off: every call is the solver object's
+//                  own solve by its selected simplex (bilevel_simplex_solver)
+//   beers-lp       the cleanup lane on (enableCleanupLane): the lane's Beers
+//                  LP engine answers, and a call it leaves unanswered falls
+//                  back to the solver object's own solve
+// Each arm's summary line names the simplex its solver objects select
+// (simplex=beers-lp or highs).  Every call
 // applies the traced sparse edits and then runs run()'s own solve sequence
 // (warm; non-Optimal -> cold retry; Infeasible on a system with mixed rows
 // -> cold probe with the mixed rows freed, restored afterwards), so the LP
@@ -23,7 +29,7 @@
 //
 // Reports per arm: outcomes (cleaned / fallback / prune), iterations, us per
 // call (edits + solves; best of --reps passes), charged work; for the
-// native arm its agreement with the CAPTURED outcomes (G0: outcome, the
+// solver-object arm its agreement with the CAPTURED outcomes (G0: outcome, the
 // objective of the final Optimal solve within 1e-7 relative, incoming
 // basis hash); between the arms: outcome agreement, objective
 // disagreements (1e-7 relative), prunes claimed by one arm only,
@@ -44,6 +50,7 @@
 #include <cstring>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -266,15 +273,15 @@ struct CallOut {
   double maxViol = 0;       // cleaned: max relative bound / row violation
   int farkas = -1;          // prune: 1 verified ray, 0 no / failed
   int pick = -1;
-  double referee = std::nan("");  // --referee: tight cold native optimum
+  double referee = std::nan("");  // --referee: tight cold solver-object optimum
   std::vector<double> cvals;      // --cand: cleaned value per candidate
   double massAll = 0;             // --cand: sum |x_j| over all columns
   double massFree = 0;            // --cand: sum |x_j| over free columns
   int nzFree = 0, nzBounded = 0;  // --cand: nonzero free / bounded columns
   // Engine counters of this call (Beers LP arm): dual-loop iterations,
-  // primal phase-2 iterations, primal entries, cost-edit solve, lane
-  // fallback (native) iterations
-  long long dualIt = 0, primIt = 0, nativeIt = 0;
+  // primal phase-2 iterations, primal entries, cost-edit solve; iterations
+  // of the solver object's own solves (the lane's fallbacks on that arm)
+  long long dualIt = 0, primIt = 0, objectIt = 0;
   int primEntry = 0, costEdit = 0;
 };
 
@@ -415,7 +422,8 @@ int productPick(const Call& c, const std::vector<double>* x) {
   return best;
 }
 
-// A fresh native solve of the arm's current LP, cold, tolerances 1e-9.
+// A fresh solver object's own solve of the arm's current LP, cold,
+// tolerances 1e-9.
 double refereeObjective(const ArmLp& arm) {
   LpModel model = arm.model->lp;
   model.col_lower = arm.cl;
@@ -503,7 +511,7 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
       out.primEntry = int(cc1.primalEntries - c0Entry);
       out.costEdit = int(cc1.costEditSolves - c0Cost);
     }
-    out.nativeIt = iters - (laneIts() - l0It);
+    out.objectIt = iters - (laneIts() - l0It);
   }
   int result = 0;
   bool probed = false;
@@ -617,6 +625,8 @@ void runCall(ArmLp& arm, const Call& c, CallOut& out, bool measureOnly) {
 struct ArmRun {
   std::string name;
   bool beersLp = false;
+  // The simplex solver the arm's solver objects select (bilevel_simplex_solver).
+  std::string simplex = "-";
   std::vector<CallOut> out;
   BeersLpCleanupStats lane;
   beers::lp::Counters ds;
@@ -670,6 +680,7 @@ void runArm(ArmRun& arm, const std::vector<Model>& models, const std::vector<Cal
           std::fprintf(stderr, "arm %s: model %zu refused\n", arm.name.c_str(), ev.index);
           std::exit(2);
         }
+        arm.simplex = a.lp->highs().getOptions().bilevel_simplex_solver;
         continue;
       }
       if (done >= maxCalls) break;
@@ -693,6 +704,15 @@ double median(std::vector<double> v) {
   return v[v.size() / 2];
 }
 
+const char* const kArms[] = {"solver-object", "beers-lp"};
+
+void usage(const char* program) {
+  std::fprintf(stderr,
+               "usage: %s FILE.trace [--cpu C] [--arms solver-object,beers-lp] [--reps R] "
+               "[--tsv FILE] [--max-calls N]\n",
+               program);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -701,13 +721,13 @@ int main(int argc, char** argv) {
   // rule, so 0 / off / false / no measure without them.
   beers::lp::setTimers(beers::lp::envOn("BEERS_LP_TIMERS", true));
   if (argc < 2) {
-    std::fprintf(stderr, "usage: %s FILE.trace [--cpu C] [--arms native,beers-lp] [--reps R] [--tsv FILE] [--max-calls N]\n", argv[0]);
+    usage(argv[0]);
     return 1;
   }
   const char* path = argv[1];
   int cpu = -1, reps = 1;
   size_t maxCalls = size_t(-1);
-  std::string arms = "native,beers-lp", tsv, candPath;
+  std::string arms = "solver-object,beers-lp", tsv, candPath;
   for (int a = 2; a < argc; ++a) {
     const std::string k = argv[a];
     if (k == "--cpu" && a + 1 < argc) cpu = std::atoi(argv[++a]);
@@ -716,6 +736,23 @@ int main(int argc, char** argv) {
     else if (k == "--tsv" && a + 1 < argc) tsv = argv[++a];
     else if (k == "--max-calls" && a + 1 < argc) maxCalls = size_t(std::atoll(argv[++a]));
     else if (k == "--cand" && a + 1 < argc) candPath = argv[++a];
+  }
+  // The arms run in the order of kArms, whatever the order given.
+  bool armOn[2] = {false, false};
+  for (size_t start = 0;;) {
+    const size_t c = arms.find(',', start);
+    const std::string arm = arms.substr(start, c - start);
+    const auto at = std::find(std::begin(kArms), std::end(kArms), arm);
+    if (at == std::end(kArms)) {
+      std::fprintf(stderr, "unknown arm '%s'; the arms are", arm.c_str());
+      for (const char* name : kArms) std::fprintf(stderr, " %s", name);
+      std::fprintf(stderr, "\n");
+      usage(argv[0]);
+      return 1;
+    }
+    armOn[at - std::begin(kArms)] = true;
+    if (c == std::string::npos) break;
+    start = c + 1;
   }
   if (cpu >= 0 && !lpbench::pinToCpu(cpu))
     std::fprintf(stderr, "--cpu %d: CPU affinity not supported on this platform, ignored\n", cpu);
@@ -734,8 +771,12 @@ int main(int argc, char** argv) {
   std::printf("\n");
 
   std::vector<ArmRun> runs;
-  if (arms.find("native") != std::string::npos) { runs.emplace_back(); runs.back().name = "native"; }
-  if (arms.find("beers-lp") != std::string::npos) { runs.emplace_back(); runs.back().name = "beers-lp"; runs.back().beersLp = true; }
+  for (int k = 0; k < 2; ++k) {
+    if (!armOn[k]) continue;
+    runs.emplace_back();
+    runs.back().name = kArms[k];
+    runs.back().beersLp = k == 1;
+  }
   for (ArmRun& r : runs) runArm(r, models, calls, events, ncalls, reps);
 
   for (const ArmRun& r : runs) {
@@ -756,7 +797,8 @@ int main(int argc, char** argv) {
         if (o.maxViol > 1e-6) ++viol;
       }
     }
-    std::printf("arm %-6s edit_us/call=%.1f ", r.name.c_str(), ncalls ? editUs / ncalls : 0);
+    std::printf("arm %-6s simplex=%s edit_us/call=%.1f ", r.name.c_str(), r.simplex.c_str(),
+                ncalls ? editUs / ncalls : 0);
     std::printf("arm %-6s calls=%zu cleaned=%lld fallback=%lld prune=%lld iters=%lld it/call=%.2f us/call=%.1f median=%.1f work/call=%.0f prune_farkas=%lld/%lld cleaned_viol>1e-6=%lld max_viol=%.2e\n",
                 r.name.c_str(), ncalls, cnt[1], cnt[0], cnt[2], it, ncalls ? double(it) / ncalls : 0,
                 ncalls ? us / ncalls : 0, median(usv), ncalls ? work / ncalls : 0, farkasOk,
@@ -794,17 +836,17 @@ int main(int argc, char** argv) {
       std::printf("\n");
     }
   }
-  // G0: native arm vs the capture.
-  const ArmRun* nat = nullptr;
+  // G0: solver-object arm vs the capture.
+  const ArmRun* object = nullptr;
   const ArmRun* beersLp = nullptr;
-  for (const ArmRun& r : runs) (r.beersLp ? beersLp : nat) = &r;
-  if (nat) {
+  for (const ArmRun& r : runs) (r.beersLp ? beersLp : object) = &r;
+  if (object) {
     long long outcome = 0, obj = 0, objN = 0, hash = 0, pick = 0, pickN = 0;
     double capUs = 0;
     long long capIt = 0;
     for (size_t i = 0; i < ncalls; ++i) {
       const Call& c = calls[i];
-      const CallOut& o = nat->out[i];
+      const CallOut& o = object->out[i];
       if (o.result == c.result) ++outcome;
       if (c.hash == o.inHash) ++hash;
       double capObj = std::nan("");
@@ -828,25 +870,25 @@ int main(int argc, char** argv) {
         if (best == o.pick) ++pick;
       }
     }
-    std::printf("G0 native-vs-capture: outcome %lld/%zu (%.3f%%) objective %lld/%lld basis_hash %lld/%zu pick %lld/%lld; captured solve us/call=%.1f it/call=%.2f\n",
+    std::printf("G0 solver-object-vs-capture: outcome %lld/%zu (%.3f%%) objective %lld/%lld basis_hash %lld/%zu pick %lld/%lld; captured solve us/call=%.1f it/call=%.2f\n",
                 outcome, ncalls, ncalls ? 100.0 * outcome / ncalls : 0, obj, objN, hash, ncalls,
                 pick, pickN, ncalls ? capUs / ncalls : 0, ncalls ? double(capIt) / ncalls : 0);
   }
-  if (nat && beersLp) {
+  if (object && beersLp) {
     long long agree = 0, objDis = 0, objN = 0, falsePrune = 0, missedPrune = 0, pick = 0, pickN = 0;
-    long long beersLpOnlyClean = 0, natOnlyClean = 0;
+    long long beersLpOnlyClean = 0, objectOnlyClean = 0;
     long long refUnknown = 0, refBeersLpExact = 0, refBeersLpBelow = 0, refBeersLpAbove = 0;
     double maxBelow = 0, maxAbove = 0;
     std::vector<double> ratio;
     int shown = 0;
     for (size_t i = 0; i < ncalls; ++i) {
-      const CallOut& a = nat->out[i];
+      const CallOut& a = object->out[i];
       const CallOut& b = beersLp->out[i];
       if (a.result == b.result) ++agree;
       if (b.result == 2 && a.result != 2) ++falsePrune;
       if (a.result == 2 && b.result != 2) ++missedPrune;
       if (b.result == 1 && a.result != 1) ++beersLpOnlyClean;
-      if (a.result == 1 && b.result != 1) ++natOnlyClean;
+      if (a.result == 1 && b.result != 1) ++objectOnlyClean;
       if (a.result == 1 && b.result == 1) {
         ++objN;
         if (!sameObjective(b.objective, a.objective)) {
@@ -856,19 +898,19 @@ int main(int argc, char** argv) {
           else if (b.objective < b.referee) { ++refBeersLpBelow; maxBelow = std::max(maxBelow, b.referee - b.objective); }
           else { ++refBeersLpAbove; maxAbove = std::max(maxAbove, b.objective - b.referee); }
           if (shown++ < 10)
-            std::printf("  objective disagreement call %zu: native %.12g beers-lp %.12g\n", i, a.objective, b.objective);
+            std::printf("  objective disagreement call %zu: solver-object %.12g beers-lp %.12g\n", i, a.objective, b.objective);
         }
         ++pickN;
         if (a.pick == b.pick) ++pick;
       }
     }
     if (objDis)
-      std::printf("  disagreements vs referee (cold native, tol 1e-9): beers_lp_exact(native off) %lld beers_lp_below %lld (max abs %.3g) beers_lp_above %lld (max abs %.3g) no_referee %lld\n",
+      std::printf("  disagreements vs referee (cold solver-object solve, tol 1e-9): beers_lp_exact(solver_object_off) %lld beers_lp_below %lld (max abs %.3g) beers_lp_above %lld (max abs %.3g) no_referee %lld\n",
                   refBeersLpExact, refBeersLpBelow, maxBelow, refBeersLpAbove, maxAbove, refUnknown);
     double usA = 0, usB = 0;
-    for (size_t i = 0; i < ncalls; ++i) { usA += nat->out[i].us; usB += beersLp->out[i].us; }
-    std::printf("BEERS-LP-vs-NATIVE: outcome %lld/%zu objective_disagree %lld/%lld false_prune %lld missed_prune %lld beers_lp_only_cleaned %lld native_only_cleaned %lld pick %lld/%lld (%.1f%%) us/call %.1f vs %.1f ratio %.3f\n",
-                agree, ncalls, objDis, objN, falsePrune, missedPrune, beersLpOnlyClean, natOnlyClean,
+    for (size_t i = 0; i < ncalls; ++i) { usA += object->out[i].us; usB += beersLp->out[i].us; }
+    std::printf("BEERS-LP-vs-SOLVER-OBJECT: outcome %lld/%zu objective_disagree %lld/%lld false_prune %lld missed_prune %lld beers_lp_only_cleaned %lld solver_object_only_cleaned %lld pick %lld/%lld (%.1f%%) us/call %.1f vs %.1f ratio %.3f\n",
+                agree, ncalls, objDis, objN, falsePrune, missedPrune, beersLpOnlyClean, objectOnlyClean,
                 pick, pickN, pickN ? 100.0 * pick / pickN : 0, ncalls ? usB / ncalls : 0,
                 ncalls ? usA / ncalls : 0, usA > 0 ? usB / usA : 0);
   }
@@ -898,7 +940,7 @@ int main(int argc, char** argv) {
       std::fprintf(f, "call\twid\tid\tparent\tdepth\tcap_result\tcap_it\tnb\tno\tnr\tnode_it\tweighted\tq_changed\tq_cand\tncand\tcap_ns");
       for (const ArmRun& r : runs)
         std::fprintf(f, "\t%s_result\t%s_status\t%s_obj\t%s_it\t%s_solves\t%s_us\t%s_work\t%s_pick\t%s_ref"
-                        "\t%s_dit\t%s_pit\t%s_nit\t%s_pentry\t%s_costedit",
+                        "\t%s_dit\t%s_pit\t%s_oit\t%s_pentry\t%s_costedit",
                      r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(),
                      r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(),
                      r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str(), r.name.c_str());
@@ -916,7 +958,7 @@ int main(int argc, char** argv) {
           const CallOut& o = r.out[i];
           std::fprintf(f, "\t%d\t%d\t%.12g\t%lld\t%d\t%.2f\t%.0f\t%d\t%.12g\t%lld\t%lld\t%lld\t%d\t%d",
                        o.result, o.finalStatus, o.objective, o.iterations, o.solves, o.us, o.work, o.pick,
-                       o.referee, o.dualIt, o.primIt, o.nativeIt, o.primEntry, o.costEdit);
+                       o.referee, o.dualIt, o.primIt, o.objectIt, o.primEntry, o.costEdit);
         }
         std::fprintf(f, "\n");
       }

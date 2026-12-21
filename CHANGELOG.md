@@ -135,6 +135,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   `LPREPLAY_VERTEX` keys are `mass_solver_object` / `positive_solver_object`
   and the `LPREPLAY_ROUNDTRIP` key is `solver_object`; an unknown arm's
   error lists the arms.
+- The lambda-cleanup trace replay `beers-lp-cleanup-replay` names its arm
+  `native` (the cleanup lane off: the solver object's own solve by its
+  selected simplex) `solver-object`; `--arms` takes exact names, an
+  unknown one is a usage error that lists the arms. Each arm's summary
+  line names the simplex its solver objects select (`simplex=`), the
+  comparison lines are `G0 solver-object-vs-capture` and
+  `BEERS-LP-vs-SOLVER-OBJECT` (`solver_object_only_cleaned`), and the
+  `--tsv` column of the solver object's own iterations is `<arm>_oit`.
 - The engine's tests check against certificates and known optima and
   statuses, not a second solver: `beers-test-lp-dual-simplex` and
   `beers-test-lp-primal` solve nothing on a solver object and assert it
