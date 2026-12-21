@@ -1942,6 +1942,54 @@ if anything revisits the structure gate: HiGHS post-presolve reports all-bounded
 set of instances where the reformulation-side gate still sees unbounded ones, so presolve
 derives dual bounds the gate never imports.
 
+**The SD protection paid on every template buys nothing under `lp-lp`.** The protection policy
+([sd_architecture.md](sd_architecture.md#where-coverage-is-decided-at-the-root-after-a-constant-fold))
+spends Presolver's mappability veto and the template-driven root separation rounds only on
+templates whose stored boxes prove coverage (`protected` on the SD template row). An arm that
+pays both on every installed template was measured against the default: two builds of the same
+source, the second carrying a measurement patch (not in the solver) that pays both on every
+installed template; `-j 1`, default relaxation (`lp-lp`). Ratios are protected over default,
+shifted geometric means (shift 10 nodes, 1 s, 100 LP iterations).
+
+- *`atlanta-ip_0_100` and `nursesched-sprint02_0_100`.* Seeds 0-9, `-t 600`: all 40 runs are
+  Optimal at 81.2482 and 1089.5, and every run ends within 53 s (`nursesched-sprint02_0_100`
+  seed 0, default: 52.9 s). Both templates are unprotected. The default presolve disables them
+  (a duplicate-column merge); the protected arm keeps them mappable, and the root skips them as
+  vacuous (a link without an overestimator in presolved space). `atlanta-ip_0_100` closes at
+  one node on every seed in both arms, before any separation round (the completion heuristic
+  attains the root bound): time 1.01, LP iterations 1.00. `nursesched-sprint02_0_100`: nodes
+  1.20, time 0.97, LP iterations 0.98; six seeds close at the root in both arms, seed 6 in the
+  default only (protected: 42 nodes); the other three spread from 29 to 2761 nodes in either
+  arm. Its root round count differs on three seeds (default against protected: seed 0 5 and 6,
+  seed 6 0 and 5, seed 7 3 and 5); its presolve differs between the arms.
+- *The root on every unprotected template of espresso.* Seed 0, node limit 1, `-t 120`: 46 of
+  the 155 instances carry an unprotected template. The veto changes presolve on 13 of them;
+  there the kept template is skipped at the root as vacuous on 11, still disabled by another
+  presolve step on `air04-0.1`, and built on `momentum1_50_50` but appends no row (no gain over
+  the corners at the first LP optimum); `momentum1_50_50` closes at the root in both arms
+  (1.38 s default, 2.04 s protected). The status, the root dual bound and the root separation
+  round count are the default's on all 46; the number of root cuts in the LP differs on three
+  (`air04-0.1`, `nw04-0.1`, `nursesched-sprint02_0_100`).
+- *The tree on the other five of these 13 that branch.* Seeds 0-4 (`supportcase6_0_100` 0-2);
+  `air04-0.1` to completion, `nw04-0.1`, `co-100_0_100` and
+  `nursesched-medium-hint03_0_100` at 500 nodes, `supportcase6_0_100` at 50 nodes. On the four
+  instances stopped at a node limit, the dual bound at the limit is the default's on every run;
+  `air04-0.1` is Optimal on every run in both arms. Time: `air04-0.1` 0.93 (nodes 0.94),
+  `nw04-0.1` 1.03, `nursesched-medium-hint03_0_100` 0.99, `supportcase6_0_100` 0.99,
+  `co-100_0_100` 1.33. On `co-100_0_100` the protected arm takes an incumbent-triggered pair
+  restart on 4 of 5 seeds (default: 1 of 5), and each restart repeats the root separation;
+  without a restart it is also slower (seed 4: 289 s against 225 s, LP iterations 1.24x), and
+  its presolve takes 6.1 s against 4.3 s (seed 0). The cost is measured, its full cause is not.
+
+Scope: `lp-lp` only; the census is one seed at a one-node limit; the tree check covers 5
+instances on 3-5 seeds at node limits, so a tree effect below seed noise is not excluded.
+
+The mechanism: an unprotected template has a link its stored boxes do not cover; where the
+veto changes presolve, the presolved boxes do not cover it either on 11 of 13. The template the
+veto keeps mappable then reaches the root only to be skipped as vacuous, and the veto's effect
+is the reductions it forgoes. The extra root rounds are bounded: a round that runs only for the
+template and adds no cut ends the loop (`templateOnlyRoundAddedNoCut`).
+
 **Slater-type aggregate dual bounds measured negative**: see [Opt-in paths without measured value: third set](#opt-in-paths-without-measured-value-third-set).
 
 ### Heuristics
