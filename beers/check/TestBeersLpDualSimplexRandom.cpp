@@ -647,6 +647,71 @@ void testPriceRowsBitwise() {
   std::cout << "price-rows: lps=" << compared << " rowPasses=" << rowPasses << '\n';
 }
 
+// PRICE in the column regime taken row-wise on LPs whose columns do not
+// hold their entries in ascending row order (as an LP reordered by
+// presolve): the entries of every column of the random LPs are shuffled,
+// the row pass is forced for every column-regime PRICE, and each answer of
+// the cold solve and the warm edit rounds is checked by its certificate
+// (KKT for Optimal, the Farkas ray for Infeasible, the ray for Unbounded).
+void testPriceRowsUnsorted() {
+  std::mt19937 rng(6160);
+  std::uniform_real_distribution<double> U(0, 1);
+  int64_t rowPasses = 0;
+  int unsorted = 0, answers = 0;
+  for (int trial = 0; trial < 200; ++trial) {
+    const int m = 5 + int(U(rng) * 60), n = 5 + int(U(rng) * 90);
+    RandomLp R = makeRandom(rng, m, n, 0.1 + U(rng) * 0.4, trial % 3 == 2);
+    LpModel md = R.md;
+    for (int j = 0; j < n; ++j) {
+      const LpIndex b = md.a_start[size_t(j)], e = md.a_start[size_t(j) + 1];
+      for (LpIndex k = e - 1; k > b; --k) {
+        const LpIndex o = b + LpIndex(U(rng) * double(k - b + 1));
+        std::swap(md.a_index[size_t(k)], md.a_index[size_t(o)]);
+        std::swap(md.a_value[size_t(k)], md.a_value[size_t(o)]);
+      }
+    }
+    DualSimplex a;
+    a.testHooks().overrides.priceAscendingRows = true;
+    a.testHooks().overrides.priceRowsShare = 1e30;  // every column-regime PRICE row-wise
+    if (!a.load(md)) continue;
+    if (a.data().rowSortedColumns()) continue;
+    ++unsorted;
+    Request req;
+    const std::string tag = "price-rows-unsorted trial " + std::to_string(trial);
+    LpModel moved = md;
+    auto certify = [&](const Result& r, const std::string& t) {
+      std::string why;
+      if (r.status == Status::kOptimal) {
+        const Kkt k = kktCheck(moved, moved.col_lower, moved.col_upper, moved.row_lower, moved.row_upper, a);
+        check(k.ok(), t + ": KKT " + k.str());
+        ++answers;
+      } else if (r.status == Status::kInfeasible) {
+        check(farkasForClaim(moved, a, r, &why), t + ": Farkas " + why);
+        ++answers;
+      } else if (r.status == Status::kUnbounded) {
+        check(unboundedCheck(moved, a, &why), t + ": ray " + why);
+        ++answers;
+      }
+    };
+    LpBasis none;
+    Result r = a.solveFromBasis(none, req);
+    certify(r, tag + " cold");
+    if (r.status != Status::kOptimal || !a.hasState()) continue;
+    const std::vector<double> cl0 = md.col_lower, cu0 = md.col_upper;
+    for (int round = 0; round < 6; ++round) {
+      Edits ed = randomEdits(rng, moved, a, cl0, cu0);
+      r = a.solve(ed, req);
+      certify(r, tag + " warm " + std::to_string(round));
+      if (!a.hasState()) break;
+    }
+    rowPasses += a.counters().priceRowsAscending;
+  }
+  check(unsorted > 100, "price-rows-unsorted: only " + std::to_string(unsorted) + " unsorted LPs");
+  check(rowPasses > 0, "price-rows-unsorted: the row pass never ran");
+  std::cout << "price-rows-unsorted: lps=" << unsorted << " answers=" << answers << " rowPasses=" << rowPasses
+            << '\n';
+}
+
 // The column-dual export sums the fixed columns row-wise over the rows
 // with y_i != 0 (forced here: fixedRowwiseShare = 0) and the dual exports
 // multiply by the exact inverse scales.  Every entry must equal the

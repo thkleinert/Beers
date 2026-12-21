@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
     testPhase1Release();
     testRatioGroup();
     testRatioPassSmall();
+    testRatioLongRow();
     testBoundAndVerifyKernels();
     testFarkasHooks();
     testStandaloneRecovery();
@@ -68,6 +69,7 @@ int main(int argc, char** argv) {
     testPerturbCosted();
     testRefinePrimal();
     testPriceRowsBitwise();
+    testPriceRowsUnsorted();
     testExportRowwiseBitwise();
     testTieLadderGate();
     testTiePinnedGate();

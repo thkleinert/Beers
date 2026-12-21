@@ -728,6 +728,105 @@ void testRatioPassSmall() {
   check(rt.passed().empty(), "ratio-pass-small: passed listed on a rejected row");
 }
 
+// Long pivotal rows: n AtLower candidates with alpha 1, range 1 and the
+// distinct ratios r_j = d_j, under a Harris slack far below their spacing,
+// so every group holds one candidate.
+//  - Slope k + 1/2 (k = 1000 > 64 groups): the passes flip the k smallest
+//    in ratio order and the (k+1)-th enters at its ratio, passes k + 1.
+//  - Slope above the row's capacity n: every candidate flips, no entering
+//    candidate (the dual ray of the row).
+//  - Ratios packed below a large Harris slack (r_j = j 1e-12, tolH 5e-7):
+//    the window of the smallest ratios cannot decide the first pass (its
+//    least relaxed ratio exceeds its last ratio) and grows to the whole
+//    row; the group is the whole row, and the one candidate with alpha 2
+//    (j = 3000) enters at r = 3e-9 with the 3000 smaller ratios listed.
+//  - A row of 200000 candidates that all flip takes well under a second
+//    (the passes do not rescan the row).
+void testRatioLongRow() {
+  auto setupRow = [](int n, IndexedVector& row, std::vector<uint8_t>& status, std::vector<double>& lower,
+                     std::vector<double>& upper, std::vector<double>& dualTol) {
+    row.setup(n, 1.0);
+    for (int j = 0; j < n; ++j) row.set(j, 1.0);
+    status.assign(size_t(n), kVarLower);
+    lower.assign(size_t(n), 0.0);
+    upper.assign(size_t(n), 1.0);
+    dualTol.assign(size_t(n), 1e-12);
+  };
+  auto input = [](const IndexedVector& row, const std::vector<uint8_t>& status, const std::vector<double>& d,
+                  const std::vector<double>& lower, const std::vector<double>& upper,
+                  const std::vector<double>& dualTol, double slope) {
+    RatioTest::Input in;
+    in.alphaRow = &row;
+    in.status = status.data();
+    in.d = d.data();
+    in.lower = lower.data();
+    in.upper = upper.data();
+    in.dualTol = dualTol.data();
+    in.sign = 1;
+    in.slope = slope;
+    in.primalTol = 1e-9;
+    in.harrisFactor = 0.5;
+    return in;
+  };
+  {
+    const int n = 5000, k = 1000;
+    IndexedVector row;
+    std::vector<uint8_t> status;
+    std::vector<double> lower, upper, dualTol, d(static_cast<size_t>(n));
+    setupRow(n, row, status, lower, upper, dualTol);
+    for (int j = 0; j < n; ++j) d[size_t(j)] = (j + 1) * 1e-3;
+    RatioTest rt;
+    const RatioTest::Result res = rt.run(input(row, status, d, lower, upper, dualTol, k + 0.5));
+    check(res == RatioTest::kEntering && rt.entering() == k,
+          "ratio-long-row: entering " + std::to_string(rt.entering()));
+    check(rt.step() == d[size_t(k)], "ratio-long-row: step " + fmt(rt.step()));
+    bool inOrder = int(rt.flips().size()) == k;
+    for (int j = 0; inOrder && j < k; ++j) inOrder = rt.flips()[size_t(j)] == j;
+    check(inOrder, "ratio-long-row: flips " + std::to_string(rt.flips().size()) + " not the k smallest in order");
+    check(rt.passes() == k + 1 && rt.group().empty(), "ratio-long-row: passes " + std::to_string(rt.passes()));
+    const RatioTest::Result all = rt.run(input(row, status, d, lower, upper, dualTol, n + 0.5));
+    check(all == RatioTest::kNoCandidate && int(rt.flips().size()) == n,
+          "ratio-long-row: slope above the capacity: result " + std::to_string(int(all)) + " flips " +
+              std::to_string(rt.flips().size()));
+  }
+  {
+    const int n = 5000, big = 3000;
+    IndexedVector row;
+    std::vector<uint8_t> status;
+    std::vector<double> lower, upper, dualTol, d(static_cast<size_t>(n));
+    setupRow(n, row, status, lower, upper, dualTol);
+    dualTol.assign(size_t(n), 1e-6);
+    for (int j = 0; j < n; ++j) d[size_t(j)] = j * 1e-12;
+    row.set(big, 2.0);
+    d[size_t(big)] = 2.0 * (big * 1e-12);
+    RatioTest rt;
+    const RatioTest::Result res = rt.run(input(row, status, d, lower, upper, dualTol, 0.5));
+    check(res == RatioTest::kEntering && rt.entering() == big,
+          "ratio-long-row harris: entering " + std::to_string(rt.entering()));
+    check(rt.step() == d[size_t(big)] / 2.0 && rt.flips().empty() && rt.passes() == 1,
+          "ratio-long-row harris: step " + fmt(rt.step()) + " flips " + std::to_string(rt.flips().size()));
+    bool listed = int(rt.group().size()) == big;
+    for (int j = 0; listed && j < big; ++j) listed = rt.group()[size_t(j)] == j;
+    check(listed, "ratio-long-row harris: group " + std::to_string(rt.group().size()) + " not the smaller ratios");
+  }
+  {
+    const int n = 200000;
+    IndexedVector row;
+    std::vector<uint8_t> status;
+    std::vector<double> lower, upper, dualTol, d(static_cast<size_t>(n));
+    setupRow(n, row, status, lower, upper, dualTol);
+    for (int j = 0; j < n; ++j) d[size_t(n - 1 - j)] = (j + 1) * 1e-3;  // ratios descending along the row
+    RatioTest rt;
+    const auto t0 = std::chrono::steady_clock::now();
+    const RatioTest::Result res = rt.run(input(row, status, d, lower, upper, dualTol, n + 0.5));
+    const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    check(res == RatioTest::kNoCandidate && int(rt.flips().size()) == n && rt.flips()[0] == n - 1,
+          "ratio-long-row 200k: result " + std::to_string(int(res)) + " flips " + std::to_string(rt.flips().size()));
+    check(wall < 1.0, "ratio-long-row 200k: " + fmt(wall) + " s for one ratio test");
+    std::cout << "ratio-long-row: 200000 flips in " << wall << " s\n";
+  }
+}
+
 // The Lagrangian bound and the full verification pass, called directly
 // (test hooks) on min -x0 - 2 x1 + 5, x0 + x1 <= 1, x in [0, 4].
 //  - Stopped by the iteration cap before the first iteration, the basis is
