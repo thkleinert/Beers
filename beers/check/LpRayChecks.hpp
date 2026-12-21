@@ -22,17 +22,20 @@ namespace beers_test
 
 // Exact sign of sum_k a_k b_k: each product split exactly (fma), then
 // error-free vector-sum passes (two-sum, ascending magnitude) until the
-// pass's sum is exact or dominates its rounding errors.  2: undetermined
-// (range or no convergence).
-inline int exactDotSign(const std::vector<std::pair<double, double>>& prods)
+// pass's sum is exact or dominates its rounding errors.  kUndetermined:
+// a product outside the range the splitting is exact in, or no
+// convergence.
+enum class DotSign : int { kNegative = -1, kZero = 0, kPositive = 1, kUndetermined = 2 };
+
+inline DotSign exactDotSign(const std::vector<std::pair<double, double>>& prods)
 {
   std::vector<double> t;
   for (const auto& pr : prods)
     {
       const double p = pr.first * pr.second;
-      if (p == 0 && pr.first != 0 && pr.second != 0) return 2;
+      if (p == 0 && pr.first != 0 && pr.second != 0) return DotSign::kUndetermined;
       if (p == 0) continue;
-      if (!(std::fabs(p) >= 1.2e-271 && std::fabs(p) <= 1e301)) return 2;
+      if (!(std::fabs(p) >= 1.2e-271 && std::fabs(p) <= 1e301)) return DotSign::kUndetermined;
       t.push_back(p);
       t.push_back(std::fma(pr.first, pr.second, -p));
     }
@@ -50,17 +53,17 @@ inline int exactDotSign(const std::vector<std::pair<double, double>>& prods)
           sum = ns;
           if (e != 0) err.push_back(e);
         }
-      if (err.empty()) return sum > 0 ? 1 : sum < 0 ? -1 : 0;
+      if (err.empty()) return sum > 0 ? DotSign::kPositive : sum < 0 ? DotSign::kNegative : DotSign::kZero;
       // The pass preserved the exact total sum + sum(err); the sum decides
       // its sign once it dominates the errors by a margin far above the
       // rounding of their magnitude sum.
       double errAbs = 0;
       for (double e : err) errAbs += std::fabs(e);
-      if (std::fabs(sum) > 2 * errAbs) return sum > 0 ? 1 : -1;
+      if (std::fabs(sum) > 2 * errAbs) return sum > 0 ? DotSign::kPositive : DotSign::kNegative;
       err.push_back(sum);
       t.swap(err);
     }
-  return 2;
+  return DotSign::kUndetermined;
 }
 
 // The ray r proves unboundedness exactly (the starting point is the
@@ -94,18 +97,18 @@ inline bool unboundedRayExact(const ::LpModel& md,
       for (::LpIndex e = md.a_start[size_t(j)]; e < md.a_start[size_t(j) + 1]; ++e)
         rows[size_t(md.a_index[size_t(e)])].push_back({md.a_value[size_t(e)], rj});
     }
-  if (exactDotSign(cost) != -1)
+  if (exactDotSign(cost) != DotSign::kNegative)
     {
       *why = "c^T r not improving";
       return false;
     }
   for (int i = 0; i < md.num_row; ++i)
     {
-      const int sg = exactDotSign(rows[size_t(i)]);
-      if (sg == 2 || (sg > 0 && md.row_upper[size_t(i)] < inf) ||
-          (sg < 0 && md.row_lower[size_t(i)] > -inf))
+      const DotSign sg = exactDotSign(rows[size_t(i)]);
+      if (sg == DotSign::kUndetermined || (sg == DotSign::kPositive && md.row_upper[size_t(i)] < inf) ||
+          (sg == DotSign::kNegative && md.row_lower[size_t(i)] > -inf))
         {
-          *why = "row " + std::to_string(i) + " blocked (sign " + std::to_string(sg) + ")";
+          *why = "row " + std::to_string(i) + " blocked (sign " + std::to_string(int(sg)) + ")";
           return false;
         }
     }
