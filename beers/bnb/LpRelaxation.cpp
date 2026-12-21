@@ -481,9 +481,31 @@ void LpRelaxation::computeBasicDegenerateDuals(
         row_ap.add(inds[j], row_ep.array[iRow] * vals[j]);
     }
 
+    // Terms up to eps leave the aggregated row.  The proof below must stay
+    // valid without them: each dropped term moves to the right-hand side at
+    // its smallest activity over the global domain, and a dropped term on
+    // a column unbounded in that direction leaves no valid proof.
     double eps = mipsolver.mipdata_->epsilon;
-    row_ap.cleanup(
-        [eps](HighsInt, double val) { return std::fabs(val) <= eps; });
+    HighsCDouble dropped_min_activity = 0;
+    bool dropped_unbounded = false;
+    row_ap.cleanup([&](HighsInt iCol, double val) {
+      if (std::fabs(val) > eps) return false;
+      // the sum's marker of an entry that cancelled to zero
+      if (val == (std::numeric_limits<double>::min)()) return true;
+      const double proofval = sign * val;
+      if (proofval > 0) {
+        if (globaldom.col_lower_[iCol] == -kHighsInf)
+          dropped_unbounded = true;
+        else
+          dropped_min_activity += proofval * globaldom.col_lower_[iCol];
+      } else if (proofval < 0) {
+        if (globaldom.col_upper_[iCol] == kHighsInf)
+          dropped_unbounded = true;
+        else
+          dropped_min_activity += proofval * globaldom.col_upper_[iCol];
+      }
+      return true;
+    });
 
     for (HighsInt iCol : row_ap.nonzeroinds) {
       if (iCol == var) continue;
@@ -510,8 +532,13 @@ void LpRelaxation::computeBasicDegenerateDuals(
     if (degenerateColDual < threshold) continue;
 
     if (degenerateColDual == kHighsInf && getdualproof) {
-      HighsCDouble rhs = 0;
-      for (HighsInt i = 0; i < row_ep.count; ++i) {
+      // The right-hand side: each row of the aggregation at the side its
+      // multiplier bounds, summed in extended precision, less the dropped
+      // terms' smallest activity.  A multiplier up to eps takes that side
+      // too; with the side infinite there is no valid proof.
+      bool proof_valid = !dropped_unbounded;
+      HighsCDouble rhs = -dropped_min_activity;
+      for (HighsInt i = 0; proof_valid && i < row_ep.count; ++i) {
         HighsInt iRow = row_ep.index[i];
         const double lb = lp.row_lower[iRow];
         const double ub = lp.row_upper[iRow];
@@ -521,10 +548,19 @@ void LpRelaxation::computeBasicDegenerateDuals(
           rhs += val * ub;
         } else if (val < -mipsolver.mipdata_->epsilon) {
           rhs += val * lb;
-        } else {
-          rhs += val * row_value[iRow];
+        } else if (val > 0) {
+          if (ub == kHighsInf)
+            proof_valid = false;
+          else
+            rhs += val * ub;
+        } else if (val < 0) {
+          if (lb == -kHighsInf)
+            proof_valid = false;
+          else
+            rhs += val * lb;
         }
       }
+      if (!proof_valid) continue;
 
       dualproofvals.resize(row_ap.nonzeroinds.size());
       for (HighsInt i = 0; i < (HighsInt)row_ap.nonzeroinds.size(); ++i)

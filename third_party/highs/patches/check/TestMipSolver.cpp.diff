@@ -8,7 +8,164 @@
    const HighsInfo& info = highs.getInfo();
    REQUIRE(info.num_primal_infeasibilities == 0);
    REQUIRE(info.max_primal_infeasibility == 0);
-@@ -578,35 +577,6 @@
+@@ -533,6 +532,156 @@
+   highs.resetGlobalScheduler(true);
+ }
+ 
++TEST_CASE("MIP-start-off-presolve-fixing", "[highs_test_mip_solver]") {
++  // min x + 2y - p'z  s.t.  x + y >= 1,  w1'z <= 38,  w2'z <= 36,
++  // x, y in {0..10}, z binary.  Presolve fixes x = 1, y = 0 and keeps the
++  // knapsack rows.  The start takes y = 1 instead and the knapsack optimum
++  // z* (value 75, unique), so its own objective is 2 - 75 = -73, while it
++  // maps to the reduced-space optimum.  The optimum is -74 at x = 1, y = 0,
++  // z = z*.  The reported point must be one whose own objective is the
++  // reported objective.
++  const std::vector<double> w1{12, 7, 11, 8, 9, 13, 6, 10};
++  const std::vector<double> w2{5, 9, 8, 12, 7, 6, 11, 10};
++  const std::vector<double> p{24, 13, 23, 15, 16, 26, 12, 19};
++  HighsLp lp;
++  lp.num_col_ = 10;
++  lp.num_row_ = 3;
++  lp.col_cost_ = {1, 2};
++  lp.col_lower_.assign(10, 0);
++  lp.col_upper_ = {10, 10};
++  lp.row_lower_ = {1, -kHighsInf, -kHighsInf};
++  lp.row_upper_ = {kHighsInf, 38, 36};
++  lp.a_matrix_.start_ = {0, 1, 2};
++  lp.a_matrix_.index_ = {0, 0};
++  lp.a_matrix_.value_ = {1, 1};
++  for (HighsInt j = 0; j < 8; ++j) {
++    lp.col_cost_.push_back(-p[j]);
++    lp.col_upper_.push_back(1);
++    lp.a_matrix_.index_.push_back(1);
++    lp.a_matrix_.value_.push_back(w1[j]);
++    lp.a_matrix_.index_.push_back(2);
++    lp.a_matrix_.value_.push_back(w2[j]);
++    lp.a_matrix_.start_.push_back(HighsInt(lp.a_matrix_.index_.size()));
++  }
++  lp.integrality_.assign(10, HighsVarType::kInteger);
++  const double optimal_objective = -74;
++
++  Highs highs;
++  highs.setOptionValue("output_flag", dev_run);
++  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
++  HighsSolution start;
++  start.col_value = {0, 1, 1, 0, 1, 0, 1, 0, 1, 0};
++  REQUIRE(highs.setSolution(start) == HighsStatus::kOk);
++  REQUIRE(highs.run() == HighsStatus::kOk);
++  REQUIRE(highs.getModelStatus() == HighsModelStatus::kOptimal);
++
++  const std::vector<double>& x = highs.getSolution().col_value;
++  double own_objective = 0;
++  for (HighsInt j = 0; j < lp.num_col_; ++j)
++    own_objective += lp.col_cost_[j] * x[j];
++  const double reported = highs.getInfo().objective_function_value;
++  REQUIRE(std::abs(reported - optimal_objective) < double_equal_tolerance);
++  REQUIRE(std::abs(own_objective - reported) < double_equal_tolerance);
++  REQUIRE(x[0] + x[1] >= 1 - 1e-6);
++  double a1 = 0, a2 = 0;
++  for (HighsInt j = 0; j < 8; ++j) {
++    a1 += w1[j] * x[2 + j];
++    a2 += w2[j] * x[2 + j];
++  }
++  REQUIRE(a1 <= 38 + 1e-6);
++  REQUIRE(a2 <= 36 + 1e-6);
++
++  highs.resetGlobalScheduler(true);
++}
++
++// Two integer columns x, y in {0..10} and eight binaries z sharing the
++// knapsack data of MIP-start-off-presolve-fixing; the first row and the
++// signs vary per case.
++static HighsLp startPresolveFixingLp(const std::vector<double>& xy_cost,
++                                     const std::vector<double>& z_cost,
++                                     const std::vector<double>& row_lower,
++                                     const std::vector<double>& row_upper,
++                                     const bool y_only_in_row0) {
++  const std::vector<double> w1{12, 7, 11, 8, 9, 13, 6, 10};
++  const std::vector<double> w2{5, 9, 8, 12, 7, 6, 11, 10};
++  HighsLp lp;
++  lp.num_col_ = 10;
++  lp.num_row_ = 3;
++  lp.col_cost_ = xy_cost;
++  lp.col_lower_.assign(10, 0);
++  lp.col_upper_ = {10, 10};
++  lp.row_lower_ = row_lower;
++  lp.row_upper_ = row_upper;
++  // x is in rows 0 and 1; y is in row 0 only, or in all three rows
++  if (y_only_in_row0) {
++    lp.a_matrix_.start_ = {0, 2, 3};
++    lp.a_matrix_.index_ = {0, 1, 0};
++    lp.a_matrix_.value_ = {1, 1, 1};
++  } else {
++    lp.a_matrix_.start_ = {0, 2, 5};
++    lp.a_matrix_.index_ = {0, 1, 0, 1, 2};
++    lp.a_matrix_.value_ = {1, 1, 1, 1, 1};
++  }
++  for (HighsInt j = 0; j < 8; ++j) {
++    lp.col_cost_.push_back(z_cost[j]);
++    lp.col_upper_.push_back(1);
++    lp.a_matrix_.index_.push_back(1);
++    lp.a_matrix_.value_.push_back(w1[j]);
++    lp.a_matrix_.index_.push_back(2);
++    lp.a_matrix_.value_.push_back(w2[j]);
++    lp.a_matrix_.start_.push_back(HighsInt(lp.a_matrix_.index_.size()));
++  }
++  lp.integrality_.assign(10, HighsVarType::kInteger);
++  return lp;
++}
++
++static void requireNoWorseThanStart(const HighsLp& lp,
++                             const std::vector<double>& start,
++                             const double start_objective) {
++  Highs highs;
++  highs.setOptionValue("output_flag", dev_run);
++  highs.setOptionValue("mip_max_nodes", 0);
++  REQUIRE(highs.passModel(lp) == HighsStatus::kOk);
++  HighsSolution solution;
++  solution.col_value = start;
++  REQUIRE(highs.setSolution(solution) == HighsStatus::kOk);
++  highs.run();
++  // The solve may find a better point than the start, but never report a
++  // worse one, and the reported objective is the returned point's own.
++  const std::vector<double>& x = highs.getSolution().col_value;
++  REQUIRE(HighsInt(x.size()) == lp.num_col_);
++  double own_objective = 0;
++  for (HighsInt j = 0; j < lp.num_col_; ++j)
++    own_objective += lp.col_cost_[j] * x[j];
++  const double reported = highs.getInfo().objective_function_value;
++  REQUIRE(reported <= start_objective + double_equal_tolerance);
++  REQUIRE(std::abs(own_objective - reported) < double_equal_tolerance);
++  highs.resetGlobalScheduler(true);
++}
++
++TEST_CASE("MIP-start-better-than-postsolve", "[highs_test_mip_solver]") {
++  // min -2x - y - p'z  s.t.  x + y <= 5,  x + y + w1'z <= 40,  y + w2'z <=
++  // 36.  Presolve fixes y = 0; the start (x, y, z) = (0, 5, 0) has
++  // objective -5 and postsolves to the zero point, objective 0.  The
++  // better, feasible start is kept: the solve reports -5 or better.
++  const HighsLp lp = startPresolveFixingLp(
++      {-2, -1}, {-24, -13, -23, -15, -16, -26, -12, -19},
++      {-kHighsInf, -kHighsInf, -kHighsInf}, {5, 40, 36}, false);
++  requireNoWorseThanStart(lp, {0, 5, 0, 0, 0, 0, 0, 0, 0, 0}, -5);
++}
++
++TEST_CASE("MIP-start-postsolve-infeasible", "[highs_test_mip_solver]") {
++  // min x + 2y + p'z  s.t.  x + y >= 1,  x + w1'z >= 30,  w2'z <= 30.
++  // Presolve fixes y = 0 and keeps x >= 1 in the reduced model.  The start
++  // takes x = 0, y = 1 and z_1 = z_5 = z_8 = 1 (objective 2 + 59 = 61); its
++  // projection postsolves to x = 0, y = 0, which violates x + y >= 1.  The
++  // start is kept with its own objective: the solve reports 61 or better.
++  const HighsLp lp = startPresolveFixingLp(
++      {1, 2}, {24, 13, 23, 15, 16, 26, 12, 19}, {1, 30, -kHighsInf},
++      {kHighsInf, kHighsInf, 30}, true);
++  requireNoWorseThanStart(lp, {0, 1, 1, 0, 0, 0, 1, 0, 0, 1}, 61);
++}
++
+ TEST_CASE("get-integrality", "[highs_test_mip_solver]") {}
+ 
+ TEST_CASE("MIP-bounds", "[highs_test_mip_solver]") {
+@@ -578,35 +727,6 @@
    highs.resetGlobalScheduler(true);
  }
  
@@ -44,7 +201,7 @@
  TEST_CASE("MIP-objective-target", "[highs_test_mip_solver]") {
    const double egout_optimal_objective = 568.1007;
    const double egout_objective_target = 610;
-@@ -649,46 +619,6 @@
+@@ -649,46 +769,6 @@
        highs.getInfo().objective_function_value;
    REQUIRE(objectiveOk(max_offset_optimal_objective, -offset_optimal_objective,
                        dev_run));
@@ -91,7 +248,7 @@
  
    highs.resetGlobalScheduler(true);
  }
-@@ -989,20 +919,6 @@
+@@ -989,20 +1069,6 @@
    solve(highs, kHighsOnString, require_model_status, optimal_objective);
  }
  
@@ -112,7 +269,7 @@
  TEST_CASE("issue-2290", "[highs_test_mip_solver]") {
    std::string filename =
        std::string(HIGHS_DIR) + "/check/instances/issue-2290.mps";
-@@ -1098,37 +1014,11 @@
+@@ -1098,37 +1164,11 @@
            HighsStatus::kOk);
    REQUIRE(h.setOptionValue(kMipLpSolverString, kIpmString) == HighsStatus::kOk);
  
@@ -152,7 +309,7 @@
            HighsStatus::kError);
  }
  
-@@ -1137,29 +1027,15 @@
+@@ -1137,29 +1177,15 @@
        std::string(HIGHS_DIR) + "/check/instances/flugpl.mps";
    Highs h;
    h.setOptionValue("output_flag", dev_run);
@@ -187,7 +344,7 @@
  }
  
  /*
-@@ -1417,7 +1293,6 @@
+@@ -1417,7 +1443,6 @@
      highs.setOptionValue("mip_rel_gap", 0);
      highs.setOptionValue("threads", 2);
      highs.setOptionValue("parallel", kHighsOnString);
