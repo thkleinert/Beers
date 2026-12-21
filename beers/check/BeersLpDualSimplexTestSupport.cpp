@@ -245,24 +245,29 @@ bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::ve
   for (int j = 0; j < md.num_col; ++j) {
     long double z = 0;
     double zabs = 0;
+    bool term = false;
     const LpIndex b0 = md.a_start[size_t(j)], b1 = md.a_start[size_t(j) + 1];
     for (LpIndex e = b0; e < b1; ++e) {
       const double wi = w[size_t(md.a_index[size_t(e)])];
+      term = term || (wi != 0 && md.a_value[size_t(e)] != 0);
       z += static_cast<long double>(wi) * md.a_value[size_t(e)];
       zabs += std::fabs(wi * md.a_value[size_t(e)]);
     }
     const double zd = double(z);
     // The error of zd: the long double sum, (terms + 2) 2^-64 sum |terms|,
-    // and its rounding to double, 2^-53 |zd|; tau is the rounding bound
-    // the engine's rule uses, 2 (nnz_j + 1) 2^-53 sum |terms|, above it.
-    const double zerr = double((b1 - b0 + 2) * kUl * zabs) + kU * std::fabs(zd);
+    // and its rounding to double, 2^-53 |zd|, plus 2^-1074 per term for
+    // the products of zabs and the rounding of zd below the normal range;
+    // tau is the rounding bound the engine's rule uses, 2 (nnz_j + 1)
+    // 2^-53 sum |terms|, above it.
+    const double zerr =
+        double((b1 - b0 + 2) * kUl * zabs) + kU * std::fabs(zd) + double(b1 - b0 + 2) * 0x1p-1074;
     const double tau = 2.0 * double(b1 - b0 + 1) * kU * zabs;
     auto exactSign = [&]() {
       std::vector<std::pair<double, double>> terms;
       for (LpIndex e = b0; e < b1; ++e) terms.push_back({w[size_t(md.a_index[size_t(e)])], md.a_value[size_t(e)]});
       return beers_test::exactDotSign(terms);
     };
-    if (zd == 0 && zabs == 0) continue;
+    if (!term) continue;
     const bool infLower = std::isinf(cl[size_t(j)]), infUpper = std::isinf(cu[size_t(j)]);
     if (zd == 0 || std::fabs(zd) <= zerr) {
       // The sign of z_j is not resolved by its evaluation.  With both
@@ -271,11 +276,17 @@ bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::ve
       // the lower bound): an exact zero adds nothing; a finite side is
       // charged, |z_j| <= |zd| + zerr times that bound loosened by relax;
       // an infinite side must vanish (within tau under the rounding skip;
-      // under the exact rule it fails, or is a label finding).
+      // under the exact rule it fails, or is a label finding).  A sign
+      // the exact evaluation cannot decide (a product outside its range)
+      // fails.
       if (infLower || infUpper) {
-        const int sign = exactSign();
-        if (sign == 0) continue;
-        const double side = sign > 0 ? cl[size_t(j)] : cu[size_t(j)];
+        const beers_test::DotSign sign = exactSign();
+        if (sign == beers_test::DotSign::kZero) continue;
+        if (sign == beers_test::DotSign::kUndetermined) {
+          if (why) *why = "col " + std::to_string(j) + " z=" + fmt(zd) + " of undetermined sign";
+          return false;
+        }
+        const double side = sign == beers_test::DotSign::kPositive ? cl[size_t(j)] : cu[size_t(j)];
         if (!std::isinf(side)) {
           err += (std::fabs(zd) + zerr) * (std::fabs(side) + relax);
           continue;
@@ -308,7 +319,7 @@ bool farkasCheck(const LpModel& md, const std::vector<double>& cl, const std::ve
       return false;
     }
     maxS += static_cast<long double>(wi) * b;
-    err += 2 * kU * std::fabs(wi * b);
+    err += 2 * kU * std::fabs(wi * b) + 0x1p-1074;
     maxAbs += std::fabs(wi * b);
     ++maxTerms;
     absSum += std::fabs(wi);

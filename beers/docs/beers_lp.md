@@ -2580,7 +2580,9 @@ with those entries within their rounding bound (a stricter demand). An
 entry whose sign the test's own evaluation leaves unresolved on a column
 with an infinite bound pairs with the side its exact sign names: an exact
 zero adds nothing, a finite side is charged with the entry's rounding
-bound, an infinite side counts as an entry on that side. A certified or
+bound, an infinite side counts as an entry on that side, and a sign the
+exact evaluation cannot decide (a product outside its range) fails the
+check. A certified or
 exact ray with a nonzero infinite-side entry within its rounding bound (a
 rounding-skip tolerance ray by `beers/lp/Decline.h`) is a label finding;
 every run, the fuzz mode included, must meet none; an Unbounded answer an improving ray (exactly, or at the

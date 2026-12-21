@@ -261,8 +261,9 @@ void testCheckers() {
       // accepted by the rounding skip (within its rounding bound).
       Dense A{m, 1, a};
       const LpModel md = toModel(A, {0}, {-inf}, {0}, rl, ru);
-      refuses(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, 1e-7, false),
-              "an unresolved entry whose exact sign names an infinite side (exact rule)");
+      for (const double relax : {0.0, 1e-7})
+        refuses(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, relax, false),
+                "an unresolved entry whose exact sign names an infinite side (exact rule)");
       bool mislabelled = false;
       check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, 1e-7, false,
                         &mislabelled) &&
@@ -270,6 +271,15 @@ void testCheckers() {
             "checkers: an unresolved entry whose exact sign names an infinite side is a label finding");
       check(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, 1e-7, true),
             "checkers: the rounding skip accepts an unresolved entry on an infinite side");
+    }
+    {
+      // A free column: the nonzero entry lies on an infinite side whatever
+      // its sign; refused under the exact rule.
+      Dense A{m, 1, a};
+      const LpModel md = toModel(A, {0}, {-inf}, {inf}, rl, ru);
+      for (const double relax : {0.0, 1e-7})
+        refuses(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, relax, false),
+                "a tiny nonzero entry on a free column (exact rule)");
     }
   }
   {
@@ -282,6 +292,32 @@ void testCheckers() {
                       &mislabelled) &&
               !mislabelled,
           "checkers: an exactly zero entry on infinite sides is skipped, no label finding");
+  }
+  {
+    // Feasible LPs (x = y = 1e160; x = 1e200) whose rays have an entry
+    // with a product below the range of the exact sign: x - y <= 0,
+    // -x + y <= 0, 1e-160 x >= 1, x, y >= 0, w = (1, 1, -1e-160): z_x =
+    // -1e-320 on the infinite upper side of x.  1e-200 x >= 1, x free, w =
+    // -1e-200: z_x = -1e-400, a product that underflows in double.  Both
+    // refused under every rule.
+    {
+      Dense A{3, 2, {1.0, -1.0, -1.0, 1.0, 1e-160, 0.0}};
+      const LpModel md = toModel(A, {0, 0}, {0, 0}, {inf, inf}, {-inf, -inf, 1}, {0, 0, inf});
+      const std::vector<double> w{1.0, 1.0, -1e-160};
+      for (const double relax : {0.0, 1e-7})
+        for (const bool skip : {false, true})
+          refuses(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, relax, skip),
+                  "a ray whose entry has a product below the exact sign's range");
+    }
+    {
+      Dense A{1, 1, {1e-200}};
+      const LpModel md = toModel(A, {0}, {-inf}, {inf}, {1}, {inf});
+      const std::vector<double> w{-1e-200};
+      for (const double relax : {0.0, 1e-7})
+        for (const bool skip : {false, true})
+          refuses(farkasCheck(md, md.col_lower, md.col_upper, md.row_lower, md.row_upper, w, nullptr, relax, skip),
+                  "a ray whose entry underflows in double");
+    }
   }
   // The part guard counts a solver-object solve on either simplex solver.
   for (const char* solver : {"highs", "beers-lp"}) {
