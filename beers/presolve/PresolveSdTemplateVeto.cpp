@@ -64,7 +64,7 @@ void Presolver::ensureSdTplVetoIndex() {
     // the template's stored boxes already prove the block derivable
     // (sdTemplateCoveredOnStoredBoxes).  An unprotected template is still
     // installed, and still reaches the root whenever presolve happens to
-    // leave it mappable (6 of the 45 such espresso templates got a root
+    // leave it mappable (6 of the 46 such espresso templates got a root
     // block that way).
     if (t.aggregate_root && !t.links.empty() &&
         sdTemplateCoveredOnStoredBoxes(t)) {
