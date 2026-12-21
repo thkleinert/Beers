@@ -1694,6 +1694,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- A MIP start that presolve maps to a different point is replaced by that
+  point's postsolve when the postsolve is feasible and the start is
+  infeasible or worse, so the reported solution and objective describe one
+  point; otherwise the start keeps its own objective (#705).
 - The dual-simplex test program's Farkas check decides the side of a ray
   entry whose sign its own evaluation leaves unresolved by the entry's exact
   sign: an entry on the finite side of a half-bounded column is charged

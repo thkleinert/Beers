@@ -997,26 +997,67 @@ void BranchAndBoundData::checkAddSolution() {
                    feasible ? "feasible" : "infeasible",
                    mipsolver.solution_objective_);
       // The supplied solution need not be the postsolve of the incumbent
-      // taken from it (HiGHS #3510), so the bounds use the
-      // objective of the incumbent in the current model, and the stored
-      // objective follows it.
-      const double previous_solution_objective = mipsolver.solution_objective_;
+      // taken from it: presolve may have fixed a column to a value the
+      // solution does not take, and the incumbent then postsolves to a
+      // different point with a different objective.  The stored solution
+      // and its objective must describe one point, and the bounds must
+      // come from a feasible point.  When the objectives differ, the
+      // postsolved incumbent replaces the supplied solution if it is
+      // feasible and the supplied solution is infeasible or worse;
+      // otherwise the supplied solution stays with its own objective.
       const double incumbent_objective =
           double(mipsolver.model_->objectiveCDoubleValue(incumbent));
-      mipsolver.solution_objective_ =
+      const double reduced_solution_objective =
           int(mipsolver.orig_model_->sense_) * incumbent_objective;
-      solobj = incumbent_objective - mipsolver.model_->offset_;
-      if (std::fabs(mipsolver.solution_objective_ -
-                    previous_solution_objective) /
-              (1 + std::fabs(previous_solution_objective)) >
-          mipsolver.options_mip_->mip_feasibility_tolerance)
+      if (std::fabs(reduced_solution_objective -
+                    mipsolver.solution_objective_) /
+              (1 + std::fabs(mipsolver.solution_objective_)) <=
+          mipsolver.options_mip_->mip_feasibility_tolerance) {
+        mipsolver.solution_objective_ = reduced_solution_objective;
+        solobj = incumbent_objective - mipsolver.model_->offset_;
+      } else {
+        HighsSolution postsolved;
+        postsolved.col_value = incumbent;
+        postsolved.value_valid = true;
+        postSolveStack.undoPrimal(*mipsolver.options_mip_, postsolved);
+        calculateRowValuesQuad(*mipsolver.orig_model_, postsolved);
+        double bound_violation = 0;
+        double row_violation = 0;
+        double integrality_violation = 0;
+        double complementarity_violation = 0;
+        HighsCDouble postsolved_objective = 0;
+        const bool postsolved_feasible = mipsolver.solutionFeasible(
+            mipsolver.orig_model_, postsolved.col_value,
+            &postsolved.row_value, bound_violation, row_violation,
+            integrality_violation, complementarity_violation,
+            postsolved_objective);
+        // The postsolved point replaces the start only where it is feasible
+        // and, against a feasible start, better.
+        const bool replace =
+            postsolved_feasible &&
+            (!feasible ||
+             double(postsolved_objective) * int(mipsolver.orig_model_->sense_) <
+                 mipsolver.solution_objective_ *
+                     int(mipsolver.orig_model_->sense_));
+        if (replace) {
+          mipsolver.solution_ = std::move(postsolved.col_value);
+          mipsolver.solution_objective_ = double(postsolved_objective);
+          mipsolver.bound_violation_ = bound_violation;
+          mipsolver.row_violation_ = row_violation;
+          mipsolver.integrality_violation_ = integrality_violation;
+          mipsolver.complementarity_violation_ = complementarity_violation;
+          feasible = true;
+        }
         highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-                     "MIP start solution is %s%s: objective value is %.12g\n",
-                     feasible ? "feasible" : "infeasible",
-                     postSolveStack.numReductions() > 0
-                         ? " in the reduced space"
-                         : "",
-                     mipsolver.solution_objective_);
+                     "MIP start solution postsolved from the reduced space is "
+                     "%s, objective value is %.12g%s\n",
+                     postsolved_feasible ? "feasible" : "infeasible",
+                     double(postsolved_objective),
+                     replace ? "; it replaces the start" : "");
+        solobj = mipsolver.solution_objective_ *
+                     int(mipsolver.orig_model_->sense_) -
+                 mipsolver.model_->offset_;
+      }
     }
     if (feasible && solobj < upper_bound) {
       double prev_upper_bound = upper_bound;
