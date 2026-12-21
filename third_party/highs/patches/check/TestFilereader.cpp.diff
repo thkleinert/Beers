@@ -109,14 +109,16 @@
  }
  
  /*
-@@ -438,8 +394,28 @@
+@@ -438,8 +394,34 @@
        std::string(HIGHS_DIR) + "/check/instances/warnings.mps";
    Highs h;
    h.setOptionValue("output_flag", dev_run);
-+  // Its entries of the undefined rows R11 to R15 are errors
++  // Its entries of the undefined rows R11 to R15 and its bound on the
++  // undefined column C10 are errors
    HighsStatus return_status = h.readModel(model_file);
 +  REQUIRE(return_status == HighsStatus::kError);
-+  // With those entries on the rows R1 to R5 the file gives warnings only
++  // With those entries on the rows R1 to R5 and without the bound on C10 the
++  // file gives warnings only
 +  std::ifstream in(model_file);
 +  std::stringstream text;
 +  text << in.rdbuf();
@@ -127,6 +129,10 @@
 +         pos = defined.find(row, pos))
 +      defined.replace(pos, 3, to);
 +  }
++  const size_t c10 = defined.find("C10");
++  REQUIRE(c10 != std::string::npos);
++  const size_t line_start = defined.rfind('\n', c10) + 1;
++  defined.erase(line_start, defined.find('\n', c10) + 1 - line_start);
 +  const std::string defined_file = "mps-warnings-defined-rows.mps";
 +  {
 +    std::ofstream out(defined_file);
@@ -138,7 +144,7 @@
  }
  
  TEST_CASE("mps-silly-names", "[highs_filereader]") {
-@@ -486,8 +462,8 @@
+@@ -486,8 +468,8 @@
    std::vector<double> value = {2, 3};
    REQUIRE(h.addRow(5, inf, 2, index.data(), value.data()) == HighsStatus::kOk);
    h.run();
@@ -149,7 +155,7 @@
    REQUIRE(h.writeModel("") == HighsStatus::kOk);
  
    lp.row_names_[1] = "Row 1";
-@@ -611,30 +587,3 @@
+@@ -611,30 +593,3 @@
      printf("Added %d rows together     in %.2gs\n", int(lp.num_row_), tt);
    }
  }
