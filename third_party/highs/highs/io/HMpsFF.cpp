@@ -1064,8 +1064,6 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
   };
 
   auto addRhs = [this](double val, HighsInt rowidx) {
-    // A free row has no right-hand side
-    if (rowidx == -2) return;
     if (rowidx > -1) {
       if (row_type[rowidx] == Boundtype::kEq ||
           row_type[rowidx] == Boundtype::kLe) {
@@ -1094,6 +1092,26 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
   bool skip;
   size_t num_ignored_duplicate_rhs = 0;
   size_t report_ignored_duplicate_rhs_frequency = 1;
+  size_t num_ignored_free_row_rhs = 0;
+  size_t report_ignored_free_row_rhs_frequency = 1;
+  // Adds the right-hand side value of the row rowidx called name; a free
+  // row has none, and its value is ignored with a warning
+  auto addRowRhs = [&](double value, HighsInt rowidx,
+                       const std::string& name) {
+    if (rowidx != -2) {
+      addRhs(value, rowidx);
+      return;
+    }
+    num_ignored_free_row_rhs++;
+    if (num_ignored_free_row_rhs % report_ignored_free_row_rhs_frequency ==
+        0) {
+      highsLogUser(log_options, HighsLogType::kWarning,
+                   "MPS file line %d, RHS section: right-hand side %g of the "
+                   "free row \"%s\" ignored\n",
+                   int(line_number_), value, name.c_str());
+      report_ignored_free_row_rhs_frequency *= 2;
+    }
+  };
   while (getMpsLine(file, strline, skip)) {
     if (skip) continue;
     if (timeout()) return HMpsFF::Parsekey::kTimeout;
@@ -1105,12 +1123,15 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
 
     // start of new section?
     if (key != Parsekey::kNone && key != Parsekey::kRhs) {
-      const bool section_warning = num_ignored_duplicate_rhs > 0;
+      const bool section_warning =
+          num_ignored_duplicate_rhs > 0 || num_ignored_free_row_rhs > 0;
       warning_issued_ = warning_issued_ || section_warning;
       if (section_warning)
         highsLogUser(log_options, HighsLogType::kWarning,
-                     "RHS section: ignored %d duplicate values\n",
-                     int(num_ignored_duplicate_rhs));
+                     "RHS section: ignored %d duplicate values and %d "
+                     "right-hand sides of free rows\n",
+                     int(num_ignored_duplicate_rhs),
+                     int(num_ignored_free_row_rhs));
       highsLogDev(log_options, HighsLogType::kInfo,
                   "readMPS: Read RHS     OK\n");
       return key;
@@ -1187,7 +1208,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
                        int(line_number_), word.c_str());
           return HMpsFF::Parsekey::kFail;
         }
-        addRhs(value, rowidx);
+        addRowRhs(value, rowidx, marker);
       }
     }
 
@@ -1240,7 +1261,7 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
                        int(line_number_), word.c_str());
           return HMpsFF::Parsekey::kFail;
         }
-        addRhs(value, rowidx);
+        addRowRhs(value, rowidx, marker);
       }
     }
   }
@@ -1603,7 +1624,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
       warning_issued_ = warning_issued_ || section_warning;
       if (section_warning)
         highsLogUser(log_options, HighsLogType::kWarning,
-                     "RANGES section: ignored %d entries of free rows and %d "
+                     "RANGES section: ignored %d entries of N rows and %d "
                      "duplicate values\n",
                      int(num_ignored_row_name),
                      int(num_ignored_duplicate_range));
