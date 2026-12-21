@@ -249,6 +249,13 @@ class HMpsFF {
   void undefinedRow(const HighsLogOptions& log_options, const char* section,
                     const std::string& row_name, const std::string& word,
                     const std::string& strline) const;
+  // The error message of a bound on col_name, which is not a column of the
+  // COLUMNS section, on the line strline whose column name ends at end:
+  // that the column is not defined, and that a name contains a space too if
+  // the word after the column name is not a number or more words follow
+  void undefinedColumn(const HighsLogOptions& log_options,
+                       const std::string& col_name, const std::string& strline,
+                       const size_t end) const;
   // Whether strline has text after end, the end of the line's last field;
   // true, after an error message naming the line and the text and saying
   // that a name contains a space

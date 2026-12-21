@@ -1291,8 +1291,6 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
   size_t report_ignored_duplicate_bound_frequency = 1;
   size_t num_fractional_integer_bound = 0;
   size_t report_fractional_integer_bound_frequency = 1;
-  size_t num_undefined_bound_col = 0;
-  size_t report_undefined_bound_col_frequency = 1;
   while (getMpsLine(file, strline, skip)) {
     if (skip) continue;
     if (timeout()) return HMpsFF::Parsekey::kTimeout;
@@ -1340,17 +1338,14 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
             "Number of SC entries in BOUNDS section is %" HIGHSINT_FORMAT "\n",
             num_sc);
       const bool section_warning = num_ignored_duplicate_bound > 0 ||
-                                   num_fractional_integer_bound > 0 ||
-                                   num_undefined_bound_col > 0;
+                                   num_fractional_integer_bound > 0;
       warning_issued_ = warning_issued_ || section_warning;
       if (section_warning)
         highsLogUser(log_options, HighsLogType::kWarning,
                      "BOUNDS section: ignored %d duplicate values and %d "
-                     "fractional integer bounds; added %d columns not "
-                     "defined in COLUMNS\n",
+                     "fractional integer bounds\n",
                      int(num_ignored_duplicate_bound),
-                     int(num_fractional_integer_bound),
-                     int(num_undefined_bound_col));
+                     int(num_fractional_integer_bound));
       highsLogDev(log_options, HighsLogType::kInfo,
                   "readMPS: Read BOUNDS  OK\n");
       return key;
@@ -1437,6 +1432,13 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
 
     // BOUNDS: get column index from name, without adding new column
     // if not existing yet
+    // A bound names a column of the COLUMNS section
+    const HighsInt colidx = getColIdx(marker, false);
+    if (colidx < 0) {
+      undefinedColumn(log_options, marker, strline, end_marker);
+      return HMpsFF::Parsekey::kFail;
+    }
+
     // MI, PL, BV and FR take no value: a number after the column name is
     // ignored, and the column name or that number is the last field
     if (is_defaultbound) {
@@ -1451,24 +1453,6 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
       if (textAfterLastField(log_options, "BOUNDS", strline,
                              ignored_number ? end_value : end_marker))
         return HMpsFF::Parsekey::kFail;
-    }
-
-    HighsInt colidx = getColIdx(marker, false);
-    if (colidx < 0) {
-      num_undefined_bound_col++;
-      if (num_undefined_bound_col % report_undefined_bound_col_frequency ==
-          0) {
-        highsLogUser(log_options, HighsLogType::kWarning,
-                     "MPS file line %d, BOUNDS section: column \"%s\" is "
-                     "not defined in COLUMNS: added as a new column\n",
-                     int(line_number_), marker.c_str());
-        report_undefined_bound_col_frequency *= 2;
-      }
-      // add new column if did not exist yet
-      colidx = getColIdx(marker, true);
-      assert(colidx == num_col - 1);
-      has_lower.push_back(false);
-      has_upper.push_back(false);
     }
 
     // Determine whether this entry yields a duplicate bound
@@ -2117,6 +2101,35 @@ void HMpsFF::undefinedRow(const HighsLogOptions& log_options,
                  "contained a space. %s\n",
                  int(line_number_), section, row_name.c_str(), num_words,
                  kNoSpaceInNames);
+}
+
+void HMpsFF::undefinedColumn(const HighsLogOptions& log_options,
+                             const std::string& col_name,
+                             const std::string& strline,
+                             const size_t end) const {
+  // A name with a space leaves a word after the column name that is not a
+  // number, or more than one word
+  std::string line = strline;
+  size_t end_word;
+  const std::string word = first_word(line, end, end_word);
+  double value;
+  const bool spaced =
+      (!word.empty() &&
+       !classicStrictNumber(
+           word.data(), word.size(),
+           kClassicNumberFortranExponent | kClassicNumberInfinity, value)) ||
+      !is_end(line, end_word);
+  if (spaced)
+    highsLogUser(log_options, HighsLogType::kError,
+                 "MPS file line %d, BOUNDS section: column \"%s\" is not "
+                 "defined in the COLUMNS section, as if a name contained a "
+                 "space. %s\n",
+                 int(line_number_), col_name.c_str(), kNoSpaceInNames);
+  else
+    highsLogUser(log_options, HighsLogType::kError,
+                 "MPS file line %d, BOUNDS section: column \"%s\" is not "
+                 "defined in the COLUMNS section\n",
+                 int(line_number_), col_name.c_str());
 }
 
 bool HMpsFF::textAfterLastField(const HighsLogOptions& log_options,
