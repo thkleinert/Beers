@@ -248,10 +248,6 @@ const string kSimplexString = "simplex";
 const string kIpmString = "ipm";
 const string kIpxString = "ipx";
 
-const HighsInt kKeepNRowsDeleteRows = -1;
-const HighsInt kKeepNRowsDeleteEntries = 0;
-const HighsInt kKeepNRowsKeepRows = 1;
-
 // Strings for command line options
 const string kModelFileString = "model_file";
 const string kPresolveString = "presolve";
@@ -338,9 +334,7 @@ struct BeersOptionsStruct : public beers::util::FeatureControlFields {
   bool allow_unbounded_or_infeasible;
   bool use_implied_bounds_from_presolve;
   bool lp_presolve_requires_basis_postsolve;
-  bool mps_parser_type_free;
   bool use_warm_start;
-  HighsInt keep_n_rows;
   HighsInt cost_scale_factor;
   HighsInt allowed_matrix_scale_factor;
   HighsInt allowed_cost_scale_factor;
@@ -475,9 +469,7 @@ struct BeersOptionsStruct : public beers::util::FeatureControlFields {
         allow_unbounded_or_infeasible(false),
         use_implied_bounds_from_presolve(false),
         lp_presolve_requires_basis_postsolve(false),
-        mps_parser_type_free(false),
         use_warm_start(true),
-        keep_n_rows(kKeepNRowsDeleteRows),
         cost_scale_factor(0),
         allowed_matrix_scale_factor(0),
         allowed_cost_scale_factor(0),
@@ -1121,11 +1113,6 @@ class BeersOptions : public BeersOptionsStruct {
         "Prevents LP presolve steps for which postsolve cannot maintain a "
         "basis",
         advanced, &lp_presolve_requires_basis_postsolve, true);
-    records.push_back(record_bool);
-
-    record_bool = new OptionRecordBool("mps_parser_type_free",
-                                       "Use the free format MPS file reader",
-                                       advanced, &mps_parser_type_free, true);
     records.push_back(record_bool);
 
     record_bool = new OptionRecordBool("use_warm_start",

@@ -39,7 +39,6 @@ enum class FreeFormatParserReturnCode {
   kSuccess,
   kParserError,
   kFileNotFound,
-  kFixedFormat,
   kTimeout,
 };
 
@@ -159,7 +158,6 @@ class HMpsFF {
     kEnd,
     kFail,
     kComment,
-    kFixedFormat,
     kTimeout
   };
 
@@ -244,6 +242,29 @@ class HMpsFF {
   // finite, if the number is infinite
   bool getValue(const HighsLogOptions& log_options, const std::string& word,
                 const char* section, const bool finite, double& value) const;
+  // The error message of an entry of section whose row_name is not a row
+  // of the model, on the line strline: that the row is not defined; that a
+  // name contains a space too if word, its value field, is not a number or
+  // the line has more or fewer words than the section's lines
+  void undefinedRow(const HighsLogOptions& log_options, const char* section,
+                    const std::string& row_name, const std::string& word,
+                    const std::string& strline) const;
+  // The error message of a bound on col_name, which is not a column of the
+  // COLUMNS section, on the line strline whose column name ends at end:
+  // that the column is not defined, and that a name contains a space too if
+  // the word after the column name is not a number or more words follow
+  void undefinedColumn(const HighsLogOptions& log_options,
+                       const std::string& col_name, const std::string& strline,
+                       const size_t end) const;
+  // Whether strline has text after end, the end of the line's last field;
+  // true, after an error message naming the line and the text and saying
+  // that a name contains a space
+  bool textAfterLastField(const HighsLogOptions& log_options,
+                          const char* section, std::string& strline,
+                          const size_t end) const;
+  // The error message of a COLUMNS entry with no value after row_name
+  void noColumnValue(const HighsLogOptions& log_options,
+                     const std::string& row_name) const;
 };
 
 }  // namespace free_format_parser

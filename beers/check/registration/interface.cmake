@@ -189,7 +189,7 @@ beers_test(NAME beers_unit_option_text_comma_locale
   SKIP_RETURN_CODE 77)
 
 # The numbers of model, solution and auxiliary files are read and written in
-# the classic locale: the free and fixed MPS readers, the LP reader, the
+# the classic locale: the MPS reader, the LP reader, the
 # solution file reader, the auxiliary file parser and the MPS, LP and
 # solution writers, under a comma-decimal C locale too (skipped when none
 # is installed; CI generates de_DE.UTF-8).
@@ -205,6 +205,14 @@ beers_test(NAME beers_unit_file_locale_comma_locale
 beers_test_executable(beers-test-file-numbers TestFileNumbers.cpp)
 beers_test(NAME beers_unit_file_numbers COMMAND beers-test-file-numbers
   TIMEOUT 120)
+
+# The MPS reader: LI, UI and BV bounds, a file without an RHS section, an
+# integer column without bounds, long names and the fixed column layout read
+# as they spell; a name with a space is an error naming the line and the
+# text, with the advice to replace the blanks; the entry of an undefined row
+# is ignored with a warning, whatever the spacing of its line.
+beers_test_executable(beers-test-mps-reader TestMpsReader.cpp)
+beers_test(NAME beers_unit_mps_reader COMMAND beers-test-mps-reader)
 
 # The feature controls (beers/util/feature_controls.h,
 # beers/lp_data/FeatureControlTable.h): option records
@@ -357,18 +365,15 @@ add_beers_aux_reject(mps_decimal_comma
 # The same in a gzipped MPS file: the message names the file given.
 add_beers_aux_reject(mps_gz_decimal_comma
                    "MPS file line 10, COLUMNS section: cannot convert \"-1,0\" to a number; Parser error reading [^ ]*malformed/mps_gz_decimal_comma.mps.gz")
-# A file whose names contain spaces is read by the fixed-format reader,
-# with values longer than field 4 as the solver's MPS writer prints them.
-beers_check_command_test(NAME beers_fixed_format_names
-  EXPECT_EXIT 0 REQUIRE "Optimal"
-  COMMAND $<TARGET_FILE:beers>
-          -i "${BEERS_INSTANCE_ROOT}/synthetic/synth_fixed_names" -t 5)
-# The same with a blank line before COLUMNS: the fixed reader skips it (the
-# time-out fails the test should the reader loop on it).
-beers_check_command_test(NAME beers_fixed_format_blank_line
-  EXPECT_EXIT 0 REQUIRE "Optimal" TIMEOUT 60
-  COMMAND $<TARGET_FILE:beers>
-          -i "${BEERS_INSTANCE_ROOT}/synthetic/synth_fixed_names_blank" -t 5)
+# A name with a space in the MPS file of an instance: the reader's error
+# names the line and the text after the row name, and says how to convert
+# the file.
+add_beers_aux_reject(mps_spaced_names
+                   "MPS file line 4, ROWS section: text \"1\" after the row name \"c\"\\. MPS names cannot contain spaces: replace the blanks in the names \\(for example with \"_\"\\) in the MPS file and, for a bilevel instance, in the \\.aux file")
+# A follower row name with a space in the .aux file: the name is not found,
+# with the advice to replace the blanks.
+add_beers_aux_reject(aux_spaced_constraint
+                   "Lower-level constraint name not found in instance: RF 2; names cannot contain spaces: replace the blanks \\(for example with \"_\"\\) in the MPS and the \\.aux file")
 add_beers_aux_reject(mps_trailing_text
                    "MPS file line 14, RHS section: cannot convert \"100.0abc\" to a number")
 # A quadratic objective (synth_deadrow with a QUADOBJ, QMATRIX or

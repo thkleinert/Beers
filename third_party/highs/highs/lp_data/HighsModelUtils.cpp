@@ -276,24 +276,6 @@ bool replaceSpacesByUnderscores(std::string& name) {
   return found_space;
 }
 
-bool hasNamesWithSpaces(const HighsLogOptions& log_options, const HighsLp& lp) {
-  if (hasNamesWithSpaces(log_options, true, lp.col_names_)) return true;
-  return hasNamesWithSpaces(log_options, false, lp.row_names_);
-}
-
-bool hasNamesWithSpaces(const HighsLogOptions& log_options, const bool col,
-                        const std::vector<std::string>& names) {
-  HighsInt num_names_with_spaces = 0;
-  HighsInt num_name = names.size();
-  for (HighsInt ix = 0; ix < num_name; ix++)
-    if (names[ix].find(" ") != std::string::npos) num_names_with_spaces++;
-  if (num_names_with_spaces)
-    highsLogDev(log_options, HighsLogType::kInfo,
-                "There are %d %s names with spaces\n",
-                HighsInt(num_names_with_spaces), col ? "column" : "row");
-  return num_names_with_spaces > 0;
-}
-
 bool hasIllegalNameForLpFile(const std::vector<std::string>& names) {
   HighsInt num_name = names.size();
   for (HighsInt ix = 0; ix < num_name; ix++) {
@@ -306,10 +288,6 @@ bool hasIllegalNameForLpFile(const std::vector<std::string>& names) {
       return true;
   }
   return false;
-}
-
-HighsInt maxNameLength(const HighsLp& lp) {
-  return std::max(maxNameLength(lp.col_names_), maxNameLength(lp.row_names_));
 }
 
 HighsInt maxNameLength(const std::vector<std::string>& names) {

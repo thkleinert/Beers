@@ -134,7 +134,7 @@ AUXFileParser::parse_aux_file(const std::string& filename,
 		    in_vars = false;
 		    continue;
 		  }
-		// line is "var_name coeff" (name may contain spaces; coeff is last token)
+		// line is "var_name coeff": a name contains no space
 		std::istringstream iss(line);
 		std::string token;
 		std::vector<std::string> tokens;
@@ -143,18 +143,18 @@ AUXFileParser::parse_aux_file(const std::string& filename,
 		if (tokens.size() < 2)
 		  {
 		    std::string e_where("AUX_FILE_PARSER");
-		    std::string e_msg("Variable line must contain name and objective coefficient.");
+		    std::string e_msg("Variable line \"" + line + "\" has no objective coefficient.");
+		    throw beers::util::DefaultException(e_where, e_msg);
+		  }
+		if (tokens.size() > 2)
+		  {
+		    std::string e_where("AUX_FILE_PARSER");
+		    std::string e_msg("Variable line \"" + line + "\" has more than a name and an objective coefficient; names cannot contain spaces.");
 		    throw beers::util::DefaultException(e_where, e_msg);
 		  }
 		const Real coeff =
-		  parse_real(tokens.back(), "objective coefficient in variable line");
-		tokens.pop_back();
-		std::string var_name;
-		for (size_t i = 0; i < tokens.size(); ++i)
-		  {
-		    if (i > 0) var_name += ' ';
-		    var_name += tokens[i];
-		  }
+		  parse_real(tokens[1], "objective coefficient in variable line");
+		const std::string& var_name = tokens[0];
 		ll_var_names.push_back(var_name);
 		LO.push_back(coeff);
 		continue;

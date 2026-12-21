@@ -1018,7 +1018,6 @@ records, as the one above; `mip_debug_solution_file`, a record of builds with
 | `solve_relaxation` | bool | `false` | -- | Whether the solver solves the relaxation of the integer parts of a model. |
 | `allow_unbounded_or_infeasible` | bool | `false` | -- | Whether a solve may end with the status "unbounded or infeasible" without deciding which. |
 | `lp_presolve_requires_basis_postsolve` | bool | `true` | -- | Whether LP presolve skips the reductions after which postsolve cannot restore a basis. |
-| `mps_parser_type_free` | bool | `true` | -- | Whether MPS files are read in free format. |
 | `use_warm_start` | bool | `true` | -- | Whether a solve starts from a warm start when one is available. |
 | `allowed_matrix_scale_factor` | integer | `20` | [0, 30] | The largest power-of-two factor the scaling of the constraint matrix may use. |
 | `primal_simplex_bound_perturbation_multiplier` | double | `1` | [0, inf] | The scale of the primal simplex's bound perturbation, 0 meaning none. |

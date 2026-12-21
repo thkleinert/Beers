@@ -1,6 +1,150 @@
 --- a/check/TestFilereader.cpp
 +++ b/check/TestFilereader.cpp
-@@ -486,8 +486,8 @@
+@@ -1,4 +1,6 @@
+ #include <cstdio>
++#include <fstream>
++#include <sstream>
+ 
+ #include "HCheckConfig.h"
+ #include "Highs.h"
+@@ -147,58 +149,27 @@
+   highs.resetGlobalScheduler(true);
+ }
+ 
+-void freeFixedModelTest(const std::string model_name) {
+-  std::string filename;
+-  filename = std::string(HIGHS_DIR) + "/check/instances/" + model_name + ".mps";
+-
+-  Highs highs;
+-  highs.setOptionValue("output_flag", dev_run);
+-  REQUIRE(highs.readModel(filename) == HighsStatus::kOk);
+-
+-  HighsModel model_free = highs.getModel();
+-
+-  REQUIRE(highs.setOptionValue("mps_parser_type_free", false) ==
+-          HighsStatus::kOk);
+-
+-  REQUIRE(highs.readModel(filename) == HighsStatus::kWarning);
+-
+-  HighsModel model_fixed = highs.getModel();
+-
+-  bool are_the_same = model_free == model_fixed;
+-  REQUIRE(are_the_same);
+-}
+-
+-TEST_CASE("filereader-free-format-parser-qp", "[highs_filereader]") {
+-  freeFixedModelTest("qjh");
+-  freeFixedModelTest("qjh_quadobj");
+-  // This test can't be used since fixed format reader can't handle
+-  // QMATRIX section
+-  //
+-  //  freeFixedModelTest("qjh_qmatrix");
+-}
+-
+-TEST_CASE("filereader-free-format-parser-lp", "[highs_filereader]") {
+-  std::string filename;
+-  filename = std::string(HIGHS_DIR) + "/check/instances/adlittle.mps";
+-  HighsStatus status;
+-
+-  Highs highs;
+-  if (!dev_run) highs.setOptionValue("output_flag", false);
+-  status = highs.readModel(filename);
+-  REQUIRE(status == HighsStatus::kOk);
+-
+-  HighsLp lp_free = highs.getLp();
+-
+-  status = highs.setOptionValue("mps_parser_type_free", false);
+-  REQUIRE(status == HighsStatus::kOk);
+-
+-  status = highs.readModel(filename);
+-  REQUIRE(status == HighsStatus::kOk);
+-
+-  HighsLp lp_fixed = highs.getLp();
+-
+-  bool are_the_same = lp_free == lp_fixed;
+-  REQUIRE(are_the_same);
++TEST_CASE("filereader-read-mps-qp", "[highs_filereader]") {
++  // The QSECTION and the QUADOBJ form of the same model
++  HighsModel model[2];
++  const std::string name[2] = {"qjh", "qjh_quadobj"};
++  for (HighsInt k = 0; k < 2; k++) {
++    const std::string filename =
++        std::string(HIGHS_DIR) + "/check/instances/" + name[k] + ".mps";
++    Highs highs;
++    highs.setOptionValue("output_flag", dev_run);
++    REQUIRE(highs.readModel(filename) == HighsStatus::kOk);
++    model[k] = highs.getModel();
++    const HighsLp& lp = model[k].lp_;
++    REQUIRE(lp.num_col_ == 3);
++    REQUIRE(lp.num_row_ == 1);
++    REQUIRE(lp.col_cost_ == std::vector<double>({0, -1, -3}));
++    REQUIRE(lp.row_upper_ == std::vector<double>({2}));
++    REQUIRE(model[k].hessian_.dim_ == 3);
++    REQUIRE(model[k].hessian_.numNz() == 4);
++  }
++  model[1].lp_.model_name_ = model[0].lp_.model_name_;
++  REQUIRE(model[0] == model[1]);
+ }
+ 
+ // No commas in test case name.
+@@ -268,21 +239,6 @@
+ 
+   REQUIRE((int)lp_free.integrality_.size() == lp_free.num_col_);
+   REQUIRE(lp_free.integrality_ == kIntegers);
+-
+-  // Read mps with fixed format parser.
+-  status = highs.setOptionValue("mps_parser_type_free", false);
+-  REQUIRE(status == HighsStatus::kOk);
+-
+-  status = highs.readModel(filename);
+-  REQUIRE(status == HighsStatus::kOk);
+-
+-  HighsLp lp_fixed = highs.getLp();
+-
+-  REQUIRE((int)lp_fixed.integrality_.size() == lp_fixed.num_col_);
+-  REQUIRE(lp_fixed.integrality_ == kIntegers);
+-
+-  bool are_the_same = lp_free == lp_fixed;
+-  REQUIRE(are_the_same);
+ }
+ 
+ /*
+@@ -438,8 +394,34 @@
+       std::string(HIGHS_DIR) + "/check/instances/warnings.mps";
+   Highs h;
+   h.setOptionValue("output_flag", dev_run);
++  // Its entries of the undefined rows R11 to R15 and its bound on the
++  // undefined column C10 are errors
+   HighsStatus return_status = h.readModel(model_file);
++  REQUIRE(return_status == HighsStatus::kError);
++  // With those entries on the rows R1 to R5 and without the bound on C10 the
++  // file gives warnings only
++  std::ifstream in(model_file);
++  std::stringstream text;
++  text << in.rdbuf();
++  std::string defined = text.str();
++  for (const char* row : {"R11", "R12", "R13", "R14", "R15"}) {
++    const std::string to = std::string("R") + row[2] + " ";
++    for (size_t pos = defined.find(row); pos != std::string::npos;
++         pos = defined.find(row, pos))
++      defined.replace(pos, 3, to);
++  }
++  const size_t c10 = defined.find("C10");
++  REQUIRE(c10 != std::string::npos);
++  const size_t line_start = defined.rfind('\n', c10) + 1;
++  defined.erase(line_start, defined.find('\n', c10) + 1 - line_start);
++  const std::string defined_file = "mps-warnings-defined-rows.mps";
++  {
++    std::ofstream out(defined_file);
++    out << defined;
++  }
++  return_status = h.readModel(defined_file);
+   REQUIRE(return_status == HighsStatus::kWarning);
++  std::remove(defined_file.c_str());
+ }
+ 
+ TEST_CASE("mps-silly-names", "[highs_filereader]") {
+@@ -486,8 +468,8 @@
    std::vector<double> value = {2, 3};
    REQUIRE(h.addRow(5, inf, 2, index.data(), value.data()) == HighsStatus::kOk);
    h.run();
@@ -11,7 +155,7 @@
    REQUIRE(h.writeModel("") == HighsStatus::kOk);
  
    lp.row_names_[1] = "Row 1";
-@@ -611,30 +611,3 @@
+@@ -611,30 +593,3 @@
      printf("Added %d rows together     in %.2gs\n", int(lp.num_row_), tt);
    }
  }

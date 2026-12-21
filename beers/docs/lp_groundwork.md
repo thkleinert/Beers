@@ -80,15 +80,84 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   line, the section and the word.  A cost, matrix or quadratic coefficient is finite: `inf`
   and a number beyond the range of double are refused there and are numbers of the
   right-hand side, the ranges and the bounds only; the objective row's right-hand side is
-  the objective constant and must be finite.  The free reader does not check a word it
-  does not read (the entry of an undefined row, the value field of an MI, PL, FR or BV
-  bound) and warns about the ignored entries.  The fixed-format MPS reader, the LP reader,
-  the solution file reader and the `.aux` parser read their numbers through the same
-  grammar.  The fixed reader takes a value that reaches the column of field 5 as the line's
-  one value, checks every value field it finds, needs a value in field 4 except for an FR,
-  MI, PL or BV bound, refuses text in the columns between the fields (13-14, 23-24, 48-49),
-  a tab and a line longer than 127 characters, and skips blank lines.
+  the objective constant and must be finite.  The optional value of an MI, PL, BV or FR
+  bound is read as a number and ignored.  The LP reader, the solution file reader and the
+  `.aux` parser read their numbers through the same grammar.
+- One reader reads every MPS file: the free-format reader, which also reads a file in the
+  fixed column layout whose names contain no space.  A line is a list of words separated by
+  blanks or tabs; `$` is a character of a name, and no section has in-line comments.  The
+  lines each section reads (`[ ]` optional):
 
+  | Section | Line |
+  |---|---|
+  | ROWS | `type row`, type `N`, `L`, `G` or `E`; the first `N` row is the objective, the others are free rows whose entries are ignored |
+  | COLUMNS | `column row value [row value]`, or `marker 'MARKER' 'INTORG'` / `'INTEND'` |
+  | RHS | `[set] row value [row value]`; on the objective row the value is the negated objective constant; on a free N row it is ignored with a warning naming the line |
+  | RANGES | `set row value [row value]`; a range on an N row is ignored with a warning |
+  | BOUNDS | `type [set] column value` for `UP`, `LO`, `FX`, `LI`, `UI`, `SI` and `SC`; `type [set] column [value]` for `MI`, `PL`, `BV` and `FR`, whose value is ignored; the column is one of the COLUMNS section |
+
+  An RHS line has no set name when its first word is a row of the model, a BOUNDS line none
+  when the word after the type is a column.  What breaks these lines is an error naming
+  the line:
+
+  | Section | Error | Error with the advice on spaces | Warning |
+  |---|---|---|---|
+  | ROWS | -- | text after the row name | -- |
+  | COLUMNS | a row that ROWS does not define | text after the last field; an undefined row followed by a word that is not a number, or on a line of other than 3 or 5 words; no value after a row name; a value that does not start like a number | -- |
+  | RHS | a row that ROWS does not define | text after the last field; an undefined row followed by a word that is not a number, or on a line of other than 2 to 5 words | a right-hand side of a free N row: ignored |
+  | RANGES | a row that ROWS does not define | text after the last field; an undefined row followed by a word that is not a number, or on a line of other than 3 or 5 words | a range on an N row: ignored |
+  | BOUNDS | a column that COLUMNS does not define | text after the last field (a word that is not a number after an `MI`, `PL`, `BV` or `FR` column); an undefined column followed by a word that is not a number, or by more than one word | -- |
+
+  A row name with a space ends in the ROWS error, and a column, RHS, RANGES or bound set
+  name with one space mostly in an error of its section: its line has one word too many.
+  Two cases read wrongly without a message:
+
+  - a name with two or more spaces whose words are row names and numbers of the model (a
+    column `X 1 2` on a line `X 1 2 R 3.0` of a model with rows `1` and `R`);
+  - an `MI`, `PL`, `BV` or `FR` bound on a column with one space whose second word is a
+    number, when a column named by the first word exists (`FR BND Y 2`, meant for a column
+    `Y 2`, sets the column `Y` free: the `2` reads as the ignored value).  Such a column
+    can only appear in BOUNDS, since COLUMNS refuses its name; without a column `Y` the line
+    is the error of an undefined column.
+
+  A warning in any section makes the read a warning.  QUADOBJ, QMATRIX, QSECTION, QCMATRIX,
+  CSECTION and SOS do not check for these cases, and add a column they name that COLUMNS
+  does not define.  The advice says that MPS names cannot
+  contain spaces and that the blanks are to be replaced (for example with `_`) in the MPS
+  file and, for a bilevel instance, in the `.aux` file:
+
+  ```
+  MPS file line 4, ROWS section: text "1" after the row name "c". MPS names cannot contain spaces: replace the blanks in the names (for example with "_") in the MPS file and, for a bilevel instance, in the .aux file
+  MPS file line 7, COLUMNS section: row "R2" is not defined in the ROWS section
+  MPS file line 7, COLUMNS section: row "A" is not defined in the ROWS section and the line has 6 words, as if a name contained a space. MPS names cannot contain spaces: [...]
+  MPS file line 6, COLUMNS section: "1" is not a row name and "obj" after it is not a number, as if a name contained a space. MPS names cannot contain spaces: [...]
+  MPS file line 10, BOUNDS section: text "4.0" after the last field, as if a name contained a space. MPS names cannot contain spaces: [...]
+  MPS file line 6, COLUMNS section: no value after the row name "R1": a missing value, or a name that contains a space. MPS names cannot contain spaces: [...]
+  MPS file line 7, COLUMNS section: cannot convert "R1" to a number, as if a name contained a space. MPS names cannot contain spaces: [...]
+  MPS file line 8, BOUNDS section: column "Z" is not defined in the COLUMNS section
+  MPS file line 10, BOUNDS section: column "1" is not defined in the COLUMNS section, as if a name contained a space. MPS names cannot contain spaces: [...]
+  ```
+
+  The `.aux` parser refuses a variable line with more than a name and a coefficient, and a
+  follower row name with a space is not found in the model, with the same advice.
+
+  What other solvers do with a name that contains a space (from their documentation or
+  reader source; a blank cell is not documented):
+
+  | Solver | Fixed format | Free format |
+  |---|---|---|
+  | Gurobi (detects the format) | read by column, the space is part of the name ([model formats](https://docs.gurobi.com/projects/optimizer/en/current/reference/fileformats/modelformats.html)) | names may not contain spaces |
+  | IBM CPLEX | one whitespace-separated format: names contain no blanks ([MPS records](https://www.ibm.com/docs/en/SSSA5P_20.1.0/ilog.odms.cplex.help/CPLEX/FileFormats/topics/MPS_records.html)) | the same |
+  | MOSEK | | names contain no blanks ([MPS format](https://docs.mosek.com/latest/capi/mps-format.html)) |
+  | SCIP (`reader_mps.c`) | read by column, each inner blank becomes `_` | split at the blank |
+  | CoinUtils, CBC and CLP (`CoinMpsIO.cpp`) | read by column, the blanks are deleted | split at the blank |
+  | GLPK (`api/mps.c`) | read by column, the blanks are deleted | split at the blank, an error |
+  | OR-Tools (`mps_reader_template.cc`) | read by column, the space is kept | split at the blank |
+  | lp_solve (`lp_MPS.c`) | read by column, the space is kept | split at the blank |
+
+  The readers that read such a name by column give it three spellings, and two of them can
+  merge it with another name (`X 1` and `X1`); a name in the `.aux` file of a bilevel
+  instance has to match the model's.
 ---
 
 ## Auditing this layer

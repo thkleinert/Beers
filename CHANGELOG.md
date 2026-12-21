@@ -1676,6 +1676,19 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   (`beers/lp_data/FeatureControlTable.h`) loses its `replaces` member, and
   `beers/lp_data/RetiredEnvironment.h` is no longer installed. The verbose
   `Env knobs` row lists the `BEERS_*` variables only.
+- The fixed-format MPS reader, its option `mps_parser_type_free` and the
+  writer's fixed format are removed: one reader reads every MPS file, free
+  or in fixed column layout, so `LI`, `UI` and `BV` bounds, a file without
+  an RHS section and names over eight characters read as they spell. Errors
+  naming the line: text after a ROWS name or after the last field of a
+  COLUMNS, RHS, RANGES or BOUNDS line, a row that ROWS does not define
+  (COLUMNS, RHS, RANGES), a bound on a column that COLUMNS does not define;
+  where a name with a space is the likely cause the error says to replace
+  the blanks in the `.mps` and the `.aux` file. The right-hand side of a
+  free N row and a range on an N row are ignored with a warning, and a
+  warning in any section (duplicate entries, fractional integer bounds) now
+  makes the read a warning. The `.aux` parser refuses a variable line of
+  more than a name and a coefficient (#700).
 
 ### Fixed
 

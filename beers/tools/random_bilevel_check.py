@@ -412,7 +412,7 @@ def write_instance(inst, name, outdir):
 #
 # The reference is computed from the written files, not from the generator's
 # dict, so it describes exactly what the solver reads. The reader covers the
-# fixed-format MPS subset the generator writes (no RANGES, no objective
+# free-format MPS subset the generator writes (no RANGES, no objective
 # constant) plus FX, MI, PL and FR bounds.
 # ---------------------------------------------------------------------------
 

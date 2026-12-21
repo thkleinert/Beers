@@ -155,6 +155,8 @@ InstanceLoader::resolve_aux_names_to_indices()
 	      {
 		std::string e_where("InstanceLoader");
 		std::string e_msg = std::string("Lower-level constraint name not found in instance: ") + name;
+		if (name.find_first_of(" \t") != std::string::npos)
+		  e_msg += "; names cannot contain spaces: replace the blanks (for example with \"_\") in the MPS and the .aux file";
 		throw beers::util::DefaultException(e_where, e_msg);
 	      }
 	    ll_orig_constrs_idxs_.push_back(it->second);
