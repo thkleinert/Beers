@@ -242,13 +242,13 @@ class HMpsFF {
   // finite, if the number is infinite
   bool getValue(const HighsLogOptions& log_options, const std::string& word,
                 const char* section, const bool finite, double& value) const;
-  // Whether word, the value field after row_name in section, which is not
-  // a row name of the model, is a number; false, after an error message naming the line
-  // and saying that a name contains a space, if it is not
-  bool undefinedRowValueIsNumber(const HighsLogOptions& log_options,
-                                 const char* section,
-                                 const std::string& row_name,
-                                 const std::string& word) const;
+  // The error message of an entry of section whose row_name is not a row
+  // of the model, on the line strline: that the row is not defined; that a
+  // name contains a space too if word, its value field, is not a number or
+  // the line has more or fewer words than the section's lines
+  void undefinedRow(const HighsLogOptions& log_options, const char* section,
+                    const std::string& row_name, const std::string& word,
+                    const std::string& strline) const;
   // Whether strline has text after end, the end of the line's last field;
   // true, after an error message naming the line and the text and saying
   // that a name contains a space

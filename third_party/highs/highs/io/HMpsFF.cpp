@@ -8,6 +8,9 @@
 
 #include "io/HMpsFF.h"
 
+#include <cctype>
+#include <sstream>
+
 #include "lp_data/HighsModelUtils.h"
 #include "util/ClassicLocale.h"
 
@@ -802,8 +805,6 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
   };
 
   bool skip;
-  size_t num_ignored_row_name = 0;
-  size_t report_ignored_row_name_frequency = 1;
   size_t num_ignored_duplicate_cost_nz = 0;
   size_t report_ignored_duplicate_cost_nz_frequency = 1;
   size_t num_ignored_duplicate_matrix_nz = 0;
@@ -831,15 +832,13 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
         col_count = 0;
       }
 
-      const bool section_warning = num_ignored_row_name > 0 ||
-                                   num_ignored_duplicate_cost_nz > 0 ||
+      const bool section_warning = num_ignored_duplicate_cost_nz > 0 ||
                                    num_ignored_duplicate_matrix_nz > 0;
       warning_issued_ = warning_issued_ || section_warning;
       if (section_warning)
         highsLogUser(log_options, HighsLogType::kWarning,
-                     "COLUMNS section: ignored %d undefined rows %d duplicate "
-                     "cost values and %d duplicate matrix values\n",
-                     int(num_ignored_row_name),
+                     "COLUMNS section: ignored %d duplicate cost values and %d "
+                     "duplicate matrix values\n",
                      int(num_ignored_duplicate_cost_nz),
                      int(num_ignored_duplicate_matrix_nz));
       highsLogDev(log_options, HighsLogType::kInfo,
@@ -923,16 +922,8 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
 
     auto mit = rowname2idx.find(marker);
     if (mit == rowname2idx.end()) {
-      if (!undefinedRowValueIsNumber(log_options, "COLUMNS", marker, word))
-        return HMpsFF::Parsekey::kFail;
-      num_ignored_row_name++;
-      if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-        highsLogUser(
-            log_options, HighsLogType::kWarning,
-            "Row name \"%s\" in COLUMNS section is not defined: ignored\n",
-            marker.c_str());
-        report_ignored_row_name_frequency *= 2;
-      }
+      undefinedRow(log_options, "COLUMNS", marker, word, strline);
+      return HMpsFF::Parsekey::kFail;
     } else {
       double value;
       if (!getValue(log_options, word, "COLUMNS", true, value))
@@ -998,18 +989,9 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
 
       auto mit = rowname2idx.find(marker);
       if (mit == rowname2idx.end()) {
-        if (!undefinedRowValueIsNumber(log_options, "COLUMNS", marker, word))
-          return HMpsFF::Parsekey::kFail;
-        num_ignored_row_name++;
-        if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-          highsLogUser(
-              log_options, HighsLogType::kWarning,
-              "Row name \"%s\" in COLUMNS section is not defined: ignored\n",
-              marker.c_str());
-          report_ignored_row_name_frequency *= 2;
-        }
-        continue;
-      };
+        undefinedRow(log_options, "COLUMNS", marker, word, strline);
+        return HMpsFF::Parsekey::kFail;
+      }
       double value;
       if (!getValue(log_options, word, "COLUMNS", true, value))
         return HMpsFF::Parsekey::kFail;
@@ -1072,6 +1054,9 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
 
     if (rowidx > -1) {
       has_entry = has_row_entry_[rowidx];
+    } else if (rowidx == -2) {
+      // A free row: its right-hand side is ignored
+      has_entry = false;
     } else {
       assert(rowidx == -1);
       has_entry = has_obj_entry_;
@@ -1079,6 +1064,8 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
   };
 
   auto addRhs = [this](double val, HighsInt rowidx) {
+    // A free row has no right-hand side
+    if (rowidx == -2) return;
     if (rowidx > -1) {
       if (row_type[rowidx] == Boundtype::kEq ||
           row_type[rowidx] == Boundtype::kLe) {
@@ -1105,8 +1092,6 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
   bool has_entry = false;
 
   bool skip;
-  size_t num_ignored_row_name = 0;
-  size_t report_ignored_row_name_frequency = 1;
   size_t num_ignored_duplicate_rhs = 0;
   size_t report_ignored_duplicate_rhs_frequency = 1;
   while (getMpsLine(file, strline, skip)) {
@@ -1120,14 +1105,12 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
 
     // start of new section?
     if (key != Parsekey::kNone && key != Parsekey::kRhs) {
-      const bool section_warning =
-          num_ignored_row_name > 0 || num_ignored_duplicate_rhs > 0;
+      const bool section_warning = num_ignored_duplicate_rhs > 0;
       warning_issued_ = warning_issued_ || section_warning;
       if (section_warning)
-        highsLogUser(
-            log_options, HighsLogType::kWarning,
-            "RHS section: ignored %d undefined rows and %d duplicate values\n",
-            int(num_ignored_row_name), int(num_ignored_duplicate_rhs));
+        highsLogUser(log_options, HighsLogType::kWarning,
+                     "RHS section: ignored %d duplicate values\n",
+                     int(num_ignored_duplicate_rhs));
       highsLogDev(log_options, HighsLogType::kInfo,
                   "readMPS: Read RHS     OK\n");
       return key;
@@ -1177,15 +1160,8 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
     }
 
     if (mit == rowname2idx.end()) {
-      if (!undefinedRowValueIsNumber(log_options, "RHS", marker, word))
-        return HMpsFF::Parsekey::kFail;
-      num_ignored_row_name++;
-      if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-        highsLogUser(log_options, HighsLogType::kWarning,
-                     "Row name \"%s\" in RHS section is not defined: ignored\n",
-                     marker.c_str());
-        report_ignored_row_name_frequency *= 2;
-      }
+      undefinedRow(log_options, "RHS", marker, word, strline);
+      return HMpsFF::Parsekey::kFail;
     } else {
       double value;
       if (!getValue(log_options, word, "RHS", false, value))
@@ -1236,18 +1212,9 @@ HMpsFF::Parsekey HMpsFF::parseRhs(const HighsLogOptions& log_options,
 
       auto mit = rowname2idx.find(marker);
       if (mit == rowname2idx.end()) {
-        if (!undefinedRowValueIsNumber(log_options, "RHS", marker, word))
-          return HMpsFF::Parsekey::kFail;
-        num_ignored_row_name++;
-        if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-          highsLogUser(
-              log_options, HighsLogType::kWarning,
-              "Row name \"%s\" in RHS section is not defined: ignored\n",
-              marker.c_str());
-          report_ignored_row_name_frequency *= 2;
-        }
-        continue;
-      };
+        undefinedRow(log_options, "RHS", marker, word, strline);
+        return HMpsFF::Parsekey::kFail;
+      }
 
       parseName(marker, rowidx, has_entry);
       double value;
@@ -1449,10 +1416,21 @@ HMpsFF::Parsekey HMpsFF::parseBounds(const HighsLogOptions& log_options,
 
     // BOUNDS: get column index from name, without adding new column
     // if not existing yet
-    // MI, PL, BV and FR have no value: the column name is the last field
-    if (is_defaultbound &&
-        textAfterLastField(log_options, "BOUNDS", strline, end_marker))
-      return HMpsFF::Parsekey::kFail;
+    // MI, PL, BV and FR take no value: a number after the column name is
+    // ignored, and the column name or that number is the last field
+    if (is_defaultbound) {
+      size_t end_value;
+      const std::string ignored = first_word(strline, end_marker, end_value);
+      double value;
+      const bool ignored_number =
+          !ignored.empty() &&
+          classicStrictNumber(
+              ignored.data(), ignored.size(),
+              kClassicNumberFortranExponent | kClassicNumberInfinity, value);
+      if (textAfterLastField(log_options, "BOUNDS", strline,
+                             ignored_number ? end_value : end_marker))
+        return HMpsFF::Parsekey::kFail;
+    }
 
     HighsInt colidx = getColIdx(marker, false);
     if (colidx < 0) {
@@ -1625,7 +1603,7 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
       warning_issued_ = warning_issued_ || section_warning;
       if (section_warning)
         highsLogUser(log_options, HighsLogType::kWarning,
-                     "RANGES section: ignored %d undefined/illegal rows and %d "
+                     "RANGES section: ignored %d entries of free rows and %d "
                      "duplicate values\n",
                      int(num_ignored_row_name),
                      int(num_ignored_duplicate_range));
@@ -1651,16 +1629,8 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
 
     auto mit = rowname2idx.find(marker);
     if (mit == rowname2idx.end()) {
-      if (!undefinedRowValueIsNumber(log_options, "RANGES", marker, word))
-        return HMpsFF::Parsekey::kFail;
-      num_ignored_row_name++;
-      if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-        highsLogUser(
-            log_options, HighsLogType::kWarning,
-            "Row name \"%s\" in RANGES section is not defined: ignored\n",
-            marker.c_str());
-        report_ignored_row_name_frequency *= 2;
-      }
+      undefinedRow(log_options, "RANGES", marker, word, strline);
+      return HMpsFF::Parsekey::kFail;
     } else {
       parseName(marker, rowidx);
       if (rowidx < 0) {
@@ -1709,16 +1679,8 @@ HMpsFF::Parsekey HMpsFF::parseRanges(const HighsLogOptions& log_options,
 
       auto mit = rowname2idx.find(marker);
       if (mit == rowname2idx.end()) {
-        if (!undefinedRowValueIsNumber(log_options, "RANGES", marker, word))
-          return HMpsFF::Parsekey::kFail;
-        num_ignored_row_name++;
-        if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
-          highsLogUser(
-              log_options, HighsLogType::kWarning,
-              "Row name \"%s\" in RANGES section is not defined: ignored\n",
-              marker.c_str());
-          report_ignored_row_name_frequency *= 2;
-        }
+        undefinedRow(log_options, "RANGES", marker, word, strline);
+        return HMpsFF::Parsekey::kFail;
       } else {
         parseName(marker, rowidx);
         if (rowidx < 0) {
@@ -2097,22 +2059,43 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
   return HMpsFF::Parsekey::kFail;
 }
 
-bool HMpsFF::undefinedRowValueIsNumber(const HighsLogOptions& log_options,
-                                       const char* section,
-                                       const std::string& row_name,
-                                       const std::string& word) const {
+void HMpsFF::undefinedRow(const HighsLogOptions& log_options,
+                          const char* section, const std::string& row_name,
+                          const std::string& word,
+                          const std::string& strline) const {
   double value;
-  if (classicStrictNumber(
+  if (!classicStrictNumber(
           word.data(), word.size(),
-          kClassicNumberFortranExponent | kClassicNumberInfinity, value))
-    return true;
-  highsLogUser(log_options, HighsLogType::kError,
-               "MPS file line %d, %s section: \"%s\" is not a row name and "
-               "\"%s\" after it is not a number, as if a name contained a "
-               "space. %s\n",
-               int(line_number_), section, row_name.c_str(), word.c_str(),
-               kNoSpaceInNames);
-  return false;
+          kClassicNumberFortranExponent | kClassicNumberInfinity, value)) {
+    highsLogUser(log_options, HighsLogType::kError,
+                 "MPS file line %d, %s section: \"%s\" is not a row name and "
+                 "\"%s\" after it is not a number, as if a name contained a "
+                 "space. %s\n",
+                 int(line_number_), section, row_name.c_str(), word.c_str(),
+                 kNoSpaceInNames);
+    return;
+  }
+  // The words a line of the section can have: COLUMNS and RANGES a name and
+  // one or two pairs, RHS the same with the set name optional
+  std::istringstream words(strline);
+  std::string w;
+  int num_words = 0;
+  while (words >> w) num_words++;
+  const bool rhs = std::strcmp(section, "RHS") == 0;
+  const bool well_formed = num_words == 3 || num_words == 5 ||
+                           (rhs && (num_words == 2 || num_words == 4));
+  if (well_formed)
+    highsLogUser(log_options, HighsLogType::kError,
+                 "MPS file line %d, %s section: row \"%s\" is not defined in "
+                 "the ROWS section\n",
+                 int(line_number_), section, row_name.c_str());
+  else
+    highsLogUser(log_options, HighsLogType::kError,
+                 "MPS file line %d, %s section: row \"%s\" is not defined in "
+                 "the ROWS section and the line has %d words, as if a name "
+                 "contained a space. %s\n",
+                 int(line_number_), section, row_name.c_str(), num_words,
+                 kNoSpaceInNames);
 }
 
 bool HMpsFF::textAfterLastField(const HighsLogOptions& log_options,
@@ -2145,9 +2128,18 @@ bool HMpsFF::getValue(const HighsLogOptions& log_options,
           kClassicNumberFortranExponent | kClassicNumberInfinity, value)) {
     // In COLUMNS a word that does not start like a number can be the
     // second word of a name with a space
+    auto startsWith = [&word](const char* prefix) {
+      const size_t n = std::strlen(prefix);
+      if (word.size() < n) return false;
+      for (size_t i = 0; i < n; i++)
+        if (std::tolower(static_cast<unsigned char>(word[i])) != prefix[i])
+          return false;
+      return true;
+    };
     const bool name_like =
         std::strcmp(section, "COLUMNS") == 0 && !word.empty() &&
-        std::string("+-.0123456789").find(word[0]) == std::string::npos;
+        std::string("+-.0123456789").find(word[0]) == std::string::npos &&
+        !startsWith("nan") && !startsWith("inf");
     if (name_like)
       highsLogUser(log_options, HighsLogType::kError,
                    "MPS file line %d, %s section: cannot convert \"%s\" to a "
