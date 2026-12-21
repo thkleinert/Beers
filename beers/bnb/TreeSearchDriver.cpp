@@ -1048,6 +1048,16 @@ bool TreeSearchDriver::run() {
 
     mipdata_->updateLowerBound(std::min(
         mipdata_->upper_bound, mipdata_->nodequeue.getBestLowerBound()));
+
+    // The closed-gap stop of the tree (gapClosed, the test of the
+    // heuristics' stop): the global dual bound can exceed the optimality
+    // limit while nodes are open (it includes the probe's bound on
+    // improving solutions, which no node carries).  No open node can then
+    // hold a point the gaps count as better, so the tree closes.
+    if (!mipdata_->nodequeue.empty() && mipdata_->gapClosed()) {
+      mipdata_->noteGapClosedTree(mipdata_->nodequeue.numActiveNodes());
+      closeTree();
+    }
     mipdata_->printDisplayLine();
 
     if (mipdata_->nodequeue.empty()) break;

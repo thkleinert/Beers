@@ -131,7 +131,10 @@ user-solution callback, before every
 stock heuristic call (`StockHeuristicScope`; another tree worker tests its
 own incumbent against the solve's dual bound, which moves only between the
 workers' parallel phases), before and inside the CLNS
-ladder and before the root lambda overlay. Inside a hook call the dual bound
+ladder and before the root lambda overlay. The tree closes on the same test:
+the global dual bound includes the probe's bound on improving solutions,
+which no node carries, so it can close the gap while nodes are open; the
+tree then drops them (`noteGapClosedTree` logs how many). Inside a hook call the dual bound
 is the one the call publishes: the solving thread is inside the call, so the
 global bound does not move until it returns. There the same test ends the
 root pass between engines (`RoundPoints::at_bound`, `heur_proves_optimal`),

@@ -183,6 +183,15 @@ bool BranchAndBoundData::gapClosed() const {
   return upper_bound < kHighsInf && lower_bound > optimality_limit;
 }
 
+void BranchAndBoundData::noteGapClosedTree(int64_t open_nodes) const {
+  highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
+               "The dual bound %.10g closes the gap to the incumbent %.10g: "
+               "%lld open node(s) dropped\n",
+               lower_bound + mipsolver.model_->offset_,
+               upper_bound + mipsolver.model_->offset_,
+               (long long)open_nodes);
+}
+
 bool BranchAndBoundData::heuristicLedger() const {
   return beers::bnb::stockLedgerHook(*this) != nullptr;
 }
