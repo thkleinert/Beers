@@ -404,7 +404,7 @@ and `ctest -L beers_timing` select by them.
 - **Leader rows never enter a follower certificate** (the regime rule). Leader variable
   *boxes* are admissible; leader *rows* are not.
 - **Configuration is solver options, plus environment variables for diagnostics.** Every
-  feature switch is a solver option (`-o bilevel_*=...`, 54 of them), and so is the verbosity
+  feature switch is a solver option (`-o bilevel_*=...`, 55 of them), and so is the verbosity
   of a run (`bilevel_verbose`, `-V`); the solver reads 78 `BEERS_*` environment variables:
   10 settings (among them the determinism controls), 65 diagnostics and 3 test hooks.
   Both are documented in `solver_options.md`. A program sets the options with

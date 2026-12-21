@@ -54,6 +54,10 @@ export const taps = {
     group: "Propagation",
     what: "Probes pair sides against the cutoff at the root, with reduced-cost fixing from the side optima.",
   },
+  bilevel_root_dual_bounds: {
+    group: "Propagation",
+    what: "Once per solve, at the first root with an incumbent, raises each pair dual's lower bound to its minimum over the root LP with the cutoff.",
+  },
   bilevel_reduced_cost_tightening: {
     group: "Propagation",
     what: "Cutoff-driven reduced-cost tightening of pair members: 1 at the root, 2 in the tree.",

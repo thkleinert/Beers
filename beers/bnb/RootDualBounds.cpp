@@ -19,6 +19,7 @@
 
 HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
   if (mipsolver.submip || root_dual_bounds_done_ ||
+      !mipsolver.options_mip_->bilevel_root_dual_bounds ||
       !(upper_limit < kHighsInf))
     return 0;
   const auto& bilevel = mipsolver.model_->bilevel_;

@@ -41,6 +41,7 @@ namespace beers::app
           // includes the probe's own fixing, and at nodes).
           {"bilevel_presolve_compl_probing",  "off"},
           {"bilevel_root_probing",            "off"},
+          {"bilevel_root_dual_bounds",        "off"},
           {"bilevel_compl_propagation",       "0"},
           {"bilevel_reduced_cost_tightening", "0"},
           // Lambda machinery in the tree.

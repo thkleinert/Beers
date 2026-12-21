@@ -72,6 +72,7 @@ namespace beers { namespace util {
     bool bilevel_presolve_compl_probing = true;
     // MIP solver.
     bool bilevel_root_probing = true;
+    bool bilevel_root_dual_bounds = true;
     bool bilevel_parallel_root_probe = true;
     bool bilevel_leverage_branching = true;
     bool bilevel_lambda_probing = true;
