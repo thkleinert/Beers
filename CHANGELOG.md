@@ -136,6 +136,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   probe's bound on improving solutions.
 - `RELEASING.md` numbers releases by semantic versioning (`X.Y.Z`), and
   `README.md` and `CITATION.cff` cite the Beers preprint (arXiv:2612.26486).
+- Beers LP's dual ratio test flips bounds until the dual slope is used up
+  instead of stopping after 64 passes, and its passes read only the
+  candidates with the smallest ratios; PRICE takes the row-wise pass on LPs
+  whose columns presolve reordered. The cold root LP of
+  supportcase19_50_50 (10614 rows, 1.18M columns after LP presolve) takes
+  6082 instead of 15320 iterations and about 3 s instead of about 130 s.
 - The LP request replay tool `beers-lp-replay` names its arms for what
   they run: `native` is `solver-object` and `native-presolve` is
   `solver-object-presolve` (the solver object's own solve by its selected

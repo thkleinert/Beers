@@ -2278,6 +2278,18 @@ also all-structural and on cold solves** (27.9-33.3k, no density gain);
 dual phase 1 on square47** (BTRAN rows 1090 -> 1653-1713 nonzeros: the
 reference's phase-1 path leaves on sparse rows, ours does not follow it).
 
+### Beers LP PRICE on a wide reduced LP: a pack of the touched positions
+
+On the cold root LP of supportcase19_50_50 after LP presolve (10614 rows,
+1.18M columns, 3.18M entries; rho holds up to 4000 rows, the pivotal row up
+to 400k nonzeros) the row-wise PRICE ends with the dense pack of the n + m
+values. **Marking the positions the row pass touches and packing only
+those** (a bitset, byte flags, or the eight values of each marked byte
+group) is slower: the replay of that LP takes 43.8 s, 48.7 s and 48.2 s
+against 38.3 s with the dense pack. Nearly every group of eight positions
+holds a touched column, so the marked pack reads as much as the dense one,
+and the mark stores slow the accumulation loop.
+
 ### Beers LP tie ladder and the probe route on ns1688347
 
 The solver's rule turns the tie ladder off only in entry-perturbed solves
