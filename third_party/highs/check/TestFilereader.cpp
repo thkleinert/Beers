@@ -1,4 +1,6 @@
 #include <cstdio>
+#include <fstream>
+#include <sstream>
 
 #include "HCheckConfig.h"
 #include "Highs.h"
@@ -392,8 +394,28 @@ TEST_CASE("mps-warnings", "[highs_filereader]") {
       std::string(HIGHS_DIR) + "/check/instances/warnings.mps";
   Highs h;
   h.setOptionValue("output_flag", dev_run);
+  // Its entries of the undefined rows R11 to R15 are errors
   HighsStatus return_status = h.readModel(model_file);
+  REQUIRE(return_status == HighsStatus::kError);
+  // With those entries on the rows R1 to R5 the file gives warnings only
+  std::ifstream in(model_file);
+  std::stringstream text;
+  text << in.rdbuf();
+  std::string defined = text.str();
+  for (const char* row : {"R11", "R12", "R13", "R14", "R15"}) {
+    const std::string to = std::string(row, 2) + " ";
+    for (size_t pos = defined.find(row); pos != std::string::npos;
+         pos = defined.find(row, pos))
+      defined.replace(pos, 3, to);
+  }
+  const std::string defined_file = "mps-warnings-defined-rows.mps";
+  {
+    std::ofstream out(defined_file);
+    out << defined;
+  }
+  return_status = h.readModel(defined_file);
   REQUIRE(return_status == HighsStatus::kWarning);
+  std::remove(defined_file.c_str());
 }
 
 TEST_CASE("mps-silly-names", "[highs_filereader]") {
