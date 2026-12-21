@@ -1655,6 +1655,17 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   (`beers/lp_data/FeatureControlTable.h`) loses its `replaces` member, and
   `beers/lp_data/RetiredEnvironment.h` is no longer installed. The verbose
   `Env knobs` row lists the `BEERS_*` variables only.
+- The fixed-format MPS reader and the option `mps_parser_type_free` are
+  removed: one reader reads every MPS file, in free format or in the fixed
+  column layout, so `LI`, `UI` and `BV` bounds, a file without an RHS
+  section and names longer than eight characters read as they spell.  A
+  name with a space is an error naming the line and the text, with the
+  advice to replace the blanks (for example with `_`) in the MPS and the
+  `.aux` file: text after a row name (a `$` comment among it) and a COLUMNS
+  entry of an undefined row whose value is not a number; such an entry with
+  a number is ignored with a warning whatever the spacing of its line.  The
+  MPS writer writes free format only, and the `.aux` parser refuses a
+  variable line with more than a name and a coefficient (#700).
 
 ### Fixed
 
@@ -1966,8 +1977,6 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - A full `ctest -jN` after a change to the library no longer fails the tests that
   start while `unit-test-build` relinks it: every test requires that build as a
   fixture (#469).
-- The MPS reading of names that contain a space, and with it the
-  fixed-format MPS reader, is being settled (#700).
 
 ## beers-v0.5.3 - 2026-12-11
 
