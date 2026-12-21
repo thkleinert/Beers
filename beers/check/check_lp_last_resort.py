@@ -13,7 +13,10 @@ configuration declined in every step of the recovery chain, and the standard
 solver answered after the decline.  Replayed from the dumped basis in the node
 configuration, the engine must answer it itself in the standalone step
 (recovery=standalone:<reason of the first attempt>), with the status the
-standard solver gives and, for Optimal, its objective.
+standard solver gives and, for Optimal, its objective.  The standard solver
+is the replay's solver-object arm: the solver object's own solve by its
+selected simplex, which is Beers LP on these recordings (simplex=beers-lp:
+none of them records bilevel_simplex_solver).
 
   integer-tree-general30-20-20-20-20-6.blpd   pivot rejected: the leaving
       row's only ratio-test candidate has |alpha| = 2e-8, below the pivot
@@ -56,8 +59,9 @@ standard solver gives and, for Optimal, its objective.
       row multipliers left residues on free basic columns up to 220 times
       their rounding bound; the same vector with those multipliers kept
       passes it, and the tolerance claim after the chain answers
-      (proof=tolerance); the HiGHS simplex: Infeasible
-      (testFarkasUndroppedTolerance, beers_unit_lp_dual_simplex).
+      (proof=tolerance); the standard solver: Infeasible.  The exported
+      ray is checked in testFarkasUndroppedTolerance
+      (beers_unit_lp_dual_simplex).
 
 The exact rules answer the Infeasible cases (proof=exact or certified)
 except tree-neos-3754480-nidda_0_100 and the two enigma-0.500000 cases of
