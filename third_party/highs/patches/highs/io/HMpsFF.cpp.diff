@@ -195,7 +195,23 @@
  
      if (rowidx >= 0)
        this->num_nz++;
-@@ -786,8 +847,8 @@
+@@ -770,10 +831,11 @@
+         col_count = 0;
+       }
+ 
+-      warning_issued_ = num_ignored_row_name > 0 ||
+-                        num_ignored_duplicate_cost_nz > 0 ||
+-                        num_ignored_duplicate_matrix_nz > 0;
+-      if (warning_issued_)
++      const bool section_warning = num_ignored_row_name > 0 ||
++                                   num_ignored_duplicate_cost_nz > 0 ||
++                                   num_ignored_duplicate_matrix_nz > 0;
++      warning_issued_ = warning_issued_ || section_warning;
++      if (section_warning)
+         highsLogUser(log_options, HighsLogType::kWarning,
+                      "COLUMNS section: ignored %d undefined rows %d duplicate "
+                      "cost values and %d duplicate matrix values\n",
+@@ -786,8 +848,8 @@
      }
  
      // check for integrality marker
@@ -206,7 +222,7 @@
  
      if (marker == "'MARKER'") {
        marker = first_word(strline, end_marker);
-@@ -803,43 +864,6 @@
+@@ -803,43 +865,6 @@
  
        continue;
      }
@@ -250,7 +266,7 @@
      // Test for new column
      if (!(word == colname)) {
        // Record the nonzeros in any previous column
-@@ -889,9 +913,7 @@
+@@ -889,19 +914,17 @@
      assert(num_col > 0);
  
      // here marker is the row name and end marks its end
@@ -260,17 +276,21 @@
 +    word = first_word(strline, end_marker, end);
  
      if (word == "") {
-       trim(marker);
-@@ -902,6 +924,8 @@
+-      trim(marker);
+-      highsLogUser(log_options, HighsLogType::kError,
+-                   "No coefficient given for column \"%s\"\n", marker.c_str());
++      noColumnValue(log_options, marker);
+       return HMpsFF::Parsekey::kFail;
+     }
  
      auto mit = rowname2idx.find(marker);
      if (mit == rowname2idx.end()) {
-+      if (!undefinedRowValueIsNumber(log_options, marker, word))
++      if (!undefinedRowValueIsNumber(log_options, "COLUMNS", marker, word))
 +        return HMpsFF::Parsekey::kFail;
        num_ignored_row_name++;
        if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
          highsLogUser(
-@@ -911,15 +935,11 @@
+@@ -911,15 +934,11 @@
          report_ignored_row_name_frequency *= 2;
        }
      } else {
@@ -289,7 +309,7 @@
          if (rowidx >= 0) {
            if (col_value[rowidx]) {
              // Ignore duplicate entry
-@@ -960,7 +980,15 @@
+@@ -960,26 +979,27 @@
  
      if (!is_end(strline, end)) {
        // parse second coefficient
@@ -304,10 +324,11 @@
 +      // nonempty here), so a second pair with a row name but no value
 +      // sailed past it (mps-reader-perf review finding, fixed 2026-09-20).
        if (word == "") {
-         trim(marker);
-         highsLogUser(log_options, HighsLogType::kError,
-@@ -968,18 +996,13 @@
-                      marker.c_str());
+-        trim(marker);
+-        highsLogUser(log_options, HighsLogType::kError,
+-                     "No coefficient given for column \"%s\"\n",
+-                     marker.c_str());
++        noColumnValue(log_options, marker);
          return HMpsFF::Parsekey::kFail;
        }
 -      end_marker = first_word_end(strline, end);
@@ -317,17 +338,20 @@
 -      end_marker++;
 -      word = first_word(strline, end_marker);
 -      end = first_word_end(strline, end_marker);
- 
-       assert(is_end(strline, end));
+-
+-      assert(is_end(strline, end));
++
++      if (textAfterLastField(log_options, "COLUMNS", strline, end))
++        return HMpsFF::Parsekey::kFail;
  
        auto mit = rowname2idx.find(marker);
        if (mit == rowname2idx.end()) {
-+        if (!undefinedRowValueIsNumber(log_options, marker, word))
++        if (!undefinedRowValueIsNumber(log_options, "COLUMNS", marker, word))
 +          return HMpsFF::Parsekey::kFail;
          num_ignored_row_name++;
          if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
            highsLogUser(
-@@ -990,15 +1013,11 @@
+@@ -990,15 +1010,11 @@
          }
          continue;
        };
@@ -346,7 +370,20 @@
          if (rowidx >= 0) {
            if (col_value[rowidx]) {
              // Ignore duplicate entry
-@@ -1125,13 +1144,11 @@
+@@ -1104,9 +1120,10 @@
+ 
+     // start of new section?
+     if (key != Parsekey::kNone && key != Parsekey::kRhs) {
+-      warning_issued_ =
++      const bool section_warning =
+           num_ignored_row_name > 0 || num_ignored_duplicate_rhs > 0;
+-      if (warning_issued_)
++      warning_issued_ = warning_issued_ || section_warning;
++      if (section_warning)
+         highsLogUser(
+             log_options, HighsLogType::kWarning,
+             "RHS section: ignored %d undefined rows and %d duplicate values\n",
+@@ -1125,13 +1142,11 @@
  
      HighsInt rowidx;
  
@@ -363,7 +400,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1150,9 +1167,7 @@
+@@ -1150,9 +1165,7 @@
        if (marker == mps_name) {
          marker = word;
          end_marker = end;
@@ -374,6 +411,15 @@
          if (word == "") {
            trim(marker);
            highsLogUser(log_options, HighsLogType::kError,
+@@ -1164,6 +1177,8 @@
+     }
+ 
+     if (mit == rowname2idx.end()) {
++      if (!undefinedRowValueIsNumber(log_options, "RHS", marker, word))
++        return HMpsFF::Parsekey::kFail;
+       num_ignored_row_name++;
+       if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
+         highsLogUser(log_options, HighsLogType::kWarning,
 @@ -1172,8 +1187,9 @@
          report_ignored_row_name_frequency *= 2;
        }
@@ -415,7 +461,7 @@
        if (word == "") {
          trim(marker);
          highsLogUser(log_options, HighsLogType::kError,
-@@ -1206,13 +1230,6 @@
+@@ -1206,18 +1230,14 @@
                       marker.c_str());
          return HMpsFF::Parsekey::kFail;
        }
@@ -426,10 +472,20 @@
 -      end_marker++;
 -      word = first_word(strline, end_marker);
 -      end = first_word_end(strline, end_marker);
+-
+-      assert(is_end(strline, end));
++
++      if (textAfterLastField(log_options, "RHS", strline, end))
++        return HMpsFF::Parsekey::kFail;
  
-       assert(is_end(strline, end));
- 
-@@ -1230,8 +1247,9 @@
+       auto mit = rowname2idx.find(marker);
+       if (mit == rowname2idx.end()) {
++        if (!undefinedRowValueIsNumber(log_options, "RHS", marker, word))
++          return HMpsFF::Parsekey::kFail;
+         num_ignored_row_name++;
+         if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
+           highsLogUser(
+@@ -1230,8 +1250,9 @@
        };
  
        parseName(marker, rowidx, has_entry);
@@ -441,7 +497,7 @@
        if (has_entry) {
          num_ignored_duplicate_rhs++;
          if (num_ignored_duplicate_rhs %
-@@ -1244,9 +1262,12 @@
+@@ -1244,9 +1265,12 @@
            report_ignored_duplicate_rhs_frequency *= 2;
          }
        } else {
@@ -456,7 +512,40 @@
            return HMpsFF::Parsekey::kFail;
          }
          addRhs(value, rowidx);
-@@ -1402,8 +1423,8 @@
+@@ -1279,6 +1303,8 @@
+   size_t report_ignored_duplicate_bound_frequency = 1;
+   size_t num_fractional_integer_bound = 0;
+   size_t report_fractional_integer_bound_frequency = 1;
++  size_t num_undefined_bound_col = 0;
++  size_t report_undefined_bound_col_frequency = 1;
+   while (getMpsLine(file, strline, skip)) {
+     if (skip) continue;
+     if (timeout()) return HMpsFF::Parsekey::kTimeout;
+@@ -1325,14 +1351,18 @@
+             log_options, HighsLogType::kInfo,
+             "Number of SC entries in BOUNDS section is %" HIGHSINT_FORMAT "\n",
+             num_sc);
+-      warning_issued_ =
+-          num_ignored_duplicate_bound || num_fractional_integer_bound > 0;
+-      if (warning_issued_)
++      const bool section_warning = num_ignored_duplicate_bound > 0 ||
++                                   num_fractional_integer_bound > 0 ||
++                                   num_undefined_bound_col > 0;
++      warning_issued_ = warning_issued_ || section_warning;
++      if (section_warning)
+         highsLogUser(log_options, HighsLogType::kWarning,
+                      "BOUNDS section: ignored %d duplicate values and %d "
+-                     "fractional integer bounds\n",
++                     "fractional integer bounds; added %d columns not "
++                     "defined in COLUMNS\n",
+                      int(num_ignored_duplicate_bound),
+-                     int(num_fractional_integer_bound));
++                     int(num_fractional_integer_bound),
++                     int(num_undefined_bound_col));
+       highsLogDev(log_options, HighsLogType::kInfo,
+                   "readMPS: Read BOUNDS  OK\n");
+       return key;
+@@ -1402,8 +1432,8 @@
        return HMpsFF::Parsekey::kFail;
      }
  
@@ -467,7 +556,7 @@
  
      std::string marker;
      size_t end_marker;
-@@ -1414,8 +1435,7 @@
+@@ -1414,14 +1444,27 @@
        end_marker = end_bound_name;
      } else {
        // The first word is the bound name, which should be ignored.
@@ -477,7 +566,27 @@
      }
  
      // BOUNDS: get column index from name, without adding new column
-@@ -1478,9 +1498,7 @@
+     // if not existing yet
++    // MI, PL, BV and FR have no value: the column name is the last field
++    if (is_defaultbound &&
++        textAfterLastField(log_options, "BOUNDS", strline, end_marker))
++      return HMpsFF::Parsekey::kFail;
++
+     HighsInt colidx = getColIdx(marker, false);
+     if (colidx < 0) {
++      num_undefined_bound_col++;
++      if (num_undefined_bound_col % report_undefined_bound_col_frequency ==
++          0) {
++        highsLogUser(log_options, HighsLogType::kWarning,
++                     "MPS file line %d, BOUNDS section: column \"%s\" is "
++                     "not defined in COLUMNS: added as a new column\n",
++                     int(line_number_), marker.c_str());
++        report_undefined_bound_col_frequency *= 2;
++      }
+       // add new column if did not exist yet
+       colidx = getColIdx(marker, true);
+       assert(colidx == num_col - 1);
+@@ -1478,9 +1521,7 @@
      }
      // Bounds now are UP, LO, FX, LI, UI, SI or SC
      // here marker is the col name and end marks its end
@@ -488,7 +597,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1489,13 +1507,9 @@
+@@ -1489,13 +1530,11 @@
                     marker.c_str());
        return HMpsFF::Parsekey::kFail;
      }
@@ -501,10 +610,25 @@
 +    if (!getValue(log_options, word, "BOUNDS", false, value))
        return HMpsFF::Parsekey::kFail;
 -    }
++    if (textAfterLastField(log_options, "BOUNDS", strline, end))
++      return HMpsFF::Parsekey::kFail;
      if (is_integral) {
        assert(is_lb || is_ub || is_semi);
        // Must be LI, UI or SI, and value should be integer
-@@ -1596,13 +1610,11 @@
+@@ -1581,9 +1620,10 @@
+     HMpsFF::Parsekey key = checkFirstWord(strline, begin, end, word);
+ 
+     if (key != Parsekey::kNone) {
+-      warning_issued_ =
++      const bool section_warning =
+           num_ignored_row_name > 0 || num_ignored_duplicate_range > 0;
+-      if (warning_issued_)
++      warning_issued_ = warning_issued_ || section_warning;
++      if (section_warning)
+         highsLogUser(log_options, HighsLogType::kWarning,
+                      "RANGES section: ignored %d undefined/illegal rows and %d "
+                      "duplicate values\n",
+@@ -1596,13 +1636,11 @@
  
      HighsInt rowidx;
  
@@ -521,7 +645,16 @@
  
      if (word == "") {
        trim(marker);
-@@ -1633,8 +1645,9 @@
+@@ -1613,6 +1651,8 @@
+ 
+     auto mit = rowname2idx.find(marker);
+     if (mit == rowname2idx.end()) {
++      if (!undefinedRowValueIsNumber(log_options, "RANGES", marker, word))
++        return HMpsFF::Parsekey::kFail;
+       num_ignored_row_name++;
+       if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
+         highsLogUser(
+@@ -1633,8 +1673,9 @@
            report_ignored_row_name_frequency *= 2;
          }
        } else {
@@ -533,7 +666,7 @@
          if (has_row_entry_[rowidx]) {
            num_ignored_duplicate_range++;
            if (num_ignored_duplicate_range %
-@@ -1647,24 +1660,17 @@
+@@ -1647,24 +1688,17 @@
              report_ignored_duplicate_range_frequency *= 2;
            }
          } else {
@@ -561,7 +694,16 @@
  
        if (word == "") {
          trim(marker);
-@@ -1695,8 +1701,9 @@
+@@ -1675,6 +1709,8 @@
+ 
+       auto mit = rowname2idx.find(marker);
+       if (mit == rowname2idx.end()) {
++        if (!undefinedRowValueIsNumber(log_options, "RANGES", marker, word))
++          return HMpsFF::Parsekey::kFail;
+         num_ignored_row_name++;
+         if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
+           highsLogUser(
+@@ -1695,8 +1731,9 @@
              report_ignored_row_name_frequency *= 2;
            }
          } else {
@@ -573,7 +715,7 @@
            if (has_row_entry_[rowidx]) {
              num_ignored_duplicate_range++;
              if (num_ignored_duplicate_range %
-@@ -1709,11 +1716,6 @@
+@@ -1709,23 +1746,13 @@
                report_ignored_duplicate_range_frequency *= 2;
              }
            } else {
@@ -585,7 +727,20 @@
              addRhs(value, rowidx);
            }
          }
-@@ -1840,15 +1842,11 @@
+       }
+ 
+-      if (!is_end(strline, end)) {
+-        trim(marker);
+-        highsLogUser(log_options, HighsLogType::kError,
+-                     "Unknown specifiers in RANGES section for row \"%s\"\n",
+-                     marker.c_str());
++      if (textAfterLastField(log_options, "RANGES", strline, end))
+         return HMpsFF::Parsekey::kFail;
+-      }
+     }
+   }
+ 
+@@ -1840,15 +1867,11 @@
      // Loop over the maximum of two entries per row of the file
      for (int entry = 0; entry < 2; entry++) {
        // Get the row name
@@ -603,7 +758,7 @@
  
        if (coeff_name == "") {
          trim(row_name);
-@@ -1863,15 +1861,10 @@
+@@ -1863,15 +1886,10 @@
        rowidx = getColIdx(row_name);
        assert(rowidx >= 0 && rowidx < num_col);
  
@@ -622,7 +777,7 @@
        if (coeff) {
          q_entries.push_back(std::make_tuple(rowidx, colidx, coeff));
          // For a triangular section (QUADOBJ/QSECTION), make a
-@@ -1950,7 +1943,10 @@
+@@ -1950,7 +1968,10 @@
  
    cone_name.push_back(conename);
    cone_type.push_back(conetype);
@@ -634,7 +789,7 @@
    cone_entries.push_back(std::vector<HighsInt>());
  
    // now parse the cone entries: one column per line
-@@ -2064,13 +2060,10 @@
+@@ -2064,13 +2085,10 @@
      double weight = 0.0;
      if (!is_end(strline, end)) {
        word = first_word(strline, end);
@@ -651,7 +806,7 @@
      }
  
      sos_entries.back().push_back(std::make_pair(colidx, weight));
-@@ -2079,35 +2072,42 @@
+@@ -2079,35 +2097,76 @@
    return HMpsFF::Parsekey::kFail;
  }
  
@@ -659,6 +814,7 @@
 -  for (HighsInt iRow = 0; iRow < num_row; iRow++)
 -    if (value[iRow]) return false;
 +bool HMpsFF::undefinedRowValueIsNumber(const HighsLogOptions& log_options,
++                                       const char* section,
 +                                       const std::string& row_name,
 +                                       const std::string& word) const {
 +  double value;
@@ -667,36 +823,27 @@
 +          kClassicNumberFortranExponent | kClassicNumberInfinity, value))
 +    return true;
 +  highsLogUser(log_options, HighsLogType::kError,
-+               "MPS file line %d, COLUMNS section: \"%s\" is not a row name "
-+               "and \"%s\" after it is not a number, as if a name contained "
-+               "a space. %s\n",
-+               int(line_number_), row_name.c_str(), word.c_str(),
++               "MPS file line %d, %s section: \"%s\" is not a row name and "
++               "\"%s\" after it is not a number, as if a name contained a "
++               "space. %s\n",
++               int(line_number_), section, row_name.c_str(), word.c_str(),
 +               kNoSpaceInNames);
 +  return false;
 +}
 +
-+bool HMpsFF::getValue(const HighsLogOptions& log_options,
-+                      const std::string& word, const char* section,
-+                      const bool finite, double& value) const {
-+  if (!classicStrictNumber(
-+          word.data(), word.size(),
-+          kClassicNumberFortranExponent | kClassicNumberInfinity, value)) {
-+    highsLogUser(log_options, HighsLogType::kError,
-+                 "MPS file line %d, %s section: cannot convert \"%s\" to a "
-+                 "number\n",
-+                 int(line_number_), section, word.c_str());
-+    return false;
-+  }
-+  if (finite && std::isinf(value)) {
-+    highsLogUser(log_options, HighsLogType::kError,
-+                 "MPS file line %d, %s section: \"%s\" is not a finite "
-+                 "number\n",
-+                 int(line_number_), section, word.c_str());
-+    return false;
-+  }
++bool HMpsFF::textAfterLastField(const HighsLogOptions& log_options,
++                                const char* section, std::string& strline,
++                                const size_t end) const {
++  if (is_end(strline, end)) return false;
++  std::string text = strline.substr(end);
++  text = trim(text);
++  highsLogUser(log_options, HighsLogType::kError,
++               "MPS file line %d, %s section: text \"%s\" after the last "
++               "field, as if a name contained a space. %s\n",
++               int(line_number_), section, text.c_str(), kNoSpaceInNames);
    return true;
  }
--
+ 
 -double HMpsFF::getValue(const std::string& word, bool& is_nan,
 -                        const HighsInt id) const {
 -  // Lambda to replace any d or D by E
@@ -721,5 +868,45 @@
 -  //  std::string lower_word = word;
 -  //  if (str_tolower(lower_word) == "nan") return true;
 -  return value;
--}
++void HMpsFF::noColumnValue(const HighsLogOptions& log_options,
++                           const std::string& row_name) const {
++  highsLogUser(log_options, HighsLogType::kError,
++               "MPS file line %d, COLUMNS section: no value after the row "
++               "name \"%s\": a missing value, or a name that contains a "
++               "space. %s\n",
++               int(line_number_), row_name.c_str(), kNoSpaceInNames);
++}
++
++bool HMpsFF::getValue(const HighsLogOptions& log_options,
++                      const std::string& word, const char* section,
++                      const bool finite, double& value) const {
++  if (!classicStrictNumber(
++          word.data(), word.size(),
++          kClassicNumberFortranExponent | kClassicNumberInfinity, value)) {
++    // In COLUMNS a word that does not start like a number can be the
++    // second word of a name with a space
++    const bool name_like =
++        std::strcmp(section, "COLUMNS") == 0 && !word.empty() &&
++        std::string("+-.0123456789").find(word[0]) == std::string::npos;
++    if (name_like)
++      highsLogUser(log_options, HighsLogType::kError,
++                   "MPS file line %d, %s section: cannot convert \"%s\" to a "
++                   "number, as if a name contained a space. %s\n",
++                   int(line_number_), section, word.c_str(), kNoSpaceInNames);
++    else
++      highsLogUser(log_options, HighsLogType::kError,
++                   "MPS file line %d, %s section: cannot convert \"%s\" to a "
++                   "number\n",
++                   int(line_number_), section, word.c_str());
++    return false;
++  }
++  if (finite && std::isinf(value)) {
++    highsLogUser(log_options, HighsLogType::kError,
++                 "MPS file line %d, %s section: \"%s\" is not a finite "
++                 "number\n",
++                 int(line_number_), section, word.c_str());
++    return false;
++  }
++  return true;
+ }
  }  // namespace free_format_parser

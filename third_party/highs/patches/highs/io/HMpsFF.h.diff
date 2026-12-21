@@ -43,7 +43,7 @@
      kTimeout
    };
  
-@@ -236,9 +235,19 @@
+@@ -236,9 +235,29 @@
  
    bool cannotParseSection(const HighsLogOptions& log_options,
                            const HMpsFF::Parsekey keyword);
@@ -57,12 +57,22 @@
 +  // finite, if the number is infinite
 +  bool getValue(const HighsLogOptions& log_options, const std::string& word,
 +                const char* section, const bool finite, double& value) const;
-+  // Whether word, the value field after row_name, which is not a row name
-+  // of the model, is a number; false, after an error message naming the line
++  // Whether word, the value field after row_name in section, which is not
++  // a row name of the model, is a number; false, after an error message naming the line
 +  // and saying that a name contains a space, if it is not
 +  bool undefinedRowValueIsNumber(const HighsLogOptions& log_options,
++                                 const char* section,
 +                                 const std::string& row_name,
 +                                 const std::string& word) const;
++  // Whether strline has text after end, the end of the line's last field;
++  // true, after an error message naming the line and the text and saying
++  // that a name contains a space
++  bool textAfterLastField(const HighsLogOptions& log_options,
++                          const char* section, std::string& strline,
++                          const size_t end) const;
++  // The error message of a COLUMNS entry with no value after row_name
++  void noColumnValue(const HighsLogOptions& log_options,
++                     const std::string& row_name) const;
  };
  
  }  // namespace free_format_parser
