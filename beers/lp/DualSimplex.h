@@ -483,7 +483,7 @@ struct Counters {
   // Solves that switched to the exact weight update
   // (Request::exactWeightsAfter).
   int64_t exactWeightSwitches = 0;
-  int64_t priceRowsAscending = 0;  // dense-rho PRICE taken row-wise (bitwise column result)
+  int64_t priceRowsAscending = 0;  // dense-rho PRICE taken row-wise (column result up to summation order)
   int64_t verifications = 0;       // Optimal verifications from fresh values
   int64_t verifyFailures = 0;      // ... that failed (refactor / Drift decline)
   int64_t verifyRefines = 0;       // solves that took refined duals after a second failure
