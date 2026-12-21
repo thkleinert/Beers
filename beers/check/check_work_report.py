@@ -48,7 +48,7 @@ WORK = re.compile(r"^  Work +([0-9.]+) effort-s(?: \(root ([0-9.]+)\))?$", re.M)
 PARTS = re.compile(
     r"^ +([0-9.]+) joint LP, ([0-9.]+) face, ([0-9.]+) clean-up, "
     r"([0-9.]+) completion\n +([0-9.]+) probe, ([0-9.]+) SD root, "
-    r"([0-9.]+) root race$", re.M)
+    r"([0-9.]+) root bounds, ([0-9.]+) root race$", re.M)
 ROW = re.compile(
     r"^    (?P<name>\S.{0,19}?) +(?P<calls>\d+) +(?P<pt0>\d+) +(?P<found>\d+)"
     r" +(?P<acc>\d+) +(?P<effort>[0-9.]+|-) +(?P<wall>[0-9.]+)  "

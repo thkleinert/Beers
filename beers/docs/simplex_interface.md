@@ -591,6 +591,7 @@ or owns one (every other LP: silent, `infinite_bound` = `kLpInfiniteBound`,
 | root race lane / its engine finish | same | host simplex solver, tuning, callback chain (end of IPM) / `setUpRouted`, tuning | `run` | ticks |
 | interior point recovery | same | host simplex solver, profiling, barrier solver | `optimizeLp` | ticks |
 | SD root probe, extended formulation | `beers/bnb/SdRootAggregate.cpp` | `setUpRouted` with the cold route on, the host simplex solver otherwise | `run` | ticks |
+| root dual lower-bound LP | `beers/bnb/RootDualBounds.cpp` | `setUpRouted` | `run` | ticks |
 | repair LP | `beers/bnb/BranchAndBoundData.cpp` | as the SD LPs, class `repair` | `optimizeLp` | ticks |
 | λ-cleanup LP / its elastic repair LP | `beers/bnb/LambdaCleanup.cpp` | `setUpRouted` / `set_up_owned_lp` (class `user duals`) | `run` | ticks |
 | auxiliary LPs (DVS, completion, polish, strategy cuts, user duals) | `beers/data/aux_lp.*` (`make_aux_lp`) | engine routes when the owner's control routes it, auxiliary preset, host simplex solver, owner's class | `run` | auxiliary |

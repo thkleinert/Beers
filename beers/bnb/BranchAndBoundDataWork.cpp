@@ -33,6 +33,7 @@ SolveWorkParts BranchAndBoundData::solveWork() const {
   w.retired_workers = sw.retired.total();
   w.probe = sw.probe.total();
   w.sd_root = sw.sd_root;
+  w.root_bounds = sw.root_bounds;
   w.root_race = sw.root_race;
   return w;
 }

@@ -4,6 +4,9 @@ Upper bounds on the lower-level row duals (lambda) come from several
 mechanisms. All of them write upper bounds on the same dual columns, and all
 are tighten-only. Code keeps the contracts; this file keeps the why.
 
+One mechanism writes lower bounds: the root's minima under the cutoff
+([below](#lower-bounds-under-the-cutoff-at-the-root)).
+
 | tightening | where | interface | rounds? | flag |
 |---|---|---|---|---|
 | `ll_presolve` dual zeroing (C1/C2) | bilevel build (`derive_dual_facts`, facts table) | `DualColumnFacts` | one-off | `bilevel_presolve_lower_level` |
@@ -392,6 +395,73 @@ neither dominates:
 
 - The oracle knows every certified mechanism, including a structural provider whose scope only the exact strong-duality builder meets. It does NOT know what the model already proves by other means.
 - The live column ub is the EFFECTIVE bound: the accumulated min of every mechanism that COMMITTED, so where ll_presolve's dual-side zeroing or the FBBT commit was stronger (a dead row pins the ub to 0) it holds that smaller value. It does not reflect a source that registered without committing.
+
+## Lower bounds under the cutoff at the root
+
+`BranchAndBoundData::rootPairDualLowerBounds` (`bnb/RootDualBounds.cpp`)
+runs once per solve, at the first root that has an incumbent, after the
+root LP and its heuristics; the raised bounds survive a restart.  For each continuous dual column of a complementarity
+pair whose root LP value lies above its lower bound, it minimises the
+column over the root LP plus the cutoff row `c^T x <= upper_limit`, and
+raises the global lower bound to that minimum less the feasibility
+tolerance; the root LP evaluation that follows propagates the raised
+bounds.  The bound holds for
+every improving solution.  A minimum is used only when its dual is
+feasible.  The LPs run on one auxiliary LP from the root basis (the
+cutoff row's slack basic), each from the previous optimum.  The pass
+ends when the LPs have taken as much work as the solve has spent so far,
+at the time limit, after a run of LPs without a raise as long as the
+probe pass's yield-stall limit (`complProbeStallLimit`), or when the
+cutoff makes the LP infeasible; it is skipped when the root LP is
+already at the cutoff.  The work is booked as "root bounds" in the work
+report; `-V` prints the candidates, the LPs and the raised bounds.
+
+The stall limit is needed because an LP's work does not count its
+set-up: on opm2-z10-s4_0_100 (lp-lp, 3086 candidates, none raised) the
+pass without it ran all 3086 LPs, within the work budget, but took
+longer than the rest of the root; with it the pass ends after 80.  On the
+interKP instances below it never ends a pass that raises bounds.
+
+Why the minimum: the root probe also raises dual lower bounds, through the
+dual proofs of its refuted probe LPs (`applyProbeProofFBBT`).  A proof is
+the dual the simplex returned at the probe's cutoff exit, so its bound
+depends on the solve's path.  On interKP-300-100-5-2 one such bound, on the
+dual of the follower knapsack row, comes out at 0.36 or 0.62 depending on
+the simplex path, and that one bound moves the root bound between 3402 and
+3442: the path-aggregation c-MIR cuts read it.  The LP minimum is the
+strongest bound the root LP and the cutoff prove, the same for every
+optimal vertex.
+
+Why only lower bounds: the duals that matter are basic at an interior
+value.  The c-MIR transformation (`HighsTransformedLp`) substitutes a
+continuous column by its closer bound; an upper bound tightened to near the
+value takes the substitution, and the cut loses the lower bound.  On
+interKP-300-100-5-2 tightening both sides gives a root bound of 3371,
+upper bounds alone 3374, lower bounds alone 3495.
+
+Root bounds on the interKP instances of the espresso set that do not
+close at the root (mip-lp, `-j 1`, seed 0; without and with the minima):
+
+| instance | without | with |
+|---|---|---|
+| interKP-200-100-3-2 | 2245 | 2310 |
+| interKP-200-100-4-1 | 961 | 979 |
+| interKP-200-100-4-3 | 2513 | 2552 |
+| interKP-300-100-2-2 | 2727 | 2859 |
+| interKP-300-100-3-2 | 3497 | 3576 |
+| interKP-300-100-3-3 | 4992 | 5001 |
+| interKP-300-100-5-2 | 3402 | 3495 |
+| interKP-400-100-4-1 | 1974 | 2012 |
+| interKP-400-100-4-3 | 4983 | 5299 |
+| interKP-400-100-8-3 | 6716 | 6731 |
+| interKP-500-100-2-4 | 6453 | 6651 |
+| interKP-500-100-4-2 | 4117 | 4645 |
+| interKP-500-100-4-3 | 5984 | 6054 |
+
+interKP-300-100-2-1 closes at the root with the minima (1559 without).
+Seeds 1-3 on interKP-300-100-5-2 give 3496-3497 with the minima and
+3399-3402 without.  The minima take 1.5x to 4x the work of the root LP
+there, at most a fifth of the solve's work at that point.
 
 ## Slater "exists" bounds: valid, but they slow the search
 

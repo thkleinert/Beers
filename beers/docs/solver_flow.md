@@ -185,6 +185,8 @@ At `-j 2` and above, the first root solve of a model up to 50 million nonzeros i
 
 ### 3.2 Root LP evaluation
 
+Once a cutoff exists, first raises the lower bound of each continuous dual column of a pair to its minimum over the root LP with the cutoff row ([lambda_bound_tightening.md](lambda_bound_tightening.md#lower-bounds-under-the-cutoff-at-the-root)).
+
 Propagate and solve in a loop, recording reduced costs; tightens pair members by reduced cost against the cutoff, and runs the root probe once a cutoff exists.
 
 Reduced-cost tightening is `bilevel_reduced_cost_tightening` (bit 1 at the root, bit 2 in the tree).

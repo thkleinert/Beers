@@ -2986,6 +2986,10 @@ restart:
     queryExternalSolution(mipsolver.solution_objective_,
                           kExternalMipSolutionQueryOriginRootFirstLp);
 
+  // The dual lower bounds under the incumbent's cutoff; evaluateRootLp
+  // below propagates them and re-solves the root LP.
+  rootPairDualLowerBounds();
+
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);

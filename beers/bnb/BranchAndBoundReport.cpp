@@ -802,8 +802,10 @@ void BranchAndBound::reportSolveWork(const ReportRows& report) const {
                   w.completion / tps);
     report.cont(wk);
     std::snprintf(wk, sizeof(wk),
-                  "%.3f probe, %.3f SD root, %.3f root race",
-                  w.probe / tps, w.sd_root / tps, w.root_race / tps);
+                  "%.3f probe, %.3f SD root, %.3f root bounds, "
+                  "%.3f root race",
+                  w.probe / tps, w.sd_root / tps, w.root_bounds / tps,
+                  w.root_race / tps);
     report.cont(wk);
     std::snprintf(wk, sizeof(wk),
                   "tree workers: %.3f master, %.3f others, %.3f retired",

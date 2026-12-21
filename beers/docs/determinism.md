@@ -149,6 +149,7 @@ where its owner attaches it; the heuristics' LP copies never are.
 | Analytic centre (a MIP without complementarity pairs; in the driver's MIP only when presolve or a restart removed them all) | `BranchAndBoundData::finishAnalyticCenterComputation`, `bookAnalyticCenterWork` | IPX work | yes | yes, `joint` |
 | Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` (`BranchAndBoundDataProbe.cpp`), the side workers' tallies after their join (`RootProbe::runParallelPass`), the sniff copy in `ProbePass`; the probe's admission meter `compl_probe_.total_effort` (`RootProbe::bookEffortAndTime`) adds propagation work, under work budgets only | ticks | yes | yes, `probe` |
 | Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`BranchAndBoundDataRoot.cpp`) | ticks | yes | yes, `sd_root` |
+| Root dual lower-bound LPs | `rootPairDualLowerBounds` (`RootDualBounds.cpp`) | ticks | yes | yes, `root_bounds` |
 | Root LP race | `LpRelaxation::raceLp`, `bookRaceWork` (called by `runRootRace` and `addSdRootAggregateModelRows`): only the participant whose answer is used is booked, the winning lane's work to `root_race`, the dual's to its own account | ticks and IPX work | (raced at `-j >= 2`) | the used answer's only |
 | Completion (greedy) | `BilevelGreedy::ticks_used` | auxiliary clock | yes | no (heuristic) |
 | Polish | `BilevelRounding::effort_used` | auxiliary clock | yes | no |

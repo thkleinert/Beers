@@ -1448,7 +1448,7 @@ strong-duality rows, where the stock heuristics run):
 ```
   Work               18.852 effort-s (root 0.548)
                      18.131 joint LP, 0.000 face, 0.000 clean-up, 0.000 completion
-                     0.721 probe, 0.000 SD root, 0.000 root race
+                     0.721 probe, 0.000 SD root, 0.000 root bounds, 0.000 root race
                      tree workers: 18.131 master, 0.000 others, 0.000 retired
 ...
   Heuristics         12 runs, 4.497 effort-s booked, 2.509 s wall

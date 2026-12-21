@@ -70,6 +70,7 @@ struct SolveWorkParts {
   double completion = 0.0;  // leaf lambda completions
   double probe = 0.0;       // complementarity probe LPs
   double sd_root = 0.0;     // strong-duality root block LPs
+  double root_bounds = 0.0; // root dual lower-bound LPs
   double root_race = 0.0;   // root LP race lanes whose basis was used
   // Who did the first four parts (not added to the total): the master
   // worker, the other tree workers as of the last sync point, and the
@@ -78,7 +79,8 @@ struct SolveWorkParts {
   double other_workers = 0.0;
   double retired_workers = 0.0;
   double total() const {
-    return joint + face + cleanup + completion + probe + sd_root + root_race;
+    return joint + face + cleanup + completion + probe + sd_root +
+           root_bounds + root_race;
   }
 };
 
@@ -102,6 +104,7 @@ struct SolveWork {
   // The probe LPs book into a tally too (they are LpRelaxation copies).
   LpWorkTally probe;
   double sd_root = 0.0;
+  double root_bounds = 0.0;
   double root_race = 0.0;
   // W at the end of the first root evaluation (-1: not reached yet).
   double root_end = -1.0;

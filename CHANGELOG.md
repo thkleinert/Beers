@@ -17,6 +17,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- At the root, once an incumbent exists, each continuous dual column of a
+  complementarity pair gets the lower bound its minimum over the root LP
+  with the cutoff proves, within a work budget of the solve's work so far
+  (`root bounds` in the work report). The interKP root bounds no longer
+  depend on which dual the root probe's simplex returns (interKP-300-100-5-2:
+  3495 instead of 3402).
 - `HighsOptions` keeps a settings history: `setOptionValue(name, value[,
   source])` (text, `bool`, `HighsInt`, `double`; `[[nodiscard]]`) writes
   the option and appends the setting, `settings()` lists them with their
