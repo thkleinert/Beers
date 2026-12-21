@@ -5,12 +5,13 @@
 
 // The numbers of model, solution and auxiliary files are read and written
 // in the classic "C" locale, whatever locale the program sets.
-//   beers-test-file-locale classic: in the classic locale, the free and the
-//     fixed MPS file, the LP file, the solution file and the auxiliary file
-//     give the numbers they spell, a written MPS file, LP file and solution
-//     file read back with the same numbers, a numeric BEERS_* value takes a
-//     decimal point, and a bilevel solve through the library reads its
-//     instance and writes its solution dump (BEERS_WRITE_SOL).
+//   beers-test-file-locale classic: in the classic locale, the MPS file in
+//     free and in fixed column layout, the LP file, the solution file and
+//     the auxiliary file give the numbers they spell, a written MPS file, LP
+//     file and solution file read back with the same numbers, a numeric
+//     BEERS_* value takes a decimal point, and a bilevel solve through the
+//     library reads its instance and writes its solution dump
+//     (BEERS_WRITE_SOL).
 //   beers-test-file-locale comma: the same under a comma-decimal C locale (a
 //     named one, de_DE or fr_FR, set as the C locale and the global C++
 //     locale): every number read equals the classic-locale read, and the
@@ -62,7 +63,8 @@ const char* const kFreeMps =
     " UP bnd y 6.0625\n"
     "ENDATA\n";
 
-// The same model in fixed format: fields at columns 2, 5, 15, 25, 40, 50.
+// The same model in fixed column layout: fields at columns 2, 5, 15, 25, 40,
+// 50.
 const char* const kFixedMps =
     "NAME          test\n"
     "ROWS\n"
@@ -151,11 +153,9 @@ const std::vector<double> kWant = {1.5,  -0.5, 0,    -2.5, 4.5,   6.0625,
                                    -kHighsInf, -1.25, 3.75, kHighsInf,
                                    2.25, 0.125, 0.175, -2.5};
 
-std::vector<double> readModel(const std::string& path, bool free_format,
-                              bool& ok) {
+std::vector<double> readModel(const std::string& path, bool& ok) {
   Highs highs;
   highs.setOptionValue("output_flag", false);
-  highs.setOptionValue("mps_parser_type_free", free_format);
   ok = highs.readModel(path) == HighsStatus::kOk;
   return ok ? numbers(highs.getLp()) : std::vector<double>();
 }
@@ -216,12 +216,10 @@ void readAndWrite(const std::string& d, const std::string& label,
                   std::vector<std::vector<double>>& reads,
                   std::vector<std::string>& texts) {
   bool ok = false;
-  for (const auto& f : {std::make_pair("free.mps", true),
-                        std::make_pair("fixed.mps", false),
-                        std::make_pair("model.lp", true)}) {
-    const std::vector<double> v = readModel(d + "/" + f.first, f.second, ok);
+  for (const char* name : {"free.mps", "fixed.mps", "model.lp"}) {
+    const std::vector<double> v = readModel(d + "/" + name, ok);
     check(ok && same(v, kWant),
-          label + ": " + f.first + " gives the numbers it spells");
+          label + ": " + name + " gives the numbers it spells");
     reads.push_back(v);
   }
   const AuxRead aux = readAux(d + "/test.aux");
@@ -248,7 +246,7 @@ void readAndWrite(const std::string& d, const std::string& label,
               text.find("2,25") == std::string::npos &&
               text.find("1.5") != std::string::npos,
           label + ": " + name + " prints decimal points");
-    reads.push_back(readModel(path, true, ok));
+    reads.push_back(readModel(path, ok));
     check(ok && same(reads.back(), kWant),
           label + ": " + name + " reads back with the same numbers");
   }

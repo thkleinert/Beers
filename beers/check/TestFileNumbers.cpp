@@ -10,11 +10,9 @@
 //   - the grammar (util/ClassicLocale.h): which texts are numbers with which
 //     forms, and that the value of each is bitwise the classic strtod value
 //     of the text (a Fortran exponent letter read as E);
-//   - the free MPS reader: each malformed form in each section that holds a
+//   - the MPS reader: each malformed form in each section that holds a
 //     number is an error naming the line, the section and the text; the
 //     special forms (Fortran exponent, inf and infinity, .5, 5.) read;
-//   - the fixed MPS reader: a malformed value field and a value glued to the
-//     next field are errors naming the line's text;
 //   - the LP reader: a number directly followed by a period or a comma is an
 //     error naming the line; inf and infinity read, a name that starts with
 //     inf or nan is a name, a coefficient written against its variable reads;
@@ -87,8 +85,7 @@ struct Read {
   HighsLp lp;
 };
 
-Read readModel(const std::string& d, const std::string& path,
-               bool free_format = true) {
+Read readModel(const std::string& d, const std::string& path) {
   Read r;
   const std::string log = d + "/read.log";
   std::remove(log.c_str());
@@ -96,7 +93,6 @@ Read readModel(const std::string& d, const std::string& path,
     Highs highs;
     highs.setOptionValue("log_to_console", false);
     highs.setOptionValue("log_file", log);
-    highs.setOptionValue("mps_parser_type_free", free_format);
     r.status = highs.readModel(path);
     if (r.status != HighsStatus::kError) r.lp = highs.getLp();
   }
@@ -272,178 +268,6 @@ void checkFreeMps(const std::string& d) {
             contains(cone.log, "MPS file line 6, CSECTION section: cannot "
                                "convert \"1,5\" to a number"),
         "free MPS refuses a malformed cone parameter");
-}
-
-void checkFixedMps(const std::string& d) {
-  const std::string path = d + "/fixed.mps";
-  auto model = [](const std::string& field4, const std::string& line2) {
-    return std::string("NAME          test\n"
-                       "ROWS\n"
-                       " N  obj\n"
-                       " L  c1\n"
-                       "COLUMNS\n") +
-           "    x         obj       " + field4 + "\n" + line2 +
-           "RHS\n"
-           "    rhs       c1        3.75\n"
-           "BOUNDS\n"
-           " UP bnd       x         inf\n"
-           "ENDATA\n";
-  };
-  const std::string pair = "    y         obj       -0.5           c1        2\n";
-  put(path, model("1.5", pair));
-  Read good = readModel(d, path, false);
-  check(good.status == HighsStatus::kOk &&
-            good.lp.col_cost_.size() == 2 && good.lp.col_cost_[0] == 1.5 &&
-            good.lp.col_upper_[0] == kHighsInf,
-        "the well-formed fixed MPS file reads, inf as a bound");
-  for (const char* bad : kMalformed) {
-    put(path, model(bad, pair));
-    Read r = readModel(d, path, false);
-    const std::string want = std::string("cannot convert \"") + bad + "\"";
-    check(r.status == HighsStatus::kError && contains(r.log, want) &&
-              contains(r.log, "Fixed-format MPS line \"    x         obj"),
-          std::string("fixed MPS refuses \"") + bad + "\" in field 4");
-    put(path, model("1", std::string("    y         obj       -0.5           c1        ") + bad + "\n"));
-    r = readModel(d, path, false);
-    check(r.status == HighsStatus::kError && contains(r.log, want),
-          std::string("fixed MPS refuses \"") + bad + "\" in field 6");
-  }
-  // A value that runs into the column of the second row name
-  put(path, model("1", "    y         obj       -0.500000000001c1        2\n"));
-  Read glued = readModel(d, path, false);
-  check(glued.status == HighsStatus::kError &&
-            contains(glued.log, "cannot convert \"-0.500000000001c1\""),
-        "fixed MPS refuses a value glued to the next field");
-  // A value written right-aligned beyond column 40, or longer than field 4,
-  // is the line's one value
-  put(path, model("1", "    y         obj                           945\n"));
-  Read right = readModel(d, path, false);
-  check(right.status == HighsStatus::kOk && right.lp.col_cost_.size() == 2 &&
-            right.lp.col_cost_[1] == 945,
-        "fixed MPS reads a right-aligned value beyond column 40");
-  put(path, model("-0.123456789012345", pair));
-  Read longer = readModel(d, path, false);
-  check(longer.status == HighsStatus::kOk &&
-            longer.lp.col_cost_[0] == -0.123456789012345,
-        "fixed MPS reads a value longer than field 4");
-  put(path, model("1", "    y         obj       -0.5           c1\n"));
-  Read empty = readModel(d, path, false);
-  check(empty.status == HighsStatus::kError &&
-            contains(empty.log, "no value in field 6"),
-        "fixed MPS names an empty field 6");
-  put(path, model("1", "    y         obj       -0.5                     2\n"));
-  check(readModel(d, path, false).status == HighsStatus::kError,
-        "fixed MPS refuses text after field 4 without a name in field 5");
-  put(path, model("1.5D+3", "    y         obj       -5d-1          c1        2D0\n"));
-  Read fortran = readModel(d, path, false);
-  check(fortran.status == HighsStatus::kOk &&
-            fortran.lp.col_cost_.size() == 2 &&
-            fortran.lp.col_cost_[0] == 1500 && fortran.lp.col_cost_[1] == -0.5,
-        "fixed MPS reads a Fortran exponent");
-  for (const char* big : kInfinite) {
-    put(path, model(big, pair));
-    Read r = readModel(d, path, false);
-    check(r.status == HighsStatus::kError &&
-              contains(r.log, "infinite value in the COLUMNS section"),
-          std::string("fixed MPS refuses the cost \"") + big + "\"");
-  }
-  // Names with spaces: the free reader hands the file to the fixed reader
-  const std::string spaces = d + "/spaces.mps";
-  put(spaces,
-      "NAME        test\nROWS\n N  obj     \n L  c 1     \nCOLUMNS\n"
-      "    x         obj       -0.123456789012345\n"
-      "    x         c 1       1\nRHS\n    RHS_V     c 1       10\n"
-      "BOUNDS\n UP BOUND     x         5\nENDATA\n");
-  Read named = readModel(d, spaces);
-  check(named.status != HighsStatus::kError && named.lp.num_col_ == 1 &&
-            named.lp.col_cost_[0] == -0.123456789012345 &&
-            named.lp.row_upper_[0] == 10 && named.lp.col_upper_[0] == 5,
-        "a file with spaces in names reads through the fixed reader");
-  // A blank line is skipped
-  put(path, std::string("NAME          test\nROWS\n N  obj\n L  c1\n\n"
-                        "COLUMNS\n    x         obj       1.5\n\n") +
-                pair + "RHS\n    rhs       c1        3.75\nENDATA\n");
-  Read blank = readModel(d, path, false);
-  check(blank.status == HighsStatus::kOk && blank.lp.col_cost_.size() == 2 &&
-            blank.lp.col_cost_[0] == 1.5,
-        "fixed MPS skips a blank line");
-  // A line of 127 characters reads; a longer one is an error
-  const std::string field6_127 = "2." + std::string(76, '0');
-  put(path, model("1", "    y         obj       -0.5           c1        " +
-                           field6_127 + "\n"));
-  Read line127 = readModel(d, path, false);
-  check(line127.status == HighsStatus::kOk &&
-            line127.lp.col_cost_.size() == 2,
-        "fixed MPS reads a line of 127 characters");
-  put(path, model("1", "    y         obj       -0.5           c1        " +
-                           field6_127 + "0\n"));
-  Read line128 = readModel(d, path, false);
-  check(line128.status == HighsStatus::kError &&
-            contains(line128.log, "longer than 127 characters"),
-        "fixed MPS refuses a line longer than 127 characters");
-  // Text between the fields: a value that starts early, a long name
-  put(path, model("1", "    y         obj     12.5\n"));
-  Read gap23 = readModel(d, path, false);
-  check(gap23.status == HighsStatus::kError &&
-            contains(gap23.log, "text in columns 23-24"),
-        "fixed MPS refuses a value starting in column 23");
-  put(path, model("1", "    y         obj      12.5\n"));
-  check(readModel(d, path, false).status == HighsStatus::kError,
-        "fixed MPS refuses a value starting in column 24");
-  put(path, model("1", "    y         obj       -0.5           c1      12.5\n"));
-  Read gap48 = readModel(d, path, false);
-  check(gap48.status == HighsStatus::kError &&
-            contains(gap48.log, "text in columns 48-49"),
-        "fixed MPS refuses a field 6 value starting in column 48");
-  put(path, model("1", "    yyyyyyyyyyobj       -0.5\n"));
-  check(readModel(d, path, false).status == HighsStatus::kError,
-        "fixed MPS refuses a name running into columns 13-14");
-  put(path, model("1", " y\tobj\t-0.5\n"));
-  Read tab = readModel(d, path, false);
-  check(tab.status == HighsStatus::kError &&
-            contains(tab.log, "a tab character"),
-        "fixed MPS refuses a tab in a data line");
-  // A missing value is an error, except for the bounds without one
-  put(path, model("1", "    y         obj\n"));
-  Read novalue = readModel(d, path, false);
-  check(novalue.status == HighsStatus::kError &&
-            contains(novalue.log, "no value in field 4"),
-        "fixed MPS refuses a COLUMNS line without a value");
-  auto bounds = [](const std::string& line) {
-    return std::string("NAME          test\nROWS\n N  obj\n L  c1\nCOLUMNS\n"
-                       "    x         obj       1              c1        1\n"
-                       "RHS\n    rhs       c1        3\nBOUNDS\n") +
-           line + "\nENDATA\n";
-  };
-  for (const char* bad : {" UP bnd       x", " LO bnd       x", " FX bnd       x"}) {
-    put(path, bounds(bad));
-    Read r = readModel(d, path, false);
-    check(r.status == HighsStatus::kError &&
-              contains(r.log, "no value in field 4"),
-          std::string("fixed MPS refuses the bound \"") + bad + "\" without a value");
-  }
-  for (const char* good : {" FR bnd       x", " MI bnd       x", " PL bnd       x"}) {
-    put(path, bounds(good));
-    check(readModel(d, path, false).status != HighsStatus::kError,
-          std::string("fixed MPS reads the bound \"") + good + "\"");
-  }
-  put(path, std::string("NAME          test\nROWS\n N  obj\n L  c1\nCOLUMNS\n"
-                        "    x         obj       1              c1        1\n"
-                        "RHS\n    rhs       c1        3\n") +
-                "    rhs       c1\nENDATA\n");
-  check(readModel(d, path, false).status == HighsStatus::kError,
-        "fixed MPS refuses an RHS line without a value");
-  // The right-hand side of the objective row is the objective constant
-  for (const char* big : {"-inf", "1e999"}) {
-    put(path, std::string("NAME          test\nROWS\n N  obj\n L  c1\nCOLUMNS\n"
-                          "    x         obj       1              c1        1\n"
-                          "RHS\n    rhs       obj       ") +
-                  big + "\nENDATA\n");
-    Read r = readModel(d, path, false);
-    check(r.status == HighsStatus::kError &&
-              contains(r.log, "objective constant and must be finite"),
-          std::string("fixed MPS refuses the objective constant ") + big);
-  }
 }
 
 void checkLp(const std::string& d) {
@@ -626,7 +450,6 @@ int main() {
   std::system(("mkdir -p '" + d + "'").c_str());
   checkGrammar();
   checkFreeMps(d);
-  checkFixedMps(d);
   checkLp(d);
   checkSolutionFile(d);
   checkAux(d);

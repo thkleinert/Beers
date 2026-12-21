@@ -90,29 +90,29 @@ TEST_CASE("internal-options", "[highs_options]") {
   // Check setting boolean options
   std::string setting_string = "fixed";
   return_status =
-      setLocalOptionValue(report_log_options, "mps_parser_type_free",
+      setLocalOptionValue(report_log_options, "use_warm_start",
                           options.log_options, options.records, setting_string);
   REQUIRE(return_status == OptionStatus::kIllegalValue);
 
   return_status =
-      setLocalOptionValue(options.log_options, "mps_parser_type_free",
+      setLocalOptionValue(options.log_options, "use_warm_start",
                           options.log_options, options.records, "fixed");
   REQUIRE(return_status == OptionStatus::kIllegalValue);
 
   return_status =
-      setLocalOptionValue(options.log_options, "mps_parser_type_free",
+      setLocalOptionValue(options.log_options, "use_warm_start",
                           options.log_options, options.records, "False");
   REQUIRE(return_status == OptionStatus::kOk);
 
   return_status =
-      setLocalOptionValue(options.log_options, "mps_parser_type_free",
+      setLocalOptionValue(options.log_options, "use_warm_start",
                           options.log_options, options.records, "F");
   REQUIRE(return_status == OptionStatus::kOk);
 
-  bool mps_parser_type_free = false;
+  bool use_warm_start = false;
   return_status =
-      setLocalOptionValue(report_log_options, "mps_parser_type_free",
-                          options.records, mps_parser_type_free);
+      setLocalOptionValue(report_log_options, "use_warm_start",
+                          options.records, use_warm_start);
   REQUIRE(return_status == OptionStatus::kOk);
 
   return_status = setLocalOptionValue(report_log_options, "mps_parser_type",
@@ -207,12 +207,12 @@ TEST_CASE("internal-options", "[highs_options]") {
                           options.log_options, options.records, model_file);
   REQUIRE(return_status == OptionStatus::kUnknownOption);
 
-  bool get_mps_parser_type_free;
+  bool get_use_warm_start;
   return_status =
-      getLocalOptionValues(report_log_options, "mps_parser_type_free",
-                           options.records, &get_mps_parser_type_free);
+      getLocalOptionValues(report_log_options, "use_warm_start",
+                           options.records, &get_use_warm_start);
   REQUIRE(return_status == OptionStatus::kOk);
-  REQUIRE(get_mps_parser_type_free == false);
+  REQUIRE(get_use_warm_start == false);
 
   HighsInt get_allowed_matrix_scale_factor;
   return_status =
@@ -242,7 +242,7 @@ TEST_CASE("highs-options", "[highs_options]") {
   // Check mixed-string value
   //
   // For bool, values from a precise set can be expected
-  return_status = highs.setOptionValue("mps_parser_type_free", "10true");
+  return_status = highs.setOptionValue("use_warm_start", "10true");
   REQUIRE(return_status == HighsStatus::kError);
 
   // For int, the number of digits scanned in the (trimmed) string to
@@ -326,21 +326,21 @@ TEST_CASE("highs-options", "[highs_options]") {
 
   // Check setting boolean options
   std::string setting_string = "fixed";
-  return_status = highs.setOptionValue("mps_parser_type_free", setting_string);
+  return_status = highs.setOptionValue("use_warm_start", setting_string);
   REQUIRE(return_status == HighsStatus::kError);
 
-  return_status = highs.setOptionValue("mps_parser_type_free", "fixed");
+  return_status = highs.setOptionValue("use_warm_start", "fixed");
   REQUIRE(return_status == HighsStatus::kError);
 
-  return_status = highs.setOptionValue("mps_parser_type_free", "False");
+  return_status = highs.setOptionValue("use_warm_start", "False");
   REQUIRE(return_status == HighsStatus::kOk);
 
-  return_status = highs.setOptionValue("mps_parser_type_free", "F");
+  return_status = highs.setOptionValue("use_warm_start", "F");
   REQUIRE(return_status == HighsStatus::kOk);
 
-  bool mps_parser_type_free = false;
+  bool use_warm_start = false;
   return_status =
-      highs.setOptionValue("mps_parser_type_free", mps_parser_type_free);
+      highs.setOptionValue("use_warm_start", use_warm_start);
   REQUIRE(return_status == HighsStatus::kOk);
 
   return_status = highs.setOptionValue("mps_parser_type", true);
@@ -414,14 +414,14 @@ TEST_CASE("highs-options", "[highs_options]") {
 
   HighsOptionType highs_option_type;
 
-  bool get_mps_parser_type_free;
+  bool get_use_warm_start;
   return_status =
-      highs.getOptionValue("mps_parser_type_free", get_mps_parser_type_free);
+      highs.getOptionValue("use_warm_start", get_use_warm_start);
   REQUIRE(return_status == HighsStatus::kOk);
-  REQUIRE(get_mps_parser_type_free == false);
+  REQUIRE(get_use_warm_start == false);
 
   return_status =
-      highs.getOptionType("mps_parser_type_free", highs_option_type);
+      highs.getOptionType("use_warm_start", highs_option_type);
   REQUIRE(return_status == HighsStatus::kOk);
   REQUIRE(highs_option_type == HighsOptionType::kBool);
 
@@ -453,7 +453,7 @@ TEST_CASE("highs-options", "[highs_options]") {
   BeersOptions options = highs.getOptions();
   REQUIRE(options.small_matrix_value == small_matrix_value);
   REQUIRE(options.allowed_matrix_scale_factor == allowed_matrix_scale_factor);
-  REQUIRE(options.mps_parser_type_free == mps_parser_type_free);
+  REQUIRE(options.use_warm_start == use_warm_start);
   return_status = highs.setOptionValue("time_limit", 1);
   REQUIRE(return_status == HighsStatus::kOk);
 }

@@ -147,60 +147,6 @@ TEST_CASE("filereader-edge-cases", "[highs_filereader]") {
   highs.resetGlobalScheduler(true);
 }
 
-void freeFixedModelTest(const std::string model_name) {
-  std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/" + model_name + ".mps";
-
-  Highs highs;
-  highs.setOptionValue("output_flag", dev_run);
-  REQUIRE(highs.readModel(filename) == HighsStatus::kOk);
-
-  HighsModel model_free = highs.getModel();
-
-  REQUIRE(highs.setOptionValue("mps_parser_type_free", false) ==
-          HighsStatus::kOk);
-
-  REQUIRE(highs.readModel(filename) == HighsStatus::kWarning);
-
-  HighsModel model_fixed = highs.getModel();
-
-  bool are_the_same = model_free == model_fixed;
-  REQUIRE(are_the_same);
-}
-
-TEST_CASE("filereader-free-format-parser-qp", "[highs_filereader]") {
-  freeFixedModelTest("qjh");
-  freeFixedModelTest("qjh_quadobj");
-  // This test can't be used since fixed format reader can't handle
-  // QMATRIX section
-  //
-  //  freeFixedModelTest("qjh_qmatrix");
-}
-
-TEST_CASE("filereader-free-format-parser-lp", "[highs_filereader]") {
-  std::string filename;
-  filename = std::string(HIGHS_DIR) + "/check/instances/adlittle.mps";
-  HighsStatus status;
-
-  Highs highs;
-  if (!dev_run) highs.setOptionValue("output_flag", false);
-  status = highs.readModel(filename);
-  REQUIRE(status == HighsStatus::kOk);
-
-  HighsLp lp_free = highs.getLp();
-
-  status = highs.setOptionValue("mps_parser_type_free", false);
-  REQUIRE(status == HighsStatus::kOk);
-
-  status = highs.readModel(filename);
-  REQUIRE(status == HighsStatus::kOk);
-
-  HighsLp lp_fixed = highs.getLp();
-
-  bool are_the_same = lp_free == lp_fixed;
-  REQUIRE(are_the_same);
-}
-
 // No commas in test case name.
 TEST_CASE("filereader-read-mps-lp", "[highs_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
@@ -268,21 +214,6 @@ TEST_CASE("filereader-integrality-constraints", "[highs_filereader]") {
 
   REQUIRE((int)lp_free.integrality_.size() == lp_free.num_col_);
   REQUIRE(lp_free.integrality_ == kIntegers);
-
-  // Read mps with fixed format parser.
-  status = highs.setOptionValue("mps_parser_type_free", false);
-  REQUIRE(status == HighsStatus::kOk);
-
-  status = highs.readModel(filename);
-  REQUIRE(status == HighsStatus::kOk);
-
-  HighsLp lp_fixed = highs.getLp();
-
-  REQUIRE((int)lp_fixed.integrality_.size() == lp_fixed.num_col_);
-  REQUIRE(lp_fixed.integrality_ == kIntegers);
-
-  bool are_the_same = lp_free == lp_fixed;
-  REQUIRE(are_the_same);
 }
 
 /*
