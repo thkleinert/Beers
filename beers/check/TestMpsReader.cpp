@@ -18,9 +18,16 @@
 //     replace the blanks;
 //   - a column name with a space is an error naming the line and the likely
 //     cause;
-//   - an entry for an undefined row is ignored with a warning, whatever
-//     the spacing of its line;
-//   - the .aux parser refuses a variable line whose name contains a space.
+//   - a name with a space in COLUMNS, RHS, RANGES or BOUNDS (text after the
+//     last field, a word that is neither a row name nor a number, no value)
+//     is an error naming the line, with the same advice;
+//   - an entry for an undefined row whose value is a number is ignored with
+//     a warning, whatever the spacing of its line, and the read ends with a
+//     warning; a bound on an undefined column adds it with a warning;
+//   - blank lines, right-aligned and long values of the fixed column layout
+//     read, a value glued to the next name does not;
+//   - the .aux parser refuses a variable line whose name contains a space,
+//     and one without a coefficient, each with its own message.
 
 #include <cstdio>
 #include <cstdlib>
@@ -309,14 +316,19 @@ void checkUndefinedRow(const std::string& d) {
   const Read wide = readText(d, "wide", model("    x         r9        1"));
   const std::string want =
       "Row name \"r9\" in COLUMNS section is not defined: ignored";
-  for (const Read* r : {&compact, &wide})
-    check(r->status != HighsStatus::kError && contains(r->log, want) &&
-              r->lp.num_col_ == 2 && r->lp.num_row_ == 1 &&
-              r->lp.a_matrix_.value_.size() == 2 &&
-              r->lp.col_cost_ == std::vector<double>({-1, -1}),
+  for (const Read* r : {&compact, &wide}) {
+    HighsLp lp = r->lp;
+    lp.ensureColwise();
+    check(r->status == HighsStatus::kWarning && contains(r->log, want) &&
+              lp.num_col_ == 2 && lp.num_row_ == 1 &&
+              lp.a_matrix_.start_ == std::vector<HighsInt>({0, 1, 2}) &&
+              lp.a_matrix_.index_ == std::vector<HighsInt>({0, 0}) &&
+              lp.a_matrix_.value_ == std::vector<double>({1, 1}) &&
+              lp.col_cost_ == std::vector<double>({-1, -1}),
           std::string(r == &compact ? "compact" : "wide") +
               " spacing: the entry of an undefined row is ignored with \"" +
               want + "\"");
+  }
   // The two models differ in their model name only, which is the file name
   HighsLp compact_lp = compact.lp;
   compact_lp.model_name_ = wide.lp.model_name_;
@@ -325,27 +337,195 @@ void checkUndefinedRow(const std::string& d) {
         "spacing");
 }
 
-void checkAuxSpacedName(const std::string& d) {
-  const std::string path = d + "/spaced.aux";
-  {
-    std::ofstream out(path);
-    out << "@NUMVARS\n1\n@NUMCONSTRS\n1\n@VARSBEGIN\ny 1 -0.5\n@VARSEND\n"
-           "@CONSTRSBEGIN\nc1\n@CONSTRSEND\n@NAME\ntest\n@MPS\ntest.mps\n";
+// A misspelt row name: the coefficient is dropped with a warning, and the
+// read ends with a warning even though a later section has none
+void checkMisspeltRow(const std::string& d) {
+  const Read r = readText(d,
+                          "misspelt",
+                          "NAME N\n"
+                          "ROWS\n"
+                          " N obj\n"
+                          " L R1\n"
+                          "COLUMNS\n"
+                          " X obj 1 R1 1\n"
+                          " X R2 5\n"
+                          "RHS\n"
+                          " rhs R1 3\n"
+                          "ENDATA\n");
+  HighsLp lp = r.lp;
+  lp.ensureColwise();
+  check(r.status == HighsStatus::kWarning &&
+            contains(r.log,
+                     "Row name \"R2\" in COLUMNS section is not defined: "
+                     "ignored") &&
+            lp.num_col_ == 1 && lp.num_row_ == 1 &&
+            lp.col_cost_ == std::vector<double>({1}) &&
+            lp.a_matrix_.value_ == std::vector<double>({1}) &&
+            lp.row_upper_ == std::vector<double>({3}),
+        "a misspelt row name drops its coefficient with a warning status");
+}
+
+// A spaced name that the other sections meet: each read is an error with
+// the line, the text and the advice
+void checkSpacedNamesInSections(const std::string& d) {
+  struct Case {
+    const char* name;
+    std::string text;
+    std::string want;
+  };
+  const Case cases[] = {
+      {"two_pair_column",
+       "NAME          A2\n"
+       "ROWS\n"
+       " N  0\n"
+       " L  2\n"
+       " L  5\n"
+       "COLUMNS\n"
+       "    X A       2         3.0            5         4.0\n"
+       "    Y         0         1.0            2         1.0\n"
+       "RHS\n"
+       "    RHS       2         10             5         10\n"
+       "ENDATA\n",
+       "MPS file line 7, COLUMNS section: text \"4.0\" after the last field, "
+       "as if a name contained a space. " + kAdvice},
+      {"rhs_set_name",
+       "NAME          B\n"
+       "ROWS\n"
+       " N  obj\n"
+       " L  R1\n"
+       " L  R2\n"
+       "COLUMNS\n"
+       "    X         obj       1.0            R1        1.0\n"
+       "    X         R2        1.0\n"
+       "RHS\n"
+       "    RHS 1     R1        3.0            R2        4.0\n"
+       "ENDATA\n",
+       "MPS file line 10, RHS section: \"1\" is not a row name and \"R1\" "
+       "after it is not a number, as if a name contained a space. " + kAdvice},
+      {"bound_set_name",
+       "NAME          C\n"
+       "ROWS\n"
+       " N  obj\n"
+       " L  R1\n"
+       "COLUMNS\n"
+       "    X         obj       1.0            R1        1.0\n"
+       "RHS\n"
+       "    RHS       R1        3.0\n"
+       "BOUNDS\n"
+       " BV BND 1     X\n"
+       "ENDATA\n",
+       "MPS file line 10, BOUNDS section: text \"X\" after the last field, as "
+       "if a name contained a space. " + kAdvice},
+      {"bound_column",
+       "NAME          D\n"
+       "ROWS\n"
+       " N  obj\n"
+       " L  R1\n"
+       "COLUMNS\n"
+       "    X         obj       1.0            R1        1.0\n"
+       "RHS\n"
+       "    RHS       R1        3.0\n"
+       "BOUNDS\n"
+       " UP BND       X 2       4.0\n"
+       "ENDATA\n",
+       "MPS file line 10, BOUNDS section: text \"4.0\" after the last field, "
+       "as if a name contained a space. " + kAdvice},
+      {"ranges_set_name",
+       "NAME test\nROWS\n N obj\n L R1\nCOLUMNS\n X obj 1 R1 1\nRHS\n"
+       " rhs R1 3\nRANGES\n RNG 1 R1 2\nENDATA\n",
+       "MPS file line 10, RANGES section: \"1\" is not a row name and \"R1\" "
+       "after it is not a number, as if a name contained a space. " + kAdvice},
+      {"column_one_pair",
+       "NAME test\nROWS\n N obj\n L 2\nCOLUMNS\n X A 2 3.0\nENDATA\n",
+       "MPS file line 6, COLUMNS section: no value after the row name "
+       "\"3.0\": a missing value, or a name that contains a space. " +
+           kAdvice},
+      {"column_defined_word",
+       "NAME test\nROWS\n N obj\n L R1\n L 1\nCOLUMNS\n X 1 R1 3.0\n"
+       "ENDATA\n",
+       "MPS file line 7, COLUMNS section: cannot convert \"R1\" to a number, "
+       "as if a name contained a space. " + kAdvice},
+  };
+  for (const Case& c : cases) {
+    const Read r = readText(d, c.name, c.text);
+    check(r.status == HighsStatus::kError && contains(r.log, c.want),
+          std::string(c.name) + ": refused with \"" + c.want + "\"");
   }
-  int n = -1, m = -1, os = 0;
-  std::vector<std::string> vars, rows;
-  std::vector<double> lo;
-  std::string message;
-  try {
-    beers::util::AUXFileParser::parse_aux_file(path, n, m, vars, rows, lo, os);
-  } catch (const std::exception& e) {
-    message = e.what();
-  }
+  // A bound on a column that COLUMNS does not define adds the column, with
+  // a warning naming the line
+  const Read added = readText(d, "bound_new_column",
+                              "NAME test\nROWS\n N obj\n L R1\nCOLUMNS\n"
+                              " X obj 1 R1 1\nBOUNDS\n UP BND Z 4\nENDATA\n");
+  check(added.status == HighsStatus::kWarning &&
+            contains(added.log,
+                     "MPS file line 8, BOUNDS section: column \"Z\" is not "
+                     "defined in COLUMNS: added as a new column") &&
+            added.lp.num_col_ == 2 &&
+            added.lp.col_names_ == std::vector<std::string>({"X", "Z"}) &&
+            added.lp.col_upper_ == std::vector<double>({kHighsInf, 4}),
+        "a bound on an undefined column adds it with a warning");
+}
+
+// Values in the fixed column layout read as words: a blank line, a value
+// right-aligned beyond column 40 and one longer than field 4 read; a value
+// glued to the next name is not a number
+void checkFixedLayoutValues(const std::string& d) {
+  auto model = [](const std::string& line) {
+    return std::string("NAME          test\n"
+                       "ROWS\n"
+                       " N  obj\n"
+                       " L  c1\n"
+                       "\n"
+                       "COLUMNS\n"
+                       "    x         obj       -0.123456789012345\n") +
+           line + "\nRHS\n    rhs       c1        3.75\nENDATA\n";
+  };
+  const Read right =
+      readText(d, "right", model("    y         obj                           945"));
+  check(right.status == HighsStatus::kOk &&
+            right.lp.col_cost_ ==
+                std::vector<double>({-0.123456789012345, 945}),
+        "a blank line, a right-aligned value and a long value read");
+  const Read glued = readText(
+      d, "glued", model("    y         obj       -0.500000000001c1        2"));
   const std::string want =
-      "Variable line \"y 1 -0.5\" must hold a name and an objective "
-      "coefficient; names cannot contain spaces.";
-  check(contains(message, want),
-        "the .aux parser refuses a variable name with a space: " + message);
+      "MPS file line 8, COLUMNS section: cannot convert "
+      "\"-0.500000000001c1\" to a number";
+  check(glued.status == HighsStatus::kError && contains(glued.log, want),
+        "a value glued to the next name is refused with \"" + want + "\"");
+}
+
+// The .aux parser's message on a variable line names its cause: more than
+// two words (a name with a space) or one word (no coefficient)
+void checkAuxVariableLines(const std::string& d) {
+  const std::string path = d + "/variable.aux";
+  auto parse = [&](const std::string& line) {
+    {
+      std::ofstream out(path);
+      out << "@NUMVARS\n1\n@NUMCONSTRS\n1\n@VARSBEGIN\n" << line
+          << "\n@VARSEND\n@CONSTRSBEGIN\nc1\n@CONSTRSEND\n@NAME\ntest\n"
+             "@MPS\ntest.mps\n";
+    }
+    int n = -1, m = -1, os = 0;
+    std::vector<std::string> vars, rows;
+    std::vector<double> lo;
+    try {
+      beers::util::AUXFileParser::parse_aux_file(path, n, m, vars, rows, lo,
+                                                 os);
+    } catch (const std::exception& e) {
+      return std::string(e.what());
+    }
+    return std::string();
+  };
+  const std::string spaced = parse("y 1 -0.5");
+  check(contains(spaced,
+                 "Variable line \"y 1 -0.5\" has more than a name and an "
+                 "objective coefficient; names cannot contain spaces."),
+        "the .aux parser refuses a variable name with a space: " + spaced);
+  const std::string bare = parse("y");
+  check(contains(bare, "Variable line \"y\" has no objective coefficient."),
+        "the .aux parser refuses a variable line without a coefficient: " +
+            bare);
 }
 
 }  // namespace
@@ -361,7 +541,10 @@ int main() {
   checkSpacedRowName(d);
   checkSpacedColumnName(d);
   checkUndefinedRow(d);
-  checkAuxSpacedName(d);
+  checkMisspeltRow(d);
+  checkSpacedNamesInSections(d);
+  checkFixedLayoutValues(d);
+  checkAuxVariableLines(d);
   std::system(("rm -rf '" + d + "'").c_str());
   return beers_test::failures ? 1 : 0;
 }

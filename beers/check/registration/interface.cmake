@@ -370,6 +370,10 @@ add_beers_aux_reject(mps_gz_decimal_comma
 # the file.
 add_beers_aux_reject(mps_spaced_names
                    "MPS file line 4, ROWS section: text \"1\" after the row name \"c\"\\. MPS names cannot contain spaces: replace the blanks in the names \\(for example with \"_\"\\) in the MPS file and, for a bilevel instance, in the \\.aux file")
+# A follower row name with a space in the .aux file: the name is not found,
+# with the advice to replace the blanks.
+add_beers_aux_reject(aux_spaced_constraint
+                   "Lower-level constraint name not found in instance: RF 2; names cannot contain spaces: replace the blanks \\(for example with \"_\"\\) in the MPS and the \\.aux file")
 add_beers_aux_reject(mps_trailing_text
                    "MPS file line 14, RHS section: cannot convert \"100.0abc\" to a number")
 # A quadratic objective (synth_deadrow with a QUADOBJ, QMATRIX or

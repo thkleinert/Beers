@@ -147,6 +147,29 @@ TEST_CASE("filereader-edge-cases", "[highs_filereader]") {
   highs.resetGlobalScheduler(true);
 }
 
+TEST_CASE("filereader-read-mps-qp", "[highs_filereader]") {
+  // The QSECTION and the QUADOBJ form of the same model
+  HighsModel model[2];
+  const std::string name[2] = {"qjh", "qjh_quadobj"};
+  for (HighsInt k = 0; k < 2; k++) {
+    const std::string filename =
+        std::string(HIGHS_DIR) + "/check/instances/" + name[k] + ".mps";
+    Highs highs;
+    highs.setOptionValue("output_flag", dev_run);
+    REQUIRE(highs.readModel(filename) == HighsStatus::kOk);
+    model[k] = highs.getModel();
+    const HighsLp& lp = model[k].lp_;
+    REQUIRE(lp.num_col_ == 3);
+    REQUIRE(lp.num_row_ == 1);
+    REQUIRE(lp.col_cost_ == std::vector<double>({0, -1, -3}));
+    REQUIRE(lp.row_upper_ == std::vector<double>({2}));
+    REQUIRE(model[k].hessian_.dim_ == 3);
+    REQUIRE(model[k].hessian_.numNz() == 4);
+  }
+  model[1].lp_.model_name_ = model[0].lp_.model_name_;
+  REQUIRE(model[0] == model[1]);
+}
+
 // No commas in test case name.
 TEST_CASE("filereader-read-mps-lp", "[highs_filereader]") {
   const std::string test_name = Catch::getResultCapture().getCurrentTestName();
