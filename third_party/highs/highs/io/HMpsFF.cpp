@@ -19,6 +19,12 @@ namespace free_format_parser {
 
 const bool kNoClockCalls = false;
 
+// The advice of the errors on a name that contains a space
+const char* const kNoSpaceInNames =
+    "MPS names cannot contain spaces: replace the blanks in the names (for "
+    "example with \"_\") in the MPS file and, for a bilevel instance, in the "
+    ".aux file";
+
 FreeFormatParserReturnCode HMpsFF::loadProblem(
     const HighsLogOptions& log_options, const std::string filename,
     HighsModel& model) {
@@ -319,9 +325,6 @@ FreeFormatParserReturnCode HMpsFF::parse(const HighsLogOptions& log_options,
         case HMpsFF::Parsekey::kFail:
           f.close();
           return FreeFormatParserReturnCode::kParserError;
-        case HMpsFF::Parsekey::kFixedFormat:
-          f.close();
-          return FreeFormatParserReturnCode::kFixedFormat;
         default:
           keyword = parseDefault(log_options, f);
           break;
@@ -716,14 +719,17 @@ HMpsFF::Parsekey HMpsFF::parseRows(const HighsLogOptions& log_options,
     size_t rowname_end;
     std::string rowname = first_word(strline, start + 1, rowname_end);
 
-    // Detect if file is in fixed format.
+    // Text after the row name: a name with a space, which MPS names
+    // cannot contain, or text that is no part of a ROWS line
     if (!is_end(strline, rowname_end)) {
-      std::string name = strline.substr(start + 1);
-      name = trim(name);
-      if (name.size() > 8)
-        return HMpsFF::Parsekey::kFail;
-      else
-        return HMpsFF::Parsekey::kFixedFormat;
+      std::string text = strline.substr(rowname_end);
+      text = trim(text);
+      highsLogUser(log_options, HighsLogType::kError,
+                   "MPS file line %d, ROWS section: text \"%s\" after the row "
+                   "name \"%s\". %s\n",
+                   int(line_number_), text.c_str(), rowname.c_str(),
+                   kNoSpaceInNames);
+      return HMpsFF::Parsekey::kFail;
     }
 
     // Do not add to matrix if row is free.
@@ -858,43 +864,6 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
 
       continue;
     }
-    // Detect whether the file is in fixed format with spaces in
-    // names, even if there are no known examples!
-    //
-    // end_marker should be the end index of the row name:
-    //
-    // If the names are at least 8 characters, end_marker should be
-    // more than 13 minus the 4 whitespaces we have trimmed from the
-    // start so more than 9
-    //
-    // However, free format MPS can have names with only one character
-    // (pyomo.mps). Have to distinguish this from 8-character names
-    // with spaces. Best bet is to see whether "marker" is in the set
-    // of row names. If it is, then assume that the names are short
-    if (end_marker < 9) {
-      auto mit = rowname2idx.find(marker);
-      if (mit == rowname2idx.end()) {
-        // marker is not a row name, so continue to look at name
-        std::string name = strline.substr(0, 10);
-        // Delete trailing spaces
-        name = trim(name);
-        if (name.size() > 8) {
-          highsLogUser(log_options, HighsLogType::kError,
-                       "Row name \"%s\" with spaces exceeds fixed format name "
-                       "length of 8\n",
-                       name.c_str());
-          return HMpsFF::Parsekey::kFail;
-        } else {
-          warning_issued_ = true;
-          highsLogUser(log_options, HighsLogType::kWarning,
-                       "Row name \"%s\" with spaces has length %d, so assume "
-                       "fixed format\n",
-                       name.c_str(), (int)name.size());
-          return HMpsFF::Parsekey::kFixedFormat;
-        }
-      }
-    }
-
     // Test for new column
     if (!(word == colname)) {
       // Record the nonzeros in any previous column
@@ -955,6 +924,8 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
 
     auto mit = rowname2idx.find(marker);
     if (mit == rowname2idx.end()) {
+      if (!undefinedRowValueIsNumber(log_options, marker, word))
+        return HMpsFF::Parsekey::kFail;
       num_ignored_row_name++;
       if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
         highsLogUser(
@@ -1030,6 +1001,8 @@ typename HMpsFF::Parsekey HMpsFF::parseCols(const HighsLogOptions& log_options,
 
       auto mit = rowname2idx.find(marker);
       if (mit == rowname2idx.end()) {
+        if (!undefinedRowValueIsNumber(log_options, marker, word))
+          return HMpsFF::Parsekey::kFail;
         num_ignored_row_name++;
         if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
           highsLogUser(
@@ -2097,6 +2070,23 @@ typename HMpsFF::Parsekey HMpsFF::parseSos(const HighsLogOptions& log_options,
   }
 
   return HMpsFF::Parsekey::kFail;
+}
+
+bool HMpsFF::undefinedRowValueIsNumber(const HighsLogOptions& log_options,
+                                       const std::string& row_name,
+                                       const std::string& word) const {
+  double value;
+  if (classicStrictNumber(
+          word.data(), word.size(),
+          kClassicNumberFortranExponent | kClassicNumberInfinity, value))
+    return true;
+  highsLogUser(log_options, HighsLogType::kError,
+               "MPS file line %d, COLUMNS section: \"%s\" is not a row name "
+               "and \"%s\" after it is not a number, as if a name contained "
+               "a space. %s\n",
+               int(line_number_), row_name.c_str(), word.c_str(),
+               kNoSpaceInNames);
+  return false;
 }
 
 bool HMpsFF::getValue(const HighsLogOptions& log_options,

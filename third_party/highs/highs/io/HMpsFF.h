@@ -39,7 +39,6 @@ enum class FreeFormatParserReturnCode {
   kSuccess,
   kParserError,
   kFileNotFound,
-  kFixedFormat,
   kTimeout,
 };
 
@@ -159,7 +158,6 @@ class HMpsFF {
     kEnd,
     kFail,
     kComment,
-    kFixedFormat,
     kTimeout
   };
 
@@ -244,6 +242,12 @@ class HMpsFF {
   // finite, if the number is infinite
   bool getValue(const HighsLogOptions& log_options, const std::string& word,
                 const char* section, const bool finite, double& value) const;
+  // Whether word, the value field after row_name, which is not a row name
+  // of the model, is a number; false, after an error message naming the line
+  // and saying that a name contains a space, if it is not
+  bool undefinedRowValueIsNumber(const HighsLogOptions& log_options,
+                                 const std::string& row_name,
+                                 const std::string& word) const;
 };
 
 }  // namespace free_format_parser
