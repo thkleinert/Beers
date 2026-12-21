@@ -205,8 +205,28 @@ IPX and BASICLU inside HiGHS are Copyright ERGO-Code and are distributed as part
 under HiGHS's licence terms as HiGHS states them; [`NOTICE`](NOTICE) quotes their copyright
 lines and the facts.
 
-Beers runs on HiGHS. If you use Beers in an academic context, please cite HiGHS as well as
-Beers ([`CITATION.cff`](CITATION.cff)):
+If you use Beers in an academic context, please cite the Beers preprint
+([`CITATION.cff`](CITATION.cff)):
+
+> T. Kleinert, H. Lefebvre and M. Schmidt, *BEERS: A Bilevel Exact and Extensible Research
+> Solver*, arXiv preprint, 2026. arXiv: [2612.26486](https://arxiv.org/abs/2612.26486)
+
+```bibtex
+@misc{beers,
+  author        = {Kleinert, Thomas and
+                   Lefebvre, Henri and
+                   Schmidt, Martin},
+  title         = {{BEERS}: A Bilevel Exact and
+                   Extensible Research Solver},
+  year          = {2026},
+  eprint        = {2612.26486},
+  archivePrefix = {arXiv},
+  primaryClass  = {math.OC},
+  url           = {https://arxiv.org/abs/2612.26486}
+}
+```
+
+Beers runs on HiGHS, so please cite HiGHS as well:
 
 > Q. Huangfu and J. A. J. Hall, *Parallelizing the dual revised simplex method*,
 > Mathematical Programming Computation, 10 (1), 119–142, 2018.

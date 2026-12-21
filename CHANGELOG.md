@@ -125,6 +125,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- `RELEASING.md` numbers releases by semantic versioning (`X.Y.Z`), and
+  `README.md` and `CITATION.cff` cite the Beers preprint (arXiv:2612.26486).
 - The LP request replay tool `beers-lp-replay` names its arms for what
   they run: `native` is `solver-object` and `native-presolve` is
   `solver-object-presolve` (the solver object's own solve by its selected
