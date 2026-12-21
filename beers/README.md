@@ -318,7 +318,11 @@ cmake --build build -j
 The instance path is given **without** file extension; the solver reads
 `<path>.mps.gz` and `<path>.aux`. A number in either file that is not one
 (`1,5`, `1.5abc`, `NaN`) is an error naming the line, the section and the
-text; the run exits with code 1.
+text; the run exits with code 1. One reader reads the MPS file, in free
+format or in the fixed column layout; a name contains no space, and a name
+with a space is an error naming the line, with the advice to replace the
+blanks (for example with `_`) in both files
+(see "MPS reading" in [docs/lp_groundwork.md](docs/lp_groundwork.md)).
 
 CMake is the only build system; there is no Bazel or Meson build.
 

@@ -61,7 +61,10 @@ the follower's rows, columns and objective); pass the path **without** the exten
 in these files, and in the model and solution files the solver writes, use a decimal point,
 whatever locale a program that links `libbeers` sets (on Windows the files the solver writes
 follow the program's C locale). A number that is not one (`1,5`, `1.5abc`, `NaN`, `1e+`) is an
-error that names the line, the section and the text, and the run exits with code 1. Sample instances are vendored in [`beers/check/instances`](beers/check/instances).
+error that names the line, the section and the text, and the run exits with code 1. One
+reader reads the MPS file, in free format or in the fixed column layout, and a name in it
+contains no space: a name with a space is an error that names the line and says to replace
+the blanks (for example with `_`) in the `.mps` and the `.aux` file. Sample instances are vendored in [`beers/check/instances`](beers/check/instances).
 
 `beers --help` lists the flags — instance, time limit, thread count,
 branching rule, cut mode, PADM on or off, presolve mode, random seed, tree memory limit, the

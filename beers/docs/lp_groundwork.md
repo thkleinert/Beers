@@ -80,15 +80,45 @@ Free-format MPS parsing, unrelated to bilevel except that large instances made i
   line, the section and the word.  A cost, matrix or quadratic coefficient is finite: `inf`
   and a number beyond the range of double are refused there and are numbers of the
   right-hand side, the ranges and the bounds only; the objective row's right-hand side is
-  the objective constant and must be finite.  The free reader does not check a word it
-  does not read (the entry of an undefined row, the value field of an MI, PL, FR or BV
-  bound) and warns about the ignored entries.  The fixed-format MPS reader, the LP reader,
-  the solution file reader and the `.aux` parser read their numbers through the same
-  grammar.  The fixed reader takes a value that reaches the column of field 5 as the line's
-  one value, checks every value field it finds, needs a value in field 4 except for an FR,
-  MI, PL or BV bound, refuses text in the columns between the fields (13-14, 23-24, 48-49),
-  a tab and a line longer than 127 characters, and skips blank lines.
+  the objective constant and must be finite.  The reader does not check a word it does not
+  read (the value of an RHS or RANGES entry for an undefined row, the value field of an MI,
+  PL, FR or BV bound) and warns about the ignored entries.  The LP reader, the solution file
+  reader and the `.aux` parser read their numbers through the same grammar.
+- One reader reads every MPS file: the free-format reader, which also reads a file in the
+  fixed column layout whose names contain no space.  A name contains no space.  Text after
+  the row name of a ROWS line is an error, a `$` among it: `$` is a character of a name, as
+  everywhere in the file.  In COLUMNS, an entry whose row name is no row of the model and
+  whose value field is no number is an error; it is what a column name with a space gives.
+  Both errors name the line and the text, and say that MPS names cannot contain spaces and
+  that the blanks are to be replaced (for example with `_`) in the MPS file and, for a
+  bilevel instance, in the `.aux` file:
 
+  ```
+  MPS file line 4, ROWS section: text "1" after the row name "c". MPS names cannot contain spaces: replace the blanks in the names (for example with "_") in the MPS file and, for a bilevel instance, in the .aux file
+  MPS file line 6, COLUMNS section: "1" is not a row name and "obj" after it is not a number, as if a name contained a space. MPS names cannot contain spaces: [...]
+  ```
+
+  An entry of an undefined row whose value is a number is ignored with a warning, whatever
+  the spacing of its line.  The `.aux` parser refuses a variable line with more than a name
+  and a coefficient.
+
+  What other solvers do with a name that contains a space (from their documentation or
+  reader source; a blank cell is not documented):
+
+  | Solver | Fixed format | Free format |
+  |---|---|---|
+  | Gurobi (detects the format) | read by column, the space is part of the name ([model formats](https://docs.gurobi.com/projects/optimizer/en/current/reference/fileformats/modelformats.html)) | names may not contain spaces |
+  | IBM CPLEX | one whitespace-separated format: names contain no blanks ([MPS records](https://www.ibm.com/docs/en/SSSA5P_20.1.0/ilog.odms.cplex.help/CPLEX/FileFormats/topics/MPS_records.html)) | the same |
+  | MOSEK | | names contain no blanks ([MPS format](https://docs.mosek.com/latest/capi/mps-format.html)) |
+  | SCIP (`reader_mps.c`) | read by column, each inner blank becomes `_` | split at the blank |
+  | CoinUtils, CBC and CLP (`CoinMpsIO.cpp`) | read by column, the blanks are deleted | split at the blank |
+  | GLPK (`api/mps.c`) | read by column, the blanks are deleted | split at the blank, an error |
+  | OR-Tools (`mps_reader_template.cc`) | read by column, the space is kept | split at the blank |
+  | lp_solve (`lp_MPS.c`) | read by column, the space is kept | split at the blank |
+
+  The readers that read such a name by column give it three spellings, and two of them can
+  merge it with another name (`X 1` and `X1`); a name in the `.aux` file of a bilevel
+  instance has to match the model's.
 ---
 
 ## Auditing this layer

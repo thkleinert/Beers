@@ -4620,6 +4620,21 @@ of a re-tune of the heuristic clock is recorded in
 heuristic-budget bundle (332 against 329 solved for the bundle), so its own
 share is not separable.
 
+### A second, fixed-format MPS reader
+
+The option `mps_parser_type_free` selected a fixed-format MPS reader, which also took over
+when the free-format reader met a name with a space.  That reader read well-formed files
+wrongly: an `LI` or `UI` bound as a free continuous column, a `BV` bound not at all, the
+BOUNDS section of a file without an RHS section as right-hand sides (its bounds lost with a
+warning), and names longer than eight characters cut.  Of the 204 MPS files of the
+repository, 13 read through it to a model different from the free-format read (dimensions,
+bounds, costs, matrix, integrality or names) and 66, written in free layout, were refused.
+No MPS file of the repository or of the BOBILib collection (2858 files) has a name with a
+space; with the reader removed, every one of them reads to the same model as before (status,
+dimensions, sense, offset, costs, bounds, matrix, integrality and names).  Other solvers do not
+agree on such a name in fixed format (kept, `_`, deleted; see "MPS reading" in
+[lp_groundwork.md](lp_groundwork.md)), so the reader refuses it with an error instead.
+
 ## 2. Unsound reductions — do not re-enable
 
 **Forcing a row active from an implied λ bound.** Triggering on `implColLower[λ_i] > ε` and
