@@ -27,14 +27,14 @@ def main():
     ap.add_argument("--replay", required=True)
     ap.add_argument("--dump", required=True)
     args = ap.parse_args()
-    p = subprocess.run([args.replay, args.dump, "--arms", "native,beers-lp",
+    p = subprocess.run([args.replay, args.dump, "--arms", "solver-object,beers-lp",
                         "--beers-config", "node", "--agree"],
                        capture_output=True, text=True, timeout=120)
     out = p.stdout + p.stderr
     engine = [l for l in out.splitlines()
               if l.startswith("LPREPLAY ") and "arm=beers-lp" in l]
-    native = [l for l in out.splitlines()
-              if l.startswith("LPREPLAY ") and "arm=native" in l]
+    solver_object = [l for l in out.splitlines()
+                     if l.startswith("LPREPLAY ") and " arm=solver-object " in l]
     agree = re.search(r"^LPREPLAY_AGREE .*definitive=(\d+) of=(\d+) .*ok=(\d)",
                       out, re.M)
     ok = True
@@ -47,7 +47,7 @@ def main():
     elif " recovery=- " not in engine[0] or " decline=- " not in engine[0]:
         print("FAIL: the engine needed a recovery step")
         ok = False
-    if len(native) != 1 or " status=Optimal " not in native[0]:
+    if len(solver_object) != 1 or " status=Optimal " not in solver_object[0]:
         print("FAIL: the standard solver did not answer Optimal")
         ok = False
     if not agree or agree.group(1) != "2" or agree.group(3) != "1":
