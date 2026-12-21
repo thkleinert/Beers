@@ -1966,6 +1966,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - A full `ctest -jN` after a change to the library no longer fails the tests that
   start while `unit-test-build` relinks it: every test requires that build as a
   fixture (#469).
+- The MPS reading of names that contain a space, and with it the
+  fixed-format MPS reader, is being settled (#680).
 
 ## beers-v0.5.3 - 2026-12-11
 
