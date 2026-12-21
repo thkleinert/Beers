@@ -25,6 +25,7 @@
 //     line, the section and the row, whatever the spacing of its line; the
 //     objective row, a free row, the objective constant and a range on an N
 //     row read; a bound on an undefined column adds it with a warning;
+//   - the right-hand side of a free N row is ignored with a warning;
 //   - an MI, PL, BV or FR bound reads with or without a number after the
 //     column name, which it ignores;
 //   - blank lines, right-aligned and long values of the fixed column layout
@@ -501,6 +502,63 @@ void checkSpacedNamesInSections(const std::string& d) {
         "a bound on an undefined column adds it with a warning");
 }
 
+// The right-hand side of a free N row is ignored with a warning naming the
+// line; the objective constant comes from the objective row only
+void checkFreeRowRhs(const std::string& d) {
+  const Read first = readText(d,
+                              "rhs_free_first",
+                              "NAME T\n"
+                              "ROWS\n"
+                              " N obj\n"
+                              " N free1\n"
+                              " L R1\n"
+                              "COLUMNS\n"
+                              " X obj 1 R1 1\n"
+                              "RHS\n"
+                              " free1 5\n"
+                              " R1 3\n"
+                              "ENDATA\n");
+  check(first.status == HighsStatus::kWarning &&
+            contains(first.log,
+                     "MPS file line 9, RHS section: right-hand side 5 of the "
+                     "free row \"free1\" ignored") &&
+            first.lp.offset_ == 0 &&
+            first.lp.row_upper_ == std::vector<double>({3}),
+        "the right-hand side of a free row is ignored with a warning");
+  const Read rows = readText(d,
+                             "free_rows",
+                             "NAME T\n"
+                             "ROWS\n"
+                             " N obj\n"
+                             " L R1\n"
+                             " N free1\n"
+                             " E R2\n"
+                             "COLUMNS\n"
+                             " X obj 1 free1 2\n"
+                             " X R1 1 R2 1\n"
+                             " Y free1 3\n"
+                             " Y R1 1\n"
+                             "RHS\n"
+                             " rhs free1 5 R1 3\n"
+                             " rhs obj -5 R2 1\n"
+                             " rhs R2 1 free1 7\n"
+                             "RANGES\n"
+                             " rng free1 1 R1 2\n"
+                             " rng R2 -1 free1 2\n"
+                             "ENDATA\n");
+  check(rows.status == HighsStatus::kWarning &&
+            contains(rows.log,
+                     "MPS file line 13, RHS section: right-hand side 5 of the "
+                     "free row \"free1\" ignored") &&
+            contains(rows.log,
+                     "MPS file line 15, RHS section: right-hand side 7 of the "
+                     "free row \"free1\" ignored") &&
+            rows.lp.offset_ == 5 &&
+            rows.lp.row_lower_ == std::vector<double>({1, 0}) &&
+            rows.lp.row_upper_ == std::vector<double>({3, 1}),
+        "free rows: the objective constant is the objective row's");
+}
+
 // An MI, PL, BV or FR bound ignores a number after the column name, with or
 // without a bound set name; a word that is not a number there is refused
 void checkDefaultBoundValues(const std::string& d) {
@@ -628,6 +686,7 @@ int main() {
   checkSpacedColumnName(d);
   checkUndefinedRow(d);
   checkSpacedNamesInSections(d);
+  checkFreeRowRhs(d);
   checkDefaultBoundValues(d);
   checkFixedLayoutValues(d);
   checkAuxVariableLines(d);

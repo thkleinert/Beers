@@ -403,7 +403,7 @@ TEST_CASE("mps-warnings", "[highs_filereader]") {
   text << in.rdbuf();
   std::string defined = text.str();
   for (const char* row : {"R11", "R12", "R13", "R14", "R15"}) {
-    const std::string to = std::string(row, 2) + " ";
+    const std::string to = std::string("R") + row[2] + " ";
     for (size_t pos = defined.find(row); pos != std::string::npos;
          pos = defined.find(row, pos))
       defined.replace(pos, 3, to);
