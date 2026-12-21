@@ -1,6 +1,13 @@
 --- a/check/TestFilereader.cpp
 +++ b/check/TestFilereader.cpp
-@@ -147,58 +147,27 @@
+@@ -1,4 +1,6 @@
+ #include <cstdio>
++#include <fstream>
++#include <sstream>
+ 
+ #include "HCheckConfig.h"
+ #include "Highs.h"
+@@ -147,58 +149,27 @@
    highs.resetGlobalScheduler(true);
  }
  
@@ -80,7 +87,7 @@
  }
  
  // No commas in test case name.
-@@ -268,21 +237,6 @@
+@@ -268,21 +239,6 @@
  
    REQUIRE((int)lp_free.integrality_.size() == lp_free.num_col_);
    REQUIRE(lp_free.integrality_ == kIntegers);
@@ -102,7 +109,36 @@
  }
  
  /*
-@@ -486,8 +440,8 @@
+@@ -438,8 +394,28 @@
+       std::string(HIGHS_DIR) + "/check/instances/warnings.mps";
+   Highs h;
+   h.setOptionValue("output_flag", dev_run);
++  // Its entries of the undefined rows R11 to R15 are errors
+   HighsStatus return_status = h.readModel(model_file);
++  REQUIRE(return_status == HighsStatus::kError);
++  // With those entries on the rows R1 to R5 the file gives warnings only
++  std::ifstream in(model_file);
++  std::stringstream text;
++  text << in.rdbuf();
++  std::string defined = text.str();
++  for (const char* row : {"R11", "R12", "R13", "R14", "R15"}) {
++    const std::string to = std::string(row, 2) + " ";
++    for (size_t pos = defined.find(row); pos != std::string::npos;
++         pos = defined.find(row, pos))
++      defined.replace(pos, 3, to);
++  }
++  const std::string defined_file = "mps-warnings-defined-rows.mps";
++  {
++    std::ofstream out(defined_file);
++    out << defined;
++  }
++  return_status = h.readModel(defined_file);
+   REQUIRE(return_status == HighsStatus::kWarning);
++  std::remove(defined_file.c_str());
+ }
+ 
+ TEST_CASE("mps-silly-names", "[highs_filereader]") {
+@@ -486,8 +462,8 @@
    std::vector<double> value = {2, 3};
    REQUIRE(h.addRow(5, inf, 2, index.data(), value.data()) == HighsStatus::kOk);
    h.run();
@@ -113,7 +149,7 @@
    REQUIRE(h.writeModel("") == HighsStatus::kOk);
  
    lp.row_names_[1] = "Row 1";
-@@ -611,30 +565,3 @@
+@@ -611,30 +587,3 @@
      printf("Added %d rows together     in %.2gs\n", int(lp.num_row_), tt);
    }
  }
