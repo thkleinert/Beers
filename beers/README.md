@@ -395,7 +395,8 @@ and `ctest -L beers_timing` select by them.
 - **Follower rows are internally `≤`.** The loader negates `≥` rows. Every sign test taken
   from the literature must be flipped accordingly.
 - **The follower objective `dl` is stored in maximize convention.** Duality-fixing signs are
-  the mirror of the paper's minimize-convention statements. Pinned by
+  the mirror of the minimize-convention statements in Kleinert, Manns, Schmidt and
+  Weninger, *Presolving linear bilevel optimization problems* (EJCO 2021). Pinned by
   `beers/check/TestLLPresolve.cpp`.
 - **Bilevel presolve never shrinks the instance.** Reductions pin bounds and skip pair
   registration only, so every downstream index formula stays valid and no bilevel postsolve

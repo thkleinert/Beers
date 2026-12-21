@@ -26,8 +26,8 @@ set(CMAKE_CXX_COMPILER_NAMES clang++ g++ icpx c++ ${CMAKE_CXX_COMPILER_NAMES})
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 # The project and the library (libbeers) carry the Beers version of
-# beers/VERSION: VERSION X.Y.Z, SOVERSION X.Y (a 0.x minor release may change
-# the interface).
+# beers/VERSION: VERSION X.Y.Z, SOVERSION X.Y: the shared library of one
+# minor release is not mixed with another's.
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/beers/VERSION" BEERS_LIBRARY_VERSION
   LIMIT_COUNT 1)
 string(STRIP "${BEERS_LIBRARY_VERSION}" BEERS_LIBRARY_VERSION)

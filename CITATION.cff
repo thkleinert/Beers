@@ -14,6 +14,27 @@ date-released: 2026-12-11
 license: MIT
 url: "https://beers-solver.com"
 repository-code: "https://github.com/thkleinert/Beers"
+preferred-citation:
+  type: unpublished
+  authors:
+    - given-names: Thomas
+      family-names: Kleinert
+    - given-names: Henri
+      family-names: Lefebvre
+    - given-names: Martin
+      family-names: Schmidt
+  title: "BEERS: A Bilevel Exact and Extensible Research Solver"
+  year: 2026
+  notes: "arXiv:2612.26486 [math.OC]"
+  doi: 10.48550/arXiv.2612.26486
+  url: "https://arxiv.org/abs/2612.26486"
+  identifiers:
+    - type: url
+      value: "https://arxiv.org/abs/2612.26486"
+      description: "arXiv abstract page (arXiv:2612.26486, math.OC)"
+    - type: doi
+      value: 10.48550/arXiv.2612.26486
+      description: "arXiv DOI"
 references:
   - type: article
     notes: "HiGHS, the solver Beers derives from"

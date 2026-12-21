@@ -168,7 +168,8 @@ Four, worth knowing before reading any of the code:
 - **Follower rows are internally `≤`.** The loader negates `≥` rows, so every sign test taken
   from the literature must be flipped.
 - **The follower objective is stored in maximize convention.** Duality-fixing signs are the
-  mirror of the papers' minimize-convention statements.
+  mirror of the minimize-convention statements in Kleinert, Manns, Schmidt and Weninger,
+  *Presolving linear bilevel optimization problems* (EJCO 2021).
 - **Bilevel presolve never shrinks the instance.** Reductions pin bounds and skip pair
   registration only, so every downstream index formula stays valid and no bilevel postsolve
   exists.
@@ -204,8 +205,28 @@ IPX and BASICLU inside HiGHS are Copyright ERGO-Code and are distributed as part
 under HiGHS's licence terms as HiGHS states them; [`NOTICE`](NOTICE) quotes their copyright
 lines and the facts.
 
-Beers runs on HiGHS. If you use Beers in an academic context, please cite HiGHS as well as
-Beers ([`CITATION.cff`](CITATION.cff)):
+If you use Beers in an academic context, please cite the Beers preprint
+([`CITATION.cff`](CITATION.cff)):
+
+> T. Kleinert, H. Lefebvre and M. Schmidt, *BEERS: A Bilevel Exact and Extensible Research
+> Solver*, arXiv preprint, 2026. arXiv: [2612.26486](https://arxiv.org/abs/2612.26486)
+
+```bibtex
+@misc{beers,
+  author        = {Kleinert, Thomas and
+                   Lefebvre, Henri and
+                   Schmidt, Martin},
+  title         = {{BEERS}: A Bilevel Exact and
+                   Extensible Research Solver},
+  year          = {2026},
+  eprint        = {2612.26486},
+  archivePrefix = {arXiv},
+  primaryClass  = {math.OC},
+  url           = {https://arxiv.org/abs/2612.26486}
+}
+```
+
+Beers runs on HiGHS, so please cite HiGHS as well:
 
 > Q. Huangfu and J. A. J. Hall, *Parallelizing the dual revised simplex method*,
 > Mathematical Programming Computation, 10 (1), 119–142, 2018.

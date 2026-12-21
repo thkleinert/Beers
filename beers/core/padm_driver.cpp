@@ -156,10 +156,10 @@ namespace beers
         // Output stays OFF regardless of -V.  -V is the HOST solve's
         // verbosity; PADM's two block LPs are internal machinery re-solved
         // once per ADM iteration, so forwarding it would print a full solve
-        // banner per iteration per block.  Measured: on
-        // ctg-paper-defaults-R the single log for exp-1-500-5-5_50_50
-        // reached 37 MB, 65205 copies of "Solving LP with useful basis so
-        // presolve not used" -- `-V` runs averaged 64.8 MB/run against
+        // banner per iteration per block.  Measured: on a default-settings
+        // benchmark run the single log for exp-1-500-5-5_50_50 reached 37 MB,
+        // 65205 copies of "Solving LP with useful basis so presolve not
+        // used" -- `-V` runs averaged 64.8 MB/run against
         // 3.5 MB without it, 84% of the whole results archive.  PADM block
         // logging keeps its own dedicated opt-in, BEERS_PADM_SOLVER_LOG, which
         // build_models() applies after this call and so still wins.

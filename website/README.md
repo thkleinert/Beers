@@ -84,7 +84,7 @@ triggers no site build. `CHANGELOG.md` is left out on purpose: every pull reques
 released section still reaches the site. Besides `main`, only `develop` is built, as a preview,
 when a merge changes a watched file; pull request branches are not built.
 
-To keep the site private until the paper is submitted, put
+To make the site private, put
 a self-hosted *Zero Trust → Access → Applications* app in front of both
 `<project>.pages.dev` and `*.<project>.pages.dev` (the wildcard alone leaves the
 production hostname open; the bare hostname alone leaves previews open), with a

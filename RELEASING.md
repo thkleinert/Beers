@@ -28,37 +28,39 @@ exception to the acceptance rule below is also the owner's decision.
   ([`.github/workflows/retarget-pr.yml`](.github/workflows/retarget-pr.yml));
   it leaves `release/*` and `hotfix/*` branches and the owner's own pull
   requests on `main`.
-- `release/0.Y` is a short-lived branch cut from `develop` for one release.
+- `release/X.Y` is a short-lived branch cut from `develop` for one release.
   It takes fixes only; the acceptance campaign runs on it.
 - Tags are named `beers-vX.Y.Z`, and release candidates `beers-vX.Y.Z-rcN`.
   `beers --version` derives the version from them and falls back to
   [`beers/VERSION`](beers/VERSION) outside git; CI fails when a tag on
   `HEAD` disagrees with `beers/VERSION`
   ([`beers/tools/check-version-tag.sh`](beers/tools/check-version-tag.sh)).
-- Versions stay at `0.x.x` until the first paper submission. A regular
-  release raises `Y`; a hotfix raises `Z`. The owner confirms the number.
-- Paper computations run from a tag, never from a branch.
+- Versions follow semantic versioning. A regular release raises the minor
+  version `Y`, or the major version `X` when it breaks the command line,
+  the options or the library interface, or when the owner declares the
+  interface stable; a hotfix raises `Z`. The owner confirms the number.
+- Published benchmark results run from a tag, never from a branch.
 
 ## Regular release
 
 ### 1. Prepare the release branch
 
-- [ ] Ask the owner for the version `0.Y.0` and confirm that `develop` is
+- [ ] Ask the owner for the version `X.Y.0` and confirm that `develop` is
       ready to be cut.
 - [ ] Fetch and cut the branch from fresh `origin/develop` in its own
       worktree:
-      `git worktree add -b release/0.Y ../beers-release-0.Y origin/develop`.
-- [ ] Set [`beers/VERSION`](beers/VERSION) to `0.Y.0`.
+      `git worktree add -b release/X.Y ../beers-release-X.Y origin/develop`.
+- [ ] Set [`beers/VERSION`](beers/VERSION) to `X.Y.0`.
 - [ ] Read the `Unreleased` section of [`CHANGELOG.md`](CHANGELOG.md)
       against `git log --first-parent --merges` since the previous tag. Add
       missing user-facing entries, drop duplicates, keep each line short.
       Leave the heading as `Unreleased` for now.
-- [ ] Commit (`release: prepare 0.Y.0`), push the branch, and open a draft
-      pull request from `release/0.Y` into `main` titled
-      `chore(release): beers-v0.Y.0`. Its body carries this checklist.
+- [ ] Commit (`release: prepare X.Y.0`), push the branch, and open a draft
+      pull request from `release/X.Y` into `main` titled
+      `chore(release): beers-vX.Y.0`. Its body carries this checklist.
 
 From here on the release branch takes fixes only. A fix is a pull request
-into `release/0.Y` with its own `CHANGELOG.md` line under `Unreleased`; it
+into `release/X.Y` with its own `CHANGELOG.md` line under `Unreleased`; it
 reaches `develop` through the merge back in step 5.
 
 ### 2. Test
@@ -128,7 +130,7 @@ pull request.
 ### 4. Finish the release branch
 
 - [ ] Rename the `Unreleased` heading of `CHANGELOG.md` to
-      `beers-v0.Y.0 - YYYY-MM-DD`, with the date you expect the tag, and
+      `beers-vX.Y.0 - YYYY-MM-DD`, with the date you expect the tag, and
       add a new, empty `Unreleased` section above it.
 - [ ] Write the release's tasting notes in
       [`website/src/data/notes.js`](website/src/data/notes.js): what the
@@ -139,7 +141,7 @@ pull request.
 - [ ] Set `version` and `date-released` in [`CITATION.cff`](CITATION.cff) to
       the release and the date you expect the tag.
 - [ ] Add the benchmark data for the website: one file per instance set at
-      `website/data/runs/<set>/beers-v0.Y.0.json`, in the format of
+      `website/data/runs/<set>/beers-vX.Y.0.json`, in the format of
       [`website/data/README.md`](website/data/README.md). The runs must use
       the same instance sets, time limit, thread count and machine as the
       earlier releases' files. Any tool that writes that format will do;
@@ -175,25 +177,25 @@ pull request.
 
 **Stop here and ask the owner** to:
 
-- merge `release/0.Y` into `main`;
-- create the tag `beers-v0.Y.0` on the merge commit and push it.
+- merge `release/X.Y` into `main`;
+- create the tag `beers-vX.Y.0` on the merge commit and push it.
 
 After the owner confirms both:
 
 - [ ] Check out the tag, run `beers/tools/check-version-tag.sh` and
-      confirm that `beers --version` built from the tag prints `0.Y.0`.
+      confirm that `beers --version` built from the tag prints `X.Y.0`.
       CI runs the same script on a tag push; the local run is the gate, so
       a release does not depend on CI being available.
-- [ ] Merge back: on a branch `chore/merge-back-0.Y.0` cut from
+- [ ] Merge back: on a branch `chore/merge-back-X.Y.0` cut from
       `origin/develop`, run `git merge origin/main`. In `CHANGELOG.md` keep
       the entries that landed on `develop` since the cut under
       `Unreleased`, above the released section. Open a pull request into
       `develop`; it may be merged after review and green tests.
 - [ ] Publish the GitHub release from the drafted text against the
       existing tag:
-      `gh release create beers-v0.Y.0 --verify-tag --title "Beers 0.Y.0" --notes-file <file>`.
+      `gh release create beers-vX.Y.0 --verify-tag --title "Beers X.Y.0" --notes-file <file>`.
       `--verify-tag` makes `gh` refuse rather than create a missing tag.
-- [ ] Delete the `release/0.Y` branch once the merge back is in `develop`.
+- [ ] Delete the `release/X.Y` branch once the merge back is in `develop`.
 
 ## Quick release
 
@@ -203,27 +205,27 @@ place of cutting the release branch before the campaign.
 - [ ] Prepare `CHANGELOG.md` and `beers/VERSION` as in step 1, in a normal
       pull request into `develop`.
 - [ ] **Stop and ask the owner** to tag the resulting `develop` commit
-      `beers-v0.Y.0-rc1`.
+      `beers-vX.Y.0-rc1`.
 - [ ] Run steps 2 and 3 on the tagged commit.
-- [ ] If the release is accepted, cut `release/0.Y` at the `-rc` tag and
+- [ ] If the release is accepted, cut `release/X.Y` at the `-rc` tag and
       continue with step 4. If it is not, fix on `develop` and ask the owner
       for `-rc2`.
 
-`beers --version` reports a build of the commit tagged `beers-v0.Y.0-rcN`
-as `0.Y.0-rcN`, and commits after it report `0.Y.0-rcN-<n>-g<sha>`, as commits
+`beers --version` reports a build of the commit tagged `beers-vX.Y.0-rcN`
+as `X.Y.0-rcN`, and commits after it report `X.Y.0-rcN-<n>-g<sha>`, as commits
 after a final tag do. CI's version check compares the tag without its
 `-rcN` suffix with `beers/VERSION`; any other suffix fails it. When the
-release tag `beers-v0.Y.0` later lands on the same commit, it names the
+release tag `beers-vX.Y.0` later lands on the same commit, it names the
 build, and of several `-rc` tags on one commit the highest `N` does.
 
 ## Hotfix
 
 A fix that cannot wait for the next release goes on a branch from `main`.
 
-- [ ] Cut `hotfix/0.Y.Z` from the tag of the release it fixes, for example
-      `git worktree add -b hotfix/0.3.1 ../beers-hotfix-0.3.1 beers-v0.3.0`.
+- [ ] Cut `hotfix/X.Y.Z` from the tag of the release it fixes, for example
+      `git worktree add -b hotfix/1.0.1 ../beers-hotfix-1.0.1 beers-v1.0.0`.
 - [ ] Make the fix with its `CHANGELOG.md` line under `Unreleased`, and set
-      `beers/VERSION` to `0.Y.Z`.
+      `beers/VERSION` to `X.Y.Z`.
 - [ ] Add the hotfix's tasting notes to
       [`website/src/data/notes.js`](website/src/data/notes.js) (an empty
       list if the fix does not change the solver); the website build fails
@@ -234,5 +236,5 @@ A fix that cannot wait for the next release goes on a branch from `main`.
       recorded in the release pull request), the acceptance campaign of
       step 3 against the release it fixes, and step 4.
 - [ ] **Stop and ask the owner** to merge into `main` and create the tag
-      `beers-v0.Y.Z`.
+      `beers-vX.Y.Z`.
 - [ ] Merge back into `develop` as in step 5, and publish the GitHub release.

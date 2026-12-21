@@ -223,7 +223,7 @@ beers -i model -o bilevel_complementarity_branching_point=face \
 | `face` | the face-canonical point at every pair-branching node with an Optimal node LP outside heuristic dives | skipped |
 | `auto` | decides once per solve, on the root LP before the root separation loop, between `node` and `face`; `node` on a model with integer columns | skipped when on |
 
-The option `bilevel_complementarity_branching_point` is empty by default, which means `auto`. The `literature` preset sets it to `node` so paper 1 does not use the Beers face-canonical selector.
+The option `bilevel_complementarity_branching_point` is empty by default, which means `auto`. The `literature` preset sets it to `node`: it keeps the node LP vertex as branching point and does not use the Beers face-canonical selector.
 [solver_options.md](solver_options.md) lists the selector's rules (constants). With `node`, every policy receives exactly the
 inputs it would receive without a strategy.
 
