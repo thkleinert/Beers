@@ -448,9 +448,11 @@ struct BranchAndBoundData {
   // global dual bound: the tree's own termination test (lower_bound >
   // optimality_limit, optimality_limit from computeNewUpperLimit), read on
   // the solving thread.  No heuristic starts once it holds: not the hook's
-  // engines (queryExternalSolution), not a stock heuristic
-  // (beers::bnb::StockHeuristicScope), not CLNS or the root lambda overlay
-  // (RootPrimal.cpp).  The hook's engines test the same stop on their own
+  // engines (queryExternalSolution), not a stock heuristic on the solving
+  // thread (beers::bnb::StockHeuristicScope), not CLNS or the root lambda
+  // overlay (RootPrimal.cpp).  lower_bound includes the probe's bound on
+  // improving solutions, so the test can hold while open nodes remain: no
+  // point better than the gap allows exists then either.  The hook's engines test the same stop on their own
   // points inside a call (heuristicGapClosed, MipHeuristicHook.h).
   bool gapClosed() const;
   void removeFixedIndices();

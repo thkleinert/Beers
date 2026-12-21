@@ -547,13 +547,15 @@ PadmHeuristic::gap_closed(const Parameters& parameters)
 	  return false;
 	// Soundness.  The caller's test is against the GLOBAL dual bound (the
 	// root LP bound or the tree's lower bound, never a node's own bound):
-	// no bilevel feasible point has an objective below it.  The round's
-	// cut asks for a point below cut_base - kObjectiveCutRelEps *
-	// max(1, |cut_base|), which with the default gaps lies below that
-	// bound, so the round could only end infeasible; with larger gaps any
-	// point it could find is within the gap the solver accepts.  So
-	// ending here loses no point the tree would take as an improvement.
-	// The run's own point is reported as on every other exit.
+	// no bilevel feasible point has an objective below it.  The round would
+	// cut below cut_base, the best point in hand (this run's or one the
+	// caller holds), so any point it could find is within the gap the
+	// solver accepts as optimal against that bound; with the default gaps
+	// and a small objective constant the cut, kObjectiveCutRelEps *
+	// max(1, |cut_base|) below cut_base, even lies below the bound and the
+	// round could only end infeasible.  So ending here loses no point the
+	// tree would need.  The run's own point is reported as on every other
+	// exit.
 	out() << "[padm] Incumbent " << cut_base
 	      << " is optimal within the gap tolerances: no improvement round."
 	      << std::endl;

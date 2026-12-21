@@ -125,7 +125,8 @@ termination test for a continuous objective (`heuristicGapClosed`,
 (`BranchAndBoundData::gapClosed`: `lower_bound > optimality_limit`, which
 also covers the rounding of an integral objective) before every call of the
 heuristic hook (all call points, the user heuristics included), before every
-stock heuristic call (`StockHeuristicScope`), before and inside the CLNS
+stock heuristic call on the solving thread (`StockHeuristicScope`; another
+worker of the asynchronous tree ends with the tree), before and inside the CLNS
 ladder and before the root lambda overlay. Inside a hook call the dual bound
 is the one the call publishes: the solving thread is inside the call, so the
 global bound does not move until it returns. There the same test ends the
@@ -562,8 +563,9 @@ partial minimum lands within a few percent of the optimum; the improvement
 rounds re-solve off warm bases and get within a fraction of a percent at the
 same wall cost. A run starts no improvement round once its point or the
 external incumbent closes the gap against the call's dual bound (the
-closed-gap stop above): with the default gaps the round's cut lies below
-that bound, so the round could only end infeasible.
+closed-gap stop above): any point the round could find is within the gap
+the solver accepts, and with the default gaps the round's cut even lies
+below that bound, so the round could only end infeasible.
 
 A progress probe aborts a root run that has closed no ADM alternation after
 min(0.4 x the run's budget, 10 effort seconds) (`padm_root_options`,

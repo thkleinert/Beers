@@ -85,9 +85,10 @@ inline bool heuristicPointInHand(double best, double bound) {
 //     obj - bound <= max(rel_gap * |obj|, abs_gap),
 // with rel_gap = mip_rel_gap and abs_gap = mip_abs_gap and |obj| the
 // original-space objective.  Not rel_gap * max(1, |obj|): below |obj| = 1
-// that grants an absolute gap the solver does not.  The integral-objective
-// rounding of computeNewUpperLimit only makes the tree stop earlier; the
-// solving side tests that case itself (BranchAndBoundData::gapClosed).
+// that grants an absolute gap the solver does not.  The tree's test differs
+// only at the margin: it is strict, floored at the feasibility tolerance,
+// and rounds an integral objective (which mostly stops it earlier); the
+// solving side applies the tree's own test (BranchAndBoundData::gapClosed).
 // False without a usable bound or objective.
 //
 // Soundness: `bound` must be a bound on every feasible point of the whole
