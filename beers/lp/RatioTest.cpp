@@ -89,66 +89,97 @@ RatioTest::Result RatioTest::run(const Input& in) {
   const double pivotMin = std::max(in.pivotAbs, in.pivotRel * maxAbs);
   double slope = in.slope;
   const double slopeTol = in.primalTol * (1 + sumAbs);
-  size_t qn = nq;
+  // The passes run on a window W of the remaining candidates: those with
+  // r_j <= T.  Every remaining candidate outside W has rr_j >= r_j > T, so
+  // a pass whose minimum relaxed ratio over W is at most T has the tMax and
+  // the group G of a pass over every remaining candidate.  Otherwise (or
+  // when W runs empty) T grows to the K-th smallest remaining ratio (K
+  // doubling) and W is rebuilt, up to T = inf (W = every remaining
+  // candidate).  On a long pivotal row the passes then touch the few
+  // candidates with the smallest ratios instead of the whole row each.
+  // W and G keep the candidate order (the order of the row's index).
+  if (removed_.size() < nq) removed_.resize(nq + nq / 2 + 16);
+  std::fill(removed_.begin(), removed_.begin() + std::ptrdiff_t(nq), uint8_t(0));
+  win_.clear();
+  size_t remaining = nq;
+  double tWin = -kLpInf;  // no window yet
+  size_t want = std::max(size_t(kWindowMin), 2 * size_t(std::max(in.maxPasses, 1)));
   for (;;) {
-    if (qn == 0) return kNoCandidate;
-    ++passes_;
+    if (remaining == 0) return kNoCandidate;
     double tMax = kLpInf;
-    for (size_t a = 0; a < qn; ++a) tMax = std::min(tMax, qRelaxed_[a]);
-    // Group G = {r_j <= tMax}: moved to the front [0, gn).
-    size_t gn = 0;
-    double cap = 0;
-    for (size_t a = 0; a < qn; ++a) {
-      if (qRatio_[a] <= tMax) {
-        if (a != gn) {
-          std::swap(qIdx_[a], qIdx_[gn]);
-          std::swap(qAhat_[a], qAhat_[gn]);
-          std::swap(qRatio_[a], qRatio_[gn]);
-          std::swap(qRelaxed_[a], qRelaxed_[gn]);
-          std::swap(qRange_[a], qRange_[gn]);
+    for (int32_t a : win_) tMax = std::min(tMax, qRelaxed[a]);
+    if (win_.empty() || !(tMax <= tWin)) {
+      // Rebuild W from every remaining candidate.
+      if (remaining <= kWindowFactor * want) {
+        tWin = kLpInf;
+      } else {
+        scratch_.clear();
+        for (size_t a = 0; a < nq; ++a)
+          if (!removed_[a] && !std::isnan(qRatio[a])) scratch_.push_back(qRatio[a]);
+        if (scratch_.size() <= want) {
+          tWin = kLpInf;
+        } else {
+          std::nth_element(scratch_.begin(), scratch_.begin() + std::ptrdiff_t(want - 1), scratch_.end());
+          tWin = scratch_[want - 1];
         }
-        cap += std::fabs(qAhat_[gn]) * qRange_[gn];
+        want *= 2;
+      }
+      win_.clear();
+      for (size_t a = 0; a < nq; ++a)
+        if (!removed_[a] && (tWin == kLpInf || qRatio[a] <= tWin)) win_.push_back(int32_t(a));
+      tMax = kLpInf;
+      for (int32_t a : win_) tMax = std::min(tMax, qRelaxed[a]);
+      // A finite T whose window cannot decide the pass grows again.
+      if (tWin != kLpInf && !(tMax <= tWin)) continue;
+    }
+    ++passes_;
+    // Group G = {r_j <= tMax}: the front [0, gn) of W, the rest after it,
+    // both in candidate order.
+    group_.clear();
+    size_t gn = 0, rest = 0;
+    double cap = 0;
+    for (int32_t a : win_) {
+      if (qRatio[a] <= tMax) {
+        cap += std::fabs(qAhat[a]) * qRange[a];
+        group_.push_back(a);
         ++gn;
+      } else {
+        win_[rest++] = a;
       }
     }
+    // win_[0, rest) = W \ G; G is in group_ (candidate positions).
+    win_.resize(rest);
     if (gn == 0) {
       // Only possible with NaN data; treat as the minimum relaxed ratio.
+      group_.clear();
       return kRejected;
     }
     if (slope - cap > slopeTol && passes_ < in.maxPasses) {
       slope -= cap;
-      for (size_t a = 0; a < gn; ++a) {
-        flips_.push_back(qIdx_[a]);
+      for (int32_t a : group_) {
+        flips_.push_back(qIdx[a]);
+        removed_[size_t(a)] = 1;
       }
-      // Remove G: move the tail [gn, qn) to the front.
-      size_t k = 0;
-      for (size_t a = gn; a < qn; ++a, ++k) {
-        qIdx_[k] = qIdx_[a];
-        qAhat_[k] = qAhat_[a];
-        qRatio_[k] = qRatio_[a];
-        qRelaxed_[k] = qRelaxed_[a];
-        qRange_[k] = qRange_[a];
-      }
-      qn = k;
+      remaining -= gn;
+      group_.clear();
       continue;
     }
     // Entering: largest |ahat| in G; seeded tie-break within 10%.
     double best = 0;
-    for (size_t a = 0; a < gn; ++a) best = std::max(best, std::fabs(qAhat_[a]));
+    for (int32_t a : group_) best = std::max(best, std::fabs(qAhat[a]));
     if (best < pivotMin) {
-      if (!in.passSmall) return kRejected;
-      // Every member of G is below the threshold: all of them leave Q.
-      for (size_t a = 0; a < gn; ++a) passed_.push_back(qIdx_[a]);
-      size_t k = 0;
-      for (size_t a = gn; a < qn; ++a, ++k) {
-        qIdx_[k] = qIdx_[a];
-        qAhat_[k] = qAhat_[a];
-        qRatio_[k] = qRatio_[a];
-        qRelaxed_[k] = qRelaxed_[a];
-        qRange_[k] = qRange_[a];
+      if (!in.passSmall) {
+        group_.clear();
+        return kRejected;
       }
-      qn = k;
-      if (qn == 0) {
+      // Every member of G is below the threshold: all of them leave Q.
+      for (int32_t a : group_) {
+        passed_.push_back(qIdx[a]);
+        removed_[size_t(a)] = 1;
+      }
+      remaining -= gn;
+      group_.clear();
+      if (remaining == 0) {
         passed_.clear();
         return kRejected;
       }
@@ -157,25 +188,31 @@ RatioTest::Result RatioTest::run(const Input& in) {
     size_t pick = gn;
     uint64_t bestKey = 0;
     int32_t bestNnz = 0;
-    for (size_t a = 0; a < gn; ++a) {
-      if (std::fabs(qAhat_[a]) < 0.9 * best || std::fabs(qAhat_[a]) < pivotMin) continue;
-      const uint64_t key = mixHash(in.seed ^ (uint64_t(qIdx_[a]) * 0x9e3779b97f4a7c15ull));
-      const int32_t nz = in.colNnz ? in.colNnz[qIdx_[a]] : 0;
+    for (size_t g = 0; g < gn; ++g) {
+      const int32_t a = group_[g];
+      if (std::fabs(qAhat[a]) < 0.9 * best || std::fabs(qAhat[a]) < pivotMin) continue;
+      const uint64_t key = mixHash(in.seed ^ (uint64_t(qIdx[a]) * 0x9e3779b97f4a7c15ull));
+      const int32_t nz = in.colNnz ? in.colNnz[qIdx[a]] : 0;
       if (pick == gn || nz < bestNnz || (nz == bestNnz && key < bestKey)) {
-        pick = a;
+        pick = g;
         bestKey = key;
         bestNnz = nz;
       }
     }
-    entering_ = qIdx_[pick];
-    pivot_ = qAhat_[pick];
-    ratio_ = qRatio_[pick];
+    const int32_t pa = group_[pick];
+    entering_ = qIdx[pa];
+    pivot_ = qAhat[pa];
+    ratio_ = qRatio[pa];
     step_ = std::max(ratio_, 0.0);
     // Members with r_j < t turn wrong-signed by the step (d_j - t ahat_j
     // changes sign; r_j < 0 already is): those are the ones the wrong-sign
-    // cleanup must see.
-    for (size_t a = 0; a < gn; ++a)
-      if (a != pick && qRatio_[a] < step_) group_.push_back(qIdx_[a]);
+    // cleanup must see.  group_ is rewritten in place to column indices.
+    size_t k = 0;
+    for (size_t g = 0; g < gn; ++g) {
+      const int32_t a = group_[g];
+      if (g != pick && qRatio[a] < step_) group_[k++] = qIdx[a];
+    }
+    group_.resize(k);
     return kEntering;
   }
 }

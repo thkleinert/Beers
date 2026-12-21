@@ -16,6 +16,9 @@
 // Input::primalTol), the whole group is flipped (BFRT) and the slope reduced; otherwise the entering variable is the
 // largest |ahat| in G (ties within 10% broken by a seeded hash), step t = max(r_q, 0).  At most 64 passes, then the
 // entering variable is chosen in the current group.  Q exhausted: no candidate (dual unbounded ray).
+// A pass reads only a window of Q, the candidates with the smallest ratios,
+// grown when it cannot decide the pass; tMax and G are those of a scan of
+// all of Q, and G keeps the order of the pivotal row's index.
 //
 // Pivot acceptance: |ahat_q| >= max(1e-7, 1e-9 * max_j |ahat_j|) over the
 // initial candidates; failing that the row is rejected (kRejected), or,
@@ -93,11 +96,19 @@ class RatioTest {
   int candidates() const { return numCandidates_; }
 
  private:
+  // Window of the passes (see run()): at least kWindowMin candidates, and
+  // every remaining one while at most kWindowFactor times the window size
+  // remain.
+  static constexpr size_t kWindowMin = 128;
+  static constexpr size_t kWindowFactor = 4;
   std::vector<int32_t> qIdx_;
   std::vector<double> qAhat_, qRatio_, qRelaxed_, qRange_;
   std::vector<int32_t> flips_;
   std::vector<int32_t> group_;
   std::vector<int32_t> passed_;
+  std::vector<int32_t> win_;     // candidate positions of the window
+  std::vector<uint8_t> removed_;  // per candidate: flipped or passed
+  std::vector<double> scratch_;   // ratios for the window threshold
   int entering_ = -1;
   double step_ = 0, ratio_ = 0, pivot_ = 0;
   int passes_ = 0;
