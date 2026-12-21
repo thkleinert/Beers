@@ -1663,10 +1663,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   COLUMNS, RHS, RANGES or BOUNDS line, a row that ROWS does not define
   (COLUMNS, RHS, RANGES), a bound on a column that COLUMNS does not define;
   where a name with a space is the likely cause the error says to replace
-  the blanks in the `.mps` and the `.aux` file. Warnings, which make the
-  read a warning: the right-hand side of a free N row and a range on an N
-  row, both ignored. The `.aux` parser refuses a variable line of more than
-  a name and a coefficient (#700).
+  the blanks in the `.mps` and the `.aux` file. The right-hand side of a
+  free N row and a range on an N row are ignored with a warning, and a
+  warning in any section (duplicate entries, fractional integer bounds) now
+  makes the read a warning. The `.aux` parser refuses a variable line of
+  more than a name and a coefficient (#700).
 
 ### Fixed
 
