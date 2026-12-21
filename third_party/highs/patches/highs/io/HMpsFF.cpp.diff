@@ -8,7 +8,20 @@
  
  #ifdef ZLIB_FOUND
  #include "../extern/zstr/zstr.hpp"
-@@ -216,27 +217,28 @@
+@@ -17,6 +18,12 @@
+ namespace free_format_parser {
+ 
+ const bool kNoClockCalls = false;
++
++// The advice of the errors on a name that contains a space
++const char* const kNoSpaceInNames =
++    "MPS names cannot contain spaces: replace the blanks in the names (for "
++    "example with \"_\") in the MPS file and, for a bilevel instance, in the "
++    ".aux file";
+ 
+ FreeFormatParserReturnCode HMpsFF::loadProblem(
+     const HighsLogOptions& log_options, const std::string filename,
+@@ -216,27 +223,28 @@
  }
  
  bool HMpsFF::timeout() {
@@ -50,7 +63,7 @@
      strline = trim(strline);
      skip = is_empty(strline);
    }
-@@ -263,6 +265,8 @@
+@@ -263,6 +271,8 @@
  #endif
    if (f.is_open()) {
      start_time = getWallTime();
@@ -59,7 +72,17 @@
      num_row = 0;
      num_col = 0;
      num_nz = 0;
-@@ -395,6 +399,52 @@
+@@ -315,9 +325,6 @@
+         case HMpsFF::Parsekey::kFail:
+           f.close();
+           return FreeFormatParserReturnCode::kParserError;
+-        case HMpsFF::Parsekey::kFixedFormat:
+-          f.close();
+-          return FreeFormatParserReturnCode::kFixedFormat;
+         default:
+           keyword = parseDefault(log_options, f);
+           break;
+@@ -395,6 +402,52 @@
    return true;
  }
  
@@ -112,7 +135,7 @@
  // Assuming string is not empty.
  HMpsFF::Parsekey HMpsFF::checkFirstWord(std::string& strline, size_t& start,
                                          size_t& end, std::string& word) const {
-@@ -408,6 +458,12 @@
+@@ -408,6 +461,12 @@
    end = first_word_end(strline, start + 1);
  
    word = strline.substr(start, end - start);
@@ -125,18 +148,38 @@
  
    // Create an upper-case version of WORD, so that keywords are
    // read as if they were in lower or mixed case
-@@ -657,8 +713,8 @@
+@@ -657,17 +716,20 @@
        return HMpsFF::Parsekey::kFail;
      }
  
 -    std::string rowname = first_word(strline, start + 1);
 -    size_t rowname_end = first_word_end(strline, start + 1);
+-
+-    // Detect if file is in fixed format.
 +    size_t rowname_end;
 +    std::string rowname = first_word(strline, start + 1, rowname_end);
- 
-     // Detect if file is in fixed format.
++
++    // Text after the row name: a name with a space, which MPS names
++    // cannot contain, or text that is no part of a ROWS line
      if (!is_end(strline, rowname_end)) {
-@@ -728,11 +784,10 @@
+-      std::string name = strline.substr(start + 1);
+-      name = trim(name);
+-      if (name.size() > 8)
+-        return HMpsFF::Parsekey::kFail;
+-      else
+-        return HMpsFF::Parsekey::kFixedFormat;
++      std::string text = strline.substr(rowname_end);
++      text = trim(text);
++      highsLogUser(log_options, HighsLogType::kError,
++                   "MPS file line %d, ROWS section: text \"%s\" after the row "
++                   "name \"%s\". %s\n",
++                   int(line_number_), text.c_str(), rowname.c_str(),
++                   kNoSpaceInNames);
++      return HMpsFF::Parsekey::kFail;
+     }
+ 
+     // Do not add to matrix if row is free.
+@@ -728,11 +790,10 @@
    col_value.assign(num_row, 0);
    col_index.resize(num_row);
  
@@ -152,7 +195,7 @@
  
      if (rowidx >= 0)
        this->num_nz++;
-@@ -786,8 +841,8 @@
+@@ -786,8 +847,8 @@
      }
  
      // check for integrality marker
@@ -163,7 +206,51 @@
  
      if (marker == "'MARKER'") {
        marker = first_word(strline, end_marker);
-@@ -889,9 +944,7 @@
+@@ -803,43 +864,6 @@
+ 
+       continue;
+     }
+-    // Detect whether the file is in fixed format with spaces in
+-    // names, even if there are no known examples!
+-    //
+-    // end_marker should be the end index of the row name:
+-    //
+-    // If the names are at least 8 characters, end_marker should be
+-    // more than 13 minus the 4 whitespaces we have trimmed from the
+-    // start so more than 9
+-    //
+-    // However, free format MPS can have names with only one character
+-    // (pyomo.mps). Have to distinguish this from 8-character names
+-    // with spaces. Best bet is to see whether "marker" is in the set
+-    // of row names. If it is, then assume that the names are short
+-    if (end_marker < 9) {
+-      auto mit = rowname2idx.find(marker);
+-      if (mit == rowname2idx.end()) {
+-        // marker is not a row name, so continue to look at name
+-        std::string name = strline.substr(0, 10);
+-        // Delete trailing spaces
+-        name = trim(name);
+-        if (name.size() > 8) {
+-          highsLogUser(log_options, HighsLogType::kError,
+-                       "Row name \"%s\" with spaces exceeds fixed format name "
+-                       "length of 8\n",
+-                       name.c_str());
+-          return HMpsFF::Parsekey::kFail;
+-        } else {
+-          warning_issued_ = true;
+-          highsLogUser(log_options, HighsLogType::kWarning,
+-                       "Row name \"%s\" with spaces has length %d, so assume "
+-                       "fixed format\n",
+-                       name.c_str(), (int)name.size());
+-          return HMpsFF::Parsekey::kFixedFormat;
+-        }
+-      }
+-    }
+-
+     // Test for new column
+     if (!(word == colname)) {
+       // Record the nonzeros in any previous column
+@@ -889,9 +913,7 @@
      assert(num_col > 0);
  
      // here marker is the row name and end marks its end
@@ -174,7 +261,16 @@
  
      if (word == "") {
        trim(marker);
-@@ -911,15 +964,11 @@
+@@ -902,6 +924,8 @@
+ 
+     auto mit = rowname2idx.find(marker);
+     if (mit == rowname2idx.end()) {
++      if (!undefinedRowValueIsNumber(log_options, marker, word))
++        return HMpsFF::Parsekey::kFail;
+       num_ignored_row_name++;
+       if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
+         highsLogUser(
+@@ -911,15 +935,11 @@
          report_ignored_row_name_frequency *= 2;
        }
      } else {
@@ -193,7 +289,7 @@
          if (rowidx >= 0) {
            if (col_value[rowidx]) {
              // Ignore duplicate entry
-@@ -960,7 +1009,15 @@
+@@ -960,7 +980,15 @@
  
      if (!is_end(strline, end)) {
        // parse second coefficient
@@ -210,7 +306,7 @@
        if (word == "") {
          trim(marker);
          highsLogUser(log_options, HighsLogType::kError,
-@@ -968,13 +1025,6 @@
+@@ -968,18 +996,13 @@
                       marker.c_str());
          return HMpsFF::Parsekey::kFail;
        }
@@ -224,7 +320,14 @@
  
        assert(is_end(strline, end));
  
-@@ -990,15 +1040,11 @@
+       auto mit = rowname2idx.find(marker);
+       if (mit == rowname2idx.end()) {
++        if (!undefinedRowValueIsNumber(log_options, marker, word))
++          return HMpsFF::Parsekey::kFail;
+         num_ignored_row_name++;
+         if (num_ignored_row_name % report_ignored_row_name_frequency == 0) {
+           highsLogUser(
+@@ -990,15 +1013,11 @@
          }
          continue;
        };
@@ -243,7 +346,7 @@
          if (rowidx >= 0) {
            if (col_value[rowidx]) {
              // Ignore duplicate entry
-@@ -1125,13 +1171,11 @@
+@@ -1125,13 +1144,11 @@
  
      HighsInt rowidx;
  
@@ -260,7 +363,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1150,9 +1194,7 @@
+@@ -1150,9 +1167,7 @@
        if (marker == mps_name) {
          marker = word;
          end_marker = end;
@@ -271,7 +374,7 @@
          if (word == "") {
            trim(marker);
            highsLogUser(log_options, HighsLogType::kError,
-@@ -1172,8 +1214,9 @@
+@@ -1172,8 +1187,9 @@
          report_ignored_row_name_frequency *= 2;
        }
      } else {
@@ -283,7 +386,7 @@
        parseName(marker, rowidx, has_entry);
        if (has_entry) {
          num_ignored_duplicate_rhs++;
-@@ -1187,9 +1230,12 @@
+@@ -1187,9 +1203,12 @@
            report_ignored_duplicate_rhs_frequency *= 2;
          }
        } else {
@@ -298,7 +401,7 @@
            return HMpsFF::Parsekey::kFail;
          }
          addRhs(value, rowidx);
-@@ -1198,7 +1244,12 @@
+@@ -1198,7 +1217,12 @@
  
      if (!is_end(strline, end)) {
        // parse second coefficient
@@ -312,7 +415,7 @@
        if (word == "") {
          trim(marker);
          highsLogUser(log_options, HighsLogType::kError,
-@@ -1206,13 +1257,6 @@
+@@ -1206,13 +1230,6 @@
                       marker.c_str());
          return HMpsFF::Parsekey::kFail;
        }
@@ -326,7 +429,7 @@
  
        assert(is_end(strline, end));
  
-@@ -1230,8 +1274,9 @@
+@@ -1230,8 +1247,9 @@
        };
  
        parseName(marker, rowidx, has_entry);
@@ -338,7 +441,7 @@
        if (has_entry) {
          num_ignored_duplicate_rhs++;
          if (num_ignored_duplicate_rhs %
-@@ -1244,9 +1289,12 @@
+@@ -1244,9 +1262,12 @@
            report_ignored_duplicate_rhs_frequency *= 2;
          }
        } else {
@@ -353,7 +456,7 @@
            return HMpsFF::Parsekey::kFail;
          }
          addRhs(value, rowidx);
-@@ -1402,8 +1450,8 @@
+@@ -1402,8 +1423,8 @@
        return HMpsFF::Parsekey::kFail;
      }
  
@@ -364,7 +467,7 @@
  
      std::string marker;
      size_t end_marker;
-@@ -1414,8 +1462,7 @@
+@@ -1414,8 +1435,7 @@
        end_marker = end_bound_name;
      } else {
        // The first word is the bound name, which should be ignored.
@@ -374,7 +477,7 @@
      }
  
      // BOUNDS: get column index from name, without adding new column
-@@ -1478,9 +1525,7 @@
+@@ -1478,9 +1498,7 @@
      }
      // Bounds now are UP, LO, FX, LI, UI, SI or SC
      // here marker is the col name and end marks its end
@@ -385,7 +488,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1489,13 +1534,9 @@
+@@ -1489,13 +1507,9 @@
                     marker.c_str());
        return HMpsFF::Parsekey::kFail;
      }
@@ -401,7 +504,7 @@
      if (is_integral) {
        assert(is_lb || is_ub || is_semi);
        // Must be LI, UI or SI, and value should be integer
-@@ -1596,13 +1637,11 @@
+@@ -1596,13 +1610,11 @@
  
      HighsInt rowidx;
  
@@ -418,7 +521,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1633,8 +1672,9 @@
+@@ -1633,8 +1645,9 @@
            report_ignored_row_name_frequency *= 2;
          }
        } else {
@@ -430,7 +533,7 @@
          if (has_row_entry_[rowidx]) {
            num_ignored_duplicate_range++;
            if (num_ignored_duplicate_range %
-@@ -1647,24 +1687,17 @@
+@@ -1647,24 +1660,17 @@
              report_ignored_duplicate_range_frequency *= 2;
            }
          } else {
@@ -458,7 +561,7 @@
  
        if (word == "") {
          trim(marker);
-@@ -1695,8 +1728,9 @@
+@@ -1695,8 +1701,9 @@
              report_ignored_row_name_frequency *= 2;
            }
          } else {
@@ -470,7 +573,7 @@
            if (has_row_entry_[rowidx]) {
              num_ignored_duplicate_range++;
              if (num_ignored_duplicate_range %
-@@ -1709,11 +1743,6 @@
+@@ -1709,11 +1716,6 @@
                report_ignored_duplicate_range_frequency *= 2;
              }
            } else {
@@ -482,7 +585,7 @@
              addRhs(value, rowidx);
            }
          }
-@@ -1840,15 +1869,11 @@
+@@ -1840,15 +1842,11 @@
      // Loop over the maximum of two entries per row of the file
      for (int entry = 0; entry < 2; entry++) {
        // Get the row name
@@ -500,7 +603,7 @@
  
        if (coeff_name == "") {
          trim(row_name);
-@@ -1863,15 +1888,10 @@
+@@ -1863,15 +1861,10 @@
        rowidx = getColIdx(row_name);
        assert(rowidx >= 0 && rowidx < num_col);
  
@@ -519,7 +622,7 @@
        if (coeff) {
          q_entries.push_back(std::make_tuple(rowidx, colidx, coeff));
          // For a triangular section (QUADOBJ/QSECTION), make a
-@@ -1950,7 +1970,10 @@
+@@ -1950,7 +1943,10 @@
  
    cone_name.push_back(conename);
    cone_type.push_back(conetype);
@@ -531,7 +634,7 @@
    cone_entries.push_back(std::vector<HighsInt>());
  
    // now parse the cone entries: one column per line
-@@ -2064,13 +2087,10 @@
+@@ -2064,13 +2060,10 @@
      double weight = 0.0;
      if (!is_end(strline, end)) {
        word = first_word(strline, end);
@@ -548,13 +651,30 @@
      }
  
      sos_entries.back().push_back(std::make_pair(colidx, weight));
-@@ -2079,35 +2099,25 @@
+@@ -2079,35 +2072,42 @@
    return HMpsFF::Parsekey::kFail;
  }
  
 -bool HMpsFF::allZeroed(const std::vector<double>& value) {
 -  for (HighsInt iRow = 0; iRow < num_row; iRow++)
 -    if (value[iRow]) return false;
++bool HMpsFF::undefinedRowValueIsNumber(const HighsLogOptions& log_options,
++                                       const std::string& row_name,
++                                       const std::string& word) const {
++  double value;
++  if (classicStrictNumber(
++          word.data(), word.size(),
++          kClassicNumberFortranExponent | kClassicNumberInfinity, value))
++    return true;
++  highsLogUser(log_options, HighsLogType::kError,
++               "MPS file line %d, COLUMNS section: \"%s\" is not a row name "
++               "and \"%s\" after it is not a number, as if a name contained "
++               "a space. %s\n",
++               int(line_number_), row_name.c_str(), word.c_str(),
++               kNoSpaceInNames);
++  return false;
++}
++
 +bool HMpsFF::getValue(const HighsLogOptions& log_options,
 +                      const std::string& word, const char* section,
 +                      const bool finite, double& value) const {

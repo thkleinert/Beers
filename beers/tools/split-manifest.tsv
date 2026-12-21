@@ -186,7 +186,7 @@ highs/io/FilereaderLp.h	third_party/highs/highs/io/FilereaderLp.h	vendored	R	hig
 highs/io/FilereaderMps.cpp	third_party/highs/highs/io/FilereaderMps.cpp	vendored	P	highs/io/FilereaderMps.cpp	mv
 highs/io/FilereaderMps.h	third_party/highs/highs/io/FilereaderMps.h	vendored	R	highs/io/FilereaderMps.h	mv
 highs/io/HMPSIO.cpp	third_party/highs/highs/io/HMPSIO.cpp	vendored	P	highs/io/HMPSIO.cpp	mv
-highs/io/HMPSIO.h	third_party/highs/highs/io/HMPSIO.h	vendored	R	highs/io/HMPSIO.h	mv
+highs/io/HMPSIO.h	third_party/highs/highs/io/HMPSIO.h	vendored	P	highs/io/HMPSIO.h	mv
 highs/io/HMpsFF.cpp	third_party/highs/highs/io/HMpsFF.cpp	vendored	P	highs/io/HMpsFF.cpp	mv
 highs/io/HMpsFF.h	third_party/highs/highs/io/HMpsFF.h	vendored	P	highs/io/HMpsFF.h	mv
 highs/io/HighsIO.cpp	third_party/highs/highs/io/HighsIO.cpp	vendored	P	highs/io/HighsIO.cpp	mv
