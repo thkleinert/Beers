@@ -4,16 +4,25 @@
 // SPDX-License-Identifier: MIT
 
 // The root's dual lower bounds under the cutoff
-// (BranchAndBoundData::rootPairDualLowerBounds).
+// (BranchAndBoundData::rootPairDualLowerBounds), on models whose minima
+// are known by hand.  The base model:
 //
-// min y  s.t.  lambda + y >= 4,  x, lambda, y in [0, 10],  x lambda = 0
-// (a complementarity pair).  The root LP optimum has y = 0 and lambda in
-// [4, 10].  Under the cutoff y <= 1 the minimum of lambda is 3: its lower
-// bound becomes 3 less the feasibility tolerance, below every root value
-// (the minimum, not the root point).  Without an incumbent nothing
-// changes.
+//   min y  s.t.  lambda + y >= 4,  x, lambda, y in [0, 10],  x lambda = 0
+//
+// The root LP optimum has y = 0 and lambda in [4, 10].  Under the cutoff
+// y <= 1 the minimum of lambda is 3: its lower bound becomes 3 less the
+// feasibility tolerance, below every root value (the minimum, not the root
+// point).  Variants add a second pair whose dual is
+//   - free and in no row: its minimum is unbounded, the column is skipped
+//     and the pass goes on;
+//   - nu with nu + y >= 4 and lower bound 3 (its minimum): no raise;
+//   - nu with nu + y = 1: at the root nu = 1, under the cutoff its
+//     minimum is 0 = its lower bound, attained where lambda is minimal
+//     (y = 1), so lambda's LP makes nu's LP unnecessary.
+#include <algorithm>
 #include <cstdio>
 #include <string>
+#include <vector>
 
 #include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
@@ -25,38 +34,90 @@ namespace {
 
 using beers_test::check;
 
-HighsLp pairModel() {
+enum class Second { kNone, kFree, kAtMinimum, kAtLowerInMinimum };
+
+// Columns x, lambda, y, then x2, nu for a second pair.
+HighsLp pairModel(Second second) {
   HighsLp lp;
-  lp.num_col_ = 3;
-  lp.num_row_ = 1;
-  lp.col_cost_ = {0, 0, 1};
-  lp.col_lower_ = {0, 0, 0};
-  lp.col_upper_ = {10, 10, 10};
-  lp.row_lower_ = {4};
-  lp.row_upper_ = {kHighsInf};
-  lp.integrality_.assign(3, HighsVarType::kContinuous);
-  lp.a_matrix_.start_ = {0, 0, 1, 2};
-  lp.a_matrix_.index_ = {0, 0};
-  lp.a_matrix_.value_ = {1, 1};
+  if (second == Second::kNone) {
+    lp.num_col_ = 3;
+    lp.num_row_ = 1;
+    lp.col_cost_ = {0, 0, 1};
+    lp.col_lower_ = {0, 0, 0};
+    lp.col_upper_ = {10, 10, 10};
+    lp.row_lower_ = {4};
+    lp.row_upper_ = {kHighsInf};
+    lp.a_matrix_.start_ = {0, 0, 1, 2};
+    lp.a_matrix_.index_ = {0, 0};
+    lp.a_matrix_.value_ = {1, 1};
+  } else {
+    lp.num_col_ = 5;
+    lp.col_cost_ = {0, 0, 1, 0, 0};
+    lp.col_lower_ = {0, 0, 0, 0, 0};
+    lp.col_upper_ = {10, 10, 10, 10, 10};
+    if (second == Second::kFree) {
+      // nu (column 1, so its LP comes first) free and in no row; lambda is
+      // column 4.
+      lp.num_row_ = 1;
+      lp.col_lower_[1] = -kHighsInf;
+      lp.col_upper_[1] = kHighsInf;
+      lp.row_lower_ = {4};
+      lp.row_upper_ = {kHighsInf};
+      lp.a_matrix_.start_ = {0, 0, 0, 1, 1, 2};
+      lp.a_matrix_.index_ = {0, 0};
+      lp.a_matrix_.value_ = {1, 1};
+    } else if (second == Second::kAtMinimum) {
+      // nu + y >= 4 with nu (column 1) first, lambda column 4.
+      lp.num_row_ = 2;
+      lp.row_lower_ = {4, 4};
+      lp.row_upper_ = {kHighsInf, kHighsInf};
+      lp.a_matrix_.start_ = {0, 0, 1, 3, 3, 4};
+      lp.a_matrix_.index_ = {1, 0, 1, 0};
+      lp.a_matrix_.value_ = {1, 1, 1, 1};
+    } else {
+      // lambda + y >= 4 (lambda column 1), nu + y = 1 (nu column 4).
+      lp.num_row_ = 2;
+      lp.row_lower_ = {4, 1};
+      lp.row_upper_ = {kHighsInf, 1};
+      lp.a_matrix_.start_ = {0, 0, 1, 3, 3, 4};
+      lp.a_matrix_.index_ = {0, 0, 1, 1};
+      lp.a_matrix_.value_ = {1, 1, 1, 1};
+    }
+    lp.bilevel_.pairs.emplace_back(3, 4);
+  }
+  lp.integrality_.assign(lp.num_col_, HighsVarType::kContinuous);
   lp.setMatrixDimensions();
   lp.bilevel_.pairs.emplace_back(0, 1);
   return lp;
 }
 
-// Raised bounds and lambda's lower bound after the call with `cutoff`.
-struct Outcome {
-  HighsInt raised = -1;
-  double lambda_lb = -1.0;
-  double lambda_root = -1.0;
+struct Setup {
+  Second second = Second::kNone;
+  double cutoff = 1.0;
+  bool option = true;
+  bool submip = false;
+  // The work that ends a run of LPs without a raise is three times this.
+  double root_lp_work = 1e9;
+  // A domain change before the call: column, lower, upper.
+  HighsInt fix_col = -1;
+  double fix_lower = 0.0, fix_upper = 0.0;
 };
 
-Outcome run(HighsProfiling& profiling, double cutoff) {
-  const HighsLp lp = pairModel();
+struct Outcome {
+  HighsInt raised = -1;
+  BranchAndBoundData::RootDualBoundsStats stats;
+  std::vector<double> lower;
+  std::vector<double> root;
+};
+
+Outcome run(HighsProfiling& profiling, const Setup& setup) {
+  const HighsLp lp = pairModel(setup.second);
   BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   options.presolve = "off";
   options.bilevel_presolve_compl_probing = false;
+  options.bilevel_root_dual_bounds = setup.option;
   options.presolve_rule_off = HighsInt{1} << kPresolveRuleProbing;
   HighsCallback callback(nullptr);
   const HighsSolution start;
@@ -66,19 +127,34 @@ Outcome run(HighsProfiling& profiling, double cutoff) {
   solver.runMipPresolve(-1);
   BranchAndBoundData& data = *solver.mipdata_;
   Outcome r;
-  if (solver.numCol() != 3) return r;
+  if (solver.numCol() != lp.num_col_) return r;
   data.getLp().setProfiling(&profiling);
   data.setupDomainPropagation();
   data.getLp().loadModel();
   data.getLp().resolveLp();
-  r.lambda_root = data.getLp().colValues()[1];
-  // The budget is the solve's work so far; this test books none, so it
-  // grants one.
-  data.counters_.solve_work.sd_root = 1e9;
-  data.upper_limit = cutoff;
+  r.root = data.getLp().getSolution().col_value;
+  data.root_lp_.firstlp_ticks_ = setup.root_lp_work;
+  data.upper_limit = setup.cutoff;
+  solver.submip = setup.submip;
+  if (setup.fix_col >= 0) {
+    VariableDomain& dom = data.getDomain();
+    dom.changeBound({setup.fix_lower, setup.fix_col, HighsBoundType::kLower},
+                    VariableDomain::Reason::unspecified());
+    dom.changeBound({setup.fix_upper, setup.fix_col, HighsBoundType::kUpper},
+                    VariableDomain::Reason::unspecified());
+  }
   r.raised = data.rootPairDualLowerBounds();
-  r.lambda_lb = data.getDomain().col_lower_[1];
+  r.stats = data.root_dual_bounds_stats_;
+  r.lower = data.getDomain().col_lower_;
   return r;
+}
+
+bool near3(double v) { return v <= 3.0 && v >= 3.0 - 1e-5; }
+
+void report(const char* name, const Outcome& o) {
+  std::printf("%s: %d raised, %d candidates, %d LPs, %d skipped\n", name,
+              int(o.raised), int(o.stats.candidates), int(o.stats.solves),
+              int(o.stats.skipped));
 }
 
 }  // namespace
@@ -92,18 +168,119 @@ int main() {
   HighsProfiling profiling;
   owner.initializeSingleThreadedProfiling(&profiling);
 
-  const Outcome cut = run(profiling, 1.0);
-  std::printf("cutoff 1: root lambda %.9g, %d raised, lower bound %.9g\n",
-              cut.lambda_root, int(cut.raised), cut.lambda_lb);
-  check(cut.lambda_root >= 4.0 - 1e-9, "the root LP puts lambda at 4 or above");
-  check(cut.raised == 1, "one bound is raised");
-  check(cut.lambda_lb <= 3.0 && cut.lambda_lb >= 3.0 - 1e-5,
-        "lambda's lower bound is its minimum 3 under the cutoff");
-
-  const Outcome none = run(profiling, kHighsInf);
-  std::printf("no cutoff: %d raised, lower bound %.9g\n", int(none.raised),
-              none.lambda_lb);
-  check(none.raised == 0 && none.lambda_lb == 0.0,
-        "without an incumbent no bound changes");
+  {
+    const Outcome o = run(profiling, Setup{});
+    report("cutoff 1", o);
+    check(o.root.size() == 3 && o.root[1] >= 4.0 - 1e-9,
+          "the root LP puts lambda at 4 or above");
+    check(o.raised == 1 && o.stats.solves == 1, "one LP raises one bound");
+    check(o.lower.size() == 3 && near3(o.lower[1]),
+          "lambda's lower bound is its minimum 3 under the cutoff");
+  }
+  {
+    Setup s;
+    s.cutoff = kHighsInf;
+    const Outcome o = run(profiling, s);
+    report("no cutoff", o);
+    check(o.raised == 0 && o.lower[1] == 0.0,
+          "without an incumbent no bound changes");
+  }
+  {
+    Setup s;
+    s.option = false;
+    const Outcome o = run(profiling, s);
+    report("bilevel_root_dual_bounds off", o);
+    check(o.raised == 0 && o.stats.candidates == 0 && o.lower[1] == 0.0,
+          "with the switch off (the literature preset) the pass does not run");
+  }
+  {
+    Setup s;
+    s.submip = true;
+    const Outcome o = run(profiling, s);
+    report("sub-MIP", o);
+    check(o.raised == 0 && o.stats.candidates == 0 && o.lower[1] == 0.0,
+          "a sub-MIP does not run the pass");
+  }
+  {
+    // lambda <= 2: with y <= 1 the row lambda + y >= 4 cannot hold.
+    Setup s;
+    s.fix_col = 1;
+    s.fix_lower = 0.0;
+    s.fix_upper = 2.0;
+    const Outcome o = run(profiling, s);
+    report("infeasible under the cutoff", o);
+    check(o.raised == 0 && o.stats.solves == 1 && o.lower[1] == 0.0,
+          "an infeasible LP under the cutoff ends the pass, no bound changes");
+  }
+  {
+    Setup s;
+    s.second = Second::kFree;
+    const Outcome o = run(profiling, s);
+    report("free dual", o);
+    check(o.stats.candidates == 2 && o.stats.solves == 2,
+          "both duals get an LP");
+    check(o.raised == 1 && o.lower.size() == 5 &&
+              o.lower[1] == -kHighsInf && near3(o.lower[4]),
+          "the unbounded minimum is skipped, lambda's is raised after it");
+  }
+  {
+    // nu's lower bound is its minimum 3; root work 0: the first LP without
+    // a raise ends the pass before lambda's.
+    Setup s;
+    s.second = Second::kAtMinimum;
+    s.fix_col = 1;
+    s.fix_lower = 3.0;
+    s.fix_upper = 10.0;
+    s.root_lp_work = 1e-12;
+    const Outcome stalled = run(profiling, s);
+    report("stall, no raise first", stalled);
+    check(stalled.stats.candidates == 2 && stalled.stats.solves == 1 &&
+              stalled.raised == 0 && stalled.lower[4] == 0.0,
+          "an LP without a raise that takes the budget ends the pass");
+    s.root_lp_work = 1e9;
+    const Outcome full = run(profiling, s);
+    report("budget, no raise first", full);
+    check(full.stats.solves == 2 && full.raised == 1 && near3(full.lower[4]),
+          "with the budget left lambda's LP runs and raises");
+    s.root_lp_work = 0.0;
+    const Outcome none = run(profiling, s);
+    report("no budget", none);
+    check(none.stats.solves == 0 && none.raised == 0,
+          "a zero budget runs no LP");
+  }
+  {
+    // Two raising LPs on a budget the first exceeds: a raise restarts the
+    // count, so the second runs.
+    Setup s;
+    s.second = Second::kAtMinimum;
+    const Outcome full = run(profiling, s);
+    report("two raises", full);
+    check(full.stats.solves == 2 && full.raised == 2 &&
+              full.stats.lp_work.size() == 2,
+          "both minima raise their bounds");
+    if (full.stats.lp_work.size() == 2) {
+      const double w1 = full.stats.lp_work[0], w2 = full.stats.lp_work[1];
+      const double budget = 1.01 * std::max(w1, w2);
+      std::printf("LP work %.1f and %.1f, budget %.1f\n", w1, w2, budget);
+      check(budget < w1 + w2, "the budget is below the two LPs' work");
+      s.root_lp_work = budget / 3.0;
+      const Outcome o = run(profiling, s);
+      report("stall after a raise", o);
+      check(o.stats.solves == 2 && o.raised == 2 && near3(o.lower[1]) &&
+                near3(o.lower[4]),
+            "a raise restarts the count of the work without one");
+    }
+  }
+  {
+    Setup s;
+    s.second = Second::kAtLowerInMinimum;
+    const Outcome o = run(profiling, s);
+    report("known point", o);
+    check(o.root.size() == 5 && o.root[4] >= 1.0 - 1e-9,
+          "the root LP puts nu at 1");
+    check(o.stats.candidates == 2 && o.stats.solves == 1 &&
+              o.stats.skipped == 1 && o.raised == 1 && near3(o.lower[1]),
+          "lambda's minimum has nu at its lower bound: no LP for nu");
+  }
   return beers_test::failures ? 1 : 0;
 }

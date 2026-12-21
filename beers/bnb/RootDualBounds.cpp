@@ -8,6 +8,7 @@
 // lambda_bound_tightening.md, "Lower bounds under the cutoff at the root").
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <vector>
 
 #include "beers/bnb/BranchAndBound.h"
@@ -16,6 +17,61 @@
 #include "beers/bnb/VariableDomain.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/util/env_flag.hpp"
+
+namespace {
+
+// The pass ends once the LPs since the last raised bound (or since its
+// start) have taken this many times the work of the root LP.  On the 19
+// interKP instances of the espresso set (-r mip-lp) the longest such run
+// before a raise is 1.91 root LPs (interKP-500-100-1-2).
+constexpr double kRootDualBoundsStallRootLps = 3.0;
+
+// The set-up of one minimisation, in ticks per matrix entry, row and
+// column: a solve that takes no simplex iteration costs 2.5 to 4.5 of them
+// (nexp-150-20-8-5_0_100, interKP-500-100-2-4, interKP-400-100-4-3; wall
+// time at 2.1e8 ticks per second), which its simplex work does not count.
+constexpr double kRootDualBoundsSetupTicksPerEntry = 3.0;
+
+// The lower bound that the row multipliers y prove for x_j over the rows'
+// sides and the columns' bounds of `lp`: x_j = y^T A x + d^T x with
+// d = e_j - A^T y recomputed here, so any y gives a valid bound.  A
+// multiplier on a row side at infinity is dropped (its d absorbs it); a
+// reduced cost on a column side at infinity, however small, leaves no
+// bound (-inf).  `lp` is column-wise.
+double proofLowerBound(const HighsLp& lp, HighsInt j,
+                       const std::vector<double>& row_dual,
+                       std::vector<double>& y, std::vector<double>& d) {
+  const HighsInt m = lp.num_row_, n = lp.num_col_;
+  y.assign(row_dual.begin(), row_dual.begin() + m);
+  double v = 0.0;
+  for (HighsInt i = 0; i < m; ++i) {
+    if (y[i] > 0.0) {
+      if (lp.row_lower_[i] <= -kHighsInf) y[i] = 0.0;
+      else v += y[i] * lp.row_lower_[i];
+    } else if (y[i] < 0.0) {
+      if (lp.row_upper_[i] >= kHighsInf) y[i] = 0.0;
+      else v += y[i] * lp.row_upper_[i];
+    }
+  }
+  d.assign(n, 0.0);
+  d[j] = 1.0;
+  const auto& a = lp.a_matrix_;
+  for (HighsInt k = 0; k < n; ++k)
+    for (HighsInt e = a.start_[k]; e < a.start_[k + 1]; ++e)
+      d[k] -= y[a.index_[e]] * a.value_[e];
+  for (HighsInt k = 0; k < n; ++k) {
+    if (d[k] > 0.0) {
+      if (lp.col_lower_[k] <= -kHighsInf) return -kHighsInf;
+      v += d[k] * lp.col_lower_[k];
+    } else if (d[k] < 0.0) {
+      if (lp.col_upper_[k] >= kHighsInf) return -kHighsInf;
+      v += d[k] * lp.col_upper_[k];
+    }
+  }
+  return v;
+}
+
+}  // namespace
 
 HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
   if (mipsolver.submip || root_dual_bounds_done_ ||
@@ -32,18 +88,19 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
   if (dom.infeasible()) return 0;
   const HighsInt ncol = lp.numCols();
   const HighsInt nmodel = std::min(ncol, mipsolver.numCol());
-  const std::vector<double>& x = lp.colValues();
-  // The dual side of every pair whose root value lies above its lower
-  // bound: there the minimum can raise the bound.  At its bound the root
-  // point already attains it.
-  auto above = [&](HighsInt j) {
-    const double lb = dom.col_lower_[j];
-    return x[j] > lb + feastol * std::max(1.0, std::fabs(lb));
+  // A known point of the polytope with x_k at k's lower bound: there the
+  // minimum is that bound, and no LP can raise it.
+  auto atLower = [&](HighsInt k, double xk) {
+    const double lb = dom.col_lower_[k];
+    return xk <= lb + feastol * std::max(1.0, std::fabs(lb));
   };
+  // The dual side of every pair, unless the root point has it at its
+  // lower bound.
+  const std::vector<double>& x = lp.colValues();
   std::vector<HighsInt> cols;
   auto consider = [&](HighsInt j) {
     if (j >= 0 && j < nmodel && !mipsolver.isColIntegral(j) &&
-        dom.col_lower_[j] < dom.col_upper_[j] && above(j))
+        dom.col_lower_[j] < dom.col_upper_[j] && !atLower(j, x[j]))
       cols.push_back(j);
   };
   for (const auto& p : bilevel.pairs) consider(p.second);
@@ -53,16 +110,22 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
   if (cols.empty()) return 0;
 
   root_dual_bounds_done_ = true;
+  root_dual_bounds_stats_.lp_work.clear();
 
-  // The root LP with a zero objective and the cutoff row c^T x <= U.
+  // The root LP over the global domain's bounds, with a zero objective and
+  // the cutoff row c^T x <= U.
   HighsLp aux_lp;
   lp.exportLp(aux_lp);
+  for (HighsInt k = 0; k < nmodel; ++k) {
+    aux_lp.col_lower_[k] = dom.col_lower_[k];
+    aux_lp.col_upper_[k] = dom.col_upper_[k];
+  }
   std::vector<LpIndex> cut_start{0}, cut_index;
   std::vector<double> cut_value;
-  for (HighsInt j = 0; j < aux_lp.num_col_; ++j)
-    if (aux_lp.col_cost_[j] != 0.0) {
-      cut_index.push_back((LpIndex)j);
-      cut_value.push_back(aux_lp.col_cost_[j]);
+  for (HighsInt k = 0; k < aux_lp.num_col_; ++k)
+    if (aux_lp.col_cost_[k] != 0.0) {
+      cut_index.push_back((LpIndex)k);
+      cut_value.push_back(aux_lp.col_cost_[k]);
     }
   const double cut_lower = -kHighsInf;
   const double cut_upper = upper_limit - aux_lp.offset_;
@@ -82,38 +145,47 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
                   cut_start.data(), cut_index.data(),
                   cut_value.data()) != LpReturn::kOk)
     return 0;
-  // The root basis with the cutoff row's slack basic: primal feasible
-  // (the root point satisfies the cutoff).  Each minimisation starts from
-  // the previous one's optimum.
+  // The root basis with the cutoff row's slack basic.  Each minimisation
+  // starts from the previous one's optimum.
   LpBasis basis;
   lp.getBasis(basis);
   if (basis.valid) {
     basis.row_status.push_back(LpBasisStatus::kBasic);
     aux.setBasis(basis);
   }
+  // The LP as the proofs read it (column-wise, the cutoff row last).
+  HighsLp proof_lp = aux.highs().getLp();
+  proof_lp.ensureColwise();
+  // The set-up of one LP, which the LP's own work does not count.
+  const double setup =
+      kRootDualBoundsSetupTicksPerEntry *
+      double(proof_lp.a_matrix_.numNz() + proof_lp.num_row_ +
+             proof_lp.num_col_);
 
-  // The work of all the minimisations: at most the solve's work so far.
-  const double budget = solveWork().total();
-  const double effort0 = aux.effort();
-  const double deadline = effort0 + budget;
-  HighsInt raised = 0;
+  // The pass ends once the LPs since the last raise (or since the start)
+  // have taken kRootDualBoundsStallRootLps times the root LP's work
+  // (root_lp_.firstlp_ticks_), set-up included.
+  const double stall_work = kRootDualBoundsStallRootLps * root_lp_.firstlp_ticks_;
+  double since_raise = 0.0, spent = 0.0;
+  HighsInt raised = 0, solves = 0, skipped = 0;
   Highs& h = aux.highs();
-  HighsInt solves = 0;
   const double time_limit = mipsolver.options_mip_->time_limit;
-  // A run of LPs without a raise ends the pass, as in the probe pass: the
-  // work of an LP does not count its set-up on a large model, and the
-  // columns past such a run rarely move.
-  const size_t stall_limit = complProbeStallLimit(cols.size());
-  size_t misses = 0;
-  for (const HighsInt j : cols) {
-    if (aux.effort() >= deadline || mipsolver.timer_.read() >= time_limit ||
-        misses >= stall_limit)
+  std::vector<uint8_t> known_at_lower(cols.size(), 0);
+  std::vector<double> y, d;
+  for (size_t c = 0; c < cols.size(); ++c) {
+    const HighsInt j = cols[c];
+    if (known_at_lower[c]) {
+      ++skipped;
+      continue;
+    }
+    if (since_raise >= stall_work || mipsolver.timer_.read() >= time_limit)
       break;
-    ++misses;
     const double one = 1.0, zero = 0.0;
     h.changeColsCost(1, &j, &one);
     LpSolveRequest request;
-    request.work_deadline = deadline;
+    const double effort_before = aux.effort();
+    request.work_deadline =
+        effort_before + std::max(0.0, stall_work - since_raise - setup);
     if (time_limit < kHighsInf)
       request.time_limit =
           std::max(0.0, time_limit - mipsolver.timer_.read());
@@ -121,31 +193,47 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
     const LpReturn rs = aux.solve(request, result);
     ++solves;
     h.changeColsCost(1, &j, &zero);
+    const double w = aux.effort() - effort_before + setup;
+    counters_.solve_work.root_bounds += setup;
+    since_raise += w;
+    spent += w;
+    root_dual_bounds_stats_.lp_work.push_back(w);
     // The root LP with the cutoff row is infeasible: nothing improves.
     if (rs != LpReturn::kError && result.status == LpStatus::kInfeasible)
       break;
-    // The minimum is a lower bound by its dual: an answer whose dual is
-    // not feasible proves nothing.
-    if (rs == LpReturn::kError || result.status != LpStatus::kOptimal ||
-        !(result.max_dual_infeasibility <=
-          mipsolver.options_mip_->dual_feasibility_tolerance))
+    if (rs == LpReturn::kError || result.status != LpStatus::kOptimal)
       continue;
-    // The minimum less the feasibility tolerance.
-    const double v = result.objective;
+    // The optimum is a known point: every later candidate at its lower
+    // bound there is skipped.
+    if (result.max_primal_infeasibility <= feastol) {
+      const std::vector<double>& xa = aux.colValues();
+      for (size_t c2 = c + 1; c2 < cols.size(); ++c2)
+        if (!known_at_lower[c2] && atLower(cols[c2], xa[cols[c2]]))
+          known_at_lower[c2] = 1;
+    }
+    // The bound is the one the LP's row duals prove over the rows' sides
+    // and the domain's column bounds, less the feasibility tolerance.
+    const double v = proofLowerBound(proof_lp, j, aux.rowDuals(), y, d);
     const double newlb = v - feastol * std::max(1.0, std::fabs(v));
     const double oldlb = dom.col_lower_[j];
-    if (!(newlb > oldlb + feastol * std::max(1.0, std::fabs(oldlb)))) continue;
+    const bool raise = v > -kHighsInf &&
+        newlb > oldlb + feastol * std::max(1.0, std::fabs(oldlb));
+    if (!raise) continue;
     dom.changeBound({std::min(newlb, dom.col_upper_[j]), j,
                      HighsBoundType::kLower},
                     VariableDomain::Reason::unspecified());
     ++raised;
-    misses = 0;
+    since_raise = 0.0;
   }
+  root_dual_bounds_stats_.candidates = (HighsInt)cols.size();
+  root_dual_bounds_stats_.solves = solves;
+  root_dual_bounds_stats_.skipped = skipped;
+  root_dual_bounds_stats_.raised = raised;
   if (beers::util::beers_verbose())
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-                 "Root dual lower bounds: %d candidates, %d LPs, %d raised, "
-                 "work %.0f of %.0f\n",
-                 (int)cols.size(), (int)solves, (int)raised,
-                 aux.effort() - effort0, budget);
+                 "Root dual lower bounds: %d candidates, %d LPs, %d skipped "
+                 "at a known point, %d raised, work %.0f (root LP %.0f)\n",
+                 (int)cols.size(), (int)solves, (int)skipped, (int)raised,
+                 spent, root_lp_.firstlp_ticks_);
   return raised;
 }

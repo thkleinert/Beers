@@ -173,6 +173,12 @@ struct BranchAndBoundData {
   // rootPairDualLowerBounds ran its LPs (once per solve: the raised bounds
   // survive a restart).
   bool root_dual_bounds_done_ = false;
+  // Its counts and the work of each LP (set-up included), for the unit
+  // test.
+  struct RootDualBoundsStats {
+    HighsInt candidates = 0, solves = 0, skipped = 0, raised = 0;
+    std::vector<double> lp_work;
+  } root_dual_bounds_stats_;
   // State of the Beers log table and progress display (see MipDisplay).
   beers::bnb::MipDisplay display_;
   void publishTreeSnapshot(int solution_source, int64_t unflushed_nodes);
@@ -512,14 +518,18 @@ struct BranchAndBoundData {
   // (main thread only): derives bound tightenings from sum vals*x <= rhs
   // over the current global bounds. Returns the number of changes.
   HighsInt applyProbeProofFBBT(const beers::bnb::ProbeProof& proof);
-  // Root, with an incumbent: raises the global lower bound of every
-  // complementarity dual column whose root LP value lies above it to the
-  // column's minimum over the root LP with the objective cutoff
-  // c^T x <= upper_limit (an LP optimum, so the same for every optimal
-  // vertex the root LP returned).  Valid for every improving solution.
-  // Runs once per solve, at the first root with an incumbent.  Does not
-  // propagate (the root LP evaluation after it does).  Returns the number
-  // of raised bounds.
+  // Root, with an incumbent (bilevel_root_dual_bounds): raises the global
+  // lower bound of every continuous complementarity dual column to the
+  // bound that the row duals of its minimum over the root LP with the
+  // objective cutoff c^T x <= upper_limit prove over the global domain (an
+  // LP optimum, so the same for every optimal vertex the root LP returned).
+  // Valid for every improving solution.  A column at its lower bound in
+  // the root point or an earlier minimum's optimum is skipped; the pass
+  // ends when the cutoff makes the LP infeasible or when the LPs since the
+  // last raise have taken three times the root LP's work.  Runs once per
+  // solve, at the first root of the main MIP whose LP lies below an
+  // incumbent's cutoff.  Does not propagate (evaluateRootLp after it does).
+  // Returns the number of raised bounds.
   HighsInt rootPairDualLowerBounds();
   // Column-pair scan order for a probe pass: pairs sorted by largest
   // |root-LP value| first (falls back to index order before the root snapshot
