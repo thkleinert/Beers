@@ -90,20 +90,23 @@ RatioTest::Result RatioTest::run(const Input& in) {
   // the group G of a pass over every remaining candidate.  Otherwise (or
   // when W runs empty) T grows to the K-th smallest remaining ratio (K
   // doubling) and W is rebuilt, up to T = inf (W = every remaining
-  // candidate).  On a long pivotal row the passes then touch the few
-  // candidates with the smallest ratios instead of the whole row each.
-  // W and G keep the candidate order (the order of the row's index).
+  // candidate).  W is sorted by ratio (ties by position, NaN last) with the
+  // suffix minima of the relaxed ratios, so the remaining part of W is a
+  // suffix, tMax is its suffix minimum and G its prefix with r_j <= tMax: a
+  // pass costs O(|G| log |G|) (G back in position order), a build of W
+  // O(nq + |W| log |W|), at most log2(nq / kWindowMin) + 2 builds a run.
+  // G keeps the candidate order (the order of the row's index).
   if (removed_.size() < nq) removed_.resize(nq + nq / 2 + 16);
   std::fill(removed_.begin(), removed_.begin() + std::ptrdiff_t(nq), uint8_t(0));
   win_.clear();
+  size_t wp = 0;  // W's remaining part is win_[wp, end)
   size_t remaining = nq;
   double tWin = -kLpInf;  // no window yet
   size_t want = kWindowMin;
   for (;;) {
     if (remaining == 0) return kNoCandidate;
-    double tMax = kLpInf;
-    for (int32_t a : win_) tMax = std::min(tMax, qRelaxed[a]);
-    if (win_.empty() || !(tMax <= tWin)) {
+    double tMax = wp < win_.size() ? sufMin_[wp] : kLpInf;
+    if (wp == win_.size() || !(tMax <= tWin)) {
       // Rebuild W from every remaining candidate.
       if (remaining <= kWindowFactor * want) {
         tWin = kLpInf;
@@ -120,38 +123,41 @@ RatioTest::Result RatioTest::run(const Input& in) {
         want *= 2;
       }
       win_.clear();
+      wp = 0;
       for (size_t a = 0; a < nq; ++a)
-        if (!removed_[a] && (tWin == kLpInf || qRatio[a] <= tWin)) {
-          win_.push_back(int32_t(a));
-          qRelaxed[a] = relaxed(a);
-        }
-      tMax = kLpInf;
-      for (int32_t a : win_) tMax = std::min(tMax, qRelaxed[a]);
+        if (!removed_[a] && (tWin == kLpInf || qRatio[a] <= tWin)) win_.push_back(int32_t(a));
+      std::sort(win_.begin(), win_.end(), [qRatio](int32_t x, int32_t y) {
+        const double rx = qRatio[x], ry = qRatio[y];
+        const bool nx = std::isnan(rx), ny = std::isnan(ry);
+        if (nx || ny) return nx == ny ? x < y : ny;
+        return rx < ry || (rx == ry && x < y);
+      });
+      sufMin_.resize(win_.size() + 1);
+      sufMin_[win_.size()] = kLpInf;
+      for (size_t k = win_.size(); k-- > 0;) {
+        const int32_t a = win_[k];
+        qRelaxed[a] = relaxed(size_t(a));
+        sufMin_[k] = std::min(sufMin_[k + 1], qRelaxed[a]);
+      }
+      tMax = sufMin_[0];
       // A finite T whose window cannot decide the pass grows again.
       if (tWin != kLpInf && !(tMax <= tWin)) continue;
     }
     ++passes_;
-    // Group G = {r_j <= tMax}: the front [0, gn) of W, the rest after it,
-    // both in candidate order.
-    group_.clear();
-    size_t gn = 0, rest = 0;
-    double cap = 0;
-    for (int32_t a : win_) {
-      if (qRatio[a] <= tMax) {
-        cap += std::fabs(qAhat[a]) * (in.upper[qIdx[a]] - in.lower[qIdx[a]]);
-        group_.push_back(a);
-        ++gn;
-      } else {
-        win_[rest++] = a;
-      }
-    }
-    // win_[0, rest) = W \ G; G is in group_ (candidate positions).
-    win_.resize(rest);
+    // Group G = {r_j <= tMax}: the sorted prefix of W's remaining part,
+    // then in candidate order.
+    size_t q = wp;
+    while (q < win_.size() && qRatio[win_[q]] <= tMax) ++q;
+    group_.assign(win_.begin() + std::ptrdiff_t(wp), win_.begin() + std::ptrdiff_t(q));
+    wp = q;
+    const size_t gn = group_.size();
     if (gn == 0) {
       // Only possible with NaN data; treat as the minimum relaxed ratio.
-      group_.clear();
       return kRejected;
     }
+    std::sort(group_.begin(), group_.end());
+    double cap = 0;
+    for (int32_t a : group_) cap += std::fabs(qAhat[a]) * (in.upper[qIdx[a]] - in.lower[qIdx[a]]);
     if (slope - cap > slopeTol) {
       slope -= cap;
       for (int32_t a : group_) {
