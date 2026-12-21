@@ -403,16 +403,7 @@
      } else {
        assert(rowidx == -1);
        has_entry = has_obj_entry_;
-@@ -1063,6 +1064,8 @@
-   };
- 
-   auto addRhs = [this](double val, HighsInt rowidx) {
-+    // A free row has no right-hand side
-+    if (rowidx == -2) return;
-     if (rowidx > -1) {
-       if (row_type[rowidx] == Boundtype::kEq ||
-           row_type[rowidx] == Boundtype::kLe) {
-@@ -1089,8 +1092,6 @@
+@@ -1089,10 +1090,28 @@
    bool has_entry = false;
  
    bool skip;
@@ -420,8 +411,30 @@
 -  size_t report_ignored_row_name_frequency = 1;
    size_t num_ignored_duplicate_rhs = 0;
    size_t report_ignored_duplicate_rhs_frequency = 1;
++  size_t num_ignored_free_row_rhs = 0;
++  size_t report_ignored_free_row_rhs_frequency = 1;
++  // Adds the right-hand side value of the row rowidx called name; a free
++  // row has none, and its value is ignored with a warning
++  auto addRowRhs = [&](double value, HighsInt rowidx,
++                       const std::string& name) {
++    if (rowidx != -2) {
++      addRhs(value, rowidx);
++      return;
++    }
++    num_ignored_free_row_rhs++;
++    if (num_ignored_free_row_rhs % report_ignored_free_row_rhs_frequency ==
++        0) {
++      highsLogUser(log_options, HighsLogType::kWarning,
++                   "MPS file line %d, RHS section: right-hand side %g of the "
++                   "free row \"%s\" ignored\n",
++                   int(line_number_), value, name.c_str());
++      report_ignored_free_row_rhs_frequency *= 2;
++    }
++  };
    while (getMpsLine(file, strline, skip)) {
-@@ -1104,13 +1105,12 @@
+     if (skip) continue;
+     if (timeout()) return HMpsFF::Parsekey::kTimeout;
+@@ -1104,13 +1123,15 @@
  
      // start of new section?
      if (key != Parsekey::kNone && key != Parsekey::kRhs) {
@@ -432,16 +445,19 @@
 -            log_options, HighsLogType::kWarning,
 -            "RHS section: ignored %d undefined rows and %d duplicate values\n",
 -            int(num_ignored_row_name), int(num_ignored_duplicate_rhs));
-+      const bool section_warning = num_ignored_duplicate_rhs > 0;
++      const bool section_warning =
++          num_ignored_duplicate_rhs > 0 || num_ignored_free_row_rhs > 0;
 +      warning_issued_ = warning_issued_ || section_warning;
 +      if (section_warning)
 +        highsLogUser(log_options, HighsLogType::kWarning,
-+                     "RHS section: ignored %d duplicate values\n",
-+                     int(num_ignored_duplicate_rhs));
++                     "RHS section: ignored %d duplicate values and %d "
++                     "right-hand sides of free rows\n",
++                     int(num_ignored_duplicate_rhs),
++                     int(num_ignored_free_row_rhs));
        highsLogDev(log_options, HighsLogType::kInfo,
                    "readMPS: Read RHS     OK\n");
        return key;
-@@ -1125,13 +1125,11 @@
+@@ -1125,13 +1146,11 @@
  
      HighsInt rowidx;
  
@@ -458,7 +474,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1150,9 +1148,7 @@
+@@ -1150,9 +1169,7 @@
        if (marker == mps_name) {
          marker = word;
          end_marker = end;
@@ -469,7 +485,7 @@
          if (word == "") {
            trim(marker);
            highsLogUser(log_options, HighsLogType::kError,
-@@ -1164,16 +1160,12 @@
+@@ -1164,16 +1181,12 @@
      }
  
      if (mit == rowname2idx.end()) {
@@ -491,7 +507,7 @@
        parseName(marker, rowidx, has_entry);
        if (has_entry) {
          num_ignored_duplicate_rhs++;
-@@ -1187,9 +1179,12 @@
+@@ -1187,18 +1200,26 @@
            report_ignored_duplicate_rhs_frequency *= 2;
          }
        } else {
@@ -505,8 +521,10 @@
 +                       int(line_number_), word.c_str());
            return HMpsFF::Parsekey::kFail;
          }
-         addRhs(value, rowidx);
-@@ -1198,7 +1193,12 @@
+-        addRhs(value, rowidx);
++        addRowRhs(value, rowidx, marker);
+       }
+     }
  
      if (!is_end(strline, end)) {
        // parse second coefficient
@@ -520,7 +538,7 @@
        if (word == "") {
          trim(marker);
          highsLogUser(log_options, HighsLogType::kError,
-@@ -1206,32 +1206,20 @@
+@@ -1206,32 +1227,20 @@
                       marker.c_str());
          return HMpsFF::Parsekey::kFail;
        }
@@ -562,7 +580,7 @@
        if (has_entry) {
          num_ignored_duplicate_rhs++;
          if (num_ignored_duplicate_rhs %
-@@ -1244,9 +1232,12 @@
+@@ -1244,12 +1253,15 @@
            report_ignored_duplicate_rhs_frequency *= 2;
          }
        } else {
@@ -576,8 +594,12 @@
 +                       int(line_number_), word.c_str());
            return HMpsFF::Parsekey::kFail;
          }
-         addRhs(value, rowidx);
-@@ -1279,6 +1270,8 @@
+-        addRhs(value, rowidx);
++        addRowRhs(value, rowidx, marker);
+       }
+     }
+   }
+@@ -1279,6 +1291,8 @@
    size_t report_ignored_duplicate_bound_frequency = 1;
    size_t num_fractional_integer_bound = 0;
    size_t report_fractional_integer_bound_frequency = 1;
@@ -586,7 +608,7 @@
    while (getMpsLine(file, strline, skip)) {
      if (skip) continue;
      if (timeout()) return HMpsFF::Parsekey::kTimeout;
-@@ -1325,14 +1318,18 @@
+@@ -1325,14 +1339,18 @@
              log_options, HighsLogType::kInfo,
              "Number of SC entries in BOUNDS section is %" HIGHSINT_FORMAT "\n",
              num_sc);
@@ -610,7 +632,7 @@
        highsLogDev(log_options, HighsLogType::kInfo,
                    "readMPS: Read BOUNDS  OK\n");
        return key;
-@@ -1402,8 +1399,8 @@
+@@ -1402,8 +1420,8 @@
        return HMpsFF::Parsekey::kFail;
      }
  
@@ -621,7 +643,7 @@
  
      std::string marker;
      size_t end_marker;
-@@ -1414,14 +1411,38 @@
+@@ -1414,14 +1432,38 @@
        end_marker = end_bound_name;
      } else {
        // The first word is the bound name, which should be ignored.
@@ -662,7 +684,7 @@
        // add new column if did not exist yet
        colidx = getColIdx(marker, true);
        assert(colidx == num_col - 1);
-@@ -1478,9 +1499,7 @@
+@@ -1478,9 +1520,7 @@
      }
      // Bounds now are UP, LO, FX, LI, UI, SI or SC
      // here marker is the col name and end marks its end
@@ -673,7 +695,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1489,13 +1508,11 @@
+@@ -1489,13 +1529,11 @@
                     marker.c_str());
        return HMpsFF::Parsekey::kFail;
      }
@@ -691,7 +713,7 @@
      if (is_integral) {
        assert(is_lb || is_ub || is_semi);
        // Must be LI, UI or SI, and value should be integer
-@@ -1581,11 +1598,12 @@
+@@ -1581,11 +1619,12 @@
      HMpsFF::Parsekey key = checkFirstWord(strline, begin, end, word);
  
      if (key != Parsekey::kNone) {
@@ -703,11 +725,11 @@
 +      if (section_warning)
          highsLogUser(log_options, HighsLogType::kWarning,
 -                     "RANGES section: ignored %d undefined/illegal rows and %d "
-+                     "RANGES section: ignored %d entries of free rows and %d "
++                     "RANGES section: ignored %d entries of N rows and %d "
                       "duplicate values\n",
                       int(num_ignored_row_name),
                       int(num_ignored_duplicate_range));
-@@ -1596,13 +1614,11 @@
+@@ -1596,13 +1635,11 @@
  
      HighsInt rowidx;
  
@@ -724,7 +746,7 @@
  
      if (word == "") {
        trim(marker);
-@@ -1613,14 +1629,8 @@
+@@ -1613,14 +1650,8 @@
  
      auto mit = rowname2idx.find(marker);
      if (mit == rowname2idx.end()) {
@@ -741,7 +763,7 @@
      } else {
        parseName(marker, rowidx);
        if (rowidx < 0) {
-@@ -1633,8 +1643,9 @@
+@@ -1633,8 +1664,9 @@
            report_ignored_row_name_frequency *= 2;
          }
        } else {
@@ -753,7 +775,7 @@
          if (has_row_entry_[rowidx]) {
            num_ignored_duplicate_range++;
            if (num_ignored_duplicate_range %
-@@ -1647,24 +1658,17 @@
+@@ -1647,24 +1679,17 @@
              report_ignored_duplicate_range_frequency *= 2;
            }
          } else {
@@ -781,7 +803,7 @@
  
        if (word == "") {
          trim(marker);
-@@ -1675,14 +1679,8 @@
+@@ -1675,14 +1700,8 @@
  
        auto mit = rowname2idx.find(marker);
        if (mit == rowname2idx.end()) {
@@ -798,7 +820,7 @@
        } else {
          parseName(marker, rowidx);
          if (rowidx < 0) {
-@@ -1695,8 +1693,9 @@
+@@ -1695,8 +1714,9 @@
              report_ignored_row_name_frequency *= 2;
            }
          } else {
@@ -810,7 +832,7 @@
            if (has_row_entry_[rowidx]) {
              num_ignored_duplicate_range++;
              if (num_ignored_duplicate_range %
-@@ -1709,23 +1708,13 @@
+@@ -1709,23 +1729,13 @@
                report_ignored_duplicate_range_frequency *= 2;
              }
            } else {
@@ -835,7 +857,7 @@
      }
    }
  
-@@ -1840,15 +1829,11 @@
+@@ -1840,15 +1850,11 @@
      // Loop over the maximum of two entries per row of the file
      for (int entry = 0; entry < 2; entry++) {
        // Get the row name
@@ -853,7 +875,7 @@
  
        if (coeff_name == "") {
          trim(row_name);
-@@ -1863,15 +1848,10 @@
+@@ -1863,15 +1869,10 @@
        rowidx = getColIdx(row_name);
        assert(rowidx >= 0 && rowidx < num_col);
  
@@ -872,7 +894,7 @@
        if (coeff) {
          q_entries.push_back(std::make_tuple(rowidx, colidx, coeff));
          // For a triangular section (QUADOBJ/QSECTION), make a
-@@ -1950,7 +1930,10 @@
+@@ -1950,7 +1951,10 @@
  
    cone_name.push_back(conename);
    cone_type.push_back(conetype);
@@ -884,7 +906,7 @@
    cone_entries.push_back(std::vector<HighsInt>());
  
    // now parse the cone entries: one column per line
-@@ -2064,13 +2047,10 @@
+@@ -2064,13 +2068,10 @@
      double weight = 0.0;
      if (!is_end(strline, end)) {
        word = first_word(strline, end);
@@ -901,7 +923,7 @@
      }
  
      sos_entries.back().push_back(std::make_pair(colidx, weight));
-@@ -2079,35 +2059,106 @@
+@@ -2079,35 +2080,106 @@
    return HMpsFF::Parsekey::kFail;
  }
  
