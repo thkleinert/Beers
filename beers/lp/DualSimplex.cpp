@@ -287,14 +287,17 @@ void DualSimplex::price(const IndexedVector& rho) {
         for (int32_t k = rs[i], end = re[i]; k < end; ++k) av[col[k]] += r * val[k];
       }
     }
-  } else if (overrides_.priceAscendingRows && lp_.rowSortedColumns() && priceRowsCheaper(rho)) {
+  } else if (overrides_.priceAscendingRows && priceRowsCheaper(rho)) {
     // The column-wise PRICE below, computed row-wise over the eligible
     // row lists with the rows of rho visited in ascending order: each
-    // alphaRow_j is the same sum in the same order (rows ascending, zero
-    // rho skipped), the same drop and the same ascending index (dense pack),
-    // i.e. bitwise the column-wise result, at the cost of the rho rows
-    // instead of every eligible column.  Taken when that is cheaper (a
-    // moderately dense rho with short rows).  Work
+    // alphaRow_j is the same sum (zero rho skipped), the same drop and the
+    // same ascending index (dense pack), at the cost of the rho rows
+    // instead of every eligible column.  On an LP whose columns hold their
+    // entries in ascending row order (lp_.rowSortedColumns(), e.g. not an
+    // LP reordered by presolve) each sum also runs in the column pass's
+    // order, so the result is bitwise the column-wise one; otherwise it
+    // differs from it in summation order only.  Taken when that is cheaper
+    // (a moderately dense rho with short rows).  Work
     // is charged as the column-wise pass (unchanged refactor and tick
     // accounting).
     ++counters_.priceRowsAscending;

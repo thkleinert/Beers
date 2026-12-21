@@ -312,7 +312,8 @@ struct TestOverrides {
   // PRICE: at rho density >= 10% (the column-wise regime) take the
   // ascending row-wise pass when its work (eligible lengths of the rho rows
   // plus O(n + m)) is below priceRowsShare times the column pass's.  Bitwise
-  // the same alphaRow as the column pass.
+  // the same alphaRow as the column pass on an LP with row-sorted columns,
+  // the same up to summation order otherwise.
   bool priceAscendingRows = true;
   double priceRowsShare = 0.7;
   // Column-dual export: the fixed columns are summed row-wise over the
