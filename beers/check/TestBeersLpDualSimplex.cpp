@@ -129,31 +129,13 @@ int main(int argc, char** argv) {
       checkSelfContainedPart("instances");
     }
   }
-  // Label findings (farkasForClaim): the engine labels a ray certified when
-  // an infinite-side entry evaluates to zero in doubles but is not exactly
-  // zero; such a ray is a rounding-skip tolerance ray by Decline.h's
-  // definition.  Every finding passes its per-claim checks (the entry
-  // within its rounding bound, the ray its label's rule).  The default runs
-  // meet none.  In the fuzz runs the random part's trajectory is the same
-  // on every machine and meets one (seed 4 trial 1061); the row-event and
-  // column-edit fuzz follows last-bit differences of the pivot path, which
-  // differ between CPUs, compilers and libraries, so its count is no fixed
-  // number: it is bounded by a rate, at most 2e-4 of the certified and
-  // exact claims checked there (a systemic rise fails).
-  {
-    const bool fuzz = std::getenv("BEERS_TEST_LP_FUZZ") != nullptr;
-    std::cout << "mislabelled certified or exact rays: " << mislabelledClaims << " of " << labelledClaims
-              << " (random part " << randomMislabelled << ", row-event and column-edit fuzz " << eventMislabelled
-              << " of " << eventLabelled << ")\n";
-    if (!fuzz) {
-      check(mislabelledClaims == 0, "mislabelled certified or exact rays: " + std::to_string(mislabelledClaims));
-    } else {
-      check(randomMislabelled <= 1, "mislabelled rays in the random part: " + std::to_string(randomMislabelled));
-      check(double(eventMislabelled) <= 2e-4 * double(eventLabelled),
-            "mislabelled rays in the row-event and column-edit fuzz: " + std::to_string(eventMislabelled) +
-                " of " + std::to_string(eventLabelled));
-    }
-  }
+  // Label findings (farkasForClaim): a certified or exact ray with a
+  // nonzero entry on an infinite side.  Every run, the fuzz runs included,
+  // must meet none.
+  std::cout << "mislabelled certified or exact rays: " << mislabelledClaims << " of " << labelledClaims
+            << " (random part " << randomMislabelled << ", row-event and column-edit fuzz " << eventMislabelled
+            << " of " << eventLabelled << ")\n";
+  check(mislabelledClaims == 0, "mislabelled certified or exact rays: " + std::to_string(mislabelledClaims));
   if (crossCheck) {
     const beers::lp::VerifyCrossCheckTotals t = beers::lp::verifyCrossCheckTotals();
     std::cout << "verify cross-check: comparisons=" << t.checks << " unsound=" << t.unsound
