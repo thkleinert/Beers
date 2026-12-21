@@ -125,8 +125,9 @@ termination test for a continuous objective (`heuristicGapClosed`,
 (`BranchAndBoundData::gapClosed`: `lower_bound > optimality_limit`, which
 also covers the rounding of an integral objective) before every call of the
 heuristic hook (all call points, the user heuristics included), before every
-stock heuristic call on the solving thread (`StockHeuristicScope`; another
-worker of the asynchronous tree ends with the tree), before and inside the CLNS
+stock heuristic call (`StockHeuristicScope`; another tree worker tests its
+own incumbent against the solve's dual bound, which moves only between the
+workers' parallel phases), before and inside the CLNS
 ladder and before the root lambda overlay. Inside a hook call the dual bound
 is the one the call publishes: the solving thread is inside the call, so the
 global bound does not move until it returns. There the same test ends the

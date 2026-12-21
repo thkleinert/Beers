@@ -64,11 +64,19 @@ StockHeuristicScope::StockHeuristicScope(BranchAndBoundData& md,
                                          const char* name, char source)
     : md_(md), worker_(worker), name_(name), source_(source) {
   if (!md.stockHeuristicsApply()) return;
-  // The closed-gap stop: on the solving thread a call that starts once the
-  // incumbent is optimal within the gap tolerances is not admitted and books
-  // nothing.  Another tree worker of the asynchronous tree does not read
-  // the solve's bounds (below) and is stopped by the tree's own termination.
-  if (&worker == &md.workers.front() && md.gapClosed()) return;
+  // The closed-gap stop: a call that starts once the incumbent is optimal
+  // within the gap tolerances is not admitted and books nothing.  The
+  // master worker reads the solve's test (gapClosed).  Another worker tests
+  // its own incumbent and optimality limit against the solve's dual bound:
+  // lower_bound is written only between the workers' parallel phases (the
+  // barrier loop's synchronisation, the asynchronous tree's pause with the
+  // workers parked), so the read is ordered against the write and, in the
+  // barrier loop, the same at every run of a seed.
+  if (&worker == &md.workers.front()
+          ? md.gapClosed()
+          : worker.upper_bound < kHighsInf &&
+                md.lower_bound > worker.optimality_limit)
+    return;
   // The solve's bounds, its incumbent counts and W are read on the solving
   // thread only, which runs the master worker (SolveWork.h): another tree
   // worker of the asynchronous tree tests its own incumbent against no
