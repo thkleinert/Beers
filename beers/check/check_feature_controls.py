@@ -140,7 +140,7 @@ for args in (["--preset", "literature", "-o", "bilevel_lambda_probing=on"],
     assert not any(r.startswith("bilevel_lambda_probing")
                    for r in features(out)), out
 
-# The paper-1 preset must select the node point in the actual MIP, not merely
+# The literature preset must select the node point in the actual MIP, not merely
 # list an option. An explicit override still wins irrespective of order.
 out = run(["--preset", "literature", "-V"])
 assert re.search(r"^\[config\] cuts .*\bpoint=node\b", out, re.M), out

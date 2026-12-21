@@ -37,7 +37,7 @@ exception to the acceptance rule below is also the owner's decision.
   ([`beers/tools/check-version-tag.sh`](beers/tools/check-version-tag.sh)).
 - Versions stay at `0.x.x` until the first paper submission. A regular
   release raises `Y`; a hotfix raises `Z`. The owner confirms the number.
-- Paper computations run from a tag, never from a branch.
+- Published benchmark results run from a tag, never from a branch.
 
 ## Regular release
 

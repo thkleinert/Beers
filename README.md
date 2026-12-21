@@ -168,7 +168,8 @@ Four, worth knowing before reading any of the code:
 - **Follower rows are internally `≤`.** The loader negates `≥` rows, so every sign test taken
   from the literature must be flipped.
 - **The follower objective is stored in maximize convention.** Duality-fixing signs are the
-  mirror of the papers' minimize-convention statements.
+  mirror of the minimize-convention statements in Kleinert, Manns, Schmidt and Weninger,
+  *Presolving linear bilevel optimization problems* (EJCO 2021).
 - **Bilevel presolve never shrinks the instance.** Reductions pin bounds and skip pair
   registration only, so every downstream index formula stays valid and no bilevel postsolve
   exists.

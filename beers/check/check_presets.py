@@ -64,8 +64,8 @@ def main():
     failed = False
     preset = dict(options)
     # An option of the MIP layer, not a registered Beers feature control.
-    # Keep paper 1's branching point fixed even when the global default
-    # changes.
+    # The literature preset keeps the node LP vertex as branching point
+    # even when the global default changes.
     extra = {"bilevel_complementarity_branching_point": "node"}
     for name, value in options:
         if name in extra:
