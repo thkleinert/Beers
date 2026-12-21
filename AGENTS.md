@@ -38,7 +38,7 @@ sanitizer builds in the main checkout. Remove only what your task created;
 a worktree whose PR is still open stays.
 
 Commit and push the feature branch; open the PR against `develop` (a fix
-during a release targets its `release/0.Y` or `hotfix/0.Y.Z` branch
+during a release targets its `release/X.Y` or `hotfix/X.Y.Z` branch
 instead, as RELEASING.md describes). Name the base explicitly, as in
 `gh pr create --base develop`: a tool that falls back to the default
 branch picks `main`. Use
