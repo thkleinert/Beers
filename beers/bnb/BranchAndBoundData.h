@@ -444,6 +444,15 @@ struct BranchAndBoundData {
   // complementarity pairs, or it carries exact strong-duality rows
   // (RootPrimal.cpp).
   bool stockHeuristicsApply() const;
+  // The incumbent is optimal within the solver's gap tolerances against the
+  // global dual bound: the tree's own termination test (lower_bound >
+  // optimality_limit, optimality_limit from computeNewUpperLimit), read on
+  // the solving thread.  No heuristic starts once it holds: not the hook's
+  // engines (queryExternalSolution), not a stock heuristic
+  // (beers::bnb::StockHeuristicScope), not CLNS or the root lambda overlay
+  // (RootPrimal.cpp).  The hook's engines test the same stop on their own
+  // points inside a call (heuristicGapClosed, MipHeuristicHook.h).
+  bool gapClosed() const;
   void removeFixedIndices();
   // Cutoff-driven reduced-cost bound tightening for complementarity
   // pair members (continuous analogue of integer reduced-cost fixing):

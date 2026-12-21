@@ -15,8 +15,10 @@
 # A PADM block (beers/padm/padm_block.h): a continuous linear block on
 # the LP interface solves, edits and stops under a tick clamp as the
 # solver object it was built in; integer blocks stay solver objects; the
-# warm state of a PadmReformulation on one instance; a quadratic
-# objective is refused by the instance loader and by a block.
+# warm state of a PadmReformulation on one instance; a run starts no
+# improvement round once its point closes the gap against the dual bound
+# (the closed-gap stop); a quadratic objective is refused by the instance
+# loader and by a block.
 # The test starts a std::thread (the scheduler case).
 beers_test_executable(beers-test-padm-block TestPadmBlock.cpp THREADS)
 beers_test(NAME beers_padm_block COMMAND beers-test-padm-block

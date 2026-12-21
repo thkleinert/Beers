@@ -3612,6 +3612,10 @@ void BranchAndBoundData::queryExternalSolution(
   const bool use_hook = callback->mip_heuristic_hook &&
                         callback->mip_heuristic_hook->runsEngines() &&
                         is_hook_point;
+  // The closed-gap stop (gapClosed): once the incumbent is optimal within
+  // the gap tolerances against the global dual bound, the hook's engines
+  // and user heuristics are not called; the tree ends without them.
+  if (use_hook && gapClosed()) return;
   // Root lambda overlay (bilevel_root_dual_overlay, RootPrimal.cpp)
   if (use_hook) rootLambdaOverlayAtHook(external_solution_query_origin);
   const bool use_callback =

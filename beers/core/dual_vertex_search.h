@@ -86,10 +86,10 @@ namespace beers
         double stop_obj = -1e300;
         // ... to within the solver's own optimality gap: the walk stops once
         // best - stop_obj <= max(stop_gap * |best|, stop_abs_gap)
-        // (computeNewUpperLimit's test, stop_gap = mip_rel_gap, stop_abs_gap
-        // = mip_abs_gap), i.e. at the point where the tree would declare the
-        // incumbent optimal anyway -- the same test as
-        // RoundPoints::at_bound.  Both 0 = a fixed 1e-9 relative test.
+        // (heuristicGapClosed, the closed-gap stop of every heuristic,
+        // stop_gap = mip_rel_gap, stop_abs_gap = mip_abs_gap), i.e. at the
+        // point where the tree would declare the incumbent optimal anyway.
+        // Both 0 = a fixed 1e-9 relative test.
         double stop_gap = 0.0;
         double stop_abs_gap = 0.0;
         // count Stats::int_row_viol (a diagnostic printed on the log path

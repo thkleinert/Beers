@@ -281,6 +281,17 @@ namespace beers
       void
       begin_improvement_round();
 
+      /**
+       *  @brief  The closed-gap stop before an improvement round.
+       *
+       *  True, with the run ended on FEASIBLE_POINT_FOUND, when the base
+       *  the next round would cut below (this run's best or the external
+       *  incumbent) is optimal within the solver's gap tolerances against
+       *  the global dual bound (Parameters::gap_closed).
+       */
+      bool
+      gap_closed(const Parameters& parameters);
+
 
       /**
        *  @brief  Check if partial minimum is reached.

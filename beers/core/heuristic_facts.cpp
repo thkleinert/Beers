@@ -68,19 +68,10 @@ namespace beers
       bool
       RoundPoints::at_bound(double obj, const HeuristicOptions& options) const
       {
-        const double lb = dual_bound;
-        if (!(std::fabs(lb) < 1e30) || !(std::fabs(obj) < 1e30))
-          return false;
-        // The solver's own stop (BranchAndBoundData::computeNewUpperLimit
-        // for a continuous objective): lb >= ub - max(rel * |ub|, abs), with
-        // |ub| the original-space objective.  NOT rel * max(1, |ub|): below
-        // |ub| = 1 that is an absolute 1e-4 the solver does not grant, so
-        // the root stack would skip its engines (PADM, DVS, the whole
-        // portfolio under bilevel_root_dual_overlay) on a root the tree
-        // still has to close.  The integral-objective rounding only makes the solver
-        // stop earlier, so this test stays on the safe side of it.
-        return obj - lb <= std::max(options.opt_gap_tol() * std::fabs(obj),
-                                    options.abs_gap_tol());
+        // The one closed-gap stop of every heuristic (heuristicGapClosed,
+        // MipHeuristicHook.h) against the dual bound of the round's call.
+        return heuristicGapClosed(obj, dual_bound, options.opt_gap_tol(),
+                                  options.abs_gap_tol());
       }
 
 

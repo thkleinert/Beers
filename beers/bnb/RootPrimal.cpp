@@ -64,6 +64,11 @@ StockHeuristicScope::StockHeuristicScope(BranchAndBoundData& md,
                                          const char* name, char source)
     : md_(md), worker_(worker), name_(name), source_(source) {
   if (!md.stockHeuristicsApply()) return;
+  // The closed-gap stop: on the solving thread a call that starts once the
+  // incumbent is optimal within the gap tolerances is not admitted and books
+  // nothing.  Another tree worker of the asynchronous tree does not read
+  // the solve's bounds (below) and is stopped by the tree's own termination.
+  if (&worker == &md.workers.front() && md.gapClosed()) return;
   // The solve's bounds, its incumbent counts and W are read on the solving
   // thread only, which runs the master worker (SolveWork.h): another tree
   // worker of the asynchronous tree tests its own incumbent against no
@@ -166,6 +171,10 @@ bool BranchAndBoundData::stockHeuristicsApply() const {
   return !mipsolver.model_->bilevel_.hasComplementarityPairs();
 }
 
+bool BranchAndBoundData::gapClosed() const {
+  return upper_bound < kHighsInf && lower_bound > optimality_limit;
+}
+
 bool BranchAndBoundData::heuristicLedger() const {
   return beers::bnb::stockLedgerHook(*this) != nullptr;
 }
@@ -238,7 +247,7 @@ bool BranchAndBoundData::runComplementarityLnsLadder(TreeWorker& worker) {
     if (left <= 0) break;
     // Universal early exit: the incumbent already closes the root gap
     // by the solver's own criterion (evaluateRootLp's prune test).
-    if (lower_bound > optimality_limit) {
+    if (gapClosed()) {
       if (::beers::core::root_primal_log())
         beers::util::log_printf("[clns] lane=rins result=skip-at-bound unpin=%.2f "
                "ub_before=%.10g lb=%.10g time=0.000\n",
@@ -495,7 +504,7 @@ void BranchAndBoundData::rootLambdaOverlay(const std::vector<double>& sol,
       getDomain().infeasible())
     return;
   // Universal early exit: the incumbent already closes the root gap.
-  if (upper_bound < kHighsInf && lower_bound > optimality_limit) return;
+  if (gapClosed()) return;
   const double t0 = mipsolver.timer_.read();
   const double feastol = mipsolver.options_mip_->mip_feasibility_tolerance;
   for (HighsInt c : integer_cols)
@@ -584,7 +593,7 @@ void BranchAndBoundData::rootLambdaOverlay(const std::vector<double>& sol,
          "ub_after=%.10g lb=%.10g closed=%d ticks=%.4g rticks=%.4g "
          "root_ticks=%.4g time=%.3f\n",
          origin, res, ub0, upper_bound, lower_bound,
-         int(upper_bound < kHighsInf && lower_bound > optimality_limit),
+         int(gapClosed()),
          w.ticks() - ticks0, repair_.ticks_ - rticks0, root_lp_.firstlp_ticks_,
          mipsolver.timer_.read() - t0);
 }
@@ -828,7 +837,7 @@ int HighsPrimalHeuristics::complementarityLns(
     // Universal early exit: the incumbent now closes the root gap by the
     // solver's own criterion (the prune test of evaluateRootLp) -- nothing
     // this search can publish would be taken.
-    if (md.lower_bound > md.optimality_limit) {
+    if (md.gapClosed()) {
       death = "at-bound";
       break;
     }

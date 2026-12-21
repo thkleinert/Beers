@@ -76,6 +76,32 @@ inline bool heuristicPointInHand(double best, double bound) {
   return (best - bound) / scale <= kHeuristicPointGap;
 }
 
+// The closed-gap stop of every heuristic: true when an incumbent of
+// objective `obj` would be optimal within the solver's own tolerances
+// against the dual bound `bound`, both in the original objective space (the
+// space of HighsCallbackOutput::mip_primal_bound / mip_dual_bound).  It is
+// the termination test of the tree (BranchAndBoundData::
+// computeNewUpperLimit for a continuous objective):
+//     obj - bound <= max(rel_gap * |obj|, abs_gap),
+// with rel_gap = mip_rel_gap and abs_gap = mip_abs_gap and |obj| the
+// original-space objective.  Not rel_gap * max(1, |obj|): below |obj| = 1
+// that grants an absolute gap the solver does not.  The integral-objective
+// rounding of computeNewUpperLimit only makes the tree stop earlier; the
+// solving side tests that case itself (BranchAndBoundData::gapClosed).
+// False without a usable bound or objective.
+//
+// Soundness: `bound` must be a bound on every feasible point of the whole
+// problem (the root or global dual bound), never a node's own bound.  Then
+// no feasible point lies below `bound`, so once the test holds no
+// heuristic can find a point the tree would still take as an improvement.
+inline bool heuristicGapClosed(double obj, double bound, double rel_gap,
+                               double abs_gap) {
+  if (!(bound < 1e30 && bound > -1e30) || !(obj < 1e30 && obj > -1e30))
+    return false;
+  const double scaled = rel_gap * (obj < 0.0 ? -obj : obj);
+  return obj - bound <= (scaled > abs_gap ? scaled : abs_gap);
+}
+
 // One engine's row of the heuristics report (the Heuristics table of the
 // solving report under -V; beers/docs/heuristics.md, "Heuristics report").
 // Cumulative over the solve.  Nothing reads it but the report.

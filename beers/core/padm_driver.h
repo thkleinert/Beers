@@ -272,6 +272,8 @@ namespace beers
         bool effort_from_run_ticks = false;
         // BEERS_PADM_DEBUG line prefix; empty: no line (node)
         std::string dbg = "padm-root-dbg";
+        // Parameters::gap_closed (padm_gap_test); empty: never
+        std::function<bool(Real)> gap_closed;
       };
       struct PadmRunResult
       {
@@ -346,6 +348,9 @@ namespace beers
         // The ledger's grant at launch (the cap, and P's left for a lane
         // launched without a point); the lane is charged at the join.
         HeuristicLedger::Grant grant;
+        // The closed-gap stop against the launch's dual bound
+        // (padm_gap_test); a copy, read on the lane's thread.
+        std::function<bool(Real)> gap_closed;
       };
       // Thread-safe by construction: reads data_ and the options (both fixed
       // during the pass) and the spec, builds and destroys its own
@@ -361,6 +366,14 @@ namespace beers
       // point, the ledger's grant at launch (capped by the -P
       // time limit when one is set, through heur_budget), the -t wall
       // anchor, the build inputs and the stop flag.
+      // The closed-gap stop of a run on this call (Parameters::gap_closed):
+      // RoundPoints::at_bound on the run's objective plus the leader
+      // objective constant, which the call's bounds include and PADM's
+      // objective does not.  `round`'s dual bound is the call's global one
+      // (root LP bound or the tree's lower bound), also at a node call.
+      std::function<bool(Real)>
+      padm_gap_test(const RoundPoints& round) const;
+
       PadmLaneSpec
       padm_lane_spec(const HighsCallbackOutput* data_out, bool point_in_hand,
                      bool seed_duals,

@@ -116,6 +116,31 @@ its start; between engines the pass stops only on the `-t` wall deadline
 (`heur_proves_optimal`, on an accepted point). A partial follower LP yields
 nothing, so the completions are uncapped and charged what they used.
 
+**The closed-gap stop.** No heuristic starts, and none continues past its
+next check point, once the incumbent is optimal within the solver's gap
+tolerances against the global dual bound: `obj - bound <= max(mip_rel_gap
+x |obj|, mip_abs_gap)` in the original objective space, the tree's own
+termination test for a continuous objective (`heuristicGapClosed`,
+`MipHeuristicHook.h`). The solving side tests it as the tree does
+(`BranchAndBoundData::gapClosed`: `lower_bound > optimality_limit`, which
+also covers the rounding of an integral objective) before every call of the
+heuristic hook (all call points, the user heuristics included), before every
+stock heuristic call (`StockHeuristicScope`), before and inside the CLNS
+ladder and before the root lambda overlay. Inside a hook call the dual bound
+is the one the call publishes: the solving thread is inside the call, so the
+global bound does not move until it returns. There the same test ends the
+root pass between engines (`RoundPoints::at_bound`, `heur_proves_optimal`),
+the dual vertex search walk at its next step (`DualVertexSearch::Params::
+stop_obj`), and a PADM run before its next improvement round
+(`padm_heuristic::Parameters::gap_closed`, on the run's best point or the
+external incumbent, plus the leader objective constant). The bound is
+always the global one, never a node's: PADM's first block is the whole
+problem's relaxation, so only a global bound bounds what a run can find.
+Stopped at a check point, not inside a call: a completion or polish (one
+call), a PADM block solve (the run ends at the alternation's decision), a
+stock heuristic's sub-MIP (it ends on its own cutoff, the incumbent's
+upper limit) and a user heuristic's `run()`.
+
 **A point must be good enough.** A point counts as "in hand" only within
 `kHeuristicPointGap` = 0.5 of the dual bound of the run's own call,
 `(best - bound) / max(1, |best|) <= 0.5` (`heuristicPointInHand`,
@@ -535,7 +560,10 @@ feasible point it adds a cut below it and continues. Points at the first
 feasible iterate are barely feasible and rarely prune; stopping at the
 partial minimum lands within a few percent of the optimum; the improvement
 rounds re-solve off warm bases and get within a fraction of a percent at the
-same wall cost.
+same wall cost. A run starts no improvement round once its point or the
+external incumbent closes the gap against the call's dual bound (the
+closed-gap stop above): with the default gaps the round's cut lies below
+that bound, so the round could only end infeasible.
 
 A progress probe aborts a root run that has closed no ADM alternation after
 min(0.4 x the run's budget, 10 effort seconds) (`padm_root_options`,
