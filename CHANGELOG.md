@@ -2025,6 +2025,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - A full `ctest -jN` after a change to the library no longer fails the tests that
   start while `unit-test-build` relinks it: every test requires that build as a
   fixture (#469).
+- Heuristic candidate objectives include the leader objective constant, as
+  the bounds do: PADM's and the greedy completion's objectives left it out,
+  so with a nonzero constant the root pass's stop at the dual bound, the
+  polish's improvement test and node PADM's objective cut acted off by it
+  (#711).
 
 ## beers-v0.5.3 - 2026-12-11
 
