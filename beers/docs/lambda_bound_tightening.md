@@ -398,29 +398,65 @@ neither dominates:
 
 ## Lower bounds under the cutoff at the root
 
-`BranchAndBoundData::rootPairDualLowerBounds` (`bnb/RootDualBounds.cpp`)
-runs once per solve, at the first root that has an incumbent, after the
-root LP and its heuristics; the raised bounds survive a restart.  For each continuous dual column of a complementarity
-pair whose root LP value lies above its lower bound, it minimises the
-column over the root LP plus the cutoff row `c^T x <= upper_limit`, and
-raises the global lower bound to that minimum less the feasibility
-tolerance; the root LP evaluation that follows propagates the raised
-bounds.  The bound holds for
-every improving solution.  A minimum is used only when its dual is
-feasible.  The LPs run on one auxiliary LP from the root basis (the
-cutoff row's slack basic), each from the previous optimum.  The pass
-ends when the LPs have taken as much work as the solve has spent so far,
-at the time limit, after a run of LPs without a raise as long as the
-probe pass's yield-stall limit (`complProbeStallLimit`), or when the
-cutoff makes the LP infeasible; it is skipped when the root LP is
-already at the cutoff.  The work is booked as "root bounds" in the work
-report; `-V` prints the candidates, the LPs and the raised bounds.
+`BranchAndBoundData::rootPairDualLowerBounds` (`bnb/RootDualBounds.cpp`,
+switch `bilevel_root_dual_bounds`, off in the `literature` preset) runs
+once per solve, in `evaluateRootNode` after the first-LP heuristics and
+before `evaluateRootLp`.  It runs only in the main MIP, only when an
+incumbent exists at that point (found by the first-LP heuristics, or in an
+earlier round before a restart), and only when the root LP lies below the
+cutoff and some candidate exists; a pass that has run is not repeated
+after a restart, and its bounds survive the restart.  `evaluateRootLp`
+propagates the raised bounds and re-solves the root LP.
 
-The stall limit is needed because an LP's work does not count its
-set-up: on opm2-z10-s4_0_100 (lp-lp, 3086 candidates, none raised) the
-pass without it ran all 3086 LPs, within the work budget, but took
-longer than the rest of the root; with it the pass ends after 80.  On the
-interKP instances below it never ends a pass that raises bounds.
+The candidates are the continuous dual columns of the complementarity
+pairs.  For each one the pass minimises the column over the root LP with
+the global domain's column bounds and the cutoff row
+`c^T x <= upper_limit`.  The bound comes from the LP's row duals `y`, not
+from its objective value: with `d = e_j - A^T y` recomputed from the
+matrix, `x_j = y^T A x + d^T x` is bounded below by the sum of
+`y_i` times row `i`'s side that `y_i`'s sign selects and `d_k` times
+column `k`'s domain bound that `d_k`'s sign selects.  This holds for any
+`y`, so it does not rest on the LP's tolerances; a multiplier on an
+infinite row side is dropped, and a nonzero `d_k` on an infinite column
+bound leaves no bound.  The lower bound becomes that value less the
+feasibility tolerance.  An LP that ends unbounded (a free dual with no
+finite minimum) or stops early gives no bound and the pass goes on.
+
+The LPs run on one auxiliary LP from the root basis (the cutoff row's
+slack basic), each from the previous optimum.  A candidate is skipped
+without an LP when a known point of the same polytope has it at its lower
+bound: the root point (then it is not a candidate) or the optimum of an
+earlier minimisation whose primal infeasibility is within the feasibility
+tolerance.  The pass ends when the cutoff makes the LP infeasible, at the
+time limit, or when the LPs since the last raised bound (or since the
+start) have taken three times the root LP's work
+(`root_lp_.firstlp_ticks_`); an LP's work counts its own simplex work and
+a set-up charge of 3 ticks per matrix entry, row and column, and each LP's
+work deadline is what is left of that allowance.  The charge is measured:
+a solve that takes no simplex iteration costs 2.5 to 4.5 ticks per entry
+in wall time (nexp-150-20-8-5_0_100, interKP-500-100-2-4,
+interKP-400-100-4-3), and the simplex work counts none of it.  Without it
+the 6587 LPs of nexp-150-20-8-5_0_100 (lp-lp) book a third of their wall
+time.  The work is booked as "root bounds" in the work report; `-V`
+prints the candidates, the LPs, the skipped candidates, the raised bounds
+and the work.
+
+The factor three comes from the per-LP traces of the 19 interKP instances
+of the espresso set (`-r mip-lp`, seed 0): the longest run of LPs without
+a raise before a raise takes 1.91 root LPs of simplex work
+(interKP-500-100-1-2), at most 1.82 on the others; single raising LPs take
+up to 1.41.  With the set-up charge every interKP pass still reaches the
+end of its candidates.  Where no bound rises and one LP is long, the pass
+ends with its first LP, which the work deadline stops at three root LPs:
+eil33-2_0_100, irp_0_100 and nursesched-medium-hint03_0_100 (mip-lp) and
+nw04-0.100000 (both relaxations).  On opm2-z10-s4_0_100 the root LP is
+long, so the pass reaches the end of its 3086 candidates within 2.4 root
+LPs (lp-lp; 1834 LPs, 1252 skipped at a known point, none raised).  On
+nexp-150-20-8-5_0_100 (lp-lp) it raises 1228 bounds over 6587 LPs, 25
+root LPs of work; there the tree's nodes cost more after the raise (the
+open nodes store 228 instead of 9 domain changes each, and the clean-up
+LP takes 63 instead of 6 iterations per solve), which does not change
+the outcome: both runs end at the time limit with the same bounds.
 
 Why the minimum: the root probe also raises dual lower bounds, through the
 dual proofs of its refuted probe LPs (`applyProbeProofFBBT`).  A proof is
@@ -440,28 +476,35 @@ interKP-300-100-5-2 tightening both sides gives a root bound of 3371,
 upper bounds alone 3374, lower bounds alone 3495.
 
 Root bounds on the interKP instances of the espresso set that do not
-close at the root (mip-lp, `-j 1`, seed 0; without and with the minima):
+close at the root with the minima (mip-lp, `-j 1`, seed 0,
+`mip_max_nodes=1`; switch off and on):
 
-| instance | without | with |
+| instance | off | on |
 |---|---|---|
-| interKP-200-100-3-2 | 2245 | 2310 |
+| interKP-200-100-3-2 | 2245 | 2307 |
 | interKP-200-100-4-1 | 961 | 979 |
-| interKP-200-100-4-3 | 2513 | 2552 |
-| interKP-300-100-2-2 | 2727 | 2859 |
-| interKP-300-100-3-2 | 3497 | 3576 |
-| interKP-300-100-3-3 | 4992 | 5001 |
-| interKP-300-100-5-2 | 3402 | 3495 |
+| interKP-200-100-4-3 | 2513 | 2554 |
+| interKP-300-100-2-1 | 1559 | 1583 |
+| interKP-300-100-2-2 | 2727 | 2863 |
+| interKP-300-100-3-2 | 3497 | 3575 |
+| interKP-300-100-3-3 | 4992 | 4999 |
+| interKP-300-100-5-2 | 3402 | 3497 |
 | interKP-400-100-4-1 | 1974 | 2012 |
 | interKP-400-100-4-3 | 4983 | 5299 |
 | interKP-400-100-8-3 | 6716 | 6731 |
-| interKP-500-100-2-4 | 6453 | 6651 |
+| interKP-500-100-2-4 | 6453 | 6516 |
 | interKP-500-100-4-2 | 4117 | 4645 |
-| interKP-500-100-4-3 | 5984 | 6054 |
+| interKP-500-100-4-3 | 5984 | 6053 |
 
-interKP-300-100-2-1 closes at the root with the minima (1559 without).
-Seeds 1-3 on interKP-300-100-5-2 give 3496-3497 with the minima and
-3399-3402 without.  The minima take 1.5x to 4x the work of the root LP
-there, at most a fifth of the solve's work at that point.
+With the minima interKP-200-100-3-1, interKP-300-100-3-1,
+interKP-500-100-1-2 and interKP-500-100-3-1 also close at the root.  The
+bounds themselves do not depend on the root LP's vertex, but the root
+bound still depends on the rest of the root: on interKP-500-100-2-4 the
+same minima give 6516 or 6651 depending on the work the root has booked
+before them, which changes the later separation rounds.  The minima take
+1.3x to 5.1x the work of the root LP on these instances, set-up included.
+Seeds 1-3 on interKP-300-100-5-2 give 3494.9 to 3495.6 with the minima and
+3399 to 3402 without.
 
 ## Slater "exists" bounds: valid, but they slow the search
 
