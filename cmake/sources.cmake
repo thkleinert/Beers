@@ -249,6 +249,7 @@ set(highs_sources
     ../beers/bnb/BranchAndBoundDataRemap.cpp
     ../beers/bnb/BranchAndBoundDataRestart.cpp
     ../beers/bnb/BranchAndBoundDataRoot.cpp
+    ../beers/bnb/RootDualBounds.cpp
     ../beers/bnb/BranchAndBoundDataTreeSnapshot.cpp
     ../beers/bnb/BranchAndBoundDataWork.cpp
     ../beers/bnb/TreeWorker.cpp
@@ -527,6 +528,7 @@ set(highs_headers
     ../beers/bnb/LpSolvePurpose.h
     ../beers/bnb/ProbeChainState.h
     ../beers/bnb/RelaxationSolveSettings.h
+    ../beers/bnb/RootDualBounds.h
     ../beers/bnb/RootLpState.h
     ../beers/bnb/SharedWriteState.h
     ../beers/bnb/Forward.h

@@ -188,6 +188,9 @@ namespace beers
       on_off("bilevel_root_probing", &F::bilevel_root_probing,
              "Cutoff-driven pair probing at the root (column pairs and row "
              "pins, LP-backed) while the tree is empty"),
+      on_off("bilevel_root_dual_bounds", &F::bilevel_root_dual_bounds,
+             "Root lower bounds of the pair duals: each continuous dual's "
+             "minimum over the root LP with the cutoff row, once per solve"),
       on_off("bilevel_leverage_branching", &F::bilevel_leverage_branching,
              "Leverage-promoted branching: pairs the root probe found with a "
              "large gap on both sides are offered to branching first",

@@ -51,6 +51,13 @@ beers_test_executable(beers-test-root-solve-limits TestRootSolveLimits.cpp)
 beers_test(NAME beers_unit_root_solve_limits COMMAND beers-test-root-solve-limits
   TIMEOUT 120 TIMING)
 
+# The root's dual lower bounds under the cutoff (TestRootDualBounds.cpp):
+# on min y s.t. lambda + y >= 4 with the pair x lambda = 0, the cutoff
+# y <= 1 raises lambda's lower bound to its minimum 3 (the root LP has
+# lambda at 4); without an incumbent nothing changes.
+beers_test_executable(beers-test-root-dual-bounds TestRootDualBounds.cpp)
+beers_test(NAME beers_unit_root_dual_bounds COMMAND beers-test-root-dual-bounds)
+
 # A MIP solve with output_flag=false writes nothing to std::cout, also
 # in the verbose log: the PADM lanes solve their MIP blocks silenced on
 # their own threads, and two of them writing the [root-timing] block at
@@ -273,25 +280,30 @@ beers_instance_test(beers_weish11.dat-50_miplp_incumbent_check_probe
   --solver-arg=--seed --solver-arg=7
   --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent check at node [0-9]+: (?-s:.*), [1-9][0-9]* of [0-9]+ open pairs resolved, [1-9][0-9]* of them by the probe pass under the cutoff(?-s:.*) no restart$.*^.pair-restart. incumbent trigger at node [0-9]+: (?-s:.*), no check: [0-9]+ of [0-9]+ columns tightened since the unchanged rebuild$")
 # The same check at a pause of the asynchronous tree (four threads), on
-# interdiction45-3 at seed 5 (TestAsyncTreeIncumbentPause.cpp): the three
+# interdiction45-3 at seed 3 (TestAsyncTreeIncumbentPause.cpp): the three
 # other scheduler threads are held by the test, so worker 0 processes
 # every node of the four-worker tree, and the run does not depend on
 # thread timing (the test also turns the root probe's parallel pass off;
 # with 45 column pairs, under the 64 the pass needs, this
 # model runs the serial pass either way).  A general rebuild comes back
 # unchanged, and the incumbent
-# at node 29 124 resolves 1 of the 66 open pairs, by the check's probe
+# at node 21 861 resolves 2 of the 66 open pairs, by the check's probe
 # pass, so the tree is kept at the pause that checks it.  An
 # Optimal claim must match 558.691176471, the -r mip-lp optimum; the node
-# limit ends the run after the first checks (about 11 s in a release
-# build).
+# limit ends the run after the first checks (about 22 s in a release
+# build).  The scenario depends on the tree, so on the seed and on any
+# change that moves the tree: within the 100 000 nodes, seeds 0, 1, 2, 3,
+# 5, 6, 8, 9 and 10 reach it (first such check between nodes 17 017 and
+# 54 000), seeds 4, 7 and 11 do not, and 4 and 7 do not within 200 000
+# nodes either.  When the case fails at "an incumbent check at a pause
+# kept the tree after it", try the other seeds before suspecting the check.
 beers_test_executable(beers-test-async-tree-incumbent-pause
   TestAsyncTreeIncumbentPause.cpp)
 beers_test(NAME beers_interdiction45-3_miplp_j4_incumbent_check
   LABELS beers_instance
   COMMAND beers-test-async-tree-incumbent-pause check
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interdiction45-3"
-    5 40000 558.691176471
+    3 100000 558.691176471
   # -r mip-lp is internal (BEERS_ALLOW_MIP_LP, solver_options.md).
   ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" PROCESSORS 4)
 # The incumbent trigger on a mip-lp run that solves
