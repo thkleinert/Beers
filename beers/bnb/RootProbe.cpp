@@ -575,10 +575,12 @@ void RootProbe::applyByProducts() {
 }
 
 void RootProbe::reportPass() {
+  // The bound is kept in the frame of the presolved model; the log shows it
+  // in the original objective frame, as the display shows the bounds.
   if ((complRedcostLog() || probeEnv().trace) &&
       improving_lb > -kHighsInf)
     fprintf(stderr, "[compl-probe] improving-solution LB harvested: %.10g\n",
-            improving_lb);
+            improving_lb + mipdata.mipsolver.model_->offset_);
   if (complRedcostLog() && !decisions.empty())
     beers::util::log_printf("[compl-probe] %d sides decided (%s%s)\n", (int)decisions.size(),
            use_lp ? "lp-backed" : "propagation-only",
