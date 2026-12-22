@@ -16,9 +16,13 @@
 //   - free and in no row: its minimum is unbounded, the column is skipped
 //     and the pass goes on;
 //   - nu with nu + y >= 4 and lower bound 3 (its minimum): no raise;
+//   - nu in [0, 10] and in no row: the root point has it at its lower
+//     bound, so it is no candidate, unless the domain has moved past the
+//     root point;
 //   - nu with nu + y = 1: at the root nu = 1, under the cutoff its
 //     minimum is 0 = its lower bound, attained where lambda is minimal
 //     (y = 1), so lambda's LP makes nu's LP unnecessary.
+// The proof row itself is checked on two hand LPs (proofRows).
 #include <algorithm>
 #include <cstdio>
 #include <string>
@@ -28,13 +32,14 @@
 #include "TestUtil.hpp"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/RootDualBounds.h"
 #include "parallel/HighsParallel.h"
 
 namespace {
 
 using beers_test::check;
 
-enum class Second { kNone, kFree, kAtMinimum, kAtLowerInMinimum };
+enum class Second { kNone, kFree, kIdle, kAtMinimum, kAtLowerInMinimum };
 
 // Columns x, lambda, y, then x2, nu for a second pair.
 HighsLp pairModel(Second second) {
@@ -55,12 +60,14 @@ HighsLp pairModel(Second second) {
     lp.col_cost_ = {0, 0, 1, 0, 0};
     lp.col_lower_ = {0, 0, 0, 0, 0};
     lp.col_upper_ = {10, 10, 10, 10, 10};
-    if (second == Second::kFree) {
-      // nu (column 1, so its LP comes first) free and in no row; lambda is
-      // column 4.
+    if (second == Second::kFree || second == Second::kIdle) {
+      // nu (column 1, so its LP comes first) in no row, free or in
+      // [0, 10]; lambda is column 4.
       lp.num_row_ = 1;
-      lp.col_lower_[1] = -kHighsInf;
-      lp.col_upper_[1] = kHighsInf;
+      if (second == Second::kFree) {
+        lp.col_lower_[1] = -kHighsInf;
+        lp.col_upper_[1] = kHighsInf;
+      }
       lp.row_lower_ = {4};
       lp.row_upper_ = {kHighsInf};
       lp.a_matrix_.start_ = {0, 0, 0, 1, 1, 2};
@@ -158,6 +165,61 @@ void report(const char* name, const Outcome& o) {
 }
 
 }  // namespace
+
+// The proof row on hand LPs (column-wise):
+//   A:  x0 + x1 >= 4,           x0, x1 in [0, 10]
+//   B:  x0 - z >= 3,  z >= 0,   x0 in [0, 10], z free
+void proofRows() {
+  const double tiny = 1e-7;
+  std::vector<double> y, d;
+  HighsLp a;
+  a.num_col_ = 2;
+  a.num_row_ = 1;
+  a.col_cost_ = {0, 0};
+  a.col_lower_ = {0, 0};
+  a.col_upper_ = {10, 10};
+  a.row_lower_ = {4};
+  a.row_upper_ = {kHighsInf};
+  a.a_matrix_.start_ = {0, 1, 2};
+  a.a_matrix_.index_ = {0, 0};
+  a.a_matrix_.value_ = {1, 1};
+  a.setMatrixDimensions();
+  // y = -1 points at the row's infinite upper side: dropped, so the bound
+  // is x0's own lower bound 0.
+  const double dropped = beers::bnb::proofLowerBound(a, 0, {-1.0}, tiny, y, d);
+  std::printf("proof A, y = -1: %.9g\n", dropped);
+  check(dropped == 0.0, "a multiplier on an infinite row side is dropped");
+  // y = 1: 4 - x1 >= 4 - 10.
+  const double valid = beers::bnb::proofLowerBound(a, 0, {1.0}, tiny, y, d);
+  check(valid == -6.0, "y = 1 proves x0 >= 4 - 10");
+
+  HighsLp b;
+  b.num_col_ = 2;
+  b.num_row_ = 2;
+  b.col_cost_ = {0, 0};
+  b.col_lower_ = {0, -kHighsInf};
+  b.col_upper_ = {10, kHighsInf};
+  b.row_lower_ = {3, 0};
+  b.row_upper_ = {kHighsInf, kHighsInf};
+  b.a_matrix_.start_ = {0, 1, 3};
+  b.a_matrix_.index_ = {0, 0, 1};
+  b.a_matrix_.value_ = {1, -1, 1};
+  b.setMatrixDimensions();
+  // y = (1, 1): d = 0, x0 >= 3.  y = (1, 1 + delta): d_z = -delta on z's
+  // infinite upper bound.
+  const double exact = beers::bnb::proofLowerBound(b, 0, {1.0, 1.0}, tiny, y, d);
+  const double small =
+      beers::bnb::proofLowerBound(b, 0, {1.0, 1.0 + 1e-12}, tiny, y, d);
+  const double large =
+      beers::bnb::proofLowerBound(b, 0, {1.0, 1.5}, tiny, y, d);
+  std::printf("proof B: %.9g, tiny d %.9g, large d %.9g\n", exact, small,
+              large);
+  check(exact == 3.0, "the optimal duals prove x0 >= 3");
+  check(small == 3.0,
+        "a reduced cost within the tolerance on an infinite bound counts as 0");
+  check(large == -kHighsInf,
+        "a larger reduced cost on an infinite bound leaves no bound");
+}
 
 int main() {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
@@ -282,5 +344,31 @@ int main() {
               o.stats.skipped == 1 && o.raised == 1 && near3(o.lower[1]),
           "lambda's minimum has nu at its lower bound: no LP for nu");
   }
+  {
+    // nu in [0, 10] and in no row: the root point has it at 0, its lower
+    // bound, so it is no candidate.
+    Setup s;
+    s.second = Second::kIdle;
+    const Outcome o = run(profiling, s);
+    report("root point at the lower bound", o);
+    check(o.root.size() == 5 && o.root[1] == 0.0, "the root LP puts nu at 0");
+    check(o.stats.candidates == 1 && o.raised == 1 && near3(o.lower[4]),
+          "the root point excludes nu; lambda is raised");
+  }
+  {
+    // y >= 0.5 after the root LP (y = 0 there): the root point lies outside
+    // the domain and excludes nothing.
+    Setup s;
+    s.second = Second::kIdle;
+    s.fix_col = 2;
+    s.fix_lower = 0.5;
+    s.fix_upper = 10.0;
+    const Outcome o = run(profiling, s);
+    report("root point outside the domain", o);
+    check(o.stats.candidates == 2 && o.raised == 1 && o.lower[1] == 0.0 &&
+              near3(o.lower[4]),
+          "a root point outside the domain is not used to exclude nu");
+  }
+  proofRows();
   return beers_test::failures ? 1 : 0;
 }

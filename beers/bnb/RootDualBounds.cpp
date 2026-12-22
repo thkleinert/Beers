@@ -14,6 +14,7 @@
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
 #include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/RootDualBounds.h"
 #include "beers/bnb/VariableDomain.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/util/env_flag.hpp"
@@ -32,15 +33,12 @@ constexpr double kRootDualBoundsStallRootLps = 3.0;
 // time at 2.1e8 ticks per second), which its simplex work does not count.
 constexpr double kRootDualBoundsSetupTicksPerEntry = 3.0;
 
-// The lower bound that the row multipliers y prove for x_j over the rows'
-// sides and the columns' bounds of `lp`: x_j = y^T A x + d^T x with
-// d = e_j - A^T y recomputed here, so any y gives a valid bound.  A
-// multiplier on a row side at infinity is dropped (its d absorbs it); a
-// reduced cost on a column side at infinity, however small, leaves no
-// bound (-inf).  `lp` is column-wise.
-double proofLowerBound(const HighsLp& lp, HighsInt j,
-                       const std::vector<double>& row_dual,
-                       std::vector<double>& y, std::vector<double>& d) {
+}  // namespace
+
+double beers::bnb::proofLowerBound(const HighsLp& lp, HighsInt j,
+                                   const std::vector<double>& row_dual,
+                                   double tiny, std::vector<double>& y,
+                                   std::vector<double>& d) {
   const HighsInt m = lp.num_row_, n = lp.num_col_;
   y.assign(row_dual.begin(), row_dual.begin() + m);
   double v = 0.0;
@@ -61,17 +59,21 @@ double proofLowerBound(const HighsLp& lp, HighsInt j,
       d[k] -= y[a.index_[e]] * a.value_[e];
   for (HighsInt k = 0; k < n; ++k) {
     if (d[k] > 0.0) {
-      if (lp.col_lower_[k] <= -kHighsInf) return -kHighsInf;
+      if (lp.col_lower_[k] <= -kHighsInf) {
+        if (d[k] <= tiny) continue;
+        return -kHighsInf;
+      }
       v += d[k] * lp.col_lower_[k];
     } else if (d[k] < 0.0) {
-      if (lp.col_upper_[k] >= kHighsInf) return -kHighsInf;
+      if (lp.col_upper_[k] >= kHighsInf) {
+        if (-d[k] <= tiny) continue;
+        return -kHighsInf;
+      }
       v += d[k] * lp.col_upper_[k];
     }
   }
   return v;
 }
-
-}  // namespace
 
 HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
   if (mipsolver.submip || root_dual_bounds_done_ ||
@@ -95,12 +97,21 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
     return xk <= lb + feastol * std::max(1.0, std::fabs(lb));
   };
   // The dual side of every pair, unless the root point has it at its
-  // lower bound.
+  // lower bound.  The root point is a known point only while it lies
+  // within the domain: the domain can tighten after the root LP solve
+  // (first-LP heuristics, reduced-cost and integer propagation).
   const std::vector<double>& x = lp.colValues();
+  bool root_inside = true;
+  for (HighsInt k = 0; k < nmodel && root_inside; ++k) {
+    const double lb = dom.col_lower_[k], ub = dom.col_upper_[k];
+    root_inside = x[k] >= lb - feastol * std::max(1.0, std::fabs(lb)) &&
+                  x[k] <= ub + feastol * std::max(1.0, std::fabs(ub));
+  }
   std::vector<HighsInt> cols;
   auto consider = [&](HighsInt j) {
     if (j >= 0 && j < nmodel && !mipsolver.isColIntegral(j) &&
-        dom.col_lower_[j] < dom.col_upper_[j] && !atLower(j, x[j]))
+        dom.col_lower_[j] < dom.col_upper_[j] &&
+        !(root_inside && atLower(j, x[j])))
       cols.push_back(j);
   };
   for (const auto& p : bilevel.pairs) consider(p.second);
@@ -167,7 +178,7 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
   // (root_lp_.firstlp_ticks_), set-up included.
   const double stall_work = kRootDualBoundsStallRootLps * root_lp_.firstlp_ticks_;
   double since_raise = 0.0, spent = 0.0;
-  HighsInt raised = 0, solves = 0, skipped = 0;
+  HighsInt raised = 0, solves = 0, skipped = 0, refused = 0;
   Highs& h = aux.highs();
   const double time_limit = mipsolver.options_mip_->time_limit;
   std::vector<uint8_t> known_at_lower(cols.size(), 0);
@@ -213,7 +224,10 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
     }
     // The bound is the one the LP's row duals prove over the rows' sides
     // and the domain's column bounds, less the feasibility tolerance.
-    const double v = proofLowerBound(proof_lp, j, aux.rowDuals(), y, d);
+    const double v = beers::bnb::proofLowerBound(
+        proof_lp, j, aux.rowDuals(),
+        mipsolver.options_mip_->dual_feasibility_tolerance, y, d);
+    if (!(v > -kHighsInf)) ++refused;
     const double newlb = v - feastol * std::max(1.0, std::fabs(v));
     const double oldlb = dom.col_lower_[j];
     const bool raise = v > -kHighsInf &&
@@ -229,11 +243,13 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
   root_dual_bounds_stats_.solves = solves;
   root_dual_bounds_stats_.skipped = skipped;
   root_dual_bounds_stats_.raised = raised;
+  root_dual_bounds_stats_.refused = refused;
   if (beers::util::beers_verbose())
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
                  "Root dual lower bounds: %d candidates, %d LPs, %d skipped "
-                 "at a known point, %d raised, work %.0f (root LP %.0f)\n",
-                 (int)cols.size(), (int)solves, (int)skipped, (int)raised,
-                 spent, root_lp_.firstlp_ticks_);
+                 "at a known point, %d proofs refused for an infinite bound, "
+                 "%d raised, work %.0f (root LP %.0f)\n",
+                 (int)cols.size(), (int)solves, (int)skipped, (int)refused,
+                 (int)raised, spent, root_lp_.firstlp_ticks_);
   return raised;
 }

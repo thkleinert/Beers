@@ -416,16 +416,21 @@ from its objective value: with `d = e_j - A^T y` recomputed from the
 matrix, `x_j = y^T A x + d^T x` is bounded below by the sum of
 `y_i` times row `i`'s side that `y_i`'s sign selects and `d_k` times
 column `k`'s domain bound that `d_k`'s sign selects.  This holds for any
-`y`, so it does not rest on the LP's tolerances; a multiplier on an
-infinite row side is dropped, and a nonzero `d_k` on an infinite column
-bound leaves no bound.  The lower bound becomes that value less the
+`y`; a multiplier on an infinite row side is dropped.  A `d_k` on an
+infinite column bound is taken as zero when `|d_k|` is at most the dual
+feasibility tolerance, a tolerance-based claim; a larger one leaves no
+bound, which the `-V` line counts as a proof refused for an infinite
+bound.  Without the tolerance, round-off alone refuses 4686 of the 6587
+proofs on nexp-150-20-8-5_0_100 (lp-lp; every offending `|d_k|` below
+1e-9), and the kept bounds depend on the simplex path.  The lower bound becomes that value less the
 feasibility tolerance.  An LP that ends unbounded (a free dual with no
 finite minimum) or stops early gives no bound and the pass goes on.
 
 The LPs run on one auxiliary LP from the root basis (the cutoff row's
 slack basic), each from the previous optimum.  A candidate is skipped
 without an LP when a known point of the same polytope has it at its lower
-bound: the root point (then it is not a candidate) or the optimum of an
+bound: the root point while it lies within the domain (then it is not a
+candidate; the domain can tighten after the root LP solve) or the optimum of an
 earlier minimisation whose primal infeasibility is within the feasibility
 tolerance.  The pass ends when the cutoff makes the LP infeasible, at the
 time limit, or when the LPs since the last raised bound (or since the
@@ -438,8 +443,8 @@ in wall time (nexp-150-20-8-5_0_100, interKP-500-100-2-4,
 interKP-400-100-4-3), and the simplex work counts none of it.  Without it
 the 6587 LPs of nexp-150-20-8-5_0_100 (lp-lp) book a third of their wall
 time.  The work is booked as "root bounds" in the work report; `-V`
-prints the candidates, the LPs, the skipped candidates, the raised bounds
-and the work.
+prints the candidates, the LPs, the skipped candidates, the refused
+proofs, the raised bounds and the work.
 
 The factor three comes from the per-LP traces of the 19 interKP instances
 of the espresso set (`-r mip-lp`, seed 0): the longest run of LPs without
@@ -465,8 +470,9 @@ depends on the solve's path.  On interKP-300-100-5-2 one such bound, on the
 dual of the follower knapsack row, comes out at 0.36 or 0.62 depending on
 the simplex path, and that one bound moves the root bound between 3402 and
 3442: the path-aggregation c-MIR cuts read it.  The LP minimum is the
-strongest bound the root LP and the cutoff prove, the same for every
-optimal vertex.
+strongest bound the root LP and the cutoff prove, and the minimum is the
+same for every optimal vertex; the proof row recovers it up to the dual
+feasibility tolerance.
 
 Why only lower bounds: the duals that matter are basic at an interior
 value.  The c-MIR transformation (`HighsTransformedLp`) substitutes a

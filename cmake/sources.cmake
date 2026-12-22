@@ -528,6 +528,7 @@ set(highs_headers
     ../beers/bnb/LpSolvePurpose.h
     ../beers/bnb/ProbeChainState.h
     ../beers/bnb/RelaxationSolveSettings.h
+    ../beers/bnb/RootDualBounds.h
     ../beers/bnb/RootLpState.h
     ../beers/bnb/SharedWriteState.h
     ../beers/bnb/Forward.h
