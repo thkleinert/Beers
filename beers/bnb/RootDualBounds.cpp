@@ -84,8 +84,12 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
   if (!bilevel.hasComplementarityPairs()) return 0;
   LpRelaxation& lp = getLp();
   if (!lp.scaledOptimal(lp.getStatus())) return 0;
-  // A root LP at the cutoff is pruned: nothing to tighten.
-  if (lp.getObjective() >= upper_limit - feastol) return 0;
+  // A root LP at the cutoff, or with a bound that closes the gap to the
+  // incumbent within the tree's optimality tolerances, is pruned: nothing
+  // to tighten.
+  if (lp.getObjective() >= upper_limit - feastol ||
+      lp.getObjective() > optimality_limit)
+    return 0;
   VariableDomain& dom = getDomain();
   if (dom.infeasible()) return 0;
   const HighsInt ncol = lp.numCols();
