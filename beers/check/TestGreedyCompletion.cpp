@@ -329,6 +329,25 @@ TEST_CASE("completion-under-a-tick-budget", "[greedy][budget]") {
   CHECK(h->tally(0).work_stops == 0);
 }
 
+TEST_CASE("completion-after-the-wall-deadline", "[greedy][budget]") {
+  // A wall left <= 0 is a deadline that has passed, not the absence of one:
+  // the run declines before any solve, whatever its tick budget.  An
+  // infinite wall left is no deadline.
+  for (const double left : {0.0, -5.0}) {
+    CAPTURE(left);
+    auto g = completion(bard());
+    g->set_tick_budget(1e9);
+    g->set_wall_deadline(left);
+    CHECK_FALSE(g->run({3.0}, kCap));
+    CHECK(g->tally(0).solves == 0);
+  }
+  auto h = completion(bard());
+  h->set_tick_budget(1e9);
+  h->set_wall_deadline(std::numeric_limits<double>::infinity());
+  REQUIRE(h->run({3.0}, kCap));
+  CHECK(h->tally(0).solves == 1);
+}
+
 // ---------------------------------------------------------------------------
 // The polish: decode the pattern of a KKT point, re-optimise its LP.
 // ---------------------------------------------------------------------------
@@ -478,6 +497,18 @@ TEST_CASE("driver-completes-the-published-leader", "[greedy][driver]") {
   REQUIRE(h.results.heur_results_.size() == 1);
   CHECK(h.results.heur_results_[0].name == "greedy-root");
   CHECK(h.results.heur_results_[0].has_obj);
+}
+
+TEST_CASE("driver-completion-after-the-wall-deadline", "[greedy][driver]") {
+  // The root LP can end optimal after the -t deadline.  The completion then
+  // starts with no wall time left and must not solve: its effort cap alone
+  // can be several times the wall time (neos-5114902-kasavu_0_100 ran into
+  // the harness kill at 420 s on -t 300).
+  GreedyHarness h(bard());
+  h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
+  h.out.running_time = 150.0;  // bnb_time_limit is 100
+  CHECK_FALSE(h.driver.greedy_compute_root(&h.out, h.points()));
+  CHECK(h.greedy.engine->tally(0).solves == 0);
 }
 
 TEST_CASE("driver-returns-a-completion-that-does-not-beat-the-incumbent",
