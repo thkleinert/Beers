@@ -103,7 +103,7 @@ struct BeersLpNodeStats {
   // indexed by beers::lp::ProofKind.
   int64_t proofs[2][beers::lp::kProofKindCount] = {};
   int64_t rounding_skip_proofs = 0;  // of the tolerance ones: by an ignored entry alone
-  int64_t refactors = 0, bound_flips = 0, shifts = 0;
+  int64_t refactors = 0, bound_flips = 0, shifts = 0, huge_steps = 0;
   int64_t primal_cleanups = 0, stalls = 0, accuracy = 0, weight_seeds = 0;
   int64_t rejected_rows = 0;
   // The engine's recovery restarts (engine counters, all workspaces) by

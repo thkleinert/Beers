@@ -227,8 +227,15 @@ updates and the eta append.
 
 The ratio test (`RatioTest`) is Harris two-pass with bound flipping: groups
 of candidates are passed while the dual slope stays positive and flipped
-to their other bound; within the last group the largest |alpha| wins, with
-a seeded tie-break. The Harris tolerance ramps from 0.5 to 0.99 tolD over
+to their other bound, with no limit on the number of groups; within the
+last group the largest |alpha| wins, with a seeded tie-break. The passes
+read only a window of the candidates with the smallest ratios, doubled
+when it cannot decide a pass. A pass scans the window; a window that has
+served 8 passes is sorted by ratio, and a pass then costs the size of its
+group. A build of the window costs O(nq) for the nq candidates and a run
+takes at most log2(nq / 128) + 2 builds, so one ratio test costs
+O(nq log nq) at worst and O(nq) when it ends within 8 passes of the first
+window. The Harris tolerance ramps from 0.5 to 0.99 tolD over
 the first 100 updates after a refactor. A pivot below the acceptance
 threshold rejects the row for the solve.
 

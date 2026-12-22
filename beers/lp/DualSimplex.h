@@ -333,6 +333,7 @@ struct Counters {
   int64_t zeroPivotSolves = 0;
   int64_t iterations = 0;
   int64_t boundFlips = 0;  // BFRT flips
+  int64_t hugeSteps = 0;   // dual steps above 1e15 (no candidate bounds them)
   int64_t refactors = 0;
   int64_t refactorReasons[kRefactorReasonCount] = {};  // by RefactorReason
   int64_t accuracyFailures = 0;
@@ -483,7 +484,7 @@ struct Counters {
   // Solves that switched to the exact weight update
   // (Request::exactWeightsAfter).
   int64_t exactWeightSwitches = 0;
-  int64_t priceRowsAscending = 0;  // dense-rho PRICE taken row-wise (bitwise column result)
+  int64_t priceRowsAscending = 0;  // dense-rho PRICE taken row-wise (column result up to summation order)
   int64_t verifications = 0;       // Optimal verifications from fresh values
   int64_t verifyFailures = 0;      // ... that failed (refactor / Drift decline)
   int64_t verifyRefines = 0;       // solves that took refined duals after a second failure

@@ -672,10 +672,12 @@ void testRecoveryChain() {
 
 // A slow-iteration LP (a few hundred rows, tens of thousands of dense
 // columns: every PRICE and ratio test touches millions of entries) under a
-// 0.1 s time limit returns TimeLimit with a valid basis, within a bounded
-// overrun (the clock is read every 16 iterations).
+// 0.02 s time limit returns TimeLimit with a valid basis, within a bounded
+// overrun (the clock is read every 16 iterations).  The LP needs about a
+// hundred iterations of about a millisecond each, so the limit falls far
+// before the end of the solve: at the first or second clock read.
 void testTimeLimitOverrun() {
-  const int m = 150, n = 20000;
+  const int m = 150, n = 30000;
   std::mt19937 rng(4242);
   std::uniform_real_distribution<double> U(0, 1);
   LpModel md;
@@ -703,7 +705,7 @@ void testTimeLimitOverrun() {
     check(ok_, "time limit: load " + why);
   }
   Request req;
-  req.timeLimit = 0.1;
+  req.timeLimit = 0.02;
   const auto t0 = std::chrono::steady_clock::now();
   const Result r = ds.solveFromBasis(LpBasis(), req);
   const double wall = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
