@@ -458,8 +458,8 @@ nw04-0.100000 (both relaxations).  On opm2-z10-s4_0_100 the root LP is
 long, so the pass reaches the end of its candidates within one to 1.3
 root LPs and raises none (lp-lp: 141075 candidates, 1822 LPs, the rest
 skipped at a known point; mip-lp: 3087 candidates, 1806 LPs).  On the
-xuLarge instances under lp-lp the pass raises a few dozen bounds at 10 to
-14 root LPs of work, a quarter to a third of the solve's time on the
+xuLarge instances under lp-lp the pass raises dozens to a few hundred
+bounds at 10 to 14 root LPs of work, a quarter to a third of the solve's time on the
 solved ones, with about the same trees.  On
 nexp-150-20-8-5_0_100 (lp-lp) it raises 5858 bounds over 6587 LPs, 25
 root LPs of work; the tree's nodes cost about the same as without the

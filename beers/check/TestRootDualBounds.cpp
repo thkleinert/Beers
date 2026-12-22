@@ -206,7 +206,8 @@ void proofRows() {
   b.a_matrix_.value_ = {1, -1, 1};
   b.setMatrixDimensions();
   // y = (1, 1): d = 0, x0 >= 3.  y = (1, 1 + delta): d_z = -delta on z's
-  // infinite upper bound.
+  // infinite upper bound; y = (1, 1 - delta): d_z = +delta on its infinite
+  // lower bound.
   const double exact = beers::bnb::proofLowerBound(b, 0, {1.0, 1.0}, tiny, y, d);
   const double small =
       beers::bnb::proofLowerBound(b, 0, {1.0, 1.0 + 1e-12}, tiny, y, d);
@@ -219,6 +220,19 @@ void proofRows() {
         "a reduced cost within the tolerance on an infinite bound counts as 0");
   check(large == -kHighsInf,
         "a larger reduced cost on an infinite bound leaves no bound");
+  // y = (1, 1 - delta): d_z = +delta on z's infinite lower bound.
+  const double small_lower =
+      beers::bnb::proofLowerBound(b, 0, {1.0, 1.0 - 1e-12}, tiny, y, d);
+  const double large_lower =
+      beers::bnb::proofLowerBound(b, 0, {1.0, 0.5}, tiny, y, d);
+  std::printf("proof B, lower side: tiny d %.9g, large d %.9g\n",
+              small_lower, large_lower);
+  check(small_lower == 3.0,
+        "a positive reduced cost within the tolerance on an infinite lower "
+        "bound counts as 0");
+  check(large_lower == -kHighsInf,
+        "a larger positive reduced cost on an infinite lower bound leaves no "
+        "bound");
 }
 
 int main() {
