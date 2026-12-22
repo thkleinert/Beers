@@ -279,10 +279,9 @@ namespace beers
         fr.leader.assign(xy.begin(), xy.begin() + ul);
         fr.y.assign(xy.begin() + ul, xy.begin() + n);
         fr.duals = g->best_duals();
-        // greedy's objective is the linear part only: add the leader
-        // objective CONSTANT, as leader_objective_value, the KKT objective
-        // and the incumbent do
-        fr.leader_objective = double(g->best_obj()) + double(v_.data.ul_obj_const);
+        // constant included, as leader_objective_value, the KKT objective
+        // and the incumbent
+        fr.leader_objective = double(g->best_obj());
         return fr;
       }
 

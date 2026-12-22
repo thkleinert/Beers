@@ -498,9 +498,10 @@ namespace beers
         r.primal_bound = round.primal_bound;
         r.dual_bound = round.dual_bound;
         const MipGapTolerances gap = facts_.gap;
-        const Real c = v_.data.ul_obj_const;
-        return [r, gap, c](Real obj) {
-          return r.at_bound(double(obj + c), gap);
+        // PADM's objective includes the leader objective constant, as the
+        // bounds do (PadmReformulation::ul_objective_value)
+        return [r, gap](Real obj) {
+          return r.at_bound(double(obj), gap);
         };
       }
 
@@ -905,7 +906,9 @@ namespace beers
               node_primals[v] = data_out->mip_solution[v];
 
             // pin the objective cut to the incumbent: any point PADM finds
-            // below it is an improvement by construction
+            // below it is an improvement by construction.  The incumbent and
+            // the cut's rhs are both in the original space, constant
+            // included (PadmReformulation::add_or_update_objective_cut).
             const Real ub = data_out->mip_primal_bound;
             const bool have_ub = std::fabs(ub) < Real(1e30);
             if (have_ub)

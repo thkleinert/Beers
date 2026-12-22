@@ -355,6 +355,9 @@ PadmReformulation::use_primal_simplex()
 void
 PadmReformulation::add_or_update_objective_cut(Real rhs)
       {
+	// rhs is in the original space (constant included); the row carries
+	// only the linear part
+	const Real row_rhs = rhs - data_.ul_obj_const;
 	if (!has_objective_cut_)
 	  {
 	    // accumulate cu^T x + du^T y into dense coefficients
@@ -380,13 +383,13 @@ PadmReformulation::add_or_update_objective_cut(Real rhs)
 	      }
 	    objective_cut_row_ = block_1st_.num_constrs();
 	    block_1st_.add_constr(cut_idxs, cut_coeffs,
-				  ::beers::util::hgs_less_equal(), rhs,
+				  ::beers::util::hgs_less_equal(), row_rhs,
 				  "ul_objective_cut");
 	    has_objective_cut_ = true;
 	  }
 	else
 	  {
-	    block_1st_.set_rhs(objective_cut_row_, rhs);
+	    block_1st_.set_rhs(objective_cut_row_, row_rhs);
 	  }
       }
 
@@ -423,8 +426,9 @@ PadmReformulation::eval_lower_level_objective_value()
 void
 PadmReformulation::eval_upper_level_objective_value()
       {
-	// Null upper level value
-	ul_objective_value_ = 0;
+	// The leader objective in the original space: the constant is
+	// included, as in every bound and candidate it is compared with.
+	ul_objective_value_ = data_.ul_obj_const;
 	/// fetch the 1st solution once instead of one X() call per nonzero
 	const RealVector& xy = solution_1st();
 	// cu^T x

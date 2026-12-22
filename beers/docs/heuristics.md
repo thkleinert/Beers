@@ -141,7 +141,10 @@ root pass between engines (`RoundPoints::at_bound`, `heur_proves_optimal`),
 the dual vertex search walk at its next step (`DualVertexSearch::Params::
 stop_obj`), and a PADM run before its next improvement round
 (`padm_heuristic::Parameters::gap_closed`, on the run's best point or the
-external incumbent, plus the leader objective constant). The bound is
+external incumbent). Every heuristic objective, a candidate's, PADM's
+objective and its objective cut's right-hand side included, is in the
+original space: it includes the leader objective constant, as the bounds
+do. The bound is
 always the global one, never a node's: PADM's first block is the whole
 problem's relaxation, so only a global bound bounds what a run can find.
 Stopped at a check point, not inside a call: a completion or polish (one
