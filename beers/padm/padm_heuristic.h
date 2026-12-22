@@ -120,7 +120,17 @@ namespace beers
       Count         iteration()                 const { return iteration_; }
       StatusCode   status_code()               const { return status_code_; }
       Real          rel_strong_duality_error()  const { return rel_strong_duality_error_; }
+      /// The leader objective of the best point, constant included
+      /// (PadmReformulation::ul_objective_value()).
       Real          best_upper_bound()          const { return best_upper_bound_; }
+      /// Rhs of the most recent improvement-round objective cut, in the
+      /// original space like best_upper_bound().
+      Real          last_cut_rhs()              const { return last_cut_rhs_; }
+      /// |obj - c| with the leader objective constant c: the magnitude the
+      /// relative steps and tolerances scale with, so that they do not
+      /// change when a constant is added to the objective.
+      Real          objective_magnitude(Real obj) const
+      { return std::fabs(obj - problem_.instance_data().ul_obj_const); }
       Real          penalty_parameter()         const { return penalty_parameter_; }
       Count         penalty_updates()           const { return penalty_updates_; }
       /// The iterate ignored kStalledPenaltyStop consecutive
@@ -201,6 +211,7 @@ namespace beers
        *  The improvement-round objective cut is taken against
        *  min(this run's own best, ub), so a run that follows an earlier
        *  engine of the same chain cuts below that engine's point too.
+       *  ub is in the original objective space, constant included.
        */
       void set_external_incumbent(Real ub) { external_incumbent_ = ub; }
 

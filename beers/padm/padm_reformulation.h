@@ -280,7 +280,11 @@ namespace beers
 
       /**
        *  @brief  Add (or tighten) the upper-level objective cut
-       *          cu^T x + du^T y <= rhs in the 1st PADM problem.
+       *          c + cu^T x + du^T y <= rhs in the 1st PADM problem.
+       *
+       *  rhs is in the original objective space: c is the leader objective
+       *  constant (InstanceData::ul_obj_const), which ul_objective_value()
+       *  includes too.  The row is cu^T x + du^T y <= rhs - c.
        *
        *  The cut only involves primal variables (x, y) and thus leaves the
        *  2nd PADM problem (the lower-level dual) untouched. On the first call
@@ -501,7 +505,7 @@ namespace beers
       /** @name  Scalar algorithmic data. */
       //@{
       Real strong_duality_error_; //< Dual - primal objecitve of the lower level
-      Real ul_objective_value_;   //< Objective function value of the upper level
+      Real ul_objective_value_;   //< Upper-level objective value, constant included
       Real ul_p_objective_value_; //< Penalty objective function (of the 1st PADM)
       Real ll_objective_value_;   //< Objective function value of the lower level
       //@}

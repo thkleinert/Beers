@@ -50,6 +50,8 @@
 #include <beers/core/heuristic_results.h>
 #include <beers/core/kkt_model.h>
 #include <beers/core/padm_driver.h>
+#include <beers/padm/padm_heuristic.h>
+#include <beers/padm/padm_reformulation.h>
 #include <beers/util/det_effort.hpp>
 
 #include "HeuristicTestModels.hpp"
@@ -920,14 +922,23 @@ TEST_CASE("round-measures-against-its-own-call", "[dvs][driver]") {
   CHECK_FALSE(rc.at_bound(-11.5, gap));
 }
 
-TEST_CASE("padm-gap-test-adds-the-objective-constant", "[padm][driver]") {
-  // PADM's objective omits the leader objective constant, which the call's
-  // bounds include: the run's closed-gap stop (padm_gap_test) adds it.
-  // Bard's model with the constant 50 (objective-row RHS -50).
+namespace {
+// Bard's model with the leader objective constant c (objective-row RHS -c).
+std::unique_ptr<beers::core::KktReformulation> bard_with_constant(double c) {
   std::string mps = models::bard_mps();
   const std::string rhs = "RHS\n";
-  mps.insert(mps.find(rhs) + rhs.size(), "    RHS       OBJ          -50.0\n");
-  const auto kkt = models::build_kkt("bardc", mps, models::bard_aux());
+  mps.insert(mps.find(rhs) + rhs.size(),
+             "    RHS       OBJ          " + std::to_string(-c) + "\n");
+  return models::build_kkt("bardc", mps, models::bard_aux());
+}
+}  // namespace
+
+TEST_CASE("padm-gap-test-on-the-objective-with-its-constant",
+          "[padm][driver]") {
+  // PADM's objective includes the leader objective constant, as the call's
+  // bounds do: the run's closed-gap stop (padm_gap_test) compares them as
+  // they are.
+  const auto kkt = bard_with_constant(50.0);
   DvsHarness h(kkt->model());
   const double c = h.v.data.ul_obj_const;
   REQUIRE(c == 50.0);
@@ -939,14 +950,77 @@ TEST_CASE("padm-gap-test-adds-the-objective-constant", "[padm][driver]") {
   h.out.mip_primal_bound = 30.0;  // original space, constant included
   h.out.mip_dual_bound = 30.0;
   const auto closed = driver.padm_gap_test(h.points());
-  CHECK(closed(30.0 - c));            // on the bound, constant added
-  CHECK_FALSE(closed(30.0));          // the constant counts
-  CHECK_FALSE(closed(30.0 - c + 1.0));
+  CHECK(closed(30.0));
+  CHECK_FALSE(closed(30.0 + c));  // a value off by the constant
+  CHECK_FALSE(closed(31.0));
   // the integral rounding of the tree reaches the run too
   h.facts.gap.integral_scale = 1.0;
   const auto closed_int = driver.padm_gap_test(h.points());
-  CHECK(closed_int(30.5 - c));
-  CHECK_FALSE(closed_int(31.0 - c));
+  CHECK(closed_int(30.5));
+  CHECK_FALSE(closed_int(31.0));
+}
+
+TEST_CASE("padm-objective-and-cut-include-the-objective-constant",
+          "[padm]") {
+  // Bard's bilevel optimum is F = -12 at (4, 4); with the constant c it is
+  // -12 + c.  PADM's best objective is in that space, and so is the rhs of
+  // its objective cut, the form node PADM pins to the incumbent
+  // (mip_primal_bound, constant included): a cut just above the optimum
+  // keeps it, a cut below it leaves no point.  With the constant left out
+  // of either, the cut is off by c: too loose for c > 0, cutting off the
+  // optimum for c < 0.
+  using beers::padm_heuristic::PadmHeuristic;
+  using beers::padm_heuristic::PadmReformulation;
+  for (const double c : {50.0, -50.0}) {
+    CAPTURE(c);
+    const auto kkt = bard_with_constant(c);
+    const auto v = kkt->model().heuristic_view();
+    const beers::util::InstanceData& data = v.data;
+    REQUIRE(data.ul_obj_const == c);
+    // cut_rhs > 1e30: no cut
+    const auto run = [&](double cut_rhs) {
+      PadmReformulation p(data);
+      p.configure_models(1, false);
+      p.build_models();
+      if (cut_rhs < 1e30) p.add_or_update_objective_cut(cut_rhs);
+      PadmHeuristic heur(p);
+      beers::padm_heuristic::Parameters params;
+      params.time_limit(60.0).max_iteration(200).objective_cut(false);
+      heur.solve(params);
+      return heur.best_upper_bound();
+    };
+    const double opt = -12.0 + c;
+    CHECK(run(1e300) == Approx(opt).margin(1e-6));
+    CHECK(run(opt + 1e-3) == Approx(opt).margin(1e-6));
+    CHECK(run(opt - 1.0) >= 1e40);
+  }
+}
+
+TEST_CASE("padm-cut-step-ignores-the-objective-constant", "[padm]") {
+  // The improvement round cuts kObjectiveCutRelEps * max(1, |F - c|) below
+  // the incumbent F: the step scales with the objective without its
+  // constant, so a large constant (c = 1e4, linear part -12 at the
+  // optimum) does not widen it to about 1e2.
+  using beers::padm_heuristic::PadmHeuristic;
+  using beers::padm_heuristic::PadmReformulation;
+  const double c = 1e4;
+  const auto kkt = bard_with_constant(c);
+  const auto v = kkt->model().heuristic_view();
+  REQUIRE(v.data.ul_obj_const == c);
+  PadmReformulation p(v.data);
+  p.configure_models(1, false);
+  p.build_models();
+  PadmHeuristic heur(p);
+  beers::padm_heuristic::Parameters params;
+  params.time_limit(60.0).max_iteration(200).objective_cut(true);
+  heur.solve(params);
+  const double best = heur.best_upper_bound();
+  REQUIRE(best == Approx(-12.0 + c).margin(1e-6));
+  REQUIRE(heur.improvement_rounds() >= 1);
+  CHECK(heur.objective_magnitude(best) == Approx(12.0).margin(1e-6));
+  CHECK(best - heur.last_cut_rhs() ==
+        Approx(beers::padm_heuristic::kObjectiveCutRelEps * 12.0)
+            .margin(1e-6));
 }
 
 TEST_CASE("driver-no-point-cap", "[dvs][driver]") {

@@ -185,6 +185,7 @@ namespace beers
 
         const std::vector<Real>& best_primal() const { return best_primal_; }
         const std::vector<Real>& best_duals()  const { return best_duals_; }
+        // The leader objective, constant included (evaluate_point).
         Real best_obj() const { return best_obj_; }
 
         // ---- completion diagnostics ------------------------------------
@@ -333,11 +334,11 @@ namespace beers
                          std::vector<Real>& foll_out, Real& F_out, bool& feas,
                          Real time_limit);
 
-        // The upper level's verdict on a completed pair (x, y): F = cu^T x +
-        // du^T y, and whether every UL row holds.  Factored out of
-        // solve_follower unchanged so that the optimal-follower completion,
-        // whose y comes from a different LP, is judged by exactly the same
-        // test and the same 1e-6 row tolerance.
+        // The upper level's verdict on a completed pair (x, y): F = c + cu^T x
+        // + du^T y with the leader objective constant c, and whether every
+        // UL row holds.  Factored out of solve_follower unchanged so that the
+        // optimal-follower completion, whose y comes from a different LP, is
+        // judged by exactly the same test and the same 1e-6 row tolerance.
         bool
         evaluate_point(const std::vector<Real>& leader,
                        const std::vector<Real>& foll, Real& F_out) const;

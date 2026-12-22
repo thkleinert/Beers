@@ -623,6 +623,48 @@ TEST_CASE("driver-polish-improvement-bar", "[greedy][driver]") {
   CHECK(polished({candidate(P::kPadm, -7.0 + 7.7e-6, {1, 2})}));
 }
 
+TEST_CASE("driver-objectives-include-the-objective-constant",
+          "[greedy][driver]") {
+  // Bard's model with the leader objective constant c (objective-row RHS
+  // -c).  The bounds include c, so a candidate's objective must too: the
+  // completion at x = 3 is F = -7 + c, on the dual bound -7 + c (the root
+  // pass's at_bound stop), and the polish of the completion at x = 1.4
+  // (F = -5 + c) is -7 + c, an improvement in the same space.
+  for (const double c : {50.0, -50.0}) {
+    CAPTURE(c);
+    std::string mps = models::bard_mps();
+    const std::string rhs = "RHS\n";
+    mps.insert(mps.find(rhs) + rhs.size(),
+               "    RHS       OBJ          " + std::to_string(-c) + "\n");
+    const auto kkt = models::build_kkt("bardc", mps, models::bard_aux());
+    GreedyHarness h(kkt->model());
+    REQUIRE(h.v.data.ul_obj_const == c);
+    h.facts.gap.rel_gap = 1e-4;
+    h.facts.gap.abs_gap = 1e-6;
+    h.facts.gap.feastol = 1e-6;
+    h.out.mip_dual_bound = -7.0 + c;
+    h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
+    const bool found = h.driver.greedy_compute_root(&h.out, h.points());
+    REQUIRE(found);
+    const HeurCandidate gc = h.driver.greedy_candidate(found);
+    REQUIRE(gc.found);
+    CHECK(gc.obj == Approx(-7.0 + c).margin(1e-9));
+    CHECK(h.points().at_bound(gc.obj, h.facts.gap));
+    // the polish compares its objective with the completion's
+    h.out.mip_dual_bound = -kHighsInf;
+    h.out.mip_solution = {1.4, 6.0, 0, 0, 0, 0, 0};
+    const bool found14 = h.driver.greedy_compute_root(&h.out, h.points());
+    REQUIRE(found14);
+    const HeurCandidate src = h.driver.greedy_candidate(found14);
+    REQUIRE(src.found);
+    CHECK(src.obj == Approx(-5.0 + c).margin(1e-9));
+    const HeurCandidate pc =
+        h.driver.polish_candidate(src, {}, &h.out, h.points());
+    REQUIRE(pc.found);
+    CHECK(pc.obj == Approx(-7.0 + c).margin(1e-9));
+  }
+}
+
 TEST_CASE("driver-polish-bar-counts-only-integral-candidates",
           "[greedy][driver]") {
   // Integer x: a fractional candidate carries a relaxation-grade objective

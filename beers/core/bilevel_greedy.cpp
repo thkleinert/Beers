@@ -822,7 +822,9 @@ bool
 BilevelGreedy::evaluate_point(const std::vector<Real>& leader,
                        const std::vector<Real>& foll, Real& F_out) const
         {
-          F_out = Real(0);
+          // The leader objective in the original space: the constant is
+          // included, as in every bound and candidate it is compared with.
+          F_out = data_.ul_obj_const;
           for (Index v = 0; v < data_.ul_num_primal_vars; ++v)
             F_out += ul_obj_[v] * leader[v];
           for (Index j = 0; j < data_.ll_num_primal_vars; ++j)

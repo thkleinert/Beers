@@ -384,9 +384,13 @@ namespace beers
         // 1st model cut below its value.  Folding it into the pass best
         // makes later improvement rounds cut against it too.
         const bool seeded = greedy_seed != nullptr;
+        // The step's magnitude leaves the objective constant out, so it
+        // does not change when a constant is added to the objective.
+        const Real c = v_.data.ul_obj_const;
         const Real greedy_cut_rhs = seeded
           ? greedy_seed->obj
-              - Real(1e-4) * std::max(Real(1), std::fabs(greedy_seed->obj))
+              - Real(1e-4)
+                  * std::max(Real(1), std::fabs(greedy_seed->obj - c))
           : Real(0);
         if (seeded)
           {
@@ -498,9 +502,10 @@ namespace beers
         r.primal_bound = round.primal_bound;
         r.dual_bound = round.dual_bound;
         const MipGapTolerances gap = facts_.gap;
-        const Real c = v_.data.ul_obj_const;
-        return [r, gap, c](Real obj) {
-          return r.at_bound(double(obj + c), gap);
+        // PADM's objective includes the leader objective constant, as the
+        // bounds do (PadmReformulation::ul_objective_value)
+        return [r, gap](Real obj) {
+          return r.at_bound(double(obj), gap);
         };
       }
 
@@ -905,12 +910,18 @@ namespace beers
               node_primals[v] = data_out->mip_solution[v];
 
             // pin the objective cut to the incumbent: any point PADM finds
-            // below it is an improvement by construction
+            // below it is an improvement by construction.  The incumbent and
+            // the cut's rhs are both in the original space, constant
+            // included (PadmReformulation::add_or_update_objective_cut);
+            // the step's magnitude leaves the constant out, so it does not
+            // change when a constant is added to the objective.
             const Real ub = data_out->mip_primal_bound;
             const bool have_ub = std::fabs(ub) < Real(1e30);
             if (have_ub)
               padm_.problem->add_or_update_objective_cut(
-                ub - Real(1e-4) * std::max(Real(1), std::fabs(ub)));
+                ub - Real(1e-4)
+                       * std::max(Real(1),
+                                  std::fabs(ub - v_.data.ul_obj_const)));
 
             // BEERS_PADM_NODE_TRACE: per-run start-point census and outcome
             // (complementarity of the published node point, PADM result).
