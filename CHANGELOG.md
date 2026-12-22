@@ -1720,6 +1720,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- The root completion no longer runs past the `-t` deadline when the root
+  LP ends optimal after it: a wall left of zero or less is a passed
+  deadline, and the completion declines before its first solve
+  (neos-5114902-kasavu_0_100 ran to the harness kill at 420 s on `-t 300`).
 - A MIP start that presolve maps to a different point is replaced by that
   point's postsolve when the postsolve is feasible and the start is
   infeasible or worse, so the reported solution and objective describe one

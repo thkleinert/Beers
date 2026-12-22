@@ -178,6 +178,9 @@ namespace beers
         /// solve would otherwise run past the deadline, turning an overrun into
         /// a clean exit. A non-deterministic guard on a path that was going to
         /// break the contract anyway is the right trade.
+        ///
+        /// A secs_left <= 0 is a deadline that has passed: run() then returns
+        /// false before any solve.
         void set_wall_deadline(Real secs_left);
 
 
@@ -429,6 +432,8 @@ namespace beers
         Real target_ = -std::numeric_limits<Real>::infinity();
         bool have_deadline_ = false;
         std::chrono::steady_clock::time_point deadline_{};
+        // set_wall_deadline was given a deadline and it has passed
+        bool deadline_passed() const;
         std::vector<Real> best_primal_;
         std::vector<Real> best_duals_;
         Real best_obj_ = Real(0);

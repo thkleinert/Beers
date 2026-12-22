@@ -104,11 +104,25 @@ BilevelGreedy::apply_column_bounds(const std::vector<Real>& lb,
 void
 BilevelGreedy::set_wall_deadline(Real secs_left)
         {
-          have_deadline_ = secs_left > Real(0);
+          // A deadline already passed is a deadline, not the absence of one:
+          // the root LP can end optimal after the -t deadline, and the
+          // completion then reads a wall left <= 0.  Without a deadline its
+          // follower LP runs on the tick budget alone, whose effort left can
+          // be several times the wall time (run() declines instead).  An
+          // infinite (or NaN) wall left is no deadline.
+          have_deadline_ =
+            secs_left < std::numeric_limits<Real>::infinity();
           if (have_deadline_)
             deadline_ = std::chrono::steady_clock::now()
               + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                  std::chrono::duration<Real>(secs_left));
+                  std::chrono::duration<Real>(std::max(Real(0), secs_left)));
+        }
+
+bool
+BilevelGreedy::deadline_passed() const
+        {
+          return have_deadline_
+            && std::chrono::steady_clock::now() >= deadline_;
         }
 
 // ---------------------------------------------------------------------------
@@ -280,6 +294,8 @@ BilevelGreedy::run(const std::vector<Real>& leader0, Real time_cap,
           completion_seed_ = "root-lp";
           const auto t0 = std::chrono::steady_clock::now();
           const bool dbg = ::beers::util::beers_env_on("BEERS_GREEDY_DEBUG", false);
+          // No wall time left: no solve, no point.
+          if (deadline_passed()) return false;
 
           // One seed: the supplied leader point (relaxation/node completion
           // -- the general primitive), clamped and rounded.  It comes from a
