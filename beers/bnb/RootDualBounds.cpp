@@ -9,10 +9,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <utility>
 #include <vector>
 
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/ComplementarityPairCheck.h"
 #include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/RootDualBounds.h"
 #include "beers/bnb/VariableDomain.h"
@@ -21,10 +23,11 @@
 
 namespace {
 
-// The pass ends once the LPs since the last raised bound (or since its
-// start) have taken this many times the work of the root LP.  On the 19
-// interKP instances of the espresso set (-r mip-lp) the longest such run
-// before a raise is 1.91 root LPs (interKP-500-100-1-2).
+// The pass ends once the LPs since the last raise at a violated pair (or
+// since its start) have taken this many times the work of the root LP.  On
+// the instances where the pass raises bounds (both relaxations, seed 0)
+// the longest such run before a raise is 2.71 root LPs
+// (interKP-100-100-1-4, -r mip-lp, a single LP).
 constexpr double kRootDualBoundsStallRootLps = 3.0;
 
 // The set-up of one minimisation, in ticks per matrix entry, row and
@@ -94,34 +97,63 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
   if (dom.infeasible()) return 0;
   const HighsInt ncol = lp.numCols();
   const HighsInt nmodel = std::min(ncol, mipsolver.numCol());
-  // A known point of the polytope with x_k at k's lower bound: there the
-  // minimum is that bound, and no LP can raise it.
+  // A known point of the polytope bounds the minimum from above by x_k.  A
+  // raise needs a proof v with v - feastol * max(1, |v|) above
+  // lb + feastol * max(1, |lb|), so a point with x_k within these two
+  // margins of the lower bound leaves no raise to find.
   auto atLower = [&](HighsInt k, double xk) {
     const double lb = dom.col_lower_[k];
-    return xk <= lb + feastol * std::max(1.0, std::fabs(lb));
+    return xk - feastol * std::max(1.0, std::fabs(xk)) <=
+           lb + feastol * std::max(1.0, std::fabs(lb));
   };
-  // The dual side of every pair, unless the root point has it at its
-  // lower bound.  The root point is a known point only while it lies
-  // within the domain: the domain can tighten after the root LP solve
-  // (first-LP heuristics, reduced-cost and integer propagation).
-  const std::vector<double>& x = lp.colValues();
+  // The dual side of every pair, unless the root point has it within the
+  // margins of its lower bound.  The root point is a known point only while
+  // it lies within the domain: the domain can tighten after the root LP
+  // solve (first-LP heuristics, reduced-cost and integer propagation).
+  // The duals of the pairs the root point violates (both sides positive)
+  // come first: a raised bound there forces the primal residual to zero
+  // and cuts the root point off.  At a pair the root point satisfies the
+  // root point stays feasible; such a bound acts only through propagation
+  // and cuts.
+  const LpRelaxation::Solution sol = lp.getSolution();
+  const std::vector<double>& x = sol.col_value;
   bool root_inside = true;
   for (HighsInt k = 0; k < nmodel && root_inside; ++k) {
     const double lb = dom.col_lower_[k], ub = dom.col_upper_[k];
     root_inside = x[k] >= lb - feastol * std::max(1.0, std::fabs(lb)) &&
                   x[k] <= ub + feastol * std::max(1.0, std::fabs(ub));
   }
-  std::vector<HighsInt> cols;
-  auto consider = [&](HighsInt j) {
+  // (violated ? 0 : 1, column): sorted, the violated pairs' duals first.
+  std::vector<std::pair<int, HighsInt>> order;
+  auto consider = [&](HighsInt j, double residual) {
     if (j >= 0 && j < nmodel && !mipsolver.isColIntegral(j) &&
         dom.col_lower_[j] < dom.col_upper_[j] &&
         !(root_inside && atLower(j, x[j])))
-      cols.push_back(j);
+      order.emplace_back(
+          beers::bnb::complBothSidesPositive(residual, x[j], feastol) ? 0
+                                                                      : 1,
+          j);
   };
-  for (const auto& p : bilevel.pairs) consider(p.second);
-  for (const auto& rp : bilevel.row_pairs) consider(rp.second);
-  std::sort(cols.begin(), cols.end());
-  cols.erase(std::unique(cols.begin(), cols.end()), cols.end());
+  for (const auto& p : bilevel.pairs)
+    if (p.first >= 0 && p.first < (HighsInt)x.size())
+      consider(p.second, beers::bnb::complPairResidual(
+                             p.at_upper, p.bound_val, x[p.first]));
+  for (const auto& rp : bilevel.row_pairs)
+    if (rp.first >= 0 && rp.first < (HighsInt)sol.row_value.size())
+      consider(rp.second, beers::bnb::complPairResidual(
+                              rp.at_upper, rp.bound_val,
+                              sol.row_value[rp.first]));
+  std::sort(order.begin(), order.end());
+  // A dual in a violated and a satisfied pair keeps its first entry.
+  std::vector<HighsInt> cols;
+  std::vector<uint8_t> violated;
+  std::vector<uint8_t> seen(nmodel, 0);
+  for (const auto& e : order)
+    if (!seen[e.second]) {
+      seen[e.second] = 1;
+      cols.push_back(e.second);
+      violated.push_back(e.first == 0);
+    }
   if (cols.empty()) return 0;
 
   root_dual_bounds_done_ = true;
@@ -177,12 +209,15 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
       double(proof_lp.a_matrix_.numNz() + proof_lp.num_row_ +
              proof_lp.num_col_);
 
-  // The pass ends once the LPs since the last raise (or since the start)
-  // have taken kRootDualBoundsStallRootLps times the root LP's work
-  // (root_lp_.firstlp_ticks_), set-up included.
+  // The pass ends once the LPs since the last raise at a violated pair (or
+  // since the start) have taken kRootDualBoundsStallRootLps times the root
+  // LP's work (root_lp_.firstlp_ticks_), set-up included.  The satisfied
+  // pairs' duals run only after such a raise: where the cutoff raises no
+  // violated pair's dual, it is too loose for the others to matter.
   const double stall_work = kRootDualBoundsStallRootLps * root_lp_.firstlp_ticks_;
   double since_raise = 0.0, spent = 0.0;
-  HighsInt raised = 0, solves = 0, skipped = 0, refused = 0;
+  HighsInt raised = 0, raised_violated = 0, solves = 0, skipped = 0,
+           refused = 0;
   Highs& h = aux.highs();
   const double time_limit = mipsolver.options_mip_->time_limit;
   std::vector<uint8_t> known_at_lower(cols.size(), 0);
@@ -193,7 +228,8 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
       ++skipped;
       continue;
     }
-    if (since_raise >= stall_work || mipsolver.timer_.read() >= time_limit)
+    if (since_raise >= stall_work || mipsolver.timer_.read() >= time_limit ||
+        (!violated[c] && raised_violated == 0))
       break;
     const double one = 1.0, zero = 0.0;
     h.changeColsCost(1, &j, &one);
@@ -241,19 +277,27 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
                      HighsBoundType::kLower},
                     VariableDomain::Reason::unspecified());
     ++raised;
-    since_raise = 0.0;
+    if (violated[c]) {
+      ++raised_violated;
+      since_raise = 0.0;
+    }
   }
   root_dual_bounds_stats_.candidates = (HighsInt)cols.size();
   root_dual_bounds_stats_.solves = solves;
   root_dual_bounds_stats_.skipped = skipped;
   root_dual_bounds_stats_.raised = raised;
   root_dual_bounds_stats_.refused = refused;
+  root_dual_bounds_stats_.violated =
+      (HighsInt)std::count(violated.begin(), violated.end(), 1);
+  root_dual_bounds_stats_.raised_violated = raised_violated;
   if (beers::util::beers_verbose())
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-                 "Root dual lower bounds: %d candidates, %d LPs, %d skipped "
-                 "at a known point, %d proofs refused for an infinite bound, "
-                 "%d raised, work %.0f (root LP %.0f)\n",
-                 (int)cols.size(), (int)solves, (int)skipped, (int)refused,
-                 (int)raised, spent, root_lp_.firstlp_ticks_);
+                 "Root dual lower bounds: %d candidates (%d at violated "
+                 "pairs), %d LPs, %d skipped at a known point, %d proofs "
+                 "refused for an infinite bound, %d raised (%d at violated "
+                 "pairs), work %.0f (root LP %.0f)\n",
+                 (int)cols.size(), (int)root_dual_bounds_stats_.violated,
+                 (int)solves, (int)skipped, (int)refused, (int)raised,
+                 (int)raised_violated, spent, root_lp_.firstlp_ticks_);
   return raised;
 }
