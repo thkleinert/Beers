@@ -430,16 +430,20 @@ PadmHeuristic::eval_objective_values()
 
 	// the gap should at best be positive since we want an improvement
 	Real abs_objective_gap = std::fabs(ul_objective_value_last - ul_objective_value_);
+	// The relative test's magnitude leaves the objective constant out
+	// (objective_magnitude), so the stall rule does not move when a
+	// constant is added to the objective.
+	const Real last_magnitude = objective_magnitude(ul_objective_value_last);
 
 	// handle case when objective is zero -> absolute gap
-	if ((std::fabs(ul_objective_value_last) <= 1e-6)
+	if ((last_magnitude <= 1e-6)
 	    && (abs_objective_gap <= kRelObjectiveTolerance))
 	  {
 	    unimproved_obj_iteration_ += 1;
 	  }
 	// and the case when objective is non-zero -> relative gap
-	else if ((std::fabs(ul_objective_value_last) > 1e-6)
-		 && ((abs_objective_gap / std::fabs(ul_objective_value_last))
+	else if ((last_magnitude > 1e-6)
+		 && ((abs_objective_gap / last_magnitude)
 		     <= kRelObjectiveTolerance))
 	  {
 	    unimproved_obj_iteration_ += 1;
@@ -521,8 +525,10 @@ PadmHeuristic::begin_improvement_round()
 	Real cut_base = best_upper_bound_;
 	if (external_incumbent_ < cut_base)
 	  cut_base = external_incumbent_;
+	// The step's magnitude leaves the objective constant out
+	// (objective_magnitude): adding a constant does not change it.
 	const Real cut_rhs = cut_base
-	  - kObjectiveCutRelEps * std::max(Real(1), std::fabs(cut_base));
+	  - kObjectiveCutRelEps * std::max(Real(1), objective_magnitude(cut_base));
 	problem_.add_or_update_objective_cut(cut_rhs);
 	last_cut_rhs_ = cut_rhs;
 	penalty_parameter_ = initial_penalty_parameter_;
@@ -551,9 +557,9 @@ PadmHeuristic::gap_closed(const Parameters& parameters)
 	// cut below cut_base, the best point in hand (this run's or one the
 	// caller holds), so any point it could find is within the gap the
 	// solver accepts as optimal against that bound; with the default gaps
-	// and a small objective constant the cut, kObjectiveCutRelEps *
-	// max(1, |cut_base|) below cut_base, even lies below the bound and the
-	// round could only end infeasible.  So ending here loses no point the
+	// and a small objective constant c the cut, kObjectiveCutRelEps *
+	// max(1, |cut_base - c|) below cut_base, even lies below the bound and
+	// the round could only end infeasible.  So ending here loses no point the
 	// tree would need.  The run's own point is reported as on every other
 	// exit.
 	out() << "[padm] Incumbent " << cut_base

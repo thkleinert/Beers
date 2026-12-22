@@ -123,6 +123,14 @@ namespace beers
       /// The leader objective of the best point, constant included
       /// (PadmReformulation::ul_objective_value()).
       Real          best_upper_bound()          const { return best_upper_bound_; }
+      /// Rhs of the most recent improvement-round objective cut, in the
+      /// original space like best_upper_bound().
+      Real          last_cut_rhs()              const { return last_cut_rhs_; }
+      /// |obj - c| with the leader objective constant c: the magnitude the
+      /// relative steps and tolerances scale with, so that they do not
+      /// change when a constant is added to the objective.
+      Real          objective_magnitude(Real obj) const
+      { return std::fabs(obj - problem_.instance_data().ul_obj_const); }
       Real          penalty_parameter()         const { return penalty_parameter_; }
       Count         penalty_updates()           const { return penalty_updates_; }
       /// The iterate ignored kStalledPenaltyStop consecutive

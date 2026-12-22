@@ -996,6 +996,33 @@ TEST_CASE("padm-objective-and-cut-include-the-objective-constant",
   }
 }
 
+TEST_CASE("padm-cut-step-ignores-the-objective-constant", "[padm]") {
+  // The improvement round cuts kObjectiveCutRelEps * max(1, |F - c|) below
+  // the incumbent F: the step scales with the objective without its
+  // constant, so a large constant (c = 1e4, linear part -12 at the
+  // optimum) does not widen it to about 1e2.
+  using beers::padm_heuristic::PadmHeuristic;
+  using beers::padm_heuristic::PadmReformulation;
+  const double c = 1e4;
+  const auto kkt = bard_with_constant(c);
+  const auto v = kkt->model().heuristic_view();
+  REQUIRE(v.data.ul_obj_const == c);
+  PadmReformulation p(v.data);
+  p.configure_models(1, false);
+  p.build_models();
+  PadmHeuristic heur(p);
+  beers::padm_heuristic::Parameters params;
+  params.time_limit(60.0).max_iteration(200).objective_cut(true);
+  heur.solve(params);
+  const double best = heur.best_upper_bound();
+  REQUIRE(best == Approx(-12.0 + c).margin(1e-6));
+  REQUIRE(heur.improvement_rounds() >= 1);
+  CHECK(heur.objective_magnitude(best) == Approx(12.0).margin(1e-6));
+  CHECK(best - heur.last_cut_rhs() ==
+        Approx(beers::padm_heuristic::kObjectiveCutRelEps * 12.0)
+            .margin(1e-6));
+}
+
 TEST_CASE("driver-no-point-cap", "[dvs][driver]") {
   // The per-call cap of the no-point walk is its LedgerLimits value, at
   // every time limit (the ledger's no-point account bounds the no-point

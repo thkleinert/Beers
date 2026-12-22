@@ -368,8 +368,9 @@ namespace beers
       // anchor, the build inputs and the stop flag.
       // The closed-gap stop of a run on this call (Parameters::gap_closed):
       // RoundPoints::at_bound on the run's objective, which includes the
-      // leader objective constant as the call's bounds do.  `round`'s dual bound is the call's global one
-      // (root LP bound or the tree's lower bound), also at a node call.
+      // leader objective constant as the call's bounds do.  `round`'s dual
+      // bound is the call's global one (root LP bound or the tree's lower
+      // bound), also at a node call.
       std::function<bool(Real)>
       padm_gap_test(const RoundPoints& round) const;
 
