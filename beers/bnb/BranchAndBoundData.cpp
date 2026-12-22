@@ -711,45 +711,23 @@ double BranchAndBoundData::limitsToGap(const double use_lower_bound,
   return gap;
 }
 
+MipGapTolerances BranchAndBoundData::gapTolerances() const {
+  MipGapTolerances t;
+  t.rel_gap = mipsolver.options_mip_->mip_rel_gap;
+  t.abs_gap = mipsolver.options_mip_->mip_abs_gap;
+  t.offset = mipsolver.model_->offset_;
+  t.feastol = feastol;
+  t.integral_scale =
+      objectiveFunction.isIntegral() ? objectiveFunction.integralScale() : 0.0;
+  t.epsilon = mipsolver.mipdata_->epsilon;
+  return t;
+}
+
 double BranchAndBoundData::computeNewUpperLimit(double ub, double mip_abs_gap,
                                                 double mip_rel_gap) const {
-  double new_upper_limit;
-  if (objectiveFunction.isIntegral()) {
-    new_upper_limit =
-        (std::floor(objectiveFunction.integralScale() * ub - 0.5) /
-         objectiveFunction.integralScale());
-
-    if (mip_rel_gap != 0.0)
-      new_upper_limit = std::min(
-          new_upper_limit,
-          ub - std::ceil(mip_rel_gap * fabs(ub + mipsolver.model_->offset_) *
-                             objectiveFunction.integralScale() -
-                         mipsolver.mipdata_->epsilon) /
-                   objectiveFunction.integralScale());
-
-    if (mip_abs_gap != 0.0)
-      new_upper_limit = std::min(
-          new_upper_limit,
-          ub - std::ceil(mip_abs_gap * objectiveFunction.integralScale() -
-                         mipsolver.mipdata_->epsilon) /
-                   objectiveFunction.integralScale());
-
-    // add feasibility tolerance so that the next best integer feasible solution
-    // is definitely included in the remaining search
-    new_upper_limit += feastol;
-  } else {
-    new_upper_limit = std::min(ub - feastol, std::nextafter(ub, -kHighsInf));
-
-    if (mip_rel_gap != 0.0)
-      new_upper_limit =
-          std::min(new_upper_limit,
-                   ub - mip_rel_gap * fabs(ub + mipsolver.model_->offset_));
-
-    if (mip_abs_gap != 0.0)
-      new_upper_limit = std::min(new_upper_limit, ub - mip_abs_gap);
-  }
-
-  return new_upper_limit;
+  // The one form of the tree's optimality limit (MipHeuristicHook.h), which
+  // the heuristics' closed-gap stop applies too.
+  return mipNewUpperLimit(ub, mip_abs_gap, mip_rel_gap, gapTolerances());
 }
 
 bool BranchAndBoundData::moreHeuristicsAllowed() const {
@@ -3612,11 +3590,16 @@ void BranchAndBoundData::queryExternalSolution(
   const bool use_hook = callback->mip_heuristic_hook &&
                         callback->mip_heuristic_hook->runsEngines() &&
                         is_hook_point;
-  // Root lambda overlay (bilevel_root_dual_overlay, RootPrimal.cpp)
-  if (use_hook) rootLambdaOverlayAtHook(external_solution_query_origin);
   const bool use_callback =
       !use_hook && callback->user_callback &&
       callback->active[kCallbackMipUserSolution];
+  // The closed-gap stop (gapClosed): once the incumbent is optimal within
+  // the gap tolerances against the global dual bound, neither the hook's
+  // engines and user heuristics nor the user-solution callback are called:
+  // no point they could find is better than the gap allows.
+  if ((use_hook || use_callback) && gapClosed()) return;
+  // Root lambda overlay (bilevel_root_dual_overlay, RootPrimal.cpp)
+  if (use_hook) rootLambdaOverlayAtHook(external_solution_query_origin);
   if (use_hook || use_callback) {
     setCallbackDataOut(mipsolver_objective_value);
     callback->data_out.external_solution_query_origin =

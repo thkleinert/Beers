@@ -49,6 +49,7 @@
 #include <beers/core/heuristic_report.h>
 #include <beers/core/heuristic_results.h>
 #include <beers/core/kkt_model.h>
+#include <beers/core/padm_driver.h>
 #include <beers/util/det_effort.hpp>
 
 #include "HeuristicTestModels.hpp"
@@ -419,12 +420,12 @@ TEST_CASE("stop-objective-absolute-gap", "[dvs][stop]") {
   // counts as at the bound.
   Params p = roomy();
   p.stop_obj = -12.0;
-  p.stop_abs_gap = 5.0 + 1e-7;
+  p.stop_tol.abs_gap = 5.0 + 1e-7;
   Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
   CHECK(result_is(w, "bound"));
   CHECK(w.stats.iters == 0);
   CHECK_FALSE(w.improved);
-  p.stop_abs_gap = 5.0 - 1e-7;
+  p.stop_tol.abs_gap = 5.0 - 1e-7;
   w = walk(bard(), bard_r1_vertex(), -7.0, p);
   CHECK(result_is(w, "bound"));
   CHECK(w.stats.iters == 1);
@@ -435,11 +436,11 @@ TEST_CASE("stop-objective-relative-gap", "[dvs][stop]") {
   // -7 - (-10.5) = 3.5 = 0.5 * |-7|.
   Params p = roomy();
   p.stop_obj = -10.5;
-  p.stop_gap = 0.5 + 1e-9;
+  p.stop_tol.rel_gap = 0.5 + 1e-9;
   Walk w = walk(bard(), bard_r1_vertex(), -7.0, p);
   CHECK(result_is(w, "bound"));
   CHECK(w.stats.iters == 0);
-  p.stop_gap = 0.5 - 1e-9;
+  p.stop_tol.rel_gap = 0.5 - 1e-9;
   w = walk(bard(), bard_r1_vertex(), -7.0, p);
   CHECK(result_is(w, "bound"));
   CHECK(w.best_obj == Approx(-12.0).margin(1e-9));
@@ -569,8 +570,8 @@ TEST_CASE("driver-stop-objective-is-the-root-dual-bound", "[dvs][driver]") {
 TEST_CASE("driver-budget-mode", "[dvs][driver]") {
   REQUIRE(models::deterministic_effort());
   DvsHarness h(bard());
-  h.options.rel_gap = 0.25;
-  h.options.abs_gap = 0.125;
+  h.facts.gap.rel_gap = 0.25;
+  h.facts.gap.abs_gap = 0.125;
   h.out.running_time = 30.0;
   Params p;
   p.time_cap = 0.5;
@@ -580,8 +581,8 @@ TEST_CASE("driver-budget-mode", "[dvs][driver]") {
   // deterministic: the wall cap is only the deadline (100 - 30), no
   // relative clamp on the cap
   CHECK(p.wall_cap == 70.0);
-  CHECK(p.stop_gap == 0.25);
-  CHECK(p.stop_abs_gap == 0.125);
+  CHECK(p.stop_tol.rel_gap == 0.25);
+  CHECK(p.stop_tol.abs_gap == 0.125);
 }
 
 TEST_CASE("driver-call-needs-more-than-the-minimum-budget", "[dvs][driver]") {
@@ -906,9 +907,46 @@ TEST_CASE("round-measures-against-its-own-call", "[dvs][driver]") {
   CHECK(rc.best_obj() == -11.0);
   CHECK(rc.point_in_hand());
   // the root-bound stop reads the same bound
-  beers::core::HeuristicOptions options;
-  CHECK(rc.at_bound(-12.0, options));
-  CHECK_FALSE(rc.at_bound(-11.0, options));
+  MipGapTolerances gap;
+  gap.rel_gap = 1e-4;
+  gap.abs_gap = 1e-6;
+  CHECK(rc.at_bound(-12.0, gap));
+  CHECK_FALSE(rc.at_bound(-11.0, gap));
+  // an integral objective: the tree's rounding closes a gap below 1
+  gap.integral_scale = 1.0;
+  gap.feastol = 1e-6;
+  CHECK(rc.at_bound(-11.5, gap));
+  gap.integral_scale = 0.0;
+  CHECK_FALSE(rc.at_bound(-11.5, gap));
+}
+
+TEST_CASE("padm-gap-test-adds-the-objective-constant", "[padm][driver]") {
+  // PADM's objective omits the leader objective constant, which the call's
+  // bounds include: the run's closed-gap stop (padm_gap_test) adds it.
+  // Bard's model with the constant 50 (objective-row RHS -50).
+  std::string mps = models::bard_mps();
+  const std::string rhs = "RHS\n";
+  mps.insert(mps.find(rhs) + rhs.size(), "    RHS       OBJ          -50.0\n");
+  const auto kkt = models::build_kkt("bardc", mps, models::bard_aux());
+  DvsHarness h(kkt->model());
+  const double c = h.v.data.ul_obj_const;
+  REQUIRE(c == 50.0);
+  beers::core::PadmState padm;
+  beers::core::PadmDriver driver(h.v, padm, h.ctx);
+  h.facts.gap.rel_gap = 1e-4;
+  h.facts.gap.abs_gap = 1e-6;
+  h.facts.gap.feastol = 1e-6;
+  h.out.mip_primal_bound = 30.0;  // original space, constant included
+  h.out.mip_dual_bound = 30.0;
+  const auto closed = driver.padm_gap_test(h.points());
+  CHECK(closed(30.0 - c));            // on the bound, constant added
+  CHECK_FALSE(closed(30.0));          // the constant counts
+  CHECK_FALSE(closed(30.0 - c + 1.0));
+  // the integral rounding of the tree reaches the run too
+  h.facts.gap.integral_scale = 1.0;
+  const auto closed_int = driver.padm_gap_test(h.points());
+  CHECK(closed_int(30.5 - c));
+  CHECK_FALSE(closed_int(31.0 - c));
 }
 
 TEST_CASE("driver-no-point-cap", "[dvs][driver]") {

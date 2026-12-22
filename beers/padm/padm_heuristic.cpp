@@ -538,18 +538,49 @@ PadmHeuristic::begin_improvement_round()
       }
 
 bool
+PadmHeuristic::gap_closed(const Parameters& parameters)
+      {
+	// The base the next improvement round would cut below: this run's
+	// best or the external incumbent (begin_improvement_round).
+	const Real cut_base = std::min(best_upper_bound_, external_incumbent_);
+	if (!parameters.gap_closed(cut_base))
+	  return false;
+	// Soundness.  The caller's test is against the GLOBAL dual bound (the
+	// root LP bound or the tree's lower bound, never a node's own bound):
+	// no bilevel feasible point has an objective below it.  The round would
+	// cut below cut_base, the best point in hand (this run's or one the
+	// caller holds), so any point it could find is within the gap the
+	// solver accepts as optimal against that bound; with the default gaps
+	// and a small objective constant the cut, kObjectiveCutRelEps *
+	// max(1, |cut_base|) below cut_base, even lies below the bound and the
+	// round could only end infeasible.  So ending here loses no point the
+	// tree would need.  The run's own point is reported as on every other
+	// exit.
+	out() << "[padm] Incumbent " << cut_base
+	      << " is optimal within the gap tolerances: no improvement round."
+	      << std::endl;
+	status_code_ = StatusCode::FEASIBLE_POINT_FOUND;
+	if (!incumbent_solution_.empty())
+	  {
+	    ul_objective_value_ = best_upper_bound_;
+	    ul_objective_str_ = std::to_string(ul_objective_value_);
+	  }
+	return true;
+      }
+
+bool
 PadmHeuristic::act_on_iterate(const Parameters& parameters)
       {
 	// feasible point found that is also partial minimum
 	if (is_bilevel_feasible_ && is_partial_minimum_)
 	  {
-	    if (objective_cut_enabled_)
-	      {
-		begin_improvement_round();
-	      }
-	    else
+	    if (!objective_cut_enabled_)
 	      {
 		status_code_ = StatusCode::FEASIBLE_POINT_FOUND;
+	      }
+	    else if (!gap_closed(parameters))
+	      {
+		begin_improvement_round();
 	      }
 	    return true;
 	  }
@@ -557,14 +588,14 @@ PadmHeuristic::act_on_iterate(const Parameters& parameters)
 	if (is_bilevel_feasible_
 	    && unimproved_obj_iteration_ >= parameters.max_iteration())
 	  {
-	    if (objective_cut_enabled_)
-	      {
-		begin_improvement_round();
-	      }
-	    else
+	    if (!objective_cut_enabled_)
 	      {
 		out() << "[padm] Objective does not improve. Terminate." << std::endl;
 		status_code_ = StatusCode::FEASIBLE_POINT_FOUND;
+	      }
+	    else if (!gap_closed(parameters))
+	      {
+		begin_improvement_round();
 	      }
 	    return true;
 	  }

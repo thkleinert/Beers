@@ -42,6 +42,7 @@
 #include "beers/bnb/SdRootState.h"
 #include "beers/bnb/UserSolutionState.h"
 #include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/MipHeuristicHook.h"
 #include "beers/bnb/TreeWorker.h"
 #include "beers/bnb/NodeQueue.h"
 #include "mip/HighsObjectiveFunction.h"
@@ -444,6 +445,24 @@ struct BranchAndBoundData {
   // complementarity pairs, or it carries exact strong-duality rows
   // (RootPrimal.cpp).
   bool stockHeuristicsApply() const;
+  // The incumbent is optimal within the solver's gap tolerances against the
+  // global dual bound: the tree's own termination test (lower_bound >
+  // optimality_limit, optimality_limit from computeNewUpperLimit), read on
+  // the solving thread.  No heuristic starts once it holds: not the hook's
+  // engines (queryExternalSolution), not a stock heuristic on the master
+  // worker (beers::bnb::StockHeuristicScope, which applies the same test to
+  // another worker's own limits), not CLNS or the root lambda
+  // overlay (RootPrimal.cpp).  lower_bound includes the probe's bound on
+  // improving solutions, so the test can hold while nodes are open: no
+  // point better than the gap allows exists then either, and the tree
+  // closes (TreeSearchDriver::run, AsyncTreeSearch::pauseAndSync).  The hook's engines test the same stop on their own
+  // points inside a call (heuristicGapClosed, MipHeuristicHook.h).
+  bool gapClosed() const;
+  // The tree's optimality tolerances (computeNewUpperLimit's inputs other
+  // than the incumbent), as the heuristics' closed-gap stop reads them.
+  MipGapTolerances gapTolerances() const;
+  // The log line of a tree closed by gapClosed() with `open_nodes` open.
+  void noteGapClosedTree(int64_t open_nodes) const;
   void removeFixedIndices();
   // Cutoff-driven reduced-cost bound tightening for complementarity
   // pair members (continuous analogue of integer reduced-cost fixing):

@@ -15,8 +15,10 @@
 # A PADM block (beers/padm/padm_block.h): a continuous linear block on
 # the LP interface solves, edits and stops under a tick clamp as the
 # solver object it was built in; integer blocks stay solver objects; the
-# warm state of a PadmReformulation on one instance; a quadratic
-# objective is refused by the instance loader and by a block.
+# warm state of a PadmReformulation on one instance; a run starts no
+# improvement round once its point closes the gap against the dual bound
+# (the closed-gap stop); a quadratic objective is refused by the instance
+# loader and by a block.
 # The test starts a std::thread (the scheduler case).
 beers_test_executable(beers-test-padm-block TestPadmBlock.cpp THREADS)
 beers_test(NAME beers_padm_block COMMAND beers-test-padm-block
@@ -51,11 +53,13 @@ beers_test(NAME beers_work_report
 # deterministic mode, on a bilevel-infeasible instance the no-point
 # runs stop at the no-point total N, and the stock heuristics are charged
 # and can be refused.
-foreach(_mode limits nopoint stock)
+foreach(_mode limits nopoint stock stock-gap)
   if(_mode STREQUAL "limits")
     set(_test beers_heuristic_ledger_time_limits)
   elseif(_mode STREQUAL "stock")
     set(_test beers_heuristic_ledger_stock)
+  elseif(_mode STREQUAL "stock-gap")
+    set(_test beers_heuristic_ledger_stock_gap)
   else()
     set(_test beers_heuristic_ledger_no_point)
   endif()
@@ -302,6 +306,7 @@ add_beers_user_heur(sepa    "${BEERS_UH_GEN}" ${_wall_lock}) # kRootSepaRound + 
 add_beers_user_heur(rootdone "${BEERS_UH_GEN}")  # kRootDone second pass
 add_beers_user_heur(nodeaccept "${BEERS_UH_MIBLP}") # node kAccepted + re-arm
 add_beers_user_heur(bogus   "${BEERS_UH_GEN}")   # rejected point moves nothing
+add_beers_user_heur(gapclosed "${BEERS_UH_GEN}") # no hook call once the gap is closed
 add_beers_user_heur(det     "${BEERS_UH_MIBLP}" RUN_SERIAL TIMING) # tick-budgeted services: load-independent
 add_beers_user_heur(flooddet "${BEERS_UH_HP1}" ${_wall_lock}) # det mode: per-call certification limit
 add_beers_user_heur(primal  "${BEERS_INSTANCE_ROOT}/benchmark-network-interdiction/tree-25_1-3-3_001") # dual completion on an SD-exact model

@@ -15,6 +15,8 @@
 // includes
 // ----------------------------------------------------------------------------
 
+#include <functional>
+
 #include <beers/padm/time_traits.hpp>
 
 // ----------------------------------------------------------------------------
@@ -117,6 +119,13 @@ namespace beers
       /// iteration (PadmReformulation::save_warm_state), for a later run on
       /// the same instance that must not depend on how this one ended.
       bool          record_warm_state()            const { return record_warm_state_; }
+      /// The caller's closed-gap stop on an upper-level objective of this
+      /// run (cu^T x + du^T y): true when a point of that objective is
+      /// optimal within the solver's gap tolerances against the global dual
+      /// bound (heuristicGapClosed).  The run then starts no improvement
+      /// round (PadmHeuristic::act_on_iterate).  Unset: never.
+      bool          gap_closed(Real objective)     const
+      { return gap_closed_ && gap_closed_(objective); }
       //@}
 
       /** @name  Setter methods. */
@@ -147,6 +156,8 @@ namespace beers
       { clamp_every_solve_ = v; return *this; }
       Parameters& record_warm_state(bool v)
       { record_warm_state_ = v; return *this; }
+      Parameters& gap_closed(std::function<bool(Real)> test)
+      { gap_closed_ = std::move(test); return *this; }
       //@}
 
 
@@ -175,6 +186,9 @@ namespace beers
 
       /// See record_warm_state().
       bool record_warm_state_ = false;
+
+      /// See gap_closed().
+      std::function<bool(Real)> gap_closed_;
 
     }; // class Parameters
 

@@ -215,7 +215,7 @@ namespace beers
         // may already hold an incumbent at the root bound -- then the whole
         // portfolio is pure cost (the tree closes at the root).
         stopped_at_bound_ = options_.features.bilevel_root_dual_overlay
-          && round_.at_bound(double(data_out_->mip_primal_bound), options_);
+          && round_.at_bound(double(data_out_->mip_primal_bound), facts_.gap);
         if (stopped_at_bound_ && ::beers::core::root_primal_log())
           std::fprintf(stderr, "[root-stack] skip-at-bound incumbent=%.10g "
                        "bound=%.10g: root portfolio skipped\n",
@@ -250,7 +250,7 @@ namespace beers
         // declare finished anyway.
         for (HeurCandidate& c : cands_)
           if (RoundPoints::in_hand(c) && injector_.candidate_integral(c)
-              && round_.at_bound(c.obj, options_)
+              && round_.at_bound(c.obj, facts_.gap)
               && injector_.try_candidate(c, data_in_))
             return true;
         return false;
@@ -591,7 +591,7 @@ namespace beers
         // with a completion at the bound, this is the plain path below.
         if (lifted
             && !(gc.found
-                 && round_.at_bound(double(gc.obj), options_))
+                 && round_.at_bound(double(gc.obj), facts_.gap))
             && wall_left_now() > Real(0))
           {
             HeurCandidate lc =

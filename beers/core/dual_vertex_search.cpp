@@ -717,8 +717,7 @@ namespace beers
       // better point exists, the rest of the walk is pure wall clock
       const auto at_bound = [&]() {
         return best_obj_ <= P.stop_obj + 1e-9 * std::max(1.0, std::fabs(P.stop_obj))
-          || best_obj_ - P.stop_obj
-               <= std::max(P.stop_gap * std::fabs(best_obj_), P.stop_abs_gap);
+          || heuristicGapClosed(best_obj_, P.stop_obj, P.stop_tol);
       };
       if (cur.feas)
         {

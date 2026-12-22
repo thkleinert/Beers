@@ -371,6 +371,7 @@ namespace beers
         // rounds after it (docs/heuristics.md, "PADM with MIP blocks"): once
         // the run holds a point it continues on the point account.
         spec.point_cap = point_cap;
+        spec.gap_closed = padm_gap_test(round);
 
         const auto padm_t0 = std::chrono::steady_clock::now();
 
@@ -489,6 +490,20 @@ namespace beers
                                                              : Real(0);
       }
 
+      std::function<bool(PadmDriver::Real)>
+      PadmDriver::padm_gap_test(const RoundPoints& round) const
+      {
+        // By value: a lane reads it on its own thread after this call.
+        RoundPoints r;
+        r.primal_bound = round.primal_bound;
+        r.dual_bound = round.dual_bound;
+        const MipGapTolerances gap = facts_.gap;
+        const Real c = v_.data.ul_obj_const;
+        return [r, gap, c](Real obj) {
+          return r.at_bound(double(obj + c), gap);
+        };
+      }
+
       PadmDriver::PadmRunResult
       PadmDriver::padm_run_core(std::unique_ptr<PadmProblem>& slot,
                                 PadmRunSpec spec, Real& pass_best,
@@ -528,7 +543,8 @@ namespace beers
         if (!spec.probe)
           padm_options.probe_tick_limit(0.0);
         padm_options.clamp_every_solve(spec.clamp_every)
-          .record_warm_state(spec.record_warm);
+          .record_warm_state(spec.record_warm)
+          .gap_closed(spec.gap_closed);
         // A run admitted on the ledger's no-point account continues on what
         // the point account has left once it holds a point (every block
         // type, both modes).
@@ -739,6 +755,7 @@ namespace beers
         L.wall_left = budget_.wall_left(data_out);
         L.build = &build;
         L.stop = stop;
+        L.gap_closed = padm_gap_test(RoundPoints::of(*data_out));
         return L;
       }
 
@@ -813,6 +830,7 @@ namespace beers
                 spec.point_cap =
                   L.grant.account == HeuristicLedger::Account::kN
                     ? L.grant.p_left : Real(-1);
+                spec.gap_closed = L.gap_closed;
                 // "[padm-dual-first]" -> "padm-dual-first-dbg"
                 const std::string tag(L.tag);
                 spec.dbg = tag.substr(1, tag.size() - 2) + "-dbg";
@@ -965,6 +983,13 @@ namespace beers
             spec.point_cap = grant.account == HeuristicLedger::Account::kN
               ? grant.p_left : Real(-1);
             spec.dbg.clear();
+            // The global dual bound of the call, never the node's own: the
+            // persistent instance's 1st block is the whole problem's
+            // relaxation, not the node's, so only the global bound bounds
+            // the points it can find.  A node run makes no improvement
+            // round (objective_cut off), so there the test never acts; every
+            // run carries the same stop.
+            spec.gap_closed = padm_gap_test(RoundPoints::of(*data_out));
             // no external incumbent: +inf is the solver's own default
             Real node_best = std::numeric_limits<Real>::infinity();
             PadmRunResult res =

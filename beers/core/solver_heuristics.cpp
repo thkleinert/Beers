@@ -64,6 +64,13 @@ SolverHeuristics::HookAdapter::noteRootEnd()
         owner->heur_.budget.user_ledger.end_root();
       }
 
+void
+SolverHeuristics::HookAdapter::noteGapTolerances(
+  const MipGapTolerances& tolerances)
+      {
+        owner->heur_.facts.gap = tolerances;
+      }
+
 MipHeuristicGrant
 SolverHeuristics::HookAdapter::admitHeuristic(MipHeuristicEngine engine,
                                               bool point_in_hand)

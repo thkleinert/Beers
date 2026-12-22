@@ -574,6 +574,24 @@ void AsyncTreeSearch::pauseAndSync() {
   mipdata_->display_.display_open_nodes_override_ = open;
   mipdata_->printDisplayLine();
   if (mipdata_->checkLimits()) st.stop.store(true);
+  // The closed-gap stop of the tree (BranchAndBoundData::gapClosed, the
+  // test of the heuristics' stop): the global dual bound can exceed the
+  // optimality limit while nodes are open (it includes the probe's bound on
+  // improving solutions, which no node carries).  No open node can then
+  // hold a point the gaps count as better, so the tree closes, as on a
+  // probe pass that proves no better solution exists (below).
+  if (!st.stop.load() && open > 0 && !abandoned && mipdata_->gapClosed()) {
+    mipdata_->noteGapClosedTree(open);
+    std::lock_guard<std::mutex> lk(st.gmx);
+    for (HighsInt i = 0; i < k; ++i) st.pub[i]->clear();
+    std::fill(st.pubcount.begin(), st.pubcount.end(), 0);
+    mipdata_->nodequeue.clear();
+    mipdata_->pruned_treeweight = 1.0;
+    mipdata_->updateLowerBound(mipdata_->upper_bound);
+    mipdata_->display_.display_open_nodes_override_ = 0;
+    st.infeasible.store(true);
+    st.stop.store(true);
+  }
   // Tree restart, decided on the synced state (incumbents, bounding,
   // domain): the huge-tree vote that worker 0 found due is cast again here,
   // since an incumbent this pause accepted can retract it.  Only with

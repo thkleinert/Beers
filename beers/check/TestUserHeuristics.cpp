@@ -35,6 +35,8 @@
 ///                      (the user ledger admits and charges it)
 ///           rootdone   kRootDone runs in the end-of-root second pass
 ///           nodeaccept a node kAccepted point survives a later rejection
+///           gapclosed  once an incumbent closes the gap, the heuristic
+///                      hook (user kNode heuristics, node PADM) is not called
 ///           bogus      a rejected integral point below the root bound
 ///                      changes no built-in decision
 ///           nodeindep  user node runs survive the built-in dry-streak latch
@@ -341,6 +343,7 @@ namespace
 
     // Every other case: the bodies record into these.
     int root_calls = 0, node_calls = 0, min_depth = 1 << 30;
+    int closed_calls = 0;
     double sepa_total = 0.0;
     std::string notes;
     auto note = [&notes](const std::string& kv) { notes += "RESULT " + kv + "\n"; };
@@ -637,6 +640,30 @@ namespace
             os << "first=" << status_name(s1) << "\nRESULT second="
                << status_name(s2) << "\nRESULT reason2=" << sink.last_reason();
             note(os.str());
+          }));
+      }
+    else if (which == "gapclosed")
+      {
+        // The closed-gap stop: with mip_abs_gap = 1e9 any incumbent closes
+        // the gap against any finite dual bound, so once the solve has one
+        // no heuristic of the hook -- this user heuristic at every call
+        // point, node PADM at every node -- may run: every call it gets
+        // sees no incumbent.
+        beers_test::set_option(options, "mip_abs_gap", 1e9);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_padm_node_frequency", "1");
+        HeuristicSchedule s =
+          sched(kRootBit | kNodeBit
+                | unsigned(HeuristicCallPoint::kRootSepaRound)
+                | unsigned(HeuristicCallPoint::kRootDone));
+        s.node_start = 0.0;
+        s.backoff = false;
+        hs.push_back(std::make_shared<Lambda>(
+          "uh-gapclosed", s,
+          [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
+            if (ctx.call_point() == HeuristicCallPoint::kNode) ++node_calls;
+            else ++root_calls;
+            if (std::isfinite(ctx.incumbent_objective())) ++closed_calls;
           }));
       }
     else if (which == "bogus")
@@ -1207,7 +1234,8 @@ namespace
     std::cout << "RESULT sepa_total=" << sepa_total << "\n";
     std::cout << "RESULT root_calls=" << root_calls << "\n"
               << "RESULT node_calls=" << node_calls << "\n"
-              << "RESULT min_depth=" << min_depth << "\n";
+              << "RESULT min_depth=" << min_depth << "\n"
+              << "RESULT closed_calls=" << closed_calls << "\n";
     for (std::size_t k = 0; k < hs.size(); ++k)
       std::cout << "RESULT calls" << k << "=" << hs[k]->calls << "\n";
     std::cout << std::setprecision(12) << "RESULT status="
@@ -1511,6 +1539,18 @@ namespace
               + result(out, "second") + ": " + result(out, "reason2") + ")");
         check(std::regex_search(out, std::regex(R"(\n  V +[0-9]+s )")),
               "nodeaccept: the accepted point was re-armed and became the incumbent (V)");
+      }
+    else if (which == "gapclosed")
+      {
+        check(num(result(out, "root_calls")) + num(result(out, "node_calls")) >= 1,
+              "gapclosed: the heuristic was called");
+        check(std::isfinite(num(result(out, "obj"))),
+              "gapclosed: an incumbent (" + result(out, "obj") + ")");
+        check(result(out, "closed_calls") == "0",
+              "gapclosed: no hook call once the gap is closed ("
+              + result(out, "closed_calls") + " of "
+              + result(out, "root_calls") + " root and "
+              + result(out, "node_calls") + " node calls)");
       }
     else if (which == "bogus")
       {

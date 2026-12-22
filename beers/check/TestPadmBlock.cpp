@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "beers/lp_data/Highs.h"
+#include "beers/bnb/MipHeuristicHook.h"
 #include "beers/data/model_ops.h"
 #include "beers/data/instance_loader.h"
 #include "beers/lp_iface/BeersObjectLp.h"
@@ -740,6 +741,76 @@ static void partialMinimumRule(const std::string& stem) {
         "partial minimum: a changed 2nd point fired the rule");
 }
 
+// The closed-gap stop (Parameters::gap_closed, heuristicGapClosed): a run
+// in improvement mode starts no improvement round once its own point, or
+// the external incumbent, is optimal within the solver's gap tolerances
+// against the dual bound, and reports its point.  Controls: the same run
+// with the gap open makes an improvement round, so the stop is what ends
+// the run.  F is the run's first point (objective_cut off ends there).
+static void closedGapStop(const std::string& stem) {
+  using beers::padm_heuristic::PadmHeuristic;
+  using beers::padm_heuristic::PadmReformulation;
+  using beers::padm_heuristic::StatusCode;
+  beers::util::InstanceLoader loader(stem + ".mps.gz", stem + ".aux");
+  const beers::util::InstanceData data = loader.get_instance_data();
+  const double rel = 1e-4, abs_gap = 1e-6;
+  struct Run {
+    StatusCode status;
+    double best;
+    int rounds;
+  };
+  // lb < -1e30: no gap test; ext: the external incumbent (inf: none)
+  const auto run = [&](bool cut, double lb, double ext) {
+    PadmReformulation p(data);
+    p.configure_models(1, false);
+    p.build_models();
+    PadmHeuristic h(p);
+    beers::padm_heuristic::Parameters params;
+    params.time_limit(60.0).max_iteration(200).objective_cut(cut);
+    if (lb > -1e30)
+      params.gap_closed([lb, rel, abs_gap](double obj) {
+        MipGapTolerances gap;
+        gap.rel_gap = rel;
+        gap.abs_gap = abs_gap;
+        gap.feastol = 1e-6;
+        return heuristicGapClosed(obj, lb, gap);
+      });
+    if (ext < 1e30) h.set_external_incumbent(ext);
+    h.solve(params);
+    return Run{h.status_code(), h.best_upper_bound(),
+               int(h.improvement_rounds())};
+  };
+  const double inf = std::numeric_limits<double>::infinity();
+  const Run first = run(false, -inf, inf);
+  check(first.status == StatusCode::FEASIBLE_POINT_FOUND && first.best < 1e30,
+        "closed gap: no first point to test the stop on");
+  const double f = first.best;
+  const double open_lb = f - 10.0 * std::max(1.0, std::fabs(f));
+  // control: the gap open, the run makes an improvement round
+  const Run open = run(true, open_lb, inf);
+  check(open.rounds >= 1,
+        "closed gap: the control made no improvement round");
+  // the run's own point at the bound: no improvement round, the point kept
+  const Run closed = run(true, f, inf);
+  check(closed.rounds == 0,
+        "closed gap: " + std::to_string(closed.rounds) +
+            " improvement round(s) at a point on the dual bound");
+  check(closed.status == StatusCode::FEASIBLE_POINT_FOUND &&
+            closed.best == f,
+        "closed gap: the run did not report its point " + std::to_string(f) +
+            " (got " + std::to_string(closed.best) + ")");
+  // just outside the relative gap: the rounds run
+  const double outside = f - 2.0 * rel * std::max(1.0, std::fabs(f));
+  check(run(true, outside, inf).rounds >= 1,
+        "closed gap: stopped outside the gap tolerance");
+  // the external incumbent on the bound closes the gap for the run's point
+  const Run ext = run(true, open_lb, open_lb);
+  check(ext.rounds == 0 && ext.status == StatusCode::FEASIBLE_POINT_FOUND &&
+            ext.best == f,
+        "closed gap: an external incumbent on the dual bound did not stop "
+        "the improvement rounds (" + std::to_string(ext.rounds) + " rounds)");
+}
+
 // The time limit of a MIP block is per solve on the MIP solver's own
 // clock, which starts at zero in every solve: the block's solver object
 // must hold the bare limit, not the limit plus the run clock its earlier
@@ -921,6 +992,7 @@ int main(int argc, char** argv) {
     }
     integerBlock();
     partialMinimumRule(argv[1]);
+    closedGapStop(argv[1]);
     mipTimeLimit();
     mipClampInsideLp();
     mipStartCompletion();

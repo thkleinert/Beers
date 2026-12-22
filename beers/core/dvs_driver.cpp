@@ -63,8 +63,7 @@ namespace beers
         // DVS applies the same rule on its own copy of the two constants --
         // it must not reach into the model -- so they come from the one
         // place that reads them.
-        P.stop_gap = options_.opt_gap_tol();
-        P.stop_abs_gap = options_.abs_gap_tol();
+        P.stop_tol = facts_.gap;
       }
 
       // DVS stops once its best point reaches the round's dual bound (to
@@ -248,8 +247,8 @@ namespace beers
           return;
         // Universal early exit: the source (or the tree's incumbent) is
         // already within the solver's gap of the root bound.
-        if (round.at_bound(double(src->obj), options_)
-            || round.at_bound(double(data_out->mip_primal_bound), options_))
+        if (round.at_bound(double(src->obj), facts_.gap)
+            || round.at_bound(double(data_out->mip_primal_bound), facts_.gap))
           {
             if (::beers::core::root_primal_log())
               std::fprintf(stderr, "%s src=%s src_obj=%.10g "
@@ -435,7 +434,7 @@ namespace beers
         // ACCEPTS (proves_optimal puts it through try_candidate -- a point
         // merely reporting a good objective may still be rejected), is
         // within the solver's gap of the root bound.
-        if (r.points.at_bound(double(data_out->mip_primal_bound), options_)
+        if (r.points.at_bound(double(data_out->mip_primal_bound), facts_.gap)
             || r.proves_optimal())
           {
             if (::beers::core::root_primal_log())

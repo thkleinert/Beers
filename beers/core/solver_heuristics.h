@@ -117,6 +117,9 @@ namespace beers
         // the engines it runs itself (CLNS, the stock heuristics).
         void noteSolveWork(double solve_work) override;
         void noteRootEnd() override;
+        // The tree's optimality tolerances of the coming call
+        // (HeuristicFacts::gap).
+        void noteGapTolerances(const MipGapTolerances& tolerances) override;
         bool hasLedger() const override { return true; }
         bool runsEngines() const override { return run_engines; }
         MipHeuristicGrant admitHeuristic(MipHeuristicEngine engine,
