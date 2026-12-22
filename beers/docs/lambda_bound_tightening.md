@@ -462,15 +462,15 @@ pairs, and the work.
 Why the satisfied pairs wait for a violated raise: where the cutoff raises
 no violated pair's dual, it is too loose for the others to matter.  On the
 xuLarge and bmilplib instances the cutoff raises at most one violated
-pair's dual, and with every pair's dual and a stall count that any raise
-restarts the pass took 10 to 14 root LPs and left the trees about the
-same.  On
-nexp-150-20-8-5_0_100 it raised 5858 satisfied pairs' duals over 25 root
-LPs; a part of them makes every node dearer: with 1228 of them the open
-nodes store 228 domain changes each instead of 9, and the clean-up LP
-takes 63 iterations per solve instead of 6.  On OR30x250-0.50_7.dat-0
-(mip-lp) the satisfied pairs' duals close the root: 57 violated and 91 satisfied raised bounds give a root bound of
-51382 at the incumbent 51386, the violated ones alone 49005.
+pair's dual.  Without the wait, and with a stall count that any raise
+restarts, the pass takes 10 to 14 root LPs there and leaves the trees
+about the same.  On nexp-150-20-8-5_0_100 the same pass raises 5858
+satisfied pairs' duals over 25 root LPs, and a part of them makes every
+node dearer: with 1228 of them the open nodes store 228 domain changes
+each instead of 9, and the clean-up LP takes 63 iterations per solve
+instead of 6.  On OR30x250-0.50_7.dat-0 (mip-lp) the satisfied pairs'
+duals close the root: 57 violated and 91 satisfied raised bounds give a
+root bound of 51382 at the incumbent 51386, the violated ones alone 49005.
 
 The factor three comes from the per-LP traces of the instances on which
 the pass raises bounds (`-r mip-lp` and `-r lp-lp`, seed 0, 134 runs): the
