@@ -290,15 +290,20 @@ beers_instance_test(beers_weish11.dat-50_miplp_incumbent_check_probe
 # at node 21 861 resolves 2 of the 66 open pairs, by the check's probe
 # pass, so the tree is kept at the pause that checks it.  An
 # Optimal claim must match 558.691176471, the -r mip-lp optimum; the node
-# limit ends the run after the first checks (about 11 s in a release
-# build).
+# limit ends the run after the first checks (about 22 s in a release
+# build).  The scenario depends on the tree, so on the seed and on any
+# change that moves the tree: within the 100 000 nodes, seeds 0, 1, 2, 3,
+# 5, 6, 8, 9 and 10 reach it (first such check between nodes 17 017 and
+# 54 000), seeds 4, 7 and 11 do not, and 4 and 7 do not within 200 000
+# nodes either.  When the case fails at "an incumbent check at a pause
+# kept the tree after it", try the other seeds before suspecting the check.
 beers_test_executable(beers-test-async-tree-incumbent-pause
   TestAsyncTreeIncumbentPause.cpp)
 beers_test(NAME beers_interdiction45-3_miplp_j4_incumbent_check
   LABELS beers_instance
   COMMAND beers-test-async-tree-incumbent-pause check
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interdiction45-3"
-    3 40000 558.691176471
+    3 100000 558.691176471
   # -r mip-lp is internal (BEERS_ALLOW_MIP_LP, solver_options.md).
   ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" PROCESSORS 4)
 # The incumbent trigger on a mip-lp run that solves
