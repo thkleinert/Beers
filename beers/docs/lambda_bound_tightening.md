@@ -455,13 +455,18 @@ end of its candidates.  Where no bound rises and one LP is long, the pass
 ends with its first LP, which the work deadline stops at three root LPs:
 eil33-2_0_100, irp_0_100 and nursesched-medium-hint03_0_100 (mip-lp) and
 nw04-0.100000 (both relaxations).  On opm2-z10-s4_0_100 the root LP is
-long, so the pass reaches the end of its 3086 candidates within 2.4 root
-LPs (lp-lp; 1834 LPs, 1252 skipped at a known point, none raised).  On
-nexp-150-20-8-5_0_100 (lp-lp) it raises 1228 bounds over 6587 LPs, 25
-root LPs of work; there the tree's nodes cost more after the raise (the
-open nodes store 228 instead of 9 domain changes each, and the clean-up
-LP takes 63 instead of 6 iterations per solve), which does not change
-the outcome: both runs end at the time limit with the same bounds.
+long, so the pass reaches the end of its candidates within one to 1.3
+root LPs and raises none (lp-lp: 141075 candidates, 1822 LPs, the rest
+skipped at a known point; mip-lp: 3087 candidates, 1806 LPs).  On the
+xuLarge instances under lp-lp the pass raises a few dozen bounds at 10 to
+14 root LPs of work, a quarter to a third of the solve's time on the
+solved ones, with about the same trees.  On
+nexp-150-20-8-5_0_100 (lp-lp) it raises 5858 bounds over 6587 LPs, 25
+root LPs of work; the tree's nodes cost about the same as without the
+pass (12.0 instead of 10.6 domain changes per open node, 8.1 instead of
+6.6 clean-up LP iterations per solve).  A partial set of these bounds
+costs more: with 1228 of them the open nodes store 228 domain changes
+each and the clean-up LP takes 63 iterations per solve.
 
 Why the minimum: the root probe also raises dual lower bounds, through the
 dual proofs of its refuted probe LPs (`applyProbeProofFBBT`).  A proof is
