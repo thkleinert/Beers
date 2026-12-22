@@ -185,7 +185,7 @@ At `-j 2` and above, the first root solve of a model up to 50 million nonzeros i
 
 ### 3.2 Root LP evaluation
 
-Before the evaluation, once per solve, the main MIP raises the lower bound of each continuous dual column of a pair to its minimum over the root LP with the cutoff row, when an incumbent exists at that point (from the first-LP heuristics, or from an earlier round before a restart) and the root LP lies below the cutoff (`bilevel_root_dual_bounds`; [lambda_bound_tightening.md](lambda_bound_tightening.md#lower-bounds-under-the-cutoff-at-the-root)); the evaluation propagates the raised bounds.
+Before the evaluation, once per solve, the main MIP raises the lower bounds of continuous pair duals to their minima over the root LP with the cutoff row (the duals of the pairs the root point violates first, the others only after a raise there), when an incumbent exists at that point (from the first-LP heuristics, or from an earlier round before a restart) and the root LP lies below the cutoff without closing the gap (`bilevel_root_dual_bounds`; [lambda_bound_tightening.md](lambda_bound_tightening.md#lower-bounds-under-the-cutoff-at-the-root)); the evaluation propagates the raised bounds.
 
 Propagate and solve in a loop, recording reduced costs; tightens pair members by reduced cost against the cutoff, and runs the root probe once a cutoff exists.
 

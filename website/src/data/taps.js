@@ -56,7 +56,7 @@ export const taps = {
   },
   bilevel_root_dual_bounds: {
     group: "Propagation",
-    what: "Once per solve, at the first root with an incumbent, raises each pair dual's lower bound to its minimum over the root LP with the cutoff.",
+    what: "Once per solve, at the first root with an incumbent, raises pair duals' lower bounds to their minima over the root LP with the cutoff: violated pairs first, the others after a raise there.",
   },
   bilevel_reduced_cost_tightening: {
     group: "Propagation",
