@@ -7,23 +7,28 @@
 // (BranchAndBoundData::rootPairDualLowerBounds), on models whose minima
 // are known by hand.  The base model:
 //
-//   min y  s.t.  lambda + y >= 4,  x, lambda, y in [0, 10],  x lambda = 0
+//   min y - 0.001 x  s.t.  lambda + y >= 4,  x, lambda, y in [0, 10],
+//   x lambda = 0
 //
-// The root LP optimum has y = 0 and lambda in [4, 10].  Under the cutoff
-// y <= 1 the minimum of lambda is 3: its lower bound becomes 3 less the
-// feasibility tolerance, below every root value (the minimum, not the root
-// point).  Variants add a second pair whose dual is
-//   - free and in no row: its minimum is unbounded, the column is skipped
-//     and the pass goes on;
-//   - nu with nu + y >= 4 and lower bound 3 (its minimum): no raise;
-//   - nu in [0, 10] and in no row: the root point has it at its lower
-//     bound, so it is no candidate, unless the domain has moved past the
-//     root point;
+// The root LP optimum has x = 10, y = 0 and lambda in [4, 10]: it violates
+// the pair.  Under the cutoff y - 0.001 x <= 0.99 the minimum of lambda is
+// 3 (at x = 10, y = 1): its lower bound becomes 3 less the feasibility
+// tolerance, below every root value (the minimum, not the root point).
+// Variants add a second pair (x2, nu) with x2 priced like x and the
+// cutoff 0.98, so that lambda's minimum stays 3.  Its dual nu is
+//   - free with nu - z >= 1, z free: its minimum is unbounded, the column
+//     is skipped and the pass goes on;
+//   - nu with nu + y >= 4 and cost 0.001 (cutoff 0.983): at the root
+//     nu = 4.  With lower bound 3 (its minimum) no raise; with lower bound
+//     4 (or within the feasibility margins below) the root point has it at
+//     its lower bound, so it is no candidate; with lower bound 4.5 the
+//     domain has moved past the root point, which then excludes nothing;
 //   - nu with nu + y = 1: at the root nu = 1, under the cutoff its
 //     minimum is 0 = its lower bound, attained where lambda is minimal
 //     (y = 1), so lambda's LP makes nu's LP unnecessary.
 // The proof row itself is checked on two hand LPs (proofRows).
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -39,15 +44,16 @@ namespace {
 
 using beers_test::check;
 
-enum class Second { kNone, kFree, kIdle, kAtMinimum, kAtLowerInMinimum };
+enum class Second { kNone, kFree, kAtMinimum, kAtLowerInMinimum };
 
-// Columns x, lambda, y, then x2, nu for a second pair.
-HighsLp pairModel(Second second) {
+// Columns x, lambda, y, then x2, nu for a second pair (and z for the free
+// dual's row).  x_cost prices x, x2_cost x2.
+HighsLp pairModel(Second second, double x_cost, double x2_cost) {
   HighsLp lp;
   if (second == Second::kNone) {
     lp.num_col_ = 3;
     lp.num_row_ = 1;
-    lp.col_cost_ = {0, 0, 1};
+    lp.col_cost_ = {x_cost, 0, 1};
     lp.col_lower_ = {0, 0, 0};
     lp.col_upper_ = {10, 10, 10};
     lp.row_lower_ = {4};
@@ -57,24 +63,28 @@ HighsLp pairModel(Second second) {
     lp.a_matrix_.value_ = {1, 1};
   } else {
     lp.num_col_ = 5;
-    lp.col_cost_ = {0, 0, 1, 0, 0};
+    lp.col_cost_ = {x_cost, 0, 1, x2_cost, 0};
     lp.col_lower_ = {0, 0, 0, 0, 0};
     lp.col_upper_ = {10, 10, 10, 10, 10};
-    if (second == Second::kFree || second == Second::kIdle) {
-      // nu (column 1, so its LP comes first) in no row, free or in
-      // [0, 10]; lambda is column 4.
-      lp.num_row_ = 1;
-      if (second == Second::kFree) {
-        lp.col_lower_[1] = -kHighsInf;
-        lp.col_upper_[1] = kHighsInf;
-      }
-      lp.row_lower_ = {4};
-      lp.row_upper_ = {kHighsInf};
-      lp.a_matrix_.start_ = {0, 0, 0, 1, 1, 2};
-      lp.a_matrix_.index_ = {0, 0};
-      lp.a_matrix_.value_ = {1, 1};
+    if (second == Second::kFree) {
+      // lambda + y >= 4 (lambda column 4), nu - z >= 1 with nu (column 1,
+      // so its LP comes first) and z (column 5) free.
+      lp.num_col_ = 6;
+      lp.col_cost_.push_back(0);
+      lp.col_lower_.push_back(-kHighsInf);
+      lp.col_upper_.push_back(kHighsInf);
+      lp.col_lower_[1] = -kHighsInf;
+      lp.col_upper_[1] = kHighsInf;
+      lp.num_row_ = 2;
+      lp.row_lower_ = {4, 1};
+      lp.row_upper_ = {kHighsInf, kHighsInf};
+      lp.a_matrix_.start_ = {0, 0, 1, 2, 2, 3, 4};
+      lp.a_matrix_.index_ = {1, 0, 0, 1};
+      lp.a_matrix_.value_ = {1, 1, 1, -1};
     } else if (second == Second::kAtMinimum) {
-      // nu + y >= 4 with nu (column 1) first, lambda column 4.
+      // nu + y >= 4 with nu (column 1) first, lambda column 4; nu costs
+      // 0.001, so the root LP has nu = 4.
+      lp.col_cost_[1] = 0.001;
       lp.num_row_ = 2;
       lp.row_lower_ = {4, 4};
       lp.row_upper_ = {kHighsInf, kHighsInf};
@@ -100,7 +110,13 @@ HighsLp pairModel(Second second) {
 
 struct Setup {
   Second second = Second::kNone;
-  double cutoff = 1.0;
+  // The cutoff; NaN: 0.99 with one pair, 0.98 with two, 0.983 with nu's
+  // cost (lambda's minimum 3 in each).
+  double cutoff = std::nan("");
+  double x_cost = -0.001;
+  double x2_cost = -0.001;
+  // The tree's optimality limit; a root LP above it closes the gap.
+  double optimality_limit = kHighsInf;
   bool option = true;
   bool submip = false;
   // The work that ends a run of LPs without a raise is three times this.
@@ -118,7 +134,7 @@ struct Outcome {
 };
 
 Outcome run(HighsProfiling& profiling, const Setup& setup) {
-  const HighsLp lp = pairModel(setup.second);
+  const HighsLp lp = pairModel(setup.second, setup.x_cost, setup.x2_cost);
   BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
@@ -141,13 +157,17 @@ Outcome run(HighsProfiling& profiling, const Setup& setup) {
   data.getLp().resolveLp();
   r.root = data.getLp().getSolution().col_value;
   data.root_lp_.firstlp_ticks_ = setup.root_lp_work;
-  data.upper_limit = setup.cutoff;
+  data.upper_limit = !std::isnan(setup.cutoff) ? setup.cutoff
+                     : setup.second == Second::kNone       ? 0.99
+                     : setup.second == Second::kAtMinimum  ? 0.983
+                                                           : 0.98;
+  data.optimality_limit = setup.optimality_limit;
   solver.submip = setup.submip;
   if (setup.fix_col >= 0) {
     VariableDomain& dom = data.getDomain();
-    dom.changeBound({setup.fix_lower, setup.fix_col, HighsBoundType::kLower},
-                    VariableDomain::Reason::unspecified());
     dom.changeBound({setup.fix_upper, setup.fix_col, HighsBoundType::kUpper},
+                    VariableDomain::Reason::unspecified());
+    dom.changeBound({setup.fix_lower, setup.fix_col, HighsBoundType::kLower},
                     VariableDomain::Reason::unspecified());
   }
   r.raised = data.rootPairDualLowerBounds();
@@ -157,11 +177,17 @@ Outcome run(HighsProfiling& profiling, const Setup& setup) {
 }
 
 bool near3(double v) { return v <= 3.0 && v >= 3.0 - 1e-5; }
+// Raised to about 3 (3.001 or 3.0015 where nu's bound limits y).
+bool raised3(double v) { return v >= 3.0 - 1e-5 && v <= 3.002; }
 
 void report(const char* name, const Outcome& o) {
-  std::printf("%s: %d raised, %d candidates, %d LPs, %d skipped\n", name,
+  std::printf("%s: %d raised, %d candidates, %d LPs, %d skipped; lower", name,
               int(o.raised), int(o.stats.candidates), int(o.stats.solves),
               int(o.stats.skipped));
+  for (double v : o.lower) std::printf(" %.9g", v);
+  std::printf("; root");
+  for (double v : o.root) std::printf(" %.9g", v);
+  std::printf("\n");
 }
 
 }  // namespace
@@ -295,7 +321,7 @@ int main() {
     report("free dual", o);
     check(o.stats.candidates == 2 && o.stats.solves == 2,
           "both duals get an LP");
-    check(o.raised == 1 && o.lower.size() == 5 &&
+    check(o.raised == 1 && o.lower.size() == 6 &&
               o.lower[1] == -kHighsInf && near3(o.lower[4]),
           "the unbounded minimum is skipped, lambda's is raised after it");
   }
@@ -359,29 +385,81 @@ int main() {
           "lambda's minimum has nu at its lower bound: no LP for nu");
   }
   {
-    // nu in [0, 10] and in no row: the root point has it at 0, its lower
-    // bound, so it is no candidate.
+    // nu's domain moved to [4, 10] after the root LP, which has nu = 4: the
+    // root point has nu at its lower bound.  lambda's minimum is 3.001 then
+    // (nu >= 4 leaves y <= 0.999 under the cutoff).
     Setup s;
-    s.second = Second::kIdle;
-    const Outcome o = run(profiling, s);
-    report("root point at the lower bound", o);
-    check(o.root.size() == 5 && o.root[1] == 0.0, "the root LP puts nu at 0");
-    check(o.stats.candidates == 1 && o.raised == 1 && near3(o.lower[4]),
-          "the root point excludes nu; lambda is raised");
-  }
-  {
-    // y >= 0.5 after the root LP (y = 0 there): the root point lies outside
-    // the domain and excludes nothing.
-    Setup s;
-    s.second = Second::kIdle;
-    s.fix_col = 2;
-    s.fix_lower = 0.5;
+    s.second = Second::kAtMinimum;
+    s.fix_col = 1;
+    s.fix_lower = 4.0;
     s.fix_upper = 10.0;
     const Outcome o = run(profiling, s);
-    report("root point outside the domain", o);
-    check(o.stats.candidates == 2 && o.raised == 1 && o.lower[1] == 0.0 &&
-              near3(o.lower[4]),
+    report("root point at the lower bound", o);
+    check(o.root.size() == 5 && o.root[1] == 4.0, "the root LP puts nu at 4");
+    check(o.stats.candidates == 1 && o.raised == 1 && raised3(o.lower[4]),
+          "the root point excludes nu; lambda is raised");
+    // 4 - 6e-6: the root point is 6e-6 above the bound, within the
+    // feasibility margins of the bound and of an accepted proof (4e-6
+    // each), so no raise is left either.
+    s.fix_lower = 4.0 - 6e-6;
+    const Outcome m = run(profiling, s);
+    report("root point within the margins", m);
+    check(m.stats.candidates == 1 && m.raised == 1 && raised3(m.lower[4]),
+          "a root point within the two margins of the bound excludes nu");
+    // [4.5, 10]: the root point lies outside the domain and excludes
+    // nothing; nu's minimum is its bound.
+    s.fix_lower = 4.5;
+    const Outcome out = run(profiling, s);
+    report("root point outside the domain", out);
+    check(out.stats.candidates == 2 && out.raised == 1 &&
+              out.lower[1] == 4.5 && raised3(out.lower[4]),
           "a root point outside the domain is not used to exclude nu");
+  }
+  {
+    // x costs 0.001: the root LP has x = 0, so it satisfies the pair, and
+    // a raise of lambda (its minimum is 3.01 under the cutoff) would not
+    // cut the root point off.  No violated pair's dual rises before it.
+    Setup s;
+    s.x_cost = 0.001;
+    const Outcome o = run(profiling, s);
+    report("pair satisfied at the root", o);
+    check(o.root.size() == 3 && o.root[0] == 0.0 && o.root[1] >= 4.0 - 1e-9,
+          "the root LP puts x at 0 and lambda at 4 or above");
+    check(o.stats.candidates == 1 && o.stats.violated == 0 &&
+              o.stats.solves == 0 && o.raised == 0 && o.lower[1] == 0.0,
+          "without a raise at a violated pair a satisfied pair's dual gets "
+          "no LP");
+  }
+  {
+    // nu (column 1) pairs with x at 0 (x costs 0.001): satisfied; lambda
+    // (column 4) pairs with x2 at 10: violated.  lambda's LP comes first
+    // although its column is later, and its raise lets nu's LP run.  Both
+    // minima are 4 - 0.989 / 0.999 = 3.01001 (y + 0.001 (4 - y) - 0.01 <=
+    // 0.983 under the cutoff).
+    Setup s;
+    s.second = Second::kAtMinimum;
+    s.x_cost = 0.001;
+    const Outcome o = run(profiling, s);
+    report("satisfied after violated", o);
+    check(o.root.size() == 5 && o.root[0] == 0.0 && o.root[3] == 10.0,
+          "the root LP puts x at 0 and x2 at 10");
+    check(o.stats.candidates == 2 && o.stats.violated == 1 &&
+              o.stats.solves == 2 && o.raised == 2 &&
+              o.stats.raised_violated == 1,
+          "the violated pair's dual rises first, then the satisfied one's");
+    check(o.lower.size() == 5 && o.lower[1] > 3.01 && o.lower[1] <= 3.0101 &&
+              o.lower[4] > 3.01 && o.lower[4] <= 3.0101,
+          "both duals get their minimum 3.01001");
+  }
+  {
+    // The root LP's objective -0.01 is above the optimality limit: the
+    // root closes the gap.
+    Setup s;
+    s.optimality_limit = -0.015;
+    const Outcome o = run(profiling, s);
+    report("gap closed at the root", o);
+    check(o.raised == 0 && o.stats.candidates == 0 && o.lower[1] == 0.0,
+          "a root LP that closes the gap runs no pass");
   }
   proofRows();
   return beers_test::failures ? 1 : 0;
