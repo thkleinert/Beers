@@ -280,14 +280,14 @@ beers_instance_test(beers_weish11.dat-50_miplp_incumbent_check_probe
   --solver-arg=--seed --solver-arg=7
   --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent check at node [0-9]+: (?-s:.*), [1-9][0-9]* of [0-9]+ open pairs resolved, [1-9][0-9]* of them by the probe pass under the cutoff(?-s:.*) no restart$.*^.pair-restart. incumbent trigger at node [0-9]+: (?-s:.*), no check: [0-9]+ of [0-9]+ columns tightened since the unchanged rebuild$")
 # The same check at a pause of the asynchronous tree (four threads), on
-# interdiction45-3 at seed 0 (TestAsyncTreeIncumbentPause.cpp): the three
+# interdiction45-3 at seed 3 (TestAsyncTreeIncumbentPause.cpp): the three
 # other scheduler threads are held by the test, so worker 0 processes
 # every node of the four-worker tree, and the run does not depend on
 # thread timing (the test also turns the root probe's parallel pass off;
 # with 45 column pairs, under the 64 the pass needs, this
 # model runs the serial pass either way).  A general rebuild comes back
 # unchanged, and the incumbent
-# at node 23 074 resolves 2 of the 63 open pairs, by the check's probe
+# at node 21 861 resolves 2 of the 66 open pairs, by the check's probe
 # pass, so the tree is kept at the pause that checks it.  An
 # Optimal claim must match 558.691176471, the -r mip-lp optimum; the node
 # limit ends the run after the first checks (about 11 s in a release
@@ -298,7 +298,7 @@ beers_test(NAME beers_interdiction45-3_miplp_j4_incumbent_check
   LABELS beers_instance
   COMMAND beers-test-async-tree-incumbent-pause check
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interdiction45-3"
-    0 40000 558.691176471
+    3 40000 558.691176471
   # -r mip-lp is internal (BEERS_ALLOW_MIP_LP, solver_options.md).
   ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" PROCESSORS 4)
 # The incumbent trigger on a mip-lp run that solves
