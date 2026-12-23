@@ -911,13 +911,14 @@ bool BranchAndBound::solutionFeasible(const HighsLp* lp,
                                       double& row_violation,
                                       double& integrality_violation,
                                       double& complementarity_violation,
-                                      HighsCDouble& obj) const {
+                                      HighsCDouble& obj,
+                                      const double tolerance) const {
   bound_violation = 0;
   row_violation = 0;
   integrality_violation = 0;
   complementarity_violation = 0;
   const double mip_feasibility_tolerance =
-      options_mip_->mip_feasibility_tolerance;
+      tolerance >= 0.0 ? tolerance : options_mip_->mip_feasibility_tolerance;
 
   obj = lp->offset_;
 

@@ -1362,6 +1362,29 @@ void BranchAndBoundData::runSetup() {
                  "\n");
 }
 
+// True when `solution`, a feasible point of the original model with objective
+// `objective`, improves the incumbent by no more than the feasibility
+// tolerances can account for and is not feasible at a tight tolerance.  Pair
+// models only; a plain MIP keeps the acceptance of HiGHS.
+bool BranchAndBoundData::toleranceSizedGain(const HighsSolution& solution,
+                                            const double objective) const {
+  if (upper_bound == kHighsInf ||
+      !mipsolver.orig_model_->bilevel_.hasComplementarityPairs())
+    return false;
+  const double gain =
+      upper_bound - (static_cast<HighsInt>(mipsolver.orig_model_->sense_) *
+                         objective -
+                     mipsolver.model_->offset_);
+  if (gain <= 0.0 ||
+      gain > 10 * feastol * std::max(1.0, std::fabs(upper_bound)))
+    return false;
+  double bound, row, integrality, complementarity;
+  HighsCDouble obj;
+  return !mipsolver.solutionFeasible(
+      mipsolver.orig_model_, solution.col_value, &solution.row_value, bound,
+      row, integrality, complementarity, obj, 1e-3 * feastol);
+}
+
 double BranchAndBoundData::transformNewIntegerFeasibleSolution(
     const std::vector<double>& sol, const bool possibly_store_as_new_incumbent,
     bool* rejected) {
@@ -1399,12 +1422,19 @@ try_again:
       complementarity_violation_, mipsolver_quad_objective_value);
   double mipsolver_objective_value = double(mipsolver_quad_objective_value);
   if (!feasible && allow_try_again && rejected) *rejected = true;
-  if (!feasible && allow_try_again) {
+  // The cutoff lies only a tolerance below the incumbent, so a point that
+  // uses the feasibility tolerances can pass it at no real improvement.  Such
+  // a gain counts only if the repaired point keeps it.
+  if (allow_try_again &&
+      (!feasible ||
+       (!sol.empty() &&
+        toleranceSizedGain(solution, mipsolver_objective_value)))) {
     if (runCertificationRepair(solution, repair_tick_cap, repair_trace,
                                sizeof(repair_trace))) {
       allow_try_again = false;
       goto try_again;
     }
+    if (feasible) return upper_bound;
   }
 
   const double transformed_solobj =

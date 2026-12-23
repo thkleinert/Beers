@@ -272,6 +272,8 @@ made, on the instances named.
 - A MIP start that presolve maps to another point is reported with one
   consistent solution and objective, and a conflict proof with an unbounded
   term is dropped (#705).
+- An incumbent is no longer replaced by a point that is better only by the
+  feasibility tolerance, which could move a proven optimum by about 1e-6.
 - LP answers and incumbents with a NaN or infinite value are refused instead
   of used (#667).
 - Heuristic objectives include the leader's objective constant (#711).
