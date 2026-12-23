@@ -33,8 +33,7 @@ solver change ready. Changes to shared MIP, presolve, LP or annotation paths
 also need the upstream unit tests (`unit_tests_all`); a plain LP or MIP solve
 need not keep its behavior or speed. Most registered end-to-end cases
 use `lp-lp`; a smaller set runs the leader-integrality-preserving `mip-lp`
-path, which is internal: set `BEERS_ALLOW_MIP_LP=1` to run
-`-r mip-lp` (refused otherwise). For changes to model construction,
+path (`-r mip-lp`). For changes to model construction,
 relaxation or integrality, validate both modes against the pre-change build
 or independent known optima, and check column types/model state explicitly
 where objective-only tests would miss a defect. For PADM changes, include

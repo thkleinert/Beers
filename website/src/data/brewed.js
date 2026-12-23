@@ -75,7 +75,7 @@ export const phases = [
     steps: [
       {
         name: "Evaluate a node",
-        gist: "Propagate the pair rules, solve the node LP warm from the parent, then probe violated pairs: a refuted λ<sub>i</sub> ≤ 0 pins the primal side. A point that satisfies every pair becomes the incumbent. In the internal <code>-r mip-lp</code> mode, which keeps integer columns, a costed integer column outside every pair first moves to its cheaper bound where the rows allow.",
+        gist: "Propagate the pair rules, solve the node LP warm from the parent, then probe violated pairs: a refuted λ<sub>i</sub> ≤ 0 pins the primal side. A point that satisfies every pair becomes the incumbent. Under <code>-r mip-lp</code>, which keeps integer columns, a costed integer column outside every pair first moves to its cheaper bound where the rows allow.",
       },
       {
         name: "Branch",
@@ -83,7 +83,7 @@ export const phases = [
       },
       {
         name: "Restart or go parallel",
-        gist: "A pure-pair model restarts once the incumbent has improved by a quarter of the gap the tree started with (at most twice, serial tree only). On pair models with integer columns (the internal <code>-r mip-lp</code> mode, or exact strong-duality rows), the same trigger can restart the tree, after an unchanged rebuild only when the incumbent's cutoff settles enough pairs. From two threads up, the search hands over to asynchronous workers once enough nodes are open; there a pure-pair model restarts only through the stock huge-tree restart.",
+        gist: "A pure-pair model restarts once the incumbent has improved by a quarter of the gap the tree started with (at most twice, serial tree only). On pair models with integer columns (<code>-r mip-lp</code>, or exact strong-duality rows), the same trigger can restart the tree, after an unchanged rebuild only when the incumbent's cutoff settles enough pairs. From two threads up, the search hands over to asynchronous workers once enough nodes are open; there a pure-pair model restarts only through the stock huge-tree restart.",
       },
     ],
     docs: [doc("Solver flow, section 4", "solver_flow.md", "#4-tree-search"), doc("Pair branching", "branching_policies.md"), doc("Parallel tree", "parallel_tree_search.md")],
