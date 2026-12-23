@@ -139,6 +139,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The dual vertex search's walk from the root LP point stops after 0.03
+  instead of 0.1 effort-s without a new best when its last one came early
+  (`HeuristicOptions::DvsWalk::dry_min`, also the seeded walk's window).
 - No heuristic starts, and none continues past its next check point, once
   the incumbent is optimal within `mip_rel_gap` / `mip_abs_gap` against the
   global dual bound, by the tree's own termination test (integral objectives

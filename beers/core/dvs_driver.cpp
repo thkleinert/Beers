@@ -275,7 +275,7 @@ namespace beers
           ? injector_.assemble_kkt_solution(src->xy, src->duals) : src->full;
         DualVertexSearch::Params P;
         P.time_cap = options_.limits.dvs_cap;
-        P.dry_secs = options_.dvs.seeded_dry;
+        P.dry_secs = options_.dvs.dry_min;
         dvs_call(cands, data_out, round, P, z, double(src->obj), tag, row,
                  src->tag);
       }
@@ -299,14 +299,14 @@ namespace beers
         P.dstart_ipm = ipm;
         P.dry_secs = options_.dvs.dry;
         // The lane's dry window is relative: the time the walk took to its
-        // last new best, floored at dvs.rootlp_dry_min and capped at
+        // last new best, floored at dvs.dry_min and capped at
         // dvs.dry.  Measured on easy.txt: 71 lane calls spent 16.8 of
         // 23.1 effort seconds in the dry tail after their last improvement;
         // the general* wins improve last at ~0.01.
         if (rootlp)
           {
             P.dry_rel = 1.0;
-            P.dry_min = options_.dvs.rootlp_dry_min;
+            P.dry_min = options_.dvs.dry_min;
           }
         const char* tag = rootlp
           ? (lifted ? "[dvs-rootlp-lift]" : "[dvs-rootlp]")
