@@ -56,8 +56,9 @@ cmake --build build -j
 ./build/bin/beers -i path/to/instance -t 300
 ```
 
-An instance is an `.mps.gz` model plus an `.aux` file (the MibS/BOBILib convention, which names
-the follower's rows, columns and objective); pass the path **without** the extension. Numbers
+An instance is an `.mps` or `.mps.gz` model plus an `.aux` file (the MibS/BOBILib convention,
+which names the follower's rows, columns and objective); pass the path **without** the
+extension. When both model files exist, the `.mps` file is read. Numbers
 in these files, and in the model and solution files the solver writes, use a decimal point,
 whatever locale a program that links `libbeers` sets (on Windows the files the solver writes
 follow the program's C locale). A number that is not one (`1,5`, `1.5abc`, `NaN`, `1e+`) is an

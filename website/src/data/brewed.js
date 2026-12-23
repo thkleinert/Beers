@@ -63,7 +63,7 @@ export const phases = [
       },
       {
         name: "Tighten the root",
-        gist: "Once a cutoff exists, a probe fixes pair sides the cutoff refutes. Rounds of complementarity intersection cuts follow until the bound stops moving; with the exact strong-duality rows the generic MIP cuts join them. Once an incumbent exists, complementarity RINS pins the pairs that the incumbent and the root LP point, taken before the cuts, decide the same way and searches the rest.",
+        gist: "Once an incumbent exists, the duals of the pairs get lower bounds that the root LP and the cutoff prove: their minima over the root LP. Once a cutoff exists, a probe fixes pair sides the cutoff refutes. Rounds of complementarity intersection cuts follow until the bound stops moving; with the exact strong-duality rows the generic MIP cuts join them. Once an incumbent exists, complementarity RINS pins the pairs that the incumbent and the root LP point, taken before the cuts, decide the same way and searches the rest.",
       },
     ],
     docs: [doc("Solver flow, section 3", "solver_flow.md", "#3-root-node"), doc("Beers LP", "beers_lp.md"), doc("Heuristics", "heuristics.md"), doc("Intersection cuts", "intersection_cuts.md")],
