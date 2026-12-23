@@ -53,7 +53,10 @@ exception to the acceptance rule below is also the owner's decision.
 - [ ] Set [`beers/VERSION`](beers/VERSION) to `X.Y.0`.
 - [ ] Read the `Unreleased` section of [`CHANGELOG.md`](CHANGELOG.md)
       against `git log --first-parent` since the previous tag (it lists
-      merged and squash-merged pull requests alike). Add
+      merged and squash-merged pull requests alike). If the previous
+      release tag is not an ancestor of `develop` (as after a history
+      rewrite), compare against `main` instead:
+      `git log --first-parent origin/main..origin/develop`. Add
       missing user-facing entries, drop duplicates, keep each line short.
       Leave the heading as `Unreleased` for now.
 - [ ] Commit (`release: prepare X.Y.0`), push the branch, and open a draft
