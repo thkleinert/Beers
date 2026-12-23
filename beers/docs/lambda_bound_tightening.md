@@ -536,6 +536,12 @@ before the minima changes the later separation rounds.  The minima take
 Seeds 1-3 on interKP-300-100-5-2 give 3495.1 to 3497.3 with the minima
 and 3399 to 3402 without.
 
+On a mip-lp seed panel (seeds 0-3, switch on against off)
+interKP-200-100-4-1, interKP-300-100-3-2, interKP-300-100-5-2 and
+OR30x250-0.50_7.dat-0 solve on every seed with the minima and time out without; the
+interKP instances take 0.65x the time.  Under lp-lp xuLarge takes 1.04x
+the time and bmilplib 1.03x; the other trees stay about the same.
+
 ## Slater "exists" bounds: valid, but they slow the search
 
 The interdiction-type exists-bounds (Slater) are valid -- gen-10-4 converges

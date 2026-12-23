@@ -41,7 +41,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 ## Pipeline
 
 ```
-  .mps.gz + .aux
+  .mps(.gz) + .aux
         │
         ▼
   instance_loader ──► InstanceData        data/instance_loader.h
@@ -316,7 +316,8 @@ cmake --build build -j
 ```
 
 The instance path is given **without** file extension; the solver reads
-`<path>.mps.gz` and `<path>.aux`. A number in either file that is not one
+`<path>.mps` (or `<path>.mps.gz` when there is no `.mps` file) and
+`<path>.aux`. A number in either file that is not one
 (`1,5`, `1.5abc`, `NaN`) is an error naming the line, the section and the
 text; the run exits with code 1. One reader reads the MPS file, in free
 format or in the fixed column layout; a name contains no space, and a name

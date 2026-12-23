@@ -1461,6 +1461,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   measured: paid on every template, the protection gains nothing on the
   espresso set's 46 unprotected templates or on ten seeds of the two
   instances it cited; `measured_negatives.md` holds the numbers (#698).
+- The docs match the code before the release: the `bilevel_root_dual_bounds`
+  verdict states no numbers (they are in `lambda_bound_tightening.md`), the
+  website's root step names the root dual bounds, the `-o` example is a
+  HiGHS option, `-i` accepts a plain `.mps` model, RELEASING.md's changelog
+  check lists squash merges, and an option change also updates the READMEs
+  and the website (#714).
 
 ### Removed
 
