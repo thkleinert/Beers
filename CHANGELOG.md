@@ -17,6 +17,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- `-r mip-lp` is a user choice next to the default `-r lp-lp` and is listed
+  in `--help`; any other `-r` value is a usage error. The environment
+  variable `BEERS_ALLOW_MIP_LP` and `KktReformulation::mip_lp_allowed` are
+  gone: `BEERS_ALLOW_MIP_LP`, like any `BEERS_*` name that is not a
+  setting, now stops the run, so scripts that set it must drop it.
 - `bilevel_root_dual_bounds` (default on, off in the `literature` preset):
   once per solve, when an incumbent exists before the root LP evaluation
   and the root LP does not close the gap, continuous dual columns of
