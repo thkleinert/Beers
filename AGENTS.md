@@ -82,6 +82,9 @@ Any flag, environment knob, bitmask bit or default change updates
 options that exist, each with its verdict and reason; a removed option
 leaves it, and the measurement behind a removal belongs in
 [measured_negatives.md](beers/docs/measured_negatives.md), the evidence record.
+The same pull request also updates the README files (`README.md`,
+`beers/README.md`) and the website data (`website/src/data`, such as
+`taps.js` and `site.js`) wherever they name the changed option or flag.
 
 ## Validation and benchmarks
 

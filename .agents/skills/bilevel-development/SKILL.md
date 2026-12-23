@@ -65,6 +65,10 @@ Use current code and docs for instrument names, not old memory recipes.
   lists only the options that exist. Retain measured negative evidence,
   including the measurement behind a removed option, in
   [measured_negatives.md](../../../beers/docs/measured_negatives.md).
+- An option or flag change also updates the README files
+  ([README.md](../../../README.md), [beers/README.md](../../../beers/README.md))
+  and the website data (`website/src/data`, such as `taps.js` and
+  `site.js`) in the same pull request.
 
 ## Performance work
 
