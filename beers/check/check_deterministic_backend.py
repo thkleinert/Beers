@@ -20,8 +20,6 @@ root = pathlib.Path(instances)
 # change a one-thread run. Work budgets remain available at every thread count.
 def execute(instance, mode, threads, active_budget=False, sequential_lanes=False):
     env = dict(os.environ, BEERS_DETERMINISTIC='1')
-    if mode == 'mip-lp':
-        env['BEERS_ALLOW_MIP_LP'] = '1'  # internal relaxation (solver_options.md)
     if sequential_lanes:
         env['BEERS_TEST_PADM_LANES_SEQUENTIAL'] = '1'
     if active_budget:
@@ -112,8 +110,6 @@ print('Parallel requests retain work budgets without claiming determinism')
 # sequential lanes at -j 2.
 def answer(instance, mode, threads, active_budget=False, sequential_lanes=False):
     env = dict(os.environ, BEERS_DETERMINISTIC='1')
-    if mode == 'mip-lp':
-        env['BEERS_ALLOW_MIP_LP'] = '1'  # internal relaxation (solver_options.md)
     if sequential_lanes:
         env['BEERS_TEST_PADM_LANES_SEQUENTIAL'] = '1'
     if active_budget:

@@ -25,9 +25,6 @@ Usage:
   check_kkt_bounds.py --kkt-solver <path> --instance <path>
                       [--time-limit <secs>]
                       [--relaxation <lp-lp|mip-lp>]
-
-mip-lp is internal: the caller sets BEERS_ALLOW_MIP_LP=1 (the ctest
-ENVIRONMENT property), else the solver refuses it.
 """
 
 import argparse

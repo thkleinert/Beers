@@ -59,8 +59,6 @@ ROW = re.compile(
 def solve(instance, relaxation, time_limit, extra_env=None, extra_args=(),
           threads=1):
     env = dict(os.environ, BEERS_DETERMINISTIC="1")
-    if relaxation == "mip-lp":
-        env["BEERS_ALLOW_MIP_LP"] = "1"  # internal relaxation (solver_options.md)
     env.update(extra_env or {})
     run = subprocess.run([solver, "-i", os.path.join(instances, instance),
                           "-r", relaxation, "-t", str(time_limit), "-j", str(threads),

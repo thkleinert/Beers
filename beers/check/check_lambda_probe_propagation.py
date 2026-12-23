@@ -35,8 +35,6 @@ solver, root = sys.argv[1:3]
 # (diagnostic knobs) reaches a run.
 base_env = environ_without(("BEERS_", "HIGHS_"))
 base_env["BEERS_LAMBDA_PROBE_STATS"] = "1"
-# The T1-6-2 case runs the internal mip-lp relaxation (solver_options.md).
-base_env["BEERS_ALLOW_MIP_LP"] = "1"
 
 ARMS = {
     "on": {},

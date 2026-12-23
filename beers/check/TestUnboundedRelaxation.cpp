@@ -130,7 +130,7 @@ void cliCase(const std::string& stem, const std::string& extra, Expect expect,
   const std::string what = "CLI, " + stem + (extra.empty() ? "" : " " + extra) +
                            (mip_lp ? " (mip-lp)" : "");
   const std::string out = beers_test::run_capture(
-      std::string(mip_lp ? "BEERS_ALLOW_MIP_LP=1 " : "") + "\"" + g_beers +
+      std::string("\"") + g_beers +
       "\" -i \"" + g_dir + "/" + stem + "\" -r " +
       (mip_lp ? "mip-lp" : "lp-lp") + " -j 1 -t 60 " + extra +
       " 2>&1; echo \"EXIT=$?\"");
@@ -237,9 +237,7 @@ int main(int argc, char** argv) {
           /*mip_lp=*/true);
   apiCase("synth_unbrel_unbounded", "on", kUnb);
   apiCase("synth_unbrel_unbounded", "off", kUnb, 0.0);
-  setenv("BEERS_ALLOW_MIP_LP", "1", 1);
   apiCase("synth_unbrel_unbounded", "on", kUnb, NAN, /*mip_lp=*/true);
-  unsetenv("BEERS_ALLOW_MIP_LP");
 
   // Finite bilevel optimum -2 behind an unbounded relaxation.  Presolve
   // closes the ray (control); without it the root LP is unbounded before an
@@ -289,9 +287,7 @@ int main(int argc, char** argv) {
   cliCase("synth_unbrel_plainmip", "", kUnb, "unbounded", NAN,
           /*mip_lp=*/true);
   cliCase("synth_unbrel_plainmip", off, kUnb, none, -1.0, /*mip_lp=*/true);
-  setenv("BEERS_ALLOW_MIP_LP", "1", 1);
   apiCase("synth_unbrel_plainmip", "on", kUnb, NAN, /*mip_lp=*/true);
-  unsetenv("BEERS_ALLOW_MIP_LP");
 
   return beers_test::failures == 0 ? 0 : 1;
 }

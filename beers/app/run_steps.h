@@ -126,7 +126,7 @@ void start_run_log();
 // --version print theirs and stop with 0, a malformed value stops with 1.
 StepResult parse_arguments(int argc, char** argv, RunSettings& run);
 
-// The relaxation of -r: lp-lp, or mip-lp where the switch allows it.
+// The relaxation of -r: lp-lp (the default) or mip-lp.
 StepResult resolve_relaxation(RunSettings& run);
 
 // The settings of --preset, in front of the command line's.

@@ -304,8 +304,7 @@ beers_test(NAME beers_interdiction45-3_miplp_j4_incumbent_check
   COMMAND beers-test-async-tree-incumbent-pause check
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interdiction45-3"
     3 100000 558.691176471
-  # -r mip-lp is internal (BEERS_ALLOW_MIP_LP, solver_options.md).
-  ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" PROCESSORS 4)
+  PROCESSORS 4)
 # The incumbent trigger on a mip-lp run that solves
 # (TestInjectedIncumbent.cpp): K5050W12.KNP gets a point of objective
 # 6 471 before the root and the optimum 4 562 at the first tree round,
@@ -392,8 +391,7 @@ beers_test(NAME beers_interKP-400-100-5-5_miplp_j4_incumbent_restart
   COMMAND beers-test-async-tree-incumbent-pause trigger
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interKP-400-100-5-5"
     17 100000 5593
-  # -r mip-lp is internal (BEERS_ALLOW_MIP_LP, solver_options.md).
-  ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" PROCESSORS 4)
+  PROCESSORS 4)
 
 # The automatic branching-point rule (branching_policies.md, section 7)
 # decides once, on the root LP before the root separation loop; it needs a
@@ -685,7 +683,7 @@ beers_instance_test(beers_bmilplib_410_8_miplp_j4_probe_side_threads
   --forbid  "shared state touched on a side thread"
   --solver-arg=--serial-tree
   NODE_LIMIT 1000
-  ENVIRONMENT "BEERS_ALLOW_MIP_LP=1;BEERS_DETERMINISTIC=0;BEERS_PROBE_TRACE=1")
+  ENVIRONMENT "BEERS_DETERMINISTIC=0;BEERS_PROBE_TRACE=1")
 # The lp-lp arm's guard on a hand-built model (TestParallelProbeSideWorkers.cpp,
 # RootProbe run directly at four threads, seeds 0 to 39): every third of
 # its 96 pairs is refutable by the probe LP only, so every side worker's
@@ -848,7 +846,7 @@ beers_test(NAME beers_async_tree_unstarted_worker
   LABELS beers_instance
   COMMAND beers-test-async-tree-unstarted-worker
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100" mip-lp 1536
-  ENVIRONMENT "BEERS_ALLOW_MIP_LP=1" TIMEOUT 420 PROCESSORS 2)
+  TIMEOUT 420 PROCESSORS 2)
 
 # Original-space check consistency: solutionFeasible and
 # verifyComplementarityInOriginalSpace judge a trento1-type row (b = 1e10,
@@ -881,6 +879,6 @@ if(DEBUG_MEMORY STREQUAL "Thread")
   beers_test(NAME beers_tsan_smoke
     COMMAND ${Python3_EXECUTABLE} "${BEERS_TSAN_SCRIPT}" run
       "$<TARGET_FILE:beers>" "${BEERS_INSTANCE_ROOT}"
-    ENVIRONMENT "BEERS_ALLOW_MIP_LP=1;TSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tsan.supp:halt_on_error=1:exitcode=66:history_size=7"
+    ENVIRONMENT "TSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tsan.supp:halt_on_error=1:exitcode=66:history_size=7"
     TIMEOUT 600 PROCESSORS 4)
 endif()

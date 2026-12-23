@@ -30,8 +30,6 @@ from beers_check_lib import environ_without
 
 mode, solver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 ENV = environ_without("BEERS_")
-# The mixed model runs the internal mip-lp relaxation (solver_options.md).
-ENV["BEERS_ALLOW_MIP_LP"] = "1"
 MIPLP_TREE_HEUR_OFF = ("bilevel_greedy=off", "bilevel_padm_root=off",
                       "bilevel_padm_node=off", "bilevel_dvs_seeded=off",
                       "bilevel_dvs_root_lp=off", "bilevel_dvs_no_point=off")

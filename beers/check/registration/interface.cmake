@@ -90,20 +90,18 @@ foreach(_arm mip-lp mip-lp-literature lp-lp lp-lp-literature)
       --keep "${CMAKE_CURRENT_BINARY_DIR}/random_bilevel_${_arm_name}")
 endforeach()
 
-# The relaxation gate (KktReformulation::mip_lp_allowed): -r mip-lp
-# without BEERS_ALLOW_MIP_LP is a usage error before the instance load;
-# with it the run solves (the matched control); an unknown -r value is
-# an error; an explicit -r lp-lp (the evaluation harness passes it)
-# still runs.
-beers_test(NAME beers_relaxation_gate
+# The relaxation flag: without -r the run uses lp-lp; -r lp-lp and
+# -r mip-lp both solve with no environment variable; any other -r value is a
+# usage error before the instance load.
+beers_test(NAME beers_relaxation_mode
   COMMAND ${Python3_EXECUTABLE}
-    "${CMAKE_CURRENT_SOURCE_DIR}/check_relaxation_gate.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/check_relaxation_mode.py"
     "$<TARGET_FILE:beers>"
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100")
-# The same gate at the C++ entry point: the KktReformulation constructor.
-beers_test_executable(beers-test-relaxation-gate TestRelaxationGate.cpp)
-beers_test(NAME beers_unit_relaxation_gate
-  COMMAND beers-test-relaxation-gate
+# The same modes at the C++ entry point: the KktReformulation constructor.
+beers_test_executable(beers-test-relaxation-mode TestRelaxationMode.cpp)
+beers_test(NAME beers_unit_relaxation_mode
+  COMMAND beers-test-relaxation-mode
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100")
 
 # The table of the BEERS_* environment variables and the validation of the

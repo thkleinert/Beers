@@ -72,8 +72,6 @@ LEDGER = re.compile(r"ledger (?:at the end of the root: .*; )?at the end: "
 
 def run(instance, mode, nodes):
     env = dict(os.environ, BEERS_DETERMINISTIC="1")
-    if mode == "mip-lp":
-        env["BEERS_ALLOW_MIP_LP"] = "1"  # internal relaxation (solver_options.md)
     args = [solver, "-i", os.path.join(instances, instance), "-r", mode,
             "-t", "120", "-j", "1", "-V", "-o", f"mip_max_nodes={nodes}"]
     out = subprocess.run(args, env=env, text=True, stdout=subprocess.PIPE,
@@ -189,7 +187,6 @@ assert any(split_seen), "no case had a PADM run that found a point without one"
 # worker 1's (a node it takes goes without an LP only if it is pruned on
 # entry, which would have to happen to every node it took in that tree).
 env = environ_without("BEERS_")
-env["BEERS_ALLOW_MIP_LP"] = "1"
 off = ("bilevel_sd_exact_row=off", "bilevel_greedy=off",
        "bilevel_padm_root=off", "bilevel_padm_node=off",
        "bilevel_dvs_seeded=off", "bilevel_dvs_root_lp=off",

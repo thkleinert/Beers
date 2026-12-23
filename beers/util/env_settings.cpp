@@ -93,7 +93,6 @@ namespace util {
 
     // name, kind, default, min, max, min_open[, kPerSolve].  Name order.
     const std::vector<EnvSetting> kSettings = {
-      {"BEERS_ALLOW_MIP_LP", K::kSwitch, "off", 0, 0, false},
       {"BEERS_BNB_PLOT", K::kSwitch, "off", 0, 0, false},
       {"BEERS_BNB_TRACE", K::kSwitch, "off", 0, 0, false},
       {"BEERS_BRANCH_LEVERAGE_FRAC", K::kNumber, "0.3", 0, 1, false,

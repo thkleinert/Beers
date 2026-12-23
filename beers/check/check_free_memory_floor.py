@@ -52,7 +52,6 @@ FLOOR = re.compile(r"Available memory [0-9]+ MB is below the floor of "
 
 with tempfile.TemporaryDirectory() as tmp:
     env = environ_without("BEERS_")
-    env["BEERS_ALLOW_MIP_LP"] = "1"
     env["LD_PRELOAD"] = ":".join(
         p for p in (env.get("LD_PRELOAD", ""), helper) if p)
     report_path = os.path.join(tmp, "report")

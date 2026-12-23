@@ -806,7 +806,6 @@ def run_beers(beers, path, arm_args, time_limit, extra):
     """Run one solve; return (status, primal bound or None, exit code)."""
     cmd = [beers, '-i', path, '-t', str(time_limit), '-j', '1'] + arm_args + extra
     env = dict(os.environ)
-    env['BEERS_ALLOW_MIP_LP'] = '1'
     try:
         p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            env=env, timeout=time_limit + 60,

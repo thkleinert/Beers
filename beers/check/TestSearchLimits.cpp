@@ -131,7 +131,7 @@ void cliCase(const std::string& option, const std::string& value) {
   const std::string what = std::string("CLI, ") +
                            (g_mip_lp ? "mip-lp, " : "") + option + "=" + value;
   const std::string out = beers_test::run_capture(
-      std::string(g_mip_lp ? "BEERS_ALLOW_MIP_LP=1 " : "") + "\"" + g_beers +
+      std::string("\"") + g_beers +
       "\" -i \"" + g_instance + "\" -r " + (g_mip_lp ? "mip-lp" : "lp-lp") +
       " -j 1 -t 120 -o " + option + "=" + value + heuristics_off_args() +
       " 2>&1; echo \"EXIT=$?\"");
@@ -160,7 +160,6 @@ int main(int argc, char** argv) {
   g_optimum = std::strtod(argv[3], nullptr);
   g_target = argv[4];
   g_mip_lp = argc == 6;
-  if (g_mip_lp) setenv("BEERS_ALLOW_MIP_LP", "1", 1);
   if (!g_mip_lp) {
     apiCase("mip_max_nodes", std::to_string(kNodeCap));
     apiCase("mip_max_improving_sols", "1");

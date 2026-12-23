@@ -638,8 +638,6 @@ int childKkt(const std::string& mask, const std::string& path,
     g_handicaps = (unsigned)std::stoul(mask);
     beers_test::set_option(options, "bilevel_node_relaxation", "test-handicapped");
   }
-  // mip-lp is internal: KktReformulation refuses it without the switch.
-  if (mode == "mip-lp") setenv("BEERS_ALLOW_MIP_LP", "1", 1);
   Problem problem(beers::util::FileHandling::get_mps_filename(path),
                   beers::util::FileHandling::get_aux_filename(path),
                   mode == "mip-lp" ? beers::core::RelaxationMode::MIP_LP
