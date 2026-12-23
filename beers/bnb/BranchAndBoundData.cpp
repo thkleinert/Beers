@@ -1362,22 +1362,21 @@ void BranchAndBoundData::runSetup() {
                  "\n");
 }
 
-// True when `solution`, a feasible point of the original model with objective
-// `objective`, improves the incumbent by no more than the feasibility
-// tolerances can account for and is not feasible at a tight tolerance.  Pair
-// models only; a plain MIP keeps the acceptance of HiGHS.
+// True when `solution`, a feasible point of the original model, improves the
+// objective `ub` of an incumbent by no more than the feasibility tolerances
+// can account for and is not feasible at a tight tolerance.  `solobj` (the
+// point's objective) and `ub` are in the solving space; the gain is measured
+// relative to the original objective, as in mipNewUpperLimit.  Pair models
+// only; a plain MIP keeps the acceptance of HiGHS.
 bool BranchAndBoundData::toleranceSizedGain(const HighsSolution& solution,
-                                            const double objective) const {
-  if (upper_bound == kHighsInf ||
+                                            const double solobj,
+                                            const double ub) const {
+  if (ub == kHighsInf ||
       !mipsolver.orig_model_->bilevel_.hasComplementarityPairs())
     return false;
-  const double gain =
-      upper_bound - (static_cast<HighsInt>(mipsolver.orig_model_->sense_) *
-                         objective -
-                     mipsolver.model_->offset_);
-  if (gain <= 0.0 ||
-      gain > 10 * feastol * std::max(1.0, std::fabs(upper_bound)))
-    return false;
+  const double gain = ub - solobj;
+  const double scale = std::max(1.0, std::fabs(ub + mipsolver.model_->offset_));
+  if (gain <= 0.0 || gain > 10 * feastol * scale) return false;
   double bound, row, integrality, complementarity;
   HighsCDouble obj;
   return !mipsolver.solutionFeasible(
@@ -1421,26 +1420,34 @@ try_again:
       bound_violation_, row_violation_, integrality_violation_,
       complementarity_violation_, mipsolver_quad_objective_value);
   double mipsolver_objective_value = double(mipsolver_quad_objective_value);
+  const double transformed_solobj =
+      static_cast<double>(static_cast<HighsInt>(mipsolver.orig_model_->sense_) *
+                              mipsolver_quad_objective_value -
+                          mipsolver.model_->offset_);
   if (!feasible && allow_try_again && rejected) *rejected = true;
   // The cutoff lies only a tolerance below the incumbent, so a point that
   // uses the feasibility tolerances can pass it at no real improvement.  Such
-  // a gain counts only if the repaired point keeps it.
+  // a gain counts only if the repaired point keeps it.  Without a repaired
+  // point it is dropped, and reported as rejected: the point does not show
+  // that its node holds nothing better.
   if (allow_try_again &&
       (!feasible ||
        (!sol.empty() &&
-        toleranceSizedGain(solution, mipsolver_objective_value)))) {
+        toleranceSizedGain(solution, transformed_solobj, upper_bound)))) {
     if (runCertificationRepair(solution, repair_tick_cap, repair_trace,
                                sizeof(repair_trace))) {
       allow_try_again = false;
       goto try_again;
     }
-    if (feasible) return upper_bound;
+    if (feasible) {
+      if (repair_trace[0])
+        beers::util::log_printf(
+            "%s tolerance-sized gain dropped, objective=%.17g\n", repair_trace,
+            transformed_solobj);
+      if (rejected) *rejected = true;
+      return upper_bound;
+    }
   }
-
-  const double transformed_solobj =
-      static_cast<double>(static_cast<HighsInt>(mipsolver.orig_model_->sense_) *
-                              mipsolver_quad_objective_value -
-                          mipsolver.model_->offset_);
   if (repair_trace[0])
     beers::util::log_printf("%s certified=%d objective=%.17g\n", repair_trace, int(feasible),
            transformed_solobj);

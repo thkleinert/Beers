@@ -180,6 +180,14 @@ std::pair<bool, double> TreeWorker::transformNewIntegerFeasibleSolution(
           mipsolver_quad_objective_value -
       mipsolver_.model_->offset_);
 
+  // The serial acceptance takes a tolerance-sized gain only as its repair LP
+  // confirms it, which a worker cannot run: for this worker the point counts
+  // as rejected.  It is buffered all the same, and its leaf is re-solved at a
+  // tight tolerance.
+  if (feasible && mipdata_.toleranceSizedGain(solution, transformed_solobj,
+                                              upper_bound))
+    feasible = false;
+
   return std::make_pair(feasible, transformed_solobj);
 }
 
