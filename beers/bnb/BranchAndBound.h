@@ -209,12 +209,14 @@ class BranchAndBound {
   presolve::PostsolveStack getPostsolveStack() const;
 
   void callbackGetCutPool() const;
+  // Judges a point of `lp` at `tolerance` (negative: the option
+  // mip_feasibility_tolerance).
   bool solutionFeasible(const HighsLp* lp, const std::vector<double>& col_value,
                         const std::vector<double>* pass_row_value,
                         double& bound_violation, double& row_violation,
                         double& integrality_violation,
-                        double& complementarity_violation,
-                        HighsCDouble& obj) const;
+                        double& complementarity_violation, HighsCDouble& obj,
+                        double tolerance = -1.0) const;
 
   void initialiseTerminator(HighsInt num_instance_ = 0,
                             HighsInt my_instance_ = kNoThreadInstance,
