@@ -880,10 +880,13 @@ the `-V` line ends in `int_fixed=<n>`).
 | root LP (`DVS (root LP)`), lifted (`DVS (lifted LP)`) | `bilevel_dvs_root_lp` | in the pass where the completion is off, before PADM; skipped after a root LP of more than 4 caps of effort | 1 |
 | no point (`DVS (no point)`, `DVS (lift, no pt)`) | `bilevel_dvs_no_point` | once per solve: early in the pass when the root-LP lane left no point because its cold start failed or the root LP was too expensive, else at the end of the root when no point exists; with start presolve and a dual-start interior-point solve | 30 |
 
-The walk parameters are `HeuristicOptions::DvsWalk`: the dry window 0.3 of
-the root-LP and no-point walks, relative on the root-LP lane (min(0.3,
-max(0.1, time of the last new best))), and 0.03 on the seeded walk, checked
-per candidate LP. Every LP of a walk is clamped by a simplex interrupt
+The walk parameters are `HeuristicOptions::DvsWalk`: the dry window `dry` =
+0.3 of the root-LP and no-point walks, relative on the root-LP lane (min(0.3,
+max(0.03, time of the last new best))), and 0.03 on the seeded walk, checked
+per candidate LP; `dry_min` = 0.03 is both the seeded window and the root-LP
+lane's floor (the measurement against a floor of 0.1:
+[measured_negatives.md](measured_negatives.md), "Root heuristics: variants
+not kept"). Every LP of a walk is clamped by a simplex interrupt
 callback; the walk's effort is its work model (simplex ticks at weight
 `kTick` 0.23 plus charges per solve, per iteration row, per FTRAN, per
 presolve and per interior-point iteration, scaled by the model size;

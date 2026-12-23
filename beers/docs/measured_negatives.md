@@ -2147,6 +2147,29 @@ missed the optimum; the dual vertex search with complementarity RINS reached
   first improvement (67 / 79 against 68 / 80, about 30 pinned LPs per move,
   more effort); the seeded dry clock started after the start LPs (no hit,
   +0.3 s).
+- **Dual vertex search: a floor of 0.1 effort-s for the root-LP walk's dry
+  window.** The floor is 0.03, the seeded walk's window. The walk's cost on
+  sub-second instances depends on which optimal vertex the root LP returns,
+  and the higher floor adds a tail after the last improvement that rarely
+  finds anything.
+  - Roots of the 434 curated `lp-lp` instances: the tail between 0.03 and
+    0.1 does not improve the walk's point on 432. On bmilplib_160_4
+    (-167.971 against -168.254) and xuLarge1000-10 (-144.638 against
+    -146.886) the walk ends at a slightly worse point with 0.03; both solve
+    to the same optimum, xuLarge1000-10 with the same 55 nodes.
+  - Same source with only the floor changed, 45 generalized-interdiction
+    instances, seeds 0-2: 0.03 against 0.1 has a total time ratio of 0.986
+    and identical trees on all 135 runs.
+  - 434 instances, `-j 1 -t 300`, 0.03 against 0.1 (the 0.03 build also has
+    the completion's stop at a passed wall deadline and `-r mip-lp` without
+    its environment gate), shifted geometric means at shift 1. `lp-lp`: total
+    time 0.999, generalized interdiction 0.982, every other family at most
+    1.002; 355 of the 356 instances solved by both have identical node and
+    LP iteration counts (the other is bmilplib_160_4). One instance at the
+    time limit does not close: l152lav-0.500000 ends with a gap of 0.0125 %
+    at 300 s, against 0.00999 % at 299.8 s with 0.1. `mip-lp`: all 268
+    solved instances have identical node and LP iteration counts, total time
+    1.001. The `literature` preset has the walk off.
 - **Complementarity RINS variants.** A RENS lane pinning the root LP's
   satisfied sides (40 / 55 against 38 / 55 for +5 s), a re-centred iterated
   RINS without the ladder (21 against 20), no-good reuse, a pseudocost merge

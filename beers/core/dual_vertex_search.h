@@ -75,7 +75,7 @@ namespace beers
         // best early stops early, one still improving late keeps the full
         // window.  0 = the constant dry_secs.
         double dry_rel = 0.0;
-        double dry_min = 0.1;
+        double dry_min = 0.03;
         bool det = false;
         double ticks_per_sec = 2.1e8;
         double wall_cap = 1e300;

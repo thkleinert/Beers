@@ -115,8 +115,8 @@ namespace beers { namespace core {
     struct DvsWalk
     {
       Real dry = Real(0.3);              // root-LP / no-point dry window
-      Real seeded_dry = Real(0.03);      // seeded dry window
-      Real rootlp_dry_min = Real(0.1);   // relative-window floor
+      Real dry_min = Real(0.03);         // seeded dry window, and the floor
+                                         // of the root-LP relative window
       std::int64_t max_nnz = 10000;      // seeded walk size gate
     };
     DvsWalk dvs;
