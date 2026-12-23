@@ -308,7 +308,6 @@ TEST_CASE("verbose-repeated-solves", "[verbosity]") {
 TEST_CASE("coupling-stats-per-solve", "[verbosity]") {
   using beers::core::RelaxationMode;
   const ScopedEnvironment env("BEERS_COUPLING_STATS", "1");
-  const ScopedEnvironment mip_lp("BEERS_ALLOW_MIP_LP", "1");
   const CouplingRun restarting = couplingStats(
       "benchmark-mixed-integer/bmilplib_110_10", RelaxationMode::MIP_LP, 1000);
   const std::string name = "benchmark-interdiction/general20-20-10-20-20-4";

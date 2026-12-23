@@ -327,8 +327,7 @@ add_beers_user_heur(cap     "${BEERS_UH_GEN}" ${_wall_lock}) # per-call cap, sho
 add_beers_user_heur(throw   "${BEERS_UH_GEN}" ${_wall_lock}) # isolation + disable
 add_beers_user_heur(accept  "${BEERS_UH_MIBLP}") # injected point, Src letter
 # the same under -r mip-lp, integer leader
-add_beers_user_heur(accept_miplp "${BEERS_UH_MIBLP}"
-  ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
+add_beers_user_heur(accept_miplp "${BEERS_UH_MIBLP}")
 add_beers_user_heur(reject  "${BEERS_UH_GEN}")   # not follower-optimal -> refused
 add_beers_user_heur(invalid "${BEERS_UH_GEN}")   # sizes / NaN -> kInvalid
 # Default portfolio unchanged: no-op registrations leave the built-in log

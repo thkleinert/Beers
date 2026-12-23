@@ -2,7 +2,7 @@
 
 export const decisions = [
   ["Exact, and checked before it's served", "Each complementarity condition is branched on directly, never linearized with a binary and a guessed big-M constant, so the answer does not depend on a constant you picked. The final point is checked again against the original model; a point that fails is never reported as a solution."],
-  ["Integer variables are relaxed", "Beers solves the continuous linear bilevel problem: integer variables of both levels are treated as continuous. On an instance with integers, the result is the optimum of that continuous problem, not of the integer one, and in general not a bound on it."],
+  ["Follower integers are relaxed; the leader's by default", "Beers solves linear bilevel problems with a continuous follower: the follower's integer variables are treated as continuous. By default (<code>-r lp-lp</code>) the leader's are too, and the result is the optimum of the continuous problem; <code>-r mip-lp</code> keeps the leader's integrality. On an instance with relaxed integers, the result is the optimum of that relaxed problem, not of the integer one, and in general not a bound on it."],
   ["Serial runs repeat exactly", "Heuristic, probe and phase budgets count simplex work instead of seconds, so a one-thread run repeats exactly from its seed, however loaded the machine is. The time limit stays wall clock, and a run with two or more threads is not deterministic."],
   ["Open to extension", "The node relaxation and the primal heuristics can be replaced or extended through the C++ API (<code>bilevel_node_relaxation</code>, <code>Solver::add_heuristic</code>) without changing the solver."],
 ];
@@ -34,6 +34,7 @@ export const flags = [
   ["-t <secs>", "3600", "Time limit of the whole run (option time_limit; -o time_limit=X wins)"],
   ["-b <rule>", "max-product", "Pair branching rule (option bilevel_complementarity_branching_policy); score |s|·|λ|"],
   ["-C <mode>", "root", "Complementarity cuts: none, root, node, both (options bilevel_compl_root_cuts and bilevel_compl_node_cuts)"],
+  ["-r <r>", "lp-lp", "Relaxation: lp-lp relaxes the leader's integer variables, mip-lp keeps their integrality (the follower's are relaxed in both)"],
   ["-j <N>", "1", "Threads (option threads); at 2 or more the root probe, the root LP race and, once enough nodes are open, the tree run in parallel"],
   ["-V", "off", "Verbose log; shorthand for -o bilevel_verbose=on"],
   ["-P <mode>", "improve", "PADM: improve (root and node PADM on) or off (options bilevel_padm_root and bilevel_padm_node)"],

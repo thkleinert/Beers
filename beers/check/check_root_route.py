@@ -33,8 +33,6 @@ REF_TOL = 1e-4
 def run(args, options):
     env = dict(os.environ, OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1",
                BEERS_LP_NODE_LP_REPORT="1")
-    if args.relaxation == "mip-lp":
-        env["BEERS_ALLOW_MIP_LP"] = "1"  # internal relaxation (solver_options.md)
     cmd = [args.solver, "-i", args.instance, "-r", args.relaxation,
            "-t", str(args.time_limit), "-j", "1"]
     for o in options:

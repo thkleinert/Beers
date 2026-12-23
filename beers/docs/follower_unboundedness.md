@@ -13,7 +13,7 @@ are given, the last one wins. The C++ library also enables it by default;
 disables it.
 
 The rule is part of lower-level presolve, enabled by default, and supports
-both `lp-lp` and the internal `mip-lp` (`BEERS_ALLOW_MIP_LP=1`): the follower
+both `lp-lp` and `mip-lp`: the follower
 is continuous in either mode. The option
 `bilevel_follower_unboundedness_time_limit` (shorthand
 `--follower-unboundedness-time-limit SECONDS`) sets its budget, default 1

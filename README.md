@@ -71,9 +71,12 @@ column that COLUMNS does not define, is an error too; [the MPS reading
 notes](beers/docs/lp_groundwork.md) list each case, with the two kinds of spaced names that
 read wrongly without a message. Sample instances are vendored in [`beers/check/instances`](beers/check/instances).
 
-`beers --help` lists the flags — instance, time limit, thread count,
+`beers --help` lists the flags — instance, time limit, thread count, relaxation,
 branching rule, cut mode, PADM on or off, presolve mode, random seed, tree memory limit, the
-follower-unboundedness check and its budget, the verbose log. Each setting flag is a shorthand
+follower-unboundedness check and its budget, the verbose log. The relaxation `-r` is `lp-lp`
+(the default: the tree relaxes the leader's integrality) or `mip-lp` (the leader keeps its
+integrality, and the tree branches on integer leader columns as well as on complementarity
+pairs); the follower's integer variables are relaxed to continuous in both. Each other setting flag is a shorthand
 of a solver option (`-t` of `time_limit`, the limit of the whole run; `-j` of `threads`; `-b` of
 `bilevel_complementarity_branching_policy`; and so on, [`solver_options.md`](beers/docs/solver_options.md)):
 `-t`, `-j`, `-p`, `--seed`, `-b` and the follower budget sit in front of the option list, so an
@@ -98,8 +101,8 @@ given as text takes a decimal point, whatever the program's locale, and is a who
 `1e-6` or `inf`: `12e` or `1.5.2` is refused, and an integer is digits with an optional sign in the
 integer range); [The options object](beers/docs/solver_options.md#the-options-object-c-library)
 shows the calls.
-The solver reads 78 `BEERS_*` environment variables: 65 diagnostics and reports, 10 settings
-(the determinism controls, the gate of the internal `-r mip-lp`, heuristic budgets and a few search
+The solver reads 77 `BEERS_*` environment variables: 65 diagnostics and reports, 9 settings
+(the determinism controls, heuristic budgets and a few search
 numbers) and 3 test hooks; the test programs read 22 more. The verbosity of a run is the option `bilevel_verbose`
 (the executable's `-V`). A `BEERS_*` variable that is not one of them stops the run with an
 error that names it, and so does a value its kind does not accept; a name without the `BEERS_`

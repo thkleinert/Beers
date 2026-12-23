@@ -55,7 +55,7 @@ The high-point relaxation, then the dual block created directly at its derived b
 
 The follower results are facts about the follower LP, so they are collected per dual column first and the dual block is created with them, instead of being built and then overwritten.
 
-1. **High-point relaxation.** Leader and follower primal rows, with the integer variables of both levels relaxed to continuous.
+1. **High-point relaxation.** Leader and follower primal rows, with the follower's integer variables relaxed to continuous, and the leader's too under `-r lp-lp` (the default); `-r mip-lp` keeps the leader's integrality.
 2. **Dual facts.** Sign constraints, then the zero pins from the follower presolve, then closed-form λ bounds (`bilevel_derived_dual_bounds`), then dominated bounds, which must come after the sources that can pin its witness to zero.
 3. **Dual block.** Dual columns at those bounds, plus the stationarity rows.
 4. **Free duals published.** The duals of follower equality rows belong to no pair; they are handed to the MIP presolve, which can bound them.

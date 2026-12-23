@@ -29,8 +29,6 @@ from beers_check_lib import environ_without, solving_report_values
 
 solver, root = sys.argv[1], Path(sys.argv[2])
 ENV = environ_without("BEERS_")
-# The mixed model runs the internal mip-lp relaxation (solver_options.md).
-ENV["BEERS_ALLOW_MIP_LP"] = "1"
 REPORT = ("Status", "Primal bound", "Dual bound", "Nodes", "LP iterations")
 
 

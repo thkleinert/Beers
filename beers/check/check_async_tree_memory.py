@@ -29,8 +29,6 @@ from beers_check_lib import environ_without
 
 solver, root = sys.argv[1], Path(sys.argv[2])
 ENV = environ_without("BEERS_")
-# The model runs the internal mip-lp relaxation (solver_options.md).
-ENV["BEERS_ALLOW_MIP_LP"] = "1"
 INSTANCE = root / "benchmark-interdiction/OR10x500-0.50_6.dat-0"
 OPEN = re.compile(r"^  Open nodes +([0-9]+) \(([0-9]+) stored changes.*; "
                   r"([0-9.]+) MB, peak ([0-9.]+) MB\)$", re.M)

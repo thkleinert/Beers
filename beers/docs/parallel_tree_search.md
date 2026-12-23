@@ -269,7 +269,7 @@ nw04-0.100000, opm2-z10-s4_0_100, opm2-z7-s2_0_100), l152lav-0.500000 solved
 in 228 s; a 40-instance sample at 60 s found it on 6 (eilB101_0_100 solved,
 the others at the limit) and no other tree or root restart.  Enabling it in
 the asynchronous tree measured mixed (measured_negatives.md), so it stays
-off there.  Under the internal `-r mip-lp` (pairs and integer columns) the
+off there.  Under `-r mip-lp` (pairs and integer columns) the
 stock vote is what the serial tree solves with; an asynchronous tree
 without it (`--parallel-tree`, 60 s) loses those solves: K5050W12.KNP 0.69 s at `-j 1` and unsolved at
 `-j 2` / `-j 4`; OR30x100-0.75_4.dat-0 3.6 s and unsolved;
@@ -398,11 +398,6 @@ ctest `beers_node_relaxation_seam_restart_parallel` runs the same instance
 at two threads through the node-relaxation seam with every handicap of the
 test-only relaxation (node_relaxation.md, section 8).
 
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and
-> experimental: it runs only with `BEERS_ALLOW_MIP_LP=1`
-> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)).
-> To repeat a run of it recorded in this file, set it.
-
 **Pairs with integer columns take the asynchronous tree, not the serial
 one.**  A model with complementarity pairs AND integer columns (in
 practice `-r mip-lp`) gets the asynchronous tree at `-j >= 2` like every
@@ -459,11 +454,11 @@ lanes, the asynchronous tree and its restarts:
 C=<bobilib>/collection/interdiction
 build-tsan/bin/beers-test-node-relaxation-seam child kkt default \
   $C/multidimensional-knapsack-interdiction/imkp/hp1.dat-100 mip-lp 4
-BEERS_ALLOW_MIP_LP=1 build-tsan/bin/beers -r mip-lp -j 4 --parallel-tree \
+build-tsan/bin/beers -r mip-lp -j 4 --parallel-tree \
   -i $C/generalized-interdiction/generalized/general20-20-20-20-20-8
 build-tsan/bin/beers -r lp-lp -j 4 --parallel-tree \
   -i $C/knapsack-interdiction/cclw/interdiction40-2
-BEERS_ALLOW_MIP_LP=1 build-tsan/bin/beers -r mip-lp -j 4 --parallel-tree \
+build-tsan/bin/beers -r mip-lp -j 4 --parallel-tree \
   -i $C/knapsack-interdiction/inter-kp/K5050W12.KNP     # restarts the async tree
 ```
 

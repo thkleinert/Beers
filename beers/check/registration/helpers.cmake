@@ -191,8 +191,7 @@ endfunction()
 # (which a run that ends Optimal must have), the solver's status and exit
 # code, and the --require / --forbid patterns of the arguments.  The
 # relaxation is lp-lp unless the arguments name another (--relaxation
-# mip-lp); a mip-lp run gets BEERS_ALLOW_MIP_LP=1, the switch of the internal
-# relaxation (solver_options.md), after its other ENVIRONMENT entries.  The test
+# mip-lp).  The test
 # declares the solver's thread count (--threads N) as PROCESSORS.
 #
 # NODE_LIMIT <n> among the arguments stands for the node limit
@@ -231,20 +230,6 @@ function(beers_instance_test NAME INSTANCE TIME_LIMIT)
   endif()
   cmake_parse_arguments(_bit "${_BEERS_TEST_FLAGS}" "${_BEERS_TEST_VALUES}"
     "${_BEERS_TEST_LISTS}" ${_props})
-  set(_relaxation lp-lp)
-  set(_take_next FALSE)
-  foreach(_arg IN LISTS _args)
-    if(_take_next)
-      set(_relaxation "${_arg}")
-      set(_take_next FALSE)
-    elseif(_arg STREQUAL "--relaxation")
-      set(_take_next TRUE)
-    endif()
-  endforeach()
-  if(_relaxation STREQUAL "mip-lp"
-     AND NOT "BEERS_ALLOW_MIP_LP=1" IN_LIST _bit_ENVIRONMENT)
-    list(APPEND _bit_ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
-  endif()
   set(_bit_THREADS_FROM_COMMAND TRUE)
   _beers_property_args(_props _bit)
   beers_test(NAME "${NAME}"

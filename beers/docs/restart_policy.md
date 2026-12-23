@@ -402,11 +402,6 @@ kept)".
 
 # Notes on the MIP-layer code
 
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) is internal and
-> experimental: it runs only with `BEERS_ALLOW_MIP_LP=1`
-> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)).
-> To repeat a run recorded in this file, set it.
-
 ## Restart dose-response on pure pair models
 
 `BranchAndBoundData::restartAllowed` (`BranchAndBoundDataRestart.cpp`)

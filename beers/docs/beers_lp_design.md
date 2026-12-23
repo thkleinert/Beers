@@ -23,11 +23,6 @@ reaches the engine). A solve that a route declines comes back unanswered
 a solve that the engine declines inside the object's own solve
 (`BeersSimplex`); no other solver re-solves either.
 
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: it
-> runs only with `BEERS_ALLOW_MIP_LP=1`
-> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)); to repeat
-> a run of it recorded in this file, set it.
-
 ## 1. Result contract
 
 A solve returns one of:

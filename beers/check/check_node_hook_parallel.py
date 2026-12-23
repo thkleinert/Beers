@@ -60,7 +60,7 @@ from beers_check_lib import assert_padm_node_freq, environ_without
 
 mode, solver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 ENV = environ_without("BEERS_")
-ENV.update(BEERS_PADM_DEBUG="1", BEERS_ALLOW_MIP_LP="1")
+ENV.update(BEERS_PADM_DEBUG="1")
 INSTANCE = {"async": ("benchmark-pure-integer/mod010-0.500000", "lp-lp"),
             "barrier": ("synthetic/synth_barrier_mkp", "mip-lp")}
 CAP = 16  # beers::bnb::UserSolutionState::kMaxDeferredNodeQueries

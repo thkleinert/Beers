@@ -240,7 +240,6 @@ int main(int argc, char** argv) {
   }
   if (beers_test::failures) return 1;
 
-  setenv("BEERS_ALLOW_MIP_LP", "1", 1);
   beers::core::KktReformulation problem(
       beers::util::FileHandling::get_mps_filename(instance),
       beers::util::FileHandling::get_aux_filename(instance),

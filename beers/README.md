@@ -6,7 +6,7 @@ complementarity. This directory holds what Beers added and the HiGHS files Beers
 the solver object with its options and model type in `lp_data/`, presolve and the postsolve
 stack in `presolve/`, and the MIP solver in `bnb/`.
 
-This directory is Beers, the LP-LP bilevel solver. Its bodies compile into `libbeers`
+This directory is Beers, the bilevel solver. Its bodies compile into `libbeers`
 together with the HiGHS code in `../third_party/highs/` (so a change here can break the build
 of every program that links the library, upstream's unit tests included), and the driver is
 `beers/app/RunBeers.cpp`, whose `main` runs the steps of `beers/app/run_steps.h`. The complementarity machinery it depends on lives in Beers' own MIP
@@ -71,7 +71,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 
 | Module | What it owns |
 |---|---|
-| `kkt_reformulation.h` | The public problem type `KktReformulation`: the constructor from the instance files and the relaxation mode, the relaxation gate, and the instance. It holds its `KktModel` by pointer. |
+| `kkt_reformulation.h` | The public problem type `KktReformulation`: the constructor from the instance files and the relaxation mode (`LP_LP` or `MIP_LP`), the refusal of any other mode, and the instance. It holds its `KktModel` by pointer. |
 | **`kkt_model.h`** | The centre of the solver (`KktModel`, internal, not installed). Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Highs::run()`. Start here. |
 | `solver.h` | Thin driver (`Solver::solve`, taking the registered options `BeersOptions` with their settings history): sequences the phases, resolves the run's settings once, owns phase timing, and calls `KktModel::run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
 | `status_codes.hpp` | Exit statuses. |
@@ -406,8 +406,8 @@ and `ctest -L beers_timing` select by them.
   *boxes* are admissible; leader *rows* are not.
 - **Configuration is solver options, plus environment variables for diagnostics.** Every
   feature switch is a solver option (`-o bilevel_*=...`, 55 of them), and so is the verbosity
-  of a run (`bilevel_verbose`, `-V`); the solver reads 78 `BEERS_*` environment variables:
-  10 settings (among them the determinism controls), 65 diagnostics and 3 test hooks.
+  of a run (`bilevel_verbose`, `-V`); the solver reads 77 `BEERS_*` environment variables:
+  9 settings (among them the determinism controls), 65 diagnostics and 3 test hooks.
   Both are documented in `solver_options.md`. A program sets the options with
   `setOptionValue(name, value)` on `Solver::Options` (the class `BeersOptions`; section "The options object") or the C
   API's `beers_set_option`; a number given as text takes a decimal point whatever the

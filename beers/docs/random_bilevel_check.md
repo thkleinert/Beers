@@ -97,7 +97,7 @@ The reference is one of:
 
 | arm | command line |
 |---|---|
-| `mip-lp` | `-r mip-lp` (with `BEERS_ALLOW_MIP_LP=1`, which the tool sets) |
+| `mip-lp` | `-r mip-lp` |
 | `mip-lp-literature` | `-r mip-lp --preset literature` |
 | `lp-lp` | `-r lp-lp` |
 | `lp-lp-literature` | `-r lp-lp --preset literature` |

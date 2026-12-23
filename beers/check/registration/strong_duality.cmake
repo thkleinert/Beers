@@ -96,8 +96,7 @@ foreach(_capj2_relax lp-lp mip-lp)
     --relaxation ${_capj2_relax} --threads 2 --require-optimal
     --solver-arg=-V
     --require "^.sd-capbound-guard. on: "
-    --require "^.async-tree. workers=2 .* capcuts-parallel=[1-9][0-9]* capcuts-side-workers=[1-9][0-9]* armed-at-node="
-    ENVIRONMENT "BEERS_ALLOW_MIP_LP=1")
+    --require "^.async-tree. workers=2 .* capcuts-parallel=[1-9][0-9]* capcuts-side-workers=[1-9][0-9]* armed-at-node=")
 endforeach()
 beers_instance_test(beers_sd_capbound_async_j2_rndgraph50_012_capoff
   "benchmark-network-interdiction/rndgraph-50_1-3-3_012" 120

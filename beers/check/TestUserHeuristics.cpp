@@ -1206,8 +1206,7 @@ namespace
           volatile double z = 1.0;
           while (!hog_stop.load(std::memory_order_relaxed)) z = z * 1.0000001 + 1e-9;
         });
-    // accept_miplp: the internal -r mip-lp (BEERS_ALLOW_MIP_LP=1 in the
-    // test's environment), where the leader keeps its integrality
+    // accept_miplp: -r mip-lp, where the leader keeps its integrality
     Problem problem(hb::util::FileHandling::get_mps_filename(path),
                     hb::util::FileHandling::get_aux_filename(path),
                     which == "accept_miplp" ? hb::core::RelaxationMode::MIP_LP

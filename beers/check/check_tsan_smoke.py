@@ -23,7 +23,7 @@ CTest helper: the ThreadSanitizer smoke test (parallel_tree_search.md,
             A PASS_REGULAR_EXPRESSION would make CTest ignore the exit
             code: a run that printed the status line and then crashed or
             aborted would pass.
-            The environment (BEERS_ALLOW_MIP_LP, TSAN_OPTIONS) comes from
+            The environment (TSAN_OPTIONS) comes from
             the test's ENVIRONMENT property.
   selftest  The same judge on stand-in commands that print a canned log
             (no solver run): a clean log with exit 0 and with exit 8 must

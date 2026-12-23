@@ -26,7 +26,7 @@
 ///         the asynchronous tree having run (its -V line, workers=2).
 ///
 ///         The instance must reach the asynchronous tree at -j 2 under the
-///         given relaxation (mip-lp needs BEERS_ALLOW_MIP_LP=1).
+///         given relaxation.
 // -----------------------------------------------------------------------------
 
 #include <beers/core/kkt_reformulation.h>

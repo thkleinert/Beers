@@ -75,7 +75,7 @@ export const taps = {
   },
   bilevel_candidate_one_opt: {
     group: "Heuristics",
-    what: "Internal -r mip-lp mode, on pair models with integer columns: before a candidate point is offered, each costed integer column outside every pair moves to its cheaper bound as far as its rows allow.",
+    what: "Under -r mip-lp, on pair models with integer columns: before a candidate point is offered, each costed integer column outside every pair moves to its cheaper bound as far as its rows allow.",
   },
   bilevel_dual_cleanup: {
     group: "Tree",
@@ -179,7 +179,7 @@ export const taps = {
   },
   bilevel_mixed_pair_restarts: {
     group: "Tree",
-    what: "On pair models with integer columns (internal -r mip-lp mode, or exact strong-duality rows): the same incumbent restart, while under a tenth of the tree is pruned, also in the parallel tree. After an unchanged rebuild it restarts only when the better incumbent's cutoff settles a tenth of the open pairs or integer columns.",
+    what: "On pair models with integer columns (-r mip-lp, or exact strong-duality rows): the same incumbent restart, while under a tenth of the tree is pruned, also in the parallel tree. After an unchanged rebuild it restarts only when the better incumbent's cutoff settles a tenth of the open pairs or integer columns.",
   },
 };
 

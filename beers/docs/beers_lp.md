@@ -48,11 +48,6 @@ A measured fact that justifies a choice is stated once, with its number and
 the setup or campaign that produced it. The run logs are kept with the
 evaluation repository and are not part of this repository.
 
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: it
-> runs only with `BEERS_ALLOW_MIP_LP=1`
-> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)); to repeat
-> a run of it recorded in this file, set it.
-
 ## 1. Architecture
 
 ### 1.1 Layers

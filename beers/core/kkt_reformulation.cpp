@@ -6,16 +6,13 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for KktReformulation (see kkt_reformulation.h):
-///         the relaxation gate and the construction of its KktModel.
+///         the relaxation-mode check and the construction of its KktModel.
 // -----------------------------------------------------------------------------
 
-#include <cstdlib>
 #include <utility>
 
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/kkt_model.h>
-
-#include <beers/util/env_flag.hpp>
 
 namespace beers
 {
@@ -36,38 +33,17 @@ KktReformulation::KktReformulation(InstanceData data,
 
 KktReformulation::~KktReformulation() = default;
 
-bool
-KktReformulation::mip_lp_allowed()
-      {
-        return ::beers::util::beers_env_switch("BEERS_ALLOW_MIP_LP") ==
-               ::beers::util::EnvSwitch::kOn;
-      }
-
 std::string
 KktReformulation::relaxation_refusal(RelaxationMode mode)
       {
-        namespace u = ::beers::util;
-        if (mode == RelaxationMode::LP_LP) return "";
-        if (mode != RelaxationMode::MIP_LP)
-          return "relaxation mode " +
-                 std::string(mode == RelaxationMode::NONE
-                                 ? "NONE"
-                                 : std::to_string(static_cast<int>(mode))) +
-                 " is not a KKT relaxation (the follower must be "
-                 "continuous); use LP_LP";
-        const u::EnvSwitch sw = u::beers_env_switch("BEERS_ALLOW_MIP_LP");
-        if (sw == u::EnvSwitch::kOn) return "";
-        std::string why;
-        if (sw == u::EnvSwitch::kInvalid)
-          {
-            // The message stays one short line (beers_env_quoted).
-            why = u::beers_env_quoted("BEERS_ALLOW_MIP_LP",
-                                      u::beers_env_value("BEERS_ALLOW_MIP_LP")) +
-                  " is not understood; ";
-          }
-        return why +
-               "the mip-lp relaxation is internal and experimental; "
-               "set BEERS_ALLOW_MIP_LP=1 to run it";
+        if (mode == RelaxationMode::LP_LP || mode == RelaxationMode::MIP_LP)
+          return "";
+        return "relaxation mode " +
+               std::string(mode == RelaxationMode::NONE
+                               ? "NONE"
+                               : std::to_string(static_cast<int>(mode))) +
+               " is not a KKT relaxation (the follower must be "
+               "continuous); use LP_LP or MIP_LP";
       }
 
 const KktReformulation::InstanceData&

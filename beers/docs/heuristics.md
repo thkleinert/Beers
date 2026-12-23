@@ -1139,8 +1139,7 @@ complementarity RINS, `D` the lambda overlay, a user heuristic's own letter
 
 ## `mip-lp` heuristics
 
-Under the internal `-r mip-lp` (`BEERS_ALLOW_MIP_LP=1`,
-[solver_options.md](solver_options.md)) the leader keeps its integer
+Under `-r mip-lp` ([solver_options.md](solver_options.md)) the leader keeps its integer
 columns, and the built-in and user heuristics run as under `lp-lp`: each
 engine keeps the integer columns integral itself, and every candidate passes
 the integrality pre-gate of `inject_best` and the MIP's acceptance. Where
@@ -1421,7 +1420,7 @@ supported path. The replacement receives the `kNode` call at the node query
 frequency `setup_root_heuristics` set on the model and implements
 `runHeuristics` only. The `kCallbackMipUserSolution` callback is bypassed at
 the hook's call points while the adapter is installed. User heuristics run
-in both relaxations: under the internal `mip-lp` the KKT layout is the same,
+in both relaxations: under `mip-lp` the KKT layout is the same,
 `follower_response` rounds the integer leader columns, and a point with a
 fractional integer column is refused by the integrality pre-gate
 (["`mip-lp` heuristics"](#mip-lp-heuristics)).

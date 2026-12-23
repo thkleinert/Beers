@@ -93,6 +93,9 @@ RunSettings::RunSettings(const char* program)
       "      --options-file <path> option settings, one 'name = value' per line\n"
       "                            ('#' starts a comment line, after any\n"
       "                            indentation), read in place\n"
+      "  -r, --relaxation <r>      lp-lp (default) | mip-lp: lp-lp relaxes the\n"
+      "                            leader's integrality, mip-lp keeps it; the\n"
+      "                            follower's is relaxed in both\n"
       "  -C, --cut-mode <mode>     none | root (default) | node | both\n"
       "      --preset <name>       named configuration (beers/app/presets.cpp); an\n"
       "                            explicit setting of an option overrides it\n"
@@ -448,25 +451,14 @@ parse_arguments(int argc, char** argv, RunSettings& run)
 StepResult
 resolve_relaxation(RunSettings& run)
 {
-  // -r is not in the help: lp-lp is the only relaxation users choose.  An
-  // explicit `-r lp-lp` (the evaluation harness passes it) is accepted;
-  // mip-lp needs the internal switch (KktReformulation::mip_lp_allowed,
-  // BEERS_ALLOW_MIP_LP); any other value is an error.
+  // -r chooses the relaxation: lp-lp (the default) or mip-lp; any other
+  // value, the empty one included, is a usage error.
   if (run.relaxation_arg == "mip-lp")
-    {
-      const std::string refusal =
-          core::KktReformulation::relaxation_refusal(core::RelaxationMode::MIP_LP);
-      if (!refusal.empty())
-        {
-          std::cerr << "Error: -r mip-lp: " << refusal << "\n";
-          return kExitError;
-        }
-      run.relaxation = core::RelaxationMode::MIP_LP;
-    }
+    run.relaxation = core::RelaxationMode::MIP_LP;
   else if (run.relaxation_given && run.relaxation_arg != "lp-lp")
     {
       std::cerr << "Invalid relaxation mode (-r): '" << run.relaxation_arg
-                << "' (lp-lp is the only relaxation)\n";
+                << "' (expected lp-lp or mip-lp)\n";
       return kExitError;
     }
   return std::nullopt;

@@ -94,9 +94,8 @@ For code changes, use
 CMake is the supported build route. Validate the actual changed worktree,
 run the relevant `beers_*` cases (require a nonzero selection), and add the upstream unit tests
 (`unit_tests_all`) when shared layers change. Model construction, relaxation and integrality work
-also needs `mip-lp` validation: most registered end-to-end cases use `lp-lp`.
-`mip-lp` is internal and runs only with `BEERS_ALLOW_MIP_LP=1`
-(`beers/docs/solver_options.md`).
+also needs `mip-lp` validation (`-r mip-lp`): most registered end-to-end
+cases use `lp-lp`.
 Documentation-only edits need link/content checks, not a solver rebuild or
 a new benchmark.
 

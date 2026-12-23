@@ -213,8 +213,7 @@ namespace heuristic_test_models
   // The KKT reformulation of a model (see the file comment), its matrix
   // column-wise: `name`.mps
   // and `name`.aux are written into a fresh temporary directory, loaded,
-  // and the directory is removed again.  MIP_LP needs BEERS_ALLOW_MIP_LP,
-  // which this sets.
+  // and the directory is removed again.
   inline std::unique_ptr<beers::core::KktReformulation>
   build_kkt(const std::string& name, const std::string& mps,
             const std::string& aux,
@@ -229,8 +228,6 @@ namespace heuristic_test_models
     std::ofstream(stem + ".mps") << mps;
     std::ofstream(stem + ".aux")
       << aux << "@NAME\n" << name << "\n@MPS\n" << name << ".mps\n";
-    if (mode == beers::core::RelaxationMode::MIP_LP)
-      setenv("BEERS_ALLOW_MIP_LP", "1", 1);
     std::unique_ptr<beers::core::KktReformulation> kkt;
     try
       {
