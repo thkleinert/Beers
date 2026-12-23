@@ -50,6 +50,7 @@ assert_optimal([], "lp-lp")
 assert_optimal(["-r", "lp-lp"], "lp-lp")
 assert_optimal(["-r", "mip-lp"], "mip-lp")
 assert_optimal(["-r", "lp-lp", "-r", "mip-lp"], "mip-lp")  # the last -r wins
+assert_optimal(["-r", "mip-lp", "-r", "lp-lp"], "lp-lp")
 
 for value in ("lp-lpp", "", "MIP-LP", "lp-mip"):
     code, out = run(["-r", value])

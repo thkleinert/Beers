@@ -76,7 +76,7 @@ branching rule, cut mode, PADM on or off, presolve mode, random seed, tree memor
 follower-unboundedness check and its budget, the verbose log. The relaxation `-r` is `lp-lp`
 (the default: the tree relaxes the leader's integrality) or `mip-lp` (the leader keeps its
 integrality, and the tree branches on integer leader columns as well as on complementarity
-pairs). Each other setting flag is a shorthand
+pairs); the follower's integer variables are relaxed to continuous in both. Each other setting flag is a shorthand
 of a solver option (`-t` of `time_limit`, the limit of the whole run; `-j` of `threads`; `-b` of
 `bilevel_complementarity_branching_policy`; and so on, [`solver_options.md`](beers/docs/solver_options.md)):
 `-t`, `-j`, `-p`, `--seed`, `-b` and the follower budget sit in front of the option list, so an

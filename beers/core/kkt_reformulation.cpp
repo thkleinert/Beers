@@ -14,7 +14,6 @@
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/kkt_model.h>
 
-
 namespace beers
 {
   namespace core
