@@ -78,15 +78,16 @@ beers_instance_test(beers_root_closed_by_clns_rndgraph25_015
 
 # The capacity cut in the parallel tree (sd_capacity_bound.md, "The
 # parallel tree next to the capacity cut").  rndgraph-50_1-3-3_012
-# publishes capacity links and, at two threads, opens the frontier gate
-# (16 open nodes) in its serial pre-phase, which is deterministic, so the
-# asynchronous tree runs on every run.  Optimum 69/7, both relaxations.
+# publishes capacity links and, at two threads and seed 2, opens the
+# frontier gate (16 open nodes) in its serial pre-phase, which is
+# deterministic, so the asynchronous tree runs on every run (at seed 0 it
+# does not open it).  Optimum 69/7, both relaxations.
 # The [async-tree] line (-V) counts the capacity cuts added
 # under the parallel lock and those added by a worker other than worker 0
 # (the main thread); a positive side-worker count shows that a worker
 # separated a capacity cut with its own incumbent bound, the step the
-# proof's channel "capacity cuts in a worker" argues about (47 of 94 on
-# this instance, seeds 0-4).  The _capoff control switches the capacity
+# proof's channel "capacity cuts in a worker" argues about (47 to 188 on
+# this instance, seeds 1-5).  The _capoff control switches the capacity
 # bound off: the same line must report zero, so the count is not
 # vacuously positive.
 foreach(_capj2_relax lp-lp mip-lp)
@@ -94,7 +95,7 @@ foreach(_capj2_relax lp-lp mip-lp)
   beers_instance_test(beers_sd_capbound_async_j2_rndgraph50_012_${_capj2_tag}
     "benchmark-network-interdiction/rndgraph-50_1-3-3_012" 120
     --relaxation ${_capj2_relax} --threads 2 --require-optimal
-    --solver-arg=-V
+    --solver-arg=-V --solver-arg=--seed --solver-arg=2
     --require "^.sd-capbound-guard. on: "
     --require "^.async-tree. workers=2 .* capcuts-parallel=[1-9][0-9]* capcuts-side-workers=[1-9][0-9]* armed-at-node=")
 endforeach()
@@ -103,6 +104,7 @@ beers_instance_test(beers_sd_capbound_async_j2_rndgraph50_012_capoff
   --threads 2 --require-optimal
   --solver-arg=-V
   --solver-arg=-o --solver-arg=bilevel_sd_capacity_bounds=off
+  --solver-arg=--seed --solver-arg=2
   --forbid "^.sd-capbound-guard. on: "
   --require "^.async-tree. workers=2 .* capcuts-parallel=0 capcuts-side-workers=0 armed-at-node=")
 
@@ -271,8 +273,8 @@ beers_instance_test(beers_synth_sdcover_free_miplp_sd_exact_capacity_links
 #   _j2       two workers run the asynchronous tree, with the lazy
 #             capacity cuts.  Some runs restart, some do not (the trigger
 #             depends on worker timing); the optimum must hold either way.
-#   _restart  one thread at seed 0 restarts once from the tree (so do
-#             seeds 8 and 9), so the capacity links and the product columns
+#   _restart  one thread at seed 8 restarts once from the tree (so do
+#             seeds 4, 5, 7 and 9), so the capacity links and the product columns
 #             go through the restart presolve's column remap.  The run
 #             must separate capacity cuts AFTER the restart:
 #             BEERS_SD_CAPBOUND_DEBUG prints the remap of the links per
@@ -291,7 +293,7 @@ beers_instance_test(beers_rndgraph50_lplp_sd_exact_implied_binary_j2
 beers_instance_test(beers_rndgraph50_lplp_sd_exact_implied_binary_restart
   "benchmark-network-interdiction/rndgraph-50_1-3-3_002" 60
   --threads 1 --require-optimal
-  --solver-arg=--seed --solver-arg=0
+  --solver-arg=--seed --solver-arg=8
   --require "^Detected implied-binary leader with bounded follower duals"
   --require "^.pair-restart. #1 "
   --require "^ +[1-9][0-9]* SD capacity bound [(]"
@@ -458,12 +460,15 @@ beers_instance_test(beers_synth_sd_capguard_lplp_c5_runs
 # the initial and 27 calls with 1 release in the restart presolve); the
 # control without the links (no restart there) still calls C5.  Both run
 # with the mip-lp heuristics off (BEERS_MIPLP_TREE_HEUR_OFF): with them
-# the root proves the optimum before the restart under test.
+# the root proves the optimum before the restart under test.  The guarded
+# run also switches the root dual lower bounds off: their pass after the
+# cut loop proves the optimum at the root as well.
 beers_instance_test(beers_synth_sd_capguard_c5_miplp_guarded
   "synthetic/synth_sd_capguard_c5" 30
   --relaxation mip-lp ${BEERS_MIPLP_TREE_HEUR_OFF_SA}
   --threads 1 --require-optimal
   --solver-arg=-V
+  --solver-arg=-o --solver-arg=bilevel_root_dual_bounds=off
   --require "C5 pair release off"
   --require "^[[]pair-restart[]] #1 "
   --require "^[[]c5-timing[]] redundancy [0-9.]+s [(]0 calls"
