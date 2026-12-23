@@ -170,11 +170,18 @@ struct BranchAndBoundData {
   // after a plunge completes and reads 0 for the entire first plunge.
   // Written serially before workers start; workers only read.
   bool root_eval_active_ = false;
-  // rootPairDualLowerBounds ran its LPs (once per solve: the raised bounds
-  // survive a restart).
+  // rootPairDualLowerBounds ran its LPs before the cut loop, and after it
+  // (each once per solve: the raised bounds survive a restart).
   bool root_dual_bounds_done_ = false;
-  // Its counts and the work of each LP (set-up included), for the unit
-  // test.
+  bool root_dual_bounds_cut_done_ = false;
+  // The root LP's work and objective where the pass before the cut loop is
+  // called (at each root, whether or not it runs): the pass after the cut
+  // loop takes its work allowance from the root LP's work since then and
+  // runs only when the root LP's objective has risen since then.
+  double root_dual_bounds_site_work_ = 0.0;
+  double root_dual_bounds_site_objective_ = kHighsInf;
+  // The last pass's counts and the work of each LP (set-up included), for
+  // the unit test.
   struct RootDualBoundsStats {
     HighsInt candidates = 0, solves = 0, skipped = 0, raised = 0;
     // Candidates and raised bounds at pairs the root point violates.
@@ -524,9 +531,9 @@ struct BranchAndBoundData {
   HighsInt applyProbeProofFBBT(const beers::bnb::ProbeProof& proof);
   // Root, with an incumbent (bilevel_root_dual_bounds): raises the global
   // lower bound of continuous complementarity dual columns to the bound that
-  // the row duals of their minimum over the root LP with the objective
-  // cutoff c^T x <= upper_limit prove over the global domain.  The minimum
-  // does not depend on the root LP's vertex; the proof takes reduced costs
+  // the row duals of their minimum over the root LP (with its cut rows) and
+  // the objective cutoff c^T x <= upper_limit prove over the global domain.
+  // The minimum does not depend on the root LP's vertex; the proof takes reduced costs
   // up to the dual feasibility tolerance on infinite column bounds as zero
   // (a tolerance-based claim) and gives no bound for larger ones.  Valid
   // for every improving solution up to that tolerance.  A column within
@@ -535,12 +542,17 @@ struct BranchAndBoundData {
   // optimum is skipped.  The duals of the pairs the root point violates
   // come first; the others run only after a raise at a violated pair.  The
   // pass ends when the cutoff makes the LP infeasible or when the LPs since
-  // the last raise at a violated pair have taken three times the root LP's
-  // work.  Runs once per solve, at the first root of the main MIP whose LP
-  // lies below an incumbent's cutoff and does not close the gap.  Does not
-  // propagate (evaluateRootLp after it does).  Returns the number of raised
-  // bounds.
-  HighsInt rootPairDualLowerBounds();
+  // the last raise at a violated pair have taken three times the allowance
+  // unit.  Two passes, each once per solve, at the first root of the main
+  // MIP whose LP lies below an incumbent's cutoff and does not close the
+  // gap: before the cut loop (after_cuts false; the unit is the first root
+  // LP's work), and after the cut loop and the root heuristics (after_cuts
+  // true; the unit is the root LP's work since the call before the cut
+  // loop, and the pass runs only when the root LP's objective has risen
+  // since then).
+  // Does not propagate (evaluateRootLp after it does).  Returns the number
+  // of raised bounds.
+  HighsInt rootPairDualLowerBounds(bool after_cuts = false);
   // Column-pair scan order for a probe pass: pairs sorted by largest
   // |root-LP value| first (falls back to index order before the root snapshot
   // exists). Value-ordered scans find more total decisions on some instances

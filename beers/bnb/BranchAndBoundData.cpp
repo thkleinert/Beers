@@ -3270,6 +3270,10 @@ restart:
     return clockOff(profiling);
   }
 
+  // The dual lower bounds again, over the root LP with the cut loop's rows;
+  // the evaluateRootLp and the separation round below propagate them.
+  rootPairDualLowerBounds(/*after_cuts=*/true);
+
   // if there are new global bound changes we re-evaluate the LP and do one
   // more separation round
   bool separate = !getDomain().getChangedCols().empty();
