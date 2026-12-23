@@ -708,8 +708,7 @@ made, on the instances named.
   complementarity probing off (#84).
 - Shorter default output: the preset expansion, implementation budgets and
   synthetic ticks are shown only with `-V` (#70).
-- The `mip-lp` relaxation is internal and needs `BEERS_ALLOW_MIP_LP=1`
-  (#108).
+- The `mip-lp` relaxation is internal (#108).
 - The objective clique partition is built faster, with the same result
   (#117, #123).
 - `sd_capacity_bound.md` proves that the follower dual bounds the exact
