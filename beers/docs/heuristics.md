@@ -1009,8 +1009,12 @@ the incumbent, so a point can pass it by using the tolerances of its rows and
 pairs. It becomes the incumbent only if the repaired point is still better.
 Without a repaired point it is dropped, and a tree leaf that offered it is
 re-solved once at a tight tolerance. A tree worker at `-j >= 2` cannot run the
-repair: the point does not move its cutoff, its leaf is re-solved the same
-way, and the acceptance at the next sync decides on the point. Each
+repair. It measures the gain against the worker's own incumbent, which can be
+older than another worker's until the next sync: a point with a
+tolerance-sized gain by that measure does not move the worker's cutoff, and
+its leaf is re-solved the same way. The point is buffered for the acceptance
+at the sync if it improves the worker's own incumbent as given; a gain that
+only the candidate one-opt's moved point has is not buffered. Each
 `BranchAndBoundData` keeps one such LP (`repair_.lp_`, `beers/bnb/RepairLp.h`),
 built on the first repair; each later repair sets all column and row bounds
 and re-solves warm from the held basis. It is safe to keep: the original
