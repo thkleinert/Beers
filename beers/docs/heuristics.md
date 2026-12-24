@@ -1001,7 +1001,20 @@ skips the root pass.
 A publish that fails `solutionFeasible` on the raw point (heuristic points
 meet rows only to the feasibility tolerance) gets a repair LP: the original
 model as a pure LP, one side of every pair pinned, integers fixed at their
-rounded values (`transformNewIntegerFeasibleSolution`). Each
+rounded values (`transformNewIntegerFeasibleSolution`). In a pair model, so
+does a point that passes but improves the incumbent by at most 1e-5 (relative
+to an objective above 1) and fails the check at a thousandth of the tolerance
+(`toleranceSizedGain`): the cutoff lies only `mip_feasibility_tolerance` below
+the incumbent, so a point can pass it by using the tolerances of its rows and
+pairs. It becomes the incumbent only if the repaired point is still better.
+Without a repaired point it is dropped, and a tree leaf that offered it is
+re-solved once at a tight tolerance. A tree worker at `-j >= 2` cannot run the
+repair. It measures the gain against the worker's own incumbent, which can be
+older than another worker's until the next sync: a point with a
+tolerance-sized gain by that measure does not move the worker's cutoff, and
+its leaf is re-solved the same way. The point is buffered for the acceptance
+at the sync if it improves the worker's own incumbent as given; a gain that
+only the candidate one-opt's moved point has is not buffered. Each
 `BranchAndBoundData` keeps one such LP (`repair_.lp_`, `beers/bnb/RepairLp.h`),
 built on the first repair; each later repair sets all column and row bounds
 and re-solves warm from the held basis. It is safe to keep: the original

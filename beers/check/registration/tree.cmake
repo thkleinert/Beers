@@ -40,6 +40,12 @@ beers_test_executable(beers-test-incumbent-cutoff-check
     "${PROJECT_SOURCE_DIR}/third_party/highs/extern/catch")
 beers_test(NAME beers_unit_incumbent_cutoff_check
   COMMAND beers-test-incumbent-cutoff-check)
+# A gain over the incumbent that only the feasibility tolerances make is
+# refused; an exact gain of that size and a larger one are taken.
+beers_test_executable(beers-test-tolerance-sized-gain
+  TestToleranceSizedGain.cpp)
+beers_test(NAME beers_unit_tolerance_sized_gain
+  COMMAND beers-test-tolerance-sized-gain)
 # Two root solves keep to the solve's limits (TestRootSolveLimits.cpp):
 # the analytic centre's interior point solve on a random LP with 600000
 # columns (52 s without a limit) ends within its 2 s limit plus 5 s with

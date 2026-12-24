@@ -472,8 +472,7 @@ class NodeSearch {
 
   HighsSymmetries& getSymmetries() const;
 
-  // `rejected`: set to true iff the point was rejected by the
-  // original-space check (BranchAndBoundData::transformNewIntegerFeasibleSolution).
+  // `rejected`: see BranchAndBoundData::transformNewIntegerFeasibleSolution.
   bool addIncumbent(const std::vector<double>& sol, double solobj,
                     const int solution_source,
                     const bool print_display_line = true,

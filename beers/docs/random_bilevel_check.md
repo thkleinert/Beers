@@ -148,10 +148,11 @@ force gives (`mip-lp`), each at the defaults and under the preset the
 literature comparison uses.
 
 The panel is seeds 1 to 20 of the eleven shapes with an exact reference
-(220 instances) and twenty instances that each end in a wrong answer or
-a crash on `beers-v0.5.2` through a defect fixed since, 240 instances in
-all. Each test takes about 5 s on one core. On `beers-v0.5.2` all four tests
-fail, and every defect is caught by at least one instance:
+(220 instances), twenty instances that each end in a wrong answer or
+a crash on `beers-v0.5.2` through a defect fixed since, and `stat00578`,
+241 instances in all. Each test takes about 5 s on one core. On
+`beers-v0.5.2` all four tests fail, and every defect is caught by at least
+one instance:
 
 | defect | instances | arms that fail on 0.5.2 |
 |---|---|---|
@@ -163,6 +164,11 @@ fail, and every defect is caught by at least one instance:
 | a dual fixed at its margined bound, folded into the strong-duality rows | `lb00739`, `lb03442`, `ub03099`, `coup01004`, `feq00015` | all four |
 | strong-duality root rows appended to a presolved model whose matrix then turns row-wise | `lb01997`, `lb02104`, `mix10714` (segmentation fault), `ub02086`, `ub03936` (wrong `Infeasible`) | `lp-lp` |
 | a margined dual bound moved onto another column by a doubleton equation and fixed there, folded into the strong-duality row | `feq21487` | both literature arms |
+
+`stat00578` (`mip-lp`) pins that an incumbent is not improved by the
+feasibility tolerance alone: without the check of `toleranceSizedGain`
+([heuristics.md](heuristics.md)) the answer is -1.00000000014e-06 for 0, just
+beyond the drift limit.
 
 `fix00009` (`mip-lp`, a wrong `Infeasible`) fails on 0.5.2 as well. The
 attribution comes from builds of `develop` after each of the fixes:
@@ -185,18 +191,19 @@ takes a few minutes. [RELEASING.md](../../RELEASING.md) asks for no wrong
 answer and no crash, and for the undecided and drift counts in the release
 pull request.
 
-On `develop` at `0eb37971ba` the release panel has no wrong answer and no
-crash (about 2.5 minutes on six cores):
+On the release branch of 1.0.0 the release panel has no wrong answer and no
+crash (about a minute on twelve cores):
 
 | arm | cells | correct | drift | undecided | agrees | unscored |
 |---|---|---|---|---|---|---|
-| `mip-lp` | 20400 | 18242 | 2 | 499 | 1657 | 0 |
-| `mip-lp-literature` | 20400 | 18240 | 4 | 499 | 1656 | 1 |
+| `mip-lp` | 20400 | 18239 | 5 | 499 | 1657 | 0 |
+| `mip-lp-literature` | 20400 | 18213 | 31 | 499 | 1656 | 1 |
 | `lp-lp` | 20400 | 18211 | 0 | 532 | 1657 | 0 |
 | `lp-lp-literature` | 20400 | 18211 | 0 | 532 | 1656 | 1 |
 
 Every undecided cell is `Unbounded relaxation`; no run reached the time
 limit. The drift cells are answers within the feasibility tolerance, for
-example `mix00205` at 9.9999985 for 10 and `ub00632` at -12.0000008 for
--12. The same panel on `beers-v0.5.2` has 94, 107, 67 and 55 wrong cells
+example `stat00020` at -4.2000012 for -4.2: the first incumbent of a solve,
+or a point PADM improved inside its own block solves, keeps the use it makes
+of the tolerance. The same panel on `beers-v0.5.2` has 94, 107, 67 and 55 wrong cells
 and 7 crashes in each `mip-lp` arm.

@@ -211,9 +211,9 @@ It runs only when the root LP took at least 4 effort-seconds, and again when the
 
 ### 3.5 Root heuristic pass
 
-The bilevel engines run as one pass under a soft budget, ordered by how strongly leader and follower are coupled. Every candidate is re-certified by the MIP solver.
+The bilevel engines run as one pass, each admitted at its start by the heuristic ledger ([heuristics.md](heuristics.md)), ordered by how strongly leader and follower are coupled. Every candidate is re-certified by the MIP solver.
 
-The presolved boxes are first mapped back onto the original columns, so the engines build their LPs from bounds presolve has tightened. Only bounds that constraints forced count as pins. If an incumbent already sits at the root bound, the pass stops.
+The presolved boxes are first mapped back onto the original columns, so the engines build their LPs from bounds presolve has tightened. Only bounds that constraints forced count as pins. Once the incumbent is optimal within the gap tolerances against the dual bound, the pass stops, as every heuristic of the solve does.
 
 **DVS** (dual-vertex search) picks a vertex of the follower's dual polyhedron, which does not depend on the leader. Its support says which pairs are dual-active, so pinning the complementarity pattern turns the KKT model into a plain LP whose every feasible point is bilevel feasible. DVS walks the simplex-pivot neighbours of that vertex, each a warm pinned LP. A pivot changes two pairs in a coordinated way, which is exactly the move single pair flips cannot express.
 
@@ -303,7 +303,7 @@ Reduced costs against the cutoff tighten the domain; any change re-evaluates the
 
 The heuristic hook fires node PADM, plus any user node heuristics, on the node LP point.
 
-It starts after a 5 s warm-up, draws on a pool of 5 % of the time limit, and backs off by doubling the interval (up to 64×) while it finds nothing. Greedy and rounding run at the root only.
+Each node PADM run is admitted by the heuristic ledger, the solve's one heuristic budget, whose share in the tree grows by 5 % of the solve's own work. There is no warm-up. Node PADM backs off by doubling the interval (up to 64×) while it finds nothing, and stops after eight passes in a row that did not improve the incumbent. Greedy and rounding run at the root only.
 
 In the parallel tree the cadence counts the open nodes of all workers. The workers defer their node points, and the main thread replays the newest ones at the next sync ([heuristics.md](heuristics.md), [parallel_tree_search.md](parallel_tree_search.md)).
 
