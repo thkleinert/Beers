@@ -177,8 +177,9 @@ into a check.
 
 ## The vendored block
 
-Every file here is verbatim v1.15.1, carries a patch recorded below, is a file
-of v1.16.0 or is a forwarding header (listed below); the forked and
+Every file here is verbatim v1.15.1, carries a patch recorded below, is the
+file of a later release (v1.16.0 or the release listed below) or is a
+forwarding header (listed below); the forked and
 Beers-written headers vendored files include live at the destinations the
 manifest names.  [`patches/`](patches) holds one unified diff per patched
 file, against the v1.15.1 file of the same upstream path.  The manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
@@ -187,14 +188,17 @@ lists every file with its class.
 Regenerate this file and the patches after changing a vendored file:
 
 ```bash
-python3 beers/tools/standalone_split.py manifest         # needs the v1.15.1 and v1.16.0 tags
+python3 beers/tools/standalone_split.py manifest         # needs the v1.15.1 and v1.16.0 tags (see below for later releases)
 python3 beers/tools/standalone_split.py records          # needs the v1.15.1 tag
 python3 beers/tools/standalone_split.py check            # what ctest and CI run
 ```
 
 The check fails when a vendored file no longer matches its recorded patch,
-when a patch file has no patched file, and when a file under `third_party/highs/`,
-tracked or not, is missing from the manifest.  `records`
+when a patch file has no patched file, when a file of a later release or its
+manifest row does not carry the git blob id `LATER_RELEASE_FILES` names, and
+when a file under `third_party/highs/`, tracked or not, is missing from the
+manifest.  When the release's tag is there, `check` also compares that blob
+id with the tag's file.  `records`
 keeps the "why" column; a new row starts with the kind of change it can tell
 from the tags and is given its reason by hand.
 
@@ -247,6 +251,7 @@ HiGHS origin a file defines under a Beers name.
 | 1.16.0 | `check/TestMipSolver.cpp` | `beers/check/TestPresolveWrongResults.cpp` |  | portions |
 | 1.15.1 | `check/TestQpSolver.cpp` | `beers/check/TestSquareHessian.cpp` |  | portions |
 | 1.15.1 | `check/TestRays.cpp` | `beers/check/UpstreamTestHelpers.cpp` |  | portions |
+| 1.16.1 | `check/TestSparseGraphUtils.cpp` | `beers/check/TestSparseGraphUtils.cpp` |  | whole file |
 | 1.15.1 | `cmake/cpp-highs.cmake` | `cmake/cpp-highs.cmake` |  | portions |
 | 1.15.1 | `cmake/set-version.cmake` | `cmake/set-version.cmake` |  | whole file |
 | 1.15.1 | `highs/CMakeLists.txt` | `beers/CMakeLists.txt` |  | portions |
@@ -568,6 +573,21 @@ Files with no v1.15.1 counterpart, identical to v1.16.0 (ported test instances).
 - `check/instances/issue-3461.mps`
 - `check/instances/issue-3478.lp`
 - `check/instances/large-int-bounds.lp`
+
+## Files from later releases
+
+Files that are the file of the same path in a later upstream
+release (`LATER_RELEASE_FILES` in
+`beers/tools/standalone_split.py`), which names the release and
+the git blob id of each.  They have no patch record.  `check` wants the
+file and its manifest row to carry that blob id, and compares it with the
+release's tag when the tag is there.
+
+| file | HiGHS | blob |
+|---|---|---|
+| `highs/ipm/basiclu/lu_dfs.c` | 1.16.1 | `4777c563683be84ca35371982ab55c835ec73c26` |
+| `highs/ipm/ipx/sparse_utils.cc` | 1.16.1 | `29691fadcf41e795b6f4191cfc09bd9a13e487b0` |
+| `highs/ipm/ipx/sparse_utils.h` | 1.16.1 | `fbfe1b5ea213fed21318df9eed5f15ad43c4ae13` |
 
 ## Upstream files not in the tree
 

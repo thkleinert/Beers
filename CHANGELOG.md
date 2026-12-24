@@ -17,6 +17,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- BASICLU's and IPX's depth-first searches and IPX's augmenting path are
+  HiGHS 1.16.1's versions, written from the literature, so the tree holds no
+  code derived from CSparse (LGPL); IPX's results are unchanged (#733).
 - The README names HiGHS once, as the base of the hard fork; the HiGHS
   details stay in `NOTICE` and `third_party/highs/VENDORED.md`.
 - `bilevel_root_dual_bounds` runs a second pass after the root cut loop,

@@ -632,3 +632,11 @@ beers_test(NAME beers_coupling_stats_per_solve
   COMMAND beers-unit-tests coupling-stats-per-solve
   WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/beers-coupling-stats-per-solve"
   TIMEOUT 300)
+# The depth-first search and augmenting path of IPX and BASICLU's lu_dfs
+# against their contracts on random graphs (reach sets, topological
+# order, maximum matching).
+beers_test_executable(beers-test-sparse-graph-utils TestSparseGraphUtils.cpp
+  INCLUDE_DIRECTORIES
+    "${PROJECT_SOURCE_DIR}/third_party/highs/extern/catch")
+beers_test(NAME beers_unit_sparse_graph_utils
+  COMMAND beers-test-sparse-graph-utils)
