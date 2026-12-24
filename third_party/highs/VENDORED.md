@@ -177,8 +177,9 @@ into a check.
 
 ## The vendored block
 
-Every file here is verbatim v1.15.1, carries a patch recorded below, is a file
-of v1.16.0 or is a forwarding header (listed below); the forked and
+Every file here is verbatim v1.15.1, carries a patch recorded below, is the
+file of a later release (v1.16.0 or the release listed below) or is a
+forwarding header (listed below); the forked and
 Beers-written headers vendored files include live at the destinations the
 manifest names.  [`patches/`](patches) holds one unified diff per patched
 file, against the v1.15.1 file of the same upstream path.  The manifest [`beers/tools/split-manifest.tsv`](../../beers/tools/split-manifest.tsv)
@@ -187,13 +188,16 @@ lists every file with its class.
 Regenerate this file and the patches after changing a vendored file:
 
 ```bash
-python3 beers/tools/standalone_split.py manifest         # needs the v1.15.1 and v1.16.0 tags
+python3 beers/tools/standalone_split.py manifest         # needs the v1.15.1 and v1.16.0 tags (see below for later releases)
 python3 beers/tools/standalone_split.py records          # needs the v1.15.1 tag
 python3 beers/tools/standalone_split.py check            # what ctest and CI run
 ```
 
 The check fails when a vendored file no longer matches its recorded patch,
-when a patch file has no patched file, and when a file under `third_party/highs/`,
+when a patch file has no patched file, when a file of a later release no
+longer has the git blob id its manifest row records (`manifest` records a
+new one only against the release's tag) (or, with the release's
+tag, is not the tag's file), and when a file under `third_party/highs/`,
 tracked or not, is missing from the manifest.  `records`
 keeps the "why" column; a new row starts with the kind of change it can tell
 from the tags and is given its reason by hand.
@@ -359,7 +363,6 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/ipm/basiclu/basiclu_factorize.h` | 9 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/basiclu_object.c` | 0 | 101 | removed basiclu_obj_solve_dense, basiclu_obj_solve_sparse, basiclu_obj_solve_for_update and basiclu_obj_update (no caller) |
 | `highs/ipm/basiclu/lu_build_factors.c` | 1 | 0 | equal to v1.16.0 (port) |
-| `highs/ipm/basiclu/lu_dfs.c` | 53 | 93 | equal to v1.16.1 (port): the depth-first search follows Tarjan and Gilbert-Peierls |
 | `highs/ipm/basiclu/lu_factorize_bump.c` | 4 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_initialize.c` | 2 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_internal.c` | 7 | 1 | equal to v1.16.0 (port) |
@@ -388,8 +391,6 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/ipm/ipx/lu_update.h` | 9 | 0 | v1.16.0 (port); the LU work accessor (#560) |
 | `highs/ipm/ipx/model.cc` | 0 | 259 | removed PresolveIPMStartingPoint and PresolveStartingPoint with the point scaling and dualization only they used (their callers are removed) |
 | `highs/ipm/ipx/model.h` | 0 | 60 | removed PresolveIPMStartingPoint and PresolveStartingPoint with the point scaling and dualization only they used (their callers are removed) |
-| `highs/ipm/ipx/sparse_utils.cc` | 129 | 67 | equal to v1.16.1 (port): the depth-first search follows Tarjan and Gilbert-Peierls, the augmenting path Duff |
-| `highs/ipm/ipx/sparse_utils.h` | 9 | 7 | equal to v1.16.1 (port): the contracts and references of the two routines |
 | `highs/ipm/ipx/splitted_normal_matrix.cc` | 63 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/splitted_normal_matrix.h` | 8 | 2 | equal to v1.16.0 (port) |
 | `highs/lp_data/HConst.h` | 19 | 92 | kHighsInvMacheps, centring status enum, memory-stop model status; removed the PDLP, HiPO, QP, IIS, refactor-pivot and model-analysis constants; removed the analysis-level bits for solver time, NLA time, MIP data and presolve time, which nothing reads; removed kRangingValueToStringTolerance |
@@ -572,6 +573,20 @@ Files with no v1.15.1 counterpart, identical to v1.16.0 (ported test instances).
 - `check/instances/issue-3461.mps`
 - `check/instances/issue-3478.lp`
 - `check/instances/large-int-bounds.lp`
+
+## Files from later releases
+
+Files that are the file of the same path in a later upstream
+release (`LATER_RELEASE_FILES` in
+`beers/tools/standalone_split.py`).  They have no patch record; the
+manifest row holds the release and the git blob id of the file, and
+`check` compares the file with both.
+
+| file | HiGHS | blob |
+|---|---|---|
+| `highs/ipm/basiclu/lu_dfs.c` | 1.16.1 | `4777c563683be84ca35371982ab55c835ec73c26` |
+| `highs/ipm/ipx/sparse_utils.cc` | 1.16.1 | `29691fadcf41e795b6f4191cfc09bd9a13e487b0` |
+| `highs/ipm/ipx/sparse_utils.h` | 1.16.1 | `fbfe1b5ea213fed21318df9eed5f15ad43c4ae13` |
 
 ## Upstream files not in the tree
 
