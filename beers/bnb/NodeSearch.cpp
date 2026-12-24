@@ -2444,17 +2444,12 @@ void NodeSearch::tallyLambdaProbeLpWork(
 // applied and the caller evaluates the node again; kContinue: no pin.
 NodeSearch::PinRoundExit NodeSearch::lambdaProbePinRound(
     const std::vector<double>& point, NodeData& currnode) {
-  const bool clean_before = localdom.getChangedCols().empty();
   const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
+  // The probes undo their changes on the changed lists too, so afterwards
+  // only the pins are pending for the LP.
   const HighsInt npin = lambdaProbeNode(
       *mipdata.lambda_probe_, mipdata.pairModelView(), *lambdaProbeWorker_,
       localdom, point, currnode.domgchgStackPos);
-  // The probes' bound changes are undone, but their columns stay on the
-  // changed list, which evaluateNode's redcost section reads as
-  // "re-evaluate" -- an endless loop.  Nothing is pending unless a pin was
-  // applied.
-  if (npin == 0 && clean_before && !localdom.infeasible())
-    localdom.clearChangedCols();
   if (localdom.infeasible()) {
     mipsolver.mipdata_->debugSolution.nodePruned(localdom);
     localdom.clearChangedCols();
