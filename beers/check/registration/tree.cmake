@@ -64,6 +64,15 @@ beers_test(NAME beers_unit_root_solve_limits COMMAND beers-test-root-solve-limit
 beers_test_executable(beers-test-root-dual-bounds TestRootDualBounds.cpp)
 beers_test(NAME beers_unit_root_dual_bounds COMMAND beers-test-root-dual-bounds)
 
+# The root LP evaluation re-solves after a batch of row pins that changes
+# no column bound (TestRootRowPinResolve.cpp): on min x + 2 y s.t.
+# 2 x + 2 y >= 1 the pinned side 3 reaches the LP and its objective rises
+# from 0.5 to 1.5.  Control: a column change re-solves it as well.
+beers_test_executable(beers-test-root-row-pin-resolve
+  TestRootRowPinResolve.cpp)
+beers_test(NAME beers_unit_root_row_pin_resolve
+  COMMAND beers-test-root-row-pin-resolve)
+
 # A MIP solve with output_flag=false writes nothing to std::cout, also
 # in the verbose log: the PADM lanes solve their MIP blocks silenced on
 # their own threads, and two of them writing the [root-timing] block at
