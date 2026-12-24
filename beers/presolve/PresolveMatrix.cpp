@@ -567,6 +567,8 @@ void Presolver::scaleStoredRow(HighsInt row, double scale, bool integral) {
         model->row_lower_[row] *= scale;
         implRowDualLower[row] /= scale;
         implRowDualUpper[row] /= scale;
+        rowDualLower[row] /= std::copysign(1.0, scale);
+        rowDualUpper[row] /= std::copysign(1.0, scale);
 
         for (size_t j = 0; j < rowpositions.size(); ++j)
           Avalue[rowpositions[j]] *= scale;

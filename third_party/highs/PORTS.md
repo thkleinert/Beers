@@ -136,7 +136,7 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3276 | presolve | Tighten to implied bounds before rounding when a column becomes implied integer | yes | ported | #226 | Wrong result upstream |
 | #3284 | ipx | Keep HiPO's status if IPX refinement fails | | not applicable | | Beers has no HiPO |
 | #3285 | presolve | Dominated columns ignore infinite bounds; duplicate-column postsolve rounds integers the right way | yes | ported | #226 | Wrong bounds and wrong postsolved values; port with #3290 |
-| #3286 | presolve | Stronger clique extraction from rows | | open | | Rewrites rows; pair rows must be excluded |
+| #3286 | presolve | Stronger clique extraction from rows | | open | #732 (part) | Rewrites rows; pair rows must be excluded. Ported on its own: `scaleStoredRow` negates the explicit row-dual bounds on a negative scale (the two `copysign` lines), which the activity rebuild of #3883 needs for a negative scale that is not a power of two; the rest stays open |
 | #3290 | presolve | Dominated-column analysis returns after fixing the column | yes | ported | #226 | Double fixing corrupts presolve |
 | #3291 | lp | C API errors when no solution or basis exists | yes | skip | | C API only |
 | #3306 | postsolve | Thread-safe aliases in zero-cost-singleton undo | | not applicable | | Code from #2962 |

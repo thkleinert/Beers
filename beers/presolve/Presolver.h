@@ -471,8 +471,6 @@ class Presolver {
   Result transformColumn(PostsolveStack& postsolve_stack, HighsInt col,
                          double scale, double constant);
 
-  void scaleRow(HighsInt row, double scale, bool integral = false);
-
   void scaleStoredRow(HighsInt row, double scale, bool integral = false);
 
   void substitute(HighsInt row, HighsInt col, double rhs);
@@ -784,6 +782,14 @@ class Presolver {
       value.push_back(nz.value());
     }
   }
+
+  // The explicit dual bounds of a row, for checks of a single rule from
+  // outside.
+  std::pair<double, double> getRowDualBounds(HighsInt row) const {
+    return {rowDualLower[row], rowDualUpper[row]};
+  }
+
+  void scaleRow(HighsInt row, double scale, bool integral = false);
 
   Result shrinkProblem(PostsolveStack& postsolve_stack);
 
