@@ -1706,6 +1706,21 @@ carries the cleanup hint and `kLpHintFaceLp`.
   the tolerance claim (section 4.7, `Result::recovery = kStandalone`,
   `Result::proof = tolerance`, or `exact` for a finite ray a certified
   workspace refused); only the rest declines.
+- An LP whose violation equals the tolerance up to rounding can stay
+  unanswered. On lseu-0.900000 under `-r mip-lp`, where the cutoff lies one
+  feasibility tolerance below the optimum, a bound the search derives from the
+  cutoff lies one tolerance below a value the LP holds: a column at 1 - 1e-14
+  with the upper bound 1 - 1e-6. Its row is
+  selected (gap above t), but the rounding bound of the gap is 3e-6 to 5e-6 of
+  t, more than the 1e-6 share that every step of the chain allows, so the
+  solve ends unproven infeasible. At `-j 4` about one run in twenty has 30 to 90
+  such solves; they are ordinary node LPs at the standard tolerance, not
+  the 1e-9 re-solves of a rejected leaf, which were all answered. The search
+  branches the node on an open complementarity pair, both children keep its
+  bound, and the chain of such nodes ends in answered LPs. Only a node with no
+  open pair left would be closed with its bound kept
+  (`NodeSearch::closeUnsolvedFixedNode`), which can hold the final status
+  below Optimal; no run did that.
 - Declines are rare: with the engine on, one run of each instance set
   (300 s, `-j 1`, seed 0) declined 157 of 4.78 M node LPs (espresso, 155
   instances) and 161 of 8.23 M (lungo, 264), on an earlier engine build.
