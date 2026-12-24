@@ -400,15 +400,24 @@ neither dominates:
 
 `BranchAndBoundData::rootPairDualLowerBounds` (`bnb/RootDualBounds.cpp`,
 switch `bilevel_root_dual_bounds`, off in the `literature` preset) runs
-once per solve, in `evaluateRootNode` after the first-LP heuristics and
-before `evaluateRootLp`.  It runs only in the main MIP, only when an
-incumbent exists at that point (found by the first-LP heuristics, or in an
+in two passes, each once per solve, in `evaluateRootNode`:
+
+- before the cut loop, after the first-LP heuristics and before
+  `evaluateRootLp`, over the root LP without cut rows;
+- after the cut loop and the root heuristics, before the last separation
+  round, over the root LP with the cut loop's rows, when the root LP's
+  objective has risen since the call before the cut loop
+  ([after the cut loop](#after-the-cut-loop)).
+
+Each runs only in the main MIP, only when an incumbent exists at that
+point (for the first pass: found by the first-LP heuristics, or in an
 earlier round before a restart), and only when the root LP lies below the
 cutoff, its bound does not close the gap to the incumbent within the
 tree's optimality tolerances (the root is pruned then), and some candidate
-exists; a pass that has run is not repeated
-after a restart, and its bounds survive the restart.  `evaluateRootLp`
-propagates the raised bounds and re-solves the root LP.
+exists; a pass that has run is not repeated after a restart, and its
+bounds survive the restart.  `evaluateRootLp` propagates the raised bounds
+and re-solves the root LP; after the second pass, the separation round
+that follows does.
 
 The candidates are the continuous dual columns of the complementarity
 pairs.  A raised dual bound acts through its pair: it forces the primal
@@ -418,17 +427,26 @@ satisfies, the root point stays feasible, and the bound acts only through
 propagation and the cuts that read the duals' bounds.  The duals of the
 violated pairs therefore come first, and the others run only after a
 raise at a violated pair (see the stop rule below).  For each candidate
-the pass minimises the column over the root LP with the global domain's
-column bounds and the cutoff row `c^T x <= upper_limit`.  The bound comes from the LP's row duals `y`, not
-from its objective value: with `d = e_j - A^T y` recomputed from the
-matrix, `x_j = y^T A x + d^T x` is bounded below by the sum of
-`y_i` times row `i`'s side that `y_i`'s sign selects and `d_k` times
-column `k`'s domain bound that `d_k`'s sign selects.  This holds for any
-`y`; a multiplier on an infinite row side is dropped.  A `d_k` on an
-infinite column bound is taken as zero when `|d_k|` is at most the dual
-feasibility tolerance, a tolerance-based claim; a larger one leaves no
-bound, which the `-V` line counts as a proof refused for an infinite
-bound.  Without the tolerance, round-off alone refuses 4686 of the 6587
+the pass minimises the column over the root LP (with its cut rows, all
+globally valid) with the global domain's column bounds and model row
+sides and the cutoff row `c^T x <= upper_limit`.  The domain's bounds and
+sides matter at the call before the cut loop: the root LP there has not
+yet taken the row pins and column bounds that the first-LP heuristics
+and propagation left pending (the `evaluateRootLp` after the pass
+flushes them).  With the LP's own row sides the auxiliary LP's minimum
+of the root objective is up to 36 % weaker (interKP-200-100-2-3, 98
+pinned rows), and on interKP-400-100-4-1 (mip-lp) the pass raises 127
+bounds instead of 143.  After the cut loop the LP's sides equal the
+domain's.  The bound comes from the LP's row duals `y`, not from its
+objective value: with `d = e_j - A^T y` recomputed from the matrix,
+`x_j = y^T A x + d^T x` is bounded below by the sum of `y_i` times row
+`i`'s side that `y_i`'s sign selects and `d_k` times column `k`'s domain
+bound that `d_k`'s sign selects.  This holds for any `y`; a multiplier
+on an infinite row side is dropped.  A `d_k` on an infinite column bound
+is taken as zero when `|d_k|` is at most the dual feasibility
+tolerance, a tolerance-based claim; a larger one leaves no bound, which
+the `-V` line counts as a proof refused for an infinite bound.  Without
+the tolerance, round-off alone refuses 4686 of the 6587
 proofs on nexp-150-20-8-5_0_100 (lp-lp; every offending `|d_k|` below
 1e-9), and the kept bounds depend on the simplex path.  The lower bound becomes that value less the
 feasibility tolerance.  An LP that ends unbounded (a free dual with no
@@ -446,18 +464,22 @@ primal infeasibility is within the feasibility tolerance.  The pass ends
 when the cutoff makes the LP infeasible, at the time limit, when it
 reaches the satisfied pairs' duals without a raise at a violated pair, or
 when the LPs since the last raise at a violated pair (or since the start)
-have taken three times the root LP's work (`root_lp_.firstlp_ticks_`).
+have taken three times the pass's unit of work: the first root LP's work
+(`root_lp_.firstlp_ticks_`) before the cut loop, the root LP's work since
+the call before the cut loop after it, in both passes at most 5 effort
+seconds.
 An LP's work counts its own simplex work and a set-up charge of 3 ticks
 per matrix entry, row and column, and each LP's work deadline is what is
-left of that allowance.  The charge is measured:
+left of that allowance; an LP whose set-up charge alone uses up what is
+left is not started.  The charge is measured:
 a solve that takes no simplex iteration costs 2.5 to 4.5 ticks per entry
 in wall time (nexp-150-20-8-5_0_100, interKP-500-100-2-4,
 interKP-400-100-4-3), and the simplex work counts none of it.  Without it
 the 6587 LPs of nexp-150-20-8-5_0_100 (lp-lp) book a third of their wall
 time.  The work is booked as "root bounds" in the work report; `-V`
-prints the candidates and those at violated pairs, the LPs, the skipped
-candidates, the refused proofs, the raised bounds and those at violated
-pairs, and the work.
+prints, per pass, the candidates and those at violated pairs, the LPs, the
+skipped candidates, the refused proofs, the raised bounds and those at
+violated pairs, the work and the unit.
 
 Why the satisfied pairs wait for a violated raise: where the cutoff raises
 no violated pair's dual, it is too loose for the others to matter.  On the
@@ -472,8 +494,24 @@ instead of 6.  On OR30x250-0.50_7.dat-0 (mip-lp) the satisfied pairs'
 duals close the root: 57 violated and 91 satisfied raised bounds give a
 root bound of 51382 at the incumbent 51386, the violated ones alone 49005.
 
+Why the cap: where the root LP or the cut loop is long, one LP of the
+pass is about as long, and a pass that raises nothing costs three units.
+Without the cap, the pass after the cut loop on neos-848589_0_100 (both
+relaxations) spends 2164 effort seconds in 21 LPs without a raise, while
+the root without that pass takes 426 s; the first pass on square47_0_100
+(lp-lp) spends 207 effort seconds in one LP, on supportcase12_0_100 86,
+both without a raise.  On the instances where a pass raises a bound the
+unit is at most 2.7 effort seconds (interKP-400-100-4-1, mip-lp, after
+the cut loop); the cap of 5 leaves those passes as they are.
+With the cap (root only, 1800 s limit, one job per core next to 17
+others), the pass after the cut loop on neos-848589_0_100 (mip-lp) takes
+15 effort seconds and the root 674 s, against 681 s with the first pass
+alone; the first pass takes 15 effort seconds on square47_0_100 and
+supportcase12_0_100 (lp-lp), whose roots take 272 s and 299 s against 304 s
+and 402 s uncapped.
+
 The factor three comes from the per-LP traces of the instances on which
-the pass raises bounds (`-r mip-lp` and `-r lp-lp`, seed 0, 134 runs): the
+the first pass raises bounds (`-r mip-lp` and `-r lp-lp`, seed 0, 134 runs): the
 longest run of LPs before a raise at a violated pair takes 2.71 root LPs
 of work (interKP-100-100-1-4, mip-lp, one raising LP), at most 2.63 on the
 others (OR5x250-0.50_9.dat-50, mip-lp).  Where no bound rises and one LP
@@ -541,6 +579,80 @@ interKP-200-100-4-1, interKP-300-100-3-2, interKP-300-100-5-2 and
 OR30x250-0.50_7.dat-0 solve on every seed with the minima and time out without; the
 interKP instances take 0.65x the time.  Under lp-lp xuLarge takes 1.04x
 the time and bmilplib 1.03x; the other trees stay about the same.
+
+### After the cut loop
+
+The second pass runs the same LPs over the root LP that the cut loop has
+built, once per solve, after the root heuristics and before the last
+separation round.  It runs only when the root LP's objective has risen
+since the call before the cut loop, by more than the feasibility tolerance
+relative to it.  Its unit of work is the root LP's work since that call
+(its evaluation, the cut loop's solves and the later re-solves), up to
+the cap of 5 effort seconds of both passes.  The objective's rise counts
+the first pass's raises and the root heuristics' bound changes along with
+the cuts.  The stop rule, the order (the pairs that the post-cut root
+point violates first, the others after a raise there) and the
+known-point skipping are those of the first pass.
+
+Why it raises what the first pass cannot: the cut loop narrows the slab
+between the root LP's bound and the cutoff.  On interKP-300-100-5-2
+(`-r mip-lp`) the root LP's objective is 2876 before the cut loop and 3495
+after it, at the incumbent 3507; the second pass's 295 LPs raise 160
+bounds (21 at violated pairs), and the root bound reaches 3506.7.  The
+proofs use both: on the interKP instances (`-r mip-lp`, seed 0) 3432 of
+the second pass's 3437 raised bounds have a nonzero multiplier on a cut
+row and on the cutoff row.  The bounds at the pairs the post-cut root
+point satisfies carry most of the gain: they act through propagation,
+which fixes the pairs' primal sides, and through the c-MIR cuts of the
+separation round that follows.  On the 37 interKP instances under
+`-r mip-lp` (seed 0, against the first pass alone) the second pass takes
+the family to 0.83x the time; with the violated pairs' duals only, to
+0.95x.
+
+Why the root LP's objective has to rise: where the cut loop leaves the
+root bound where it was, the cut rows do not narrow the slab, and the
+pass repeats the first pass's work for nothing.  On the xuLarge instances
+under `-r lp-lp` it took 5 to 10 LPs, raised no bound at a violated pair,
+and cost 1.6 % of the time.  The condition removes it there and keeps the
+interKP gains.
+
+The unit is the cut loop's LP work, not the first root LP's: the cut LP is
+larger, and its first LP alone can take several first root LPs.  From the
+per-LP traces (seed 0, the second pass uncapped, all instances of the
+families above in both relaxations), the longest run of LPs before a
+raise at a violated pair takes at most 2.75 units under `-r mip-lp`
+except on two runs (K5020W01.KNP 3.40, interKP-500-100-3-1 5.59, each
+with one such raise).  Six units in place of three change no family's
+time by more than 3 %.  Rerunning the pass at every root end, after
+restarts too, in place of once, gains nothing either (interKP 0.81x
+against 0.83x, one xuLarge instance fewer solved under `-r mip-lp`).
+
+The root bound at the start of the tree (`-r mip-lp`, seed 0), with the
+first pass alone and with both passes, at the incumbent:
+
+| instance | first pass | both passes | incumbent |
+|---|---|---|---|
+| interKP-100-100-1-4 | 1075.6 | 1077.3 | 1079.9 |
+| interKP-100-100-2-1 | 523.1 | 524.2 | 524.2 |
+| interKP-200-100-1-4 | 2705.0 | 2723.6 | 2744.3 |
+| interKP-200-100-3-2 | 2306.7 | 2319.0 | 2319.2 |
+| interKP-200-100-4-1 | 978.7 | 982.2 | 990.6 |
+| interKP-300-100-2-1 | 1584.1 | 1585.4 | 1585.8 |
+| interKP-300-100-2-2 | 2860.2 | 2882.2 | 2947.2 |
+| interKP-300-100-3-2 | 3578.8 | 3595.1 | 3604.7 |
+| interKP-300-100-5-2 | 3495.2 | 3506.7 | 3507.0 |
+| interKP-400-100-4-1 | 2012.1 | 2018.9 | 2037.9 |
+
+On a seed panel (seeds 0-3, both passes against the first pass alone)
+the interKP family under `-r mip-lp` takes 0.84x the time and solves 116
+of 148 runs against 112 (interKP-300-100-2-2 on every seed); OR, cclw and
+xuLarge take 0.97x to 1.00x, and under `-r lp-lp` the four families stay
+within 1.003x.  On cclw under `-r mip-lp` the runs take under 2 s and the
+family moves between 0.94x and 1.01x across the seeds.
+
+The earlier minima are not used as known points: an optimum of the first
+pass's LPs is one of the cut LP only if it satisfies the cut rows, and
+checking that saves 1 % of the second pass's LPs under `-r mip-lp`.
 
 ## Slater "exists" bounds: valid, but they slow the search
 
