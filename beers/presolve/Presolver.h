@@ -43,6 +43,8 @@
 #include "beers/presolve/ComplementarityPresolveCounts.h"
 #include "beers/presolve/ComplPresolveState.h"
 
+class VariableDomain;
+
 namespace presolve {
 
 class PostsolveStack;
@@ -500,7 +502,8 @@ class Presolver {
   Result scaleMIP(PostsolveStack& postsolve_stack);
 
   Result applyConflictGraphSubstitutions(PostsolveStack& postsolve_stack,
-                                         HighsInt& numDelCol);
+                                         HighsInt& numDelCol,
+                                         VariableDomain* domain = nullptr);
 
   Result fastPresolveLoop(PostsolveStack& postsolve_stack);
 
