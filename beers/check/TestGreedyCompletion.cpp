@@ -525,6 +525,31 @@ TEST_CASE("driver-completion-after-the-wall-deadline", "[greedy][driver]") {
   CHECK(h.greedy.engine->tally(0).solves == 0);
 }
 
+TEST_CASE("driver-completion-skipped-at-the-wall-deadline", "[greedy][driver]") {
+  // A completion called with no wall time left is a skip in the Heuristics
+  // table, not a run that found nothing: no call, no result row, no solve.
+  // With wall time left the same call is a run.
+  using T = beers::core::HeuristicResults::Tally;
+  for (const double running_time : {150.0, 0.0}) {
+    CAPTURE(running_time);
+    const bool late = running_time > 100.0;  // bnb_time_limit is 100
+    GreedyHarness h(bard());
+    h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
+    h.out.running_time = running_time;
+    const HeurCandidate c = h.driver.complete_from(
+        &h.out, "[greedy-root]", "greedy-root", h.points());
+    CHECK(c.found == !late);
+    CHECK(c.producer == HeurCandidate::Producer::kGreedy);
+    REQUIRE(h.results.tallies_.size() == 1);
+    const T& t = h.results.tallies_[0];
+    CHECK(t.name == "greedy-root");
+    CHECK(t.calls == (late ? 0 : 1));
+    CHECK(t.stops[T::kSkipped] == (late ? 1 : 0));
+    CHECK(h.results.heur_results_.size() == (late ? 0u : 1u));
+    CHECK(h.greedy.engine->tally(0).solves == (late ? 0 : 1));
+  }
+}
+
 TEST_CASE("driver-returns-a-completion-that-does-not-beat-the-incumbent",
           "[greedy][driver]") {
   // A completion worse than the incumbent is still the driver's candidate:
