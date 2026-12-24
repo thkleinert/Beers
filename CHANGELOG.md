@@ -15,7 +15,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ## Unreleased
 
-## beers-v1.0.0 - 2026-12-23
+## beers-v1.0.0 - 2026-12-24
 
 Beers is now a standalone solver, a hard fork of HiGHS 1.15.1. The major
 version marks the fork and the changes to flags, options, the library name

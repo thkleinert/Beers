@@ -10,7 +10,7 @@ authors:
   family-names: Schmidt
 title: "Beers: A Bilevel Exact and Extensible Research Solver"
 version: 1.0.0
-date-released: 2026-12-23
+date-released: 2026-12-24
 license: MIT
 url: "https://beers-solver.com"
 repository-code: "https://github.com/thkleinert/Beers"
