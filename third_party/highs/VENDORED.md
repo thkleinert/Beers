@@ -478,6 +478,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/util/HighsComponent.h` | 0 | 2 | removed getData (no caller) and the declaration of setOptions, which has no definition |
 | `highs/util/HighsHash.h` | 25 | 25 | precomputable sparse hash index factor; removed sparse_inverse_combine32 (no caller) |
 | `highs/util/HighsHashTree.h` | 26 | 25 | common-element search compares every entry with the same 16-bit hash (collision fix); copying a list leaf with one node no longer reads past it; removed set_hash_chunk and get_num_entries (no caller) |
+| `highs/util/HighsLinearSumBounds.h` | 160 | 96 | scale replaces sumScaled: a factor that is not a power of two removes the terms of the scaled row or column, scales, and adds them again with the stored coefficients (port) |
 | `highs/util/HighsSparseMatrix.cpp` | 4 | 51 | removed createColwise (no caller); productQuad forms each product in compensated arithmetic (port) |
 | `highs/util/HighsSparseMatrix.h` | 0 | 3 | removed createColwise (no caller) and the declaration of assessDimensions, which has no definition |
 | `highs/util/HighsSparseVectorSum.h` | 4 | 1 | templated value accessor for exact sums |

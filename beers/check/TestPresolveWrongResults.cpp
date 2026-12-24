@@ -9,7 +9,7 @@
 
 // Presolve and postsolve fixes for wrong results (HiGHS #3234,
 // #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313,
-// #3714, #3786, #3819).
+// #3714, #3786, #3819, #3883).
 //
 // Each case is a model from HiGHS's regression tests, or one of the same
 // defect found on Beers' own instances (simple-probing-implied-bounds), on
@@ -812,6 +812,74 @@ int main() {
        [](Highs& h) { readMpsText(h, "issue-3740-B", kIssue3740BMps); },
        HighsModelStatus::kOptimal,
        0.0,
+       {"off", "on"},
+       nullptr,
+       true});
+
+  // #3883: scaling a row or column by a factor that is not a power of two
+  // scaled the activity bounds as a whole while each coefficient was rounded
+  // on its own; with the huge implied bound of c2 the residue rounded the
+  // integer bound of the scaled c4 past the optimum (HiGHS issue 3866,
+  // objective 129.3515625 instead of 128.125).
+  cases.push_back({"presolve-scaled-row-activity",
+                   [](Highs& h) {
+                     HighsLp lp;
+                     lp.model_name_ = "presolve-scaled-row-activity";
+                     lp.num_col_ = 6;
+                     lp.num_row_ = 3;
+                     lp.col_cost_ = {-256,     0,    35.84375,
+                                     0.390625, 2.75, 3.71875};
+                     lp.col_lower_ = {-8192, -kInf, -kInf, 6, -kInf, 3};
+                     lp.col_upper_ = {kInf, kInf, 5, 12, -1, 4};
+                     lp.row_lower_ = {-95, -23.125, 148.40625};
+                     lp.row_upper_ = {-94.9375, -23.109375, 148.40625};
+                     lp.a_matrix_.format_ = MatrixFormat::kColwise;
+                     lp.a_matrix_.start_ = {0, 1, 3, 5, 6, 7, 8};
+                     lp.a_matrix_.index_ = {0, 0, 1, 1, 2, 1, 2, 2};
+                     lp.a_matrix_.value_ = {-1024,   -0.5,    0.5, 0.125,
+                                            35.8125, -2.4375, 3,   2.71875};
+                     lp.integrality_ = {
+                         HighsVarType::kContinuous, HighsVarType::kInteger,
+                         HighsVarType::kInteger,    HighsVarType::kContinuous,
+                         HighsVarType::kContinuous, HighsVarType::kInteger};
+                     pass_lp(h, lp);
+                   },
+                   HighsModelStatus::kOptimal,
+                   128.125,
+                   {"off", "on"},
+                   nullptr,
+                   true});
+  // The same defect made presolve declare this feasible model infeasible.
+  cases.push_back(
+      {"presolve-scaled-row-activity-infeasible",
+       [](Highs& h) {
+         HighsLp lp;
+         lp.model_name_ = "presolve-scaled-row-activity-infeasible";
+         lp.num_col_ = 9;
+         lp.num_row_ = 5;
+         lp.offset_ = 18;
+         lp.col_cost_ = {8.46875, 0.59765625, -0.75, -1.25390625, -224,
+                         0.03125, 0.03125,    0.125, 0.44140625};
+         lp.col_lower_ = {-kInf, -7.015625, -kInf, 2, -16384,
+                          -kInf, -kInf,     -kInf, 4};
+         lp.col_upper_ = {4, -6.984375, -1, 2, kInf, 13, kInf, kInf, 10};
+         lp.row_lower_ = {-47.03125, 55.171875, -39.55859375, -kInf, 13.875};
+         lp.row_upper_ = {-46.96875, 55.171875, -39.54296875, -27, 13.875};
+         lp.a_matrix_.format_ = MatrixFormat::kColwise;
+         lp.a_matrix_.start_ = {0, 2, 3, 4, 5, 6, 7, 9, 10, 11};
+         lp.a_matrix_.index_ = {2, 4, 1, 4, 4, 0, 1, 0, 2, 3, 2};
+         lp.a_matrix_.value_ = {0.125, 4.96875, -6.875, 3,  0.984375, -512,
+                                1,     -0.5,    0.5,    -1, -7.0625};
+         lp.integrality_ = {
+             HighsVarType::kInteger,    HighsVarType::kContinuous,
+             HighsVarType::kContinuous, HighsVarType::kInteger,
+             HighsVarType::kContinuous, HighsVarType::kContinuous,
+             HighsVarType::kInteger,    HighsVarType::kContinuous,
+             HighsVarType::kContinuous};
+         pass_lp(h, lp);
+       },
+       HighsModelStatus::kOptimal,
+       67573.0 / 4096.0,
        {"off", "on"},
        nullptr,
        true});

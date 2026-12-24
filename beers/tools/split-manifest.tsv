@@ -482,7 +482,7 @@ highs/util/HighsHashTree.h	third_party/highs/highs/util/HighsHashTree.h	vendored
 highs/util/HighsInt.h	third_party/highs/highs/util/HighsInt.h	vendored	V	highs/util/HighsInt.h	mv
 highs/util/HighsIntegers.h	third_party/highs/highs/util/HighsIntegers.h	vendored	V	highs/util/HighsIntegers.h	mv
 highs/util/HighsLinearSumBounds.cpp	third_party/highs/highs/util/HighsLinearSumBounds.cpp	vendored	V	highs/util/HighsLinearSumBounds.cpp	mv
-highs/util/HighsLinearSumBounds.h	third_party/highs/highs/util/HighsLinearSumBounds.h	vendored	V	highs/util/HighsLinearSumBounds.h	mv
+highs/util/HighsLinearSumBounds.h	third_party/highs/highs/util/HighsLinearSumBounds.h	vendored	P	highs/util/HighsLinearSumBounds.h	mv
 highs/util/HighsMatrixSlice.h	third_party/highs/highs/util/HighsMatrixSlice.h	vendored	V	highs/util/HighsMatrixSlice.h	mv
 highs/util/HighsMatrixUtils.cpp	third_party/highs/highs/util/HighsMatrixUtils.cpp	vendored	V	highs/util/HighsMatrixUtils.cpp	mv
 highs/util/HighsMatrixUtils.h	third_party/highs/highs/util/HighsMatrixUtils.h	vendored	V	highs/util/HighsMatrixUtils.h	mv

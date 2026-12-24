@@ -495,36 +495,38 @@ Presolver::Result Presolver::transformColumn(
   }
 
   // now apply the scaling, which does not change the contributions to the
-  // implied row bounds, but requires adjusting the implied bounds of the
-  // columns dual constraint
-  impliedDualRowBounds.sumScaled(col, scale);
+  // implied row bounds (up to rounding, which is handled), but requires
+  // adjusting the implied bounds of the column's dual constraint
+  impliedDualRowBounds.scale(
+      col, scale, impliedRowBounds, [&]() { return getColumnVector(col); },
+      [&]() {
+        double boundScale = 1.0 / scale;
+        model->col_lower_[col] *= boundScale;
+        model->col_upper_[col] *= boundScale;
+        implColLower[col] *= boundScale;
+        implColUpper[col] *= boundScale;
 
-  double boundScale = 1.0 / scale;
-  model->col_lower_[col] *= boundScale;
-  model->col_upper_[col] *= boundScale;
-  implColLower[col] *= boundScale;
-  implColUpper[col] *= boundScale;
+        if (scale < 0) {
+          std::swap(model->col_lower_[col], model->col_upper_[col]);
+          std::swap(implColLower[col], implColUpper[col]);
+          std::swap(colLowerSource[col], colUpperSource[col]);
+        }
 
-  if (scale < 0) {
-    std::swap(model->col_lower_[col], model->col_upper_[col]);
-    std::swap(implColLower[col], implColUpper[col]);
-    std::swap(colLowerSource[col], colUpperSource[col]);
-  }
+        model->offset_ += model->col_cost_[col] * constant;
+        model->col_cost_[col] *= scale;
 
-  model->offset_ += model->col_cost_[col] * constant;
-  model->col_cost_[col] *= scale;
-
-  for (HighsInt coliter = colhead[col]; coliter != -1;
-       coliter = Anext[coliter]) {
-    double val = Avalue[coliter];
-    Avalue[coliter] *= scale;
-    HighsInt row = Arow[coliter];
-    double rowConstant = val * constant;
-    if (model->row_lower_[row] != -kHighsInf)
-      model->row_lower_[row] -= rowConstant;
-    if (model->row_upper_[row] != kHighsInf)
-      model->row_upper_[row] -= rowConstant;
-  }
+        for (HighsInt coliter = colhead[col]; coliter != -1;
+             coliter = Anext[coliter]) {
+          double val = Avalue[coliter];
+          Avalue[coliter] *= scale;
+          HighsInt row = Arow[coliter];
+          double rowConstant = val * constant;
+          if (model->row_lower_[row] != -kHighsInf)
+            model->row_lower_[row] -= rowConstant;
+          if (model->row_upper_[row] != kHighsInf)
+            model->row_upper_[row] -= rowConstant;
+        }
+      });
 
   // finally, use utility methods for rounding scaled bounds of
   // integer-constrained variables and updating bounds on constraint activities
@@ -555,20 +557,29 @@ void Presolver::scaleStoredRow(HighsInt row, double scale, bool integral) {
     mipsolver->mipdata_->notePresolveRowScale(
         runPostsolveStack->getOrigRowIndex(row), scale);
   complState_.redundancy.touchRow(row);
-  model->row_upper_[row] *= scale;
-  model->row_lower_[row] *= scale;
-  implRowDualLower[row] /= scale;
-  implRowDualUpper[row] /= scale;
+  // the scaling does not change the contributions of the row to the implied
+  // dual bounds of its columns (up to rounding, which is handled), but
+  // requires adjusting the implied bounds of the row
+  impliedRowBounds.scale(
+      row, scale, impliedDualRowBounds, [&]() { return getStoredRow(); },
+      [&]() {
+        model->row_upper_[row] *= scale;
+        model->row_lower_[row] *= scale;
+        implRowDualLower[row] /= scale;
+        implRowDualUpper[row] /= scale;
 
-  for (size_t j = 0; j < rowpositions.size(); ++j)
-    Avalue[rowpositions[j]] *= scale;
+        for (size_t j = 0; j < rowpositions.size(); ++j)
+          Avalue[rowpositions[j]] *= scale;
 
-  impliedRowBounds.sumScaled(row, scale);
+        if (scale < 0) {
+          std::swap(rowDualLower[row], rowDualUpper[row]);
+          std::swap(implRowDualLower[row], implRowDualUpper[row]);
+          std::swap(rowDualLowerSource[row], rowDualUpperSource[row]);
+          std::swap(model->row_lower_[row], model->row_upper_[row]);
+        }
+      });
+
   if (scale < 0) {
-    std::swap(rowDualLower[row], rowDualUpper[row]);
-    std::swap(implRowDualLower[row], implRowDualUpper[row]);
-    std::swap(rowDualLowerSource[row], rowDualUpperSource[row]);
-    std::swap(model->row_lower_[row], model->row_upper_[row]);
     // A negative scale swaps which row bound is which, so a complementarity
     // row pair's reference SIDE moves with it: flip at_upper (the pair's
     // residual, scaled by |scale|, is now measured from the other field).
