@@ -866,7 +866,7 @@ whole root evaluation, in-root restarts included):
   inside `performAging` / `removeCuts`, `removeObsoleteRows` at the end of the
   root and after a restart's pool cuts are re-added;
 - the re-solves of `evaluateRootLp` after the root's propagation, the probe's
-  fixings or reduced-cost fixing tightened column bounds;
+  fixings or reduced-cost fixing tightened column bounds or row sides;
 - the re-solve after the iteration-limit recovery installs the interior point
   basis.
 

@@ -2346,7 +2346,7 @@ LpRelaxation::Status BranchAndBoundData::evaluateRootLp(
     }
 
     bool lpBoundsChanged = false;
-    if (!getDomain().getChangedCols().empty()) {
+    if (getDomain().hasChangesForLp()) {
       lpBoundsChanged = true;
       removeFixedIndices();
       getLp().flushDomain(getDomain());
@@ -2468,7 +2468,7 @@ LpRelaxation::Status BranchAndBoundData::evaluateRootLp(
       return LpRelaxation::Status::kInfeasible;
     }
 
-    if (getDomain().getChangedCols().empty()) return status;
+    if (!getDomain().hasChangesForLp()) return status;
   } while (true);
 }
 
@@ -2523,7 +2523,7 @@ bool BranchAndBoundData::runRootHeuristicsPass(
 
   // if there are new global bound changes we re-evaluate the LP and do one
   // more separation round
-  bool separate = !getDomain().getChangedCols().empty();
+  bool separate = getDomain().hasChangesForLp();
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
@@ -2558,7 +2558,7 @@ bool BranchAndBoundData::runRootHeuristicsPass(
   if (checkLimits()) return true;
   // if there are new global bound changes we re-evaluate the LP and do one
   // more separation round
-  separate = !getDomain().getChangedCols().empty();
+  separate = getDomain().hasChangesForLp();
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
@@ -3224,7 +3224,7 @@ restart:
     // if there are new global bound changes we re-evaluate the LP and do one
     // more separation round
     if (checkLimits()) return clockOff(profiling);
-    bool separate = !getDomain().getChangedCols().empty();
+    bool separate = getDomain().hasChangesForLp();
     profiling->start(kMipClockEvaluateRootLp);
     status = evaluateRootLp(worker);
     profiling->stop(kMipClockEvaluateRootLp);
@@ -3276,7 +3276,7 @@ restart:
 
   // if there are new global bound changes we re-evaluate the LP and do one
   // more separation round
-  bool separate = !getDomain().getChangedCols().empty();
+  bool separate = getDomain().hasChangesForLp();
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);

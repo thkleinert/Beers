@@ -695,6 +695,13 @@ class VariableDomain {
     changedrows_.clear();
   }
 
+  // True while a column or a row bound changed since the last flush to the
+  // LP, so the LP no longer holds the domain's bounds.  A batch of row pins
+  // can arrive without any column change.
+  bool hasChangesForLp() const {
+    return !changedcols_.empty() || !changedrows_.empty();
+  }
+
   // Puts every column and every row on the changed lists, so that the next
   // flush hands the whole domain over, not only its recent changes.
   void markAllChanged() {

@@ -37,6 +37,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   workers' points in the order they were found; a point that only the
   candidate one-opt improves reaches the repair LP; and a leaf that is solved
   again at a tight tolerance no longer stops the other workers (#722).
+- The root LP is re-solved, and the root cut loop goes on, when the global
+  domain changed only row bounds, as a batch of row pins does; such a batch
+  no longer waits for the next solve (#723).
 
 ## beers-v1.0.0 - 2026-12-24
 
