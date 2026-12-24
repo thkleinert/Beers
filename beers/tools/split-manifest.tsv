@@ -28,7 +28,7 @@ check/TestEkk.cpp	third_party/highs/check/TestEkk.cpp	vendored	V	check/TestEkk.c
 check/TestFactor.cpp	third_party/highs/check/TestFactor.cpp	vendored	V	check/TestFactor.cpp	mv
 check/TestFilereader.cpp	third_party/highs/check/TestFilereader.cpp	vendored	P	check/TestFilereader.cpp	mv
 check/TestHSet.cpp	third_party/highs/check/TestHSet.cpp	vendored	V	check/TestHSet.cpp	mv
-check/TestHighsCDouble.cpp	third_party/highs/check/TestHighsCDouble.cpp	vendored	V	check/TestHighsCDouble.cpp	mv
+check/TestHighsCDouble.cpp	third_party/highs/check/TestHighsCDouble.cpp	vendored	P	check/TestHighsCDouble.cpp	mv
 check/TestHighsGFkSolve.cpp	third_party/highs/check/TestHighsGFkSolve.cpp	vendored	V	check/TestHighsGFkSolve.cpp	mv
 check/TestHighsHash.cpp	third_party/highs/check/TestHighsHash.cpp	vendored	P	check/TestHighsHash.cpp	mv
 check/TestHighsHessian.cpp	third_party/highs/check/TestHighsHessian.cpp	vendored	R	check/TestHighsHessian.cpp	mv
@@ -472,7 +472,7 @@ highs/util/HSet.h	third_party/highs/highs/util/HSet.h	vendored	V	highs/util/HSet
 highs/util/HVector.h	third_party/highs/highs/util/HVector.h	vendored	V	highs/util/HVector.h	mv
 highs/util/HVectorBase.cpp	third_party/highs/highs/util/HVectorBase.cpp	vendored	V	highs/util/HVectorBase.cpp	mv
 highs/util/HVectorBase.h	third_party/highs/highs/util/HVectorBase.h	vendored	P	highs/util/HVectorBase.h	mv
-highs/util/HighsCDouble.h	third_party/highs/highs/util/HighsCDouble.h	vendored	P	highs/util/HighsCDouble.h	mv
+highs/util/HighsCDouble.h	third_party/highs/highs/util/HighsCDouble.h	vendored	A	highs/util/HighsCDouble.h	mv	1.16.1	f063f9960dc43fdefc49f88d13f818f0d027ab20
 highs/util/HighsComponent.h	third_party/highs/highs/util/HighsComponent.h	vendored	P	highs/util/HighsComponent.h	mv
 highs/util/HighsDataStack.h	third_party/highs/highs/util/HighsDataStack.h	vendored	V	highs/util/HighsDataStack.h	mv
 highs/util/HighsDisjointSets.h	third_party/highs/highs/util/HighsDisjointSets.h	vendored	V	highs/util/HighsDisjointSets.h	mv
