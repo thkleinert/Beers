@@ -33,6 +33,9 @@ from their -V and BEERS_PADM_DEBUG lines).  After the root a no-point run
 may draw N only from the tree's share: the tree's N spend is at most
 q W (the allowance at the end less the root's spend, counted at most N)
 plus overshoot; the point account is never overdrawn beyond overshoot.
+The line's forgiven root N excess is the root's N spend above its printed
+allowance, and each account's left is max(0, allowance - spent + forgiven).
+
 Mode `lanes`: the root PADM lanes draw a ledger of their own.  With
 BEERS_TEST_PADM_LANES_SEQUENTIAL they run at -j 1, so the run is
 deterministic: their rows charge the lane ledger, whose rows add up to its
@@ -40,9 +43,6 @@ spend, the join leaves the serial chain's ledger as it was (the -V line of
 each lane prints what both ledgers have left), and every engine that runs
 before the join has the row it has without lanes.  At -j 3 the lanes run
 beside the chain and both ledgers' rows add up as well.
-
-In mode `nopoint` the line's forgiven root N excess is the root's N spend above its printed
-allowance, and each account's left is max(0, allowance - spent + forgiven).
 """
 import os
 import re

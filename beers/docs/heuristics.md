@@ -265,7 +265,8 @@ only at their next limit check. On P the excess is paid back out of the
 tree's share. On N the root's spend counts at most N when the tree's account
 is sized (`HeuristicLedger::n_forgiven`): on large models one root run
 overdraws N by tens of effort seconds at any thread count, and that debt
-would refuse the no-point node runs for the rest of the solve.
+would close the no-point account for the rest of the solve and push the
+no-point node runs onto the point account.
 
 | engine | F | C |
 |---|---|---|
@@ -311,12 +312,15 @@ so an easy instance finishes before q W buys a run.
 on threads the serial chain does not use, so they do not spend its budget:
 the join leaves the chain's ledger as it is, and what follows it (the seeded
 and lane dual vertex searches, complementarity RINS, the stock heuristics,
-node PADM) is admitted on what the chain itself has left, as at `-j 1`. Both lanes of a
-pass are admitted together at their launch, each with what the account of
-the lane ledger has left (P or N, by the point in hand at the launch), and
-charged at the join in their fixed order. Two lanes can therefore overdraw
-the lane ledger, on N up to about 2 N; only lanes of a later root pass pay
-for that. Charging the lanes to the chain's ledger, in full or as the longest
+node PADM) is admitted on what the chain itself has left, as at `-j 1`. Both
+lanes of a pass are admitted together at their launch, each with what the
+account of the lane ledger has left (P or N, by the point in hand at the
+launch), and charged at the join in their fixed order. Two lanes can
+therefore spend up to about twice what the account had left, on N up to about
+2 N. The rule above treats that excess as any other: on P it is paid back
+out of the lane ledger's share in the tree, on N the part above N is forgiven
+at the end of the root. Either way it touches only the lanes of a later root
+pass. Charging the lanes to the chain's ledger, in full or as the longest
 lane only, is a measured negative
 ([measured_negatives.md](measured_negatives.md), "PADM lanes charged to the
 serial chain's ledger").

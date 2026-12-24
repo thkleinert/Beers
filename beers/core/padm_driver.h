@@ -338,7 +338,7 @@ namespace beers
         Real wall_left = Real(0);
         const PadmBuildInputs* build = nullptr;
         const std::atomic<bool>* stop = nullptr;
-        // The ledger's grant at launch (the cap, and P's left for a lane
+        // The lane ledger's grant at launch (the cap, and P's left for a lane
         // launched without a point); the lane is charged at the join.
         HeuristicLedger::Grant grant;
         // The closed-gap stop against the launch's dual bound

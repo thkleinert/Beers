@@ -45,7 +45,8 @@ HeuristicLedger::end_root()
         // charged what it used, also past its cap (a completion has none, a
         // CLNS ladder and a PADM block solve stop only at their next limit
         // check), and that debt, tens of effort seconds on large models,
-        // would leave no-point node runs nothing for the rest of the solve.
+        // would close the no-point account for the rest of the solve and
+        // push the no-point node runs onto the point account.
         n_root_excess_ = std::max(Real(0), n_spent_ - kNoPoint);
         w_root_ = work_;
       }
