@@ -247,6 +247,7 @@ HiGHS origin a file defines under a Beers name.
 | 1.16.0 | `check/TestMipSolver.cpp` | `beers/check/TestPresolveWrongResults.cpp` |  | portions |
 | 1.15.1 | `check/TestQpSolver.cpp` | `beers/check/TestSquareHessian.cpp` |  | portions |
 | 1.15.1 | `check/TestRays.cpp` | `beers/check/UpstreamTestHelpers.cpp` |  | portions |
+| 1.16.1 | `check/TestSparseGraphUtils.cpp` | `beers/check/TestSparseGraphUtils.cpp` |  | whole file |
 | 1.15.1 | `cmake/cpp-highs.cmake` | `cmake/cpp-highs.cmake` |  | portions |
 | 1.15.1 | `cmake/set-version.cmake` | `cmake/set-version.cmake` |  | whole file |
 | 1.15.1 | `highs/CMakeLists.txt` | `beers/CMakeLists.txt` |  | portions |
@@ -358,6 +359,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/ipm/basiclu/basiclu_factorize.h` | 9 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/basiclu_object.c` | 0 | 101 | removed basiclu_obj_solve_dense, basiclu_obj_solve_sparse, basiclu_obj_solve_for_update and basiclu_obj_update (no caller) |
 | `highs/ipm/basiclu/lu_build_factors.c` | 1 | 0 | equal to v1.16.0 (port) |
+| `highs/ipm/basiclu/lu_dfs.c` | 53 | 93 | equal to v1.16.1 (port): the depth-first search follows Tarjan and Gilbert-Peierls |
 | `highs/ipm/basiclu/lu_factorize_bump.c` | 4 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_initialize.c` | 2 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_internal.c` | 7 | 1 | equal to v1.16.0 (port) |
@@ -386,6 +388,8 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/ipm/ipx/lu_update.h` | 9 | 0 | v1.16.0 (port); the LU work accessor (#560) |
 | `highs/ipm/ipx/model.cc` | 0 | 259 | removed PresolveIPMStartingPoint and PresolveStartingPoint with the point scaling and dualization only they used (their callers are removed) |
 | `highs/ipm/ipx/model.h` | 0 | 60 | removed PresolveIPMStartingPoint and PresolveStartingPoint with the point scaling and dualization only they used (their callers are removed) |
+| `highs/ipm/ipx/sparse_utils.cc` | 129 | 67 | equal to v1.16.1 (port): the depth-first search follows Tarjan and Gilbert-Peierls, the augmenting path Duff |
+| `highs/ipm/ipx/sparse_utils.h` | 9 | 7 | equal to v1.16.1 (port): the contracts and references of the two routines |
 | `highs/ipm/ipx/splitted_normal_matrix.cc` | 63 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/splitted_normal_matrix.h` | 8 | 2 | equal to v1.16.0 (port) |
 | `highs/lp_data/HConst.h` | 19 | 92 | kHighsInvMacheps, centring status enum, memory-stop model status; removed the PDLP, HiPO, QP, IIS, refactor-pivot and model-analysis constants; removed the analysis-level bits for solver time, NLA time, MIP data and presolve time, which nothing reads; removed kRangingValueToStringTolerance |
