@@ -18,8 +18,9 @@
 // - Controls: an exactly feasible point with a gain of that size is taken,
 //   and so is the inexact point where its gain is larger.
 // - A tree worker keeps its limits at a tolerance-sized gain, reports the
-//   point as rejected and buffers it for the next sync.  The gain is measured
-//   against the best incumbent any worker published.
+//   point as rejected and buffers it for the next sync, unless the point is a
+//   leaf's that is re-solved.  The gain is measured against the best incumbent
+//   any worker published.
 // - The sync offers the points the workers took before the others.
 // - A worker buffers a point that only candidate one-opt improves, by a
 //   tolerance-sized gain.
@@ -150,6 +151,12 @@ void run(const double offset) {
     check(worker.upper_bound == optimum && worker.upper_limit == limit,
           tag + "worker: limits unchanged");
     check(worker.solutions_.size() == buffered + 1, tag + "worker: buffered");
+    // A leaf that is re-solved at a tight tolerance: nothing to buffer.
+    rejected = false;
+    worker.addIncumbent(inexact, objective(inexact), source, &rejected, true);
+    check(rejected && worker.solutions_.size() == buffered + 1,
+          tag + "worker: the point of a retried leaf is not buffered");
+
     sync(optimum + 1e-3);
     rejected = false;
     worker.addIncumbent(inexact, objective(inexact), source, &rejected);

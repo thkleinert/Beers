@@ -1012,9 +1012,11 @@ re-solved once at a tight tolerance. A tree worker at `-j >= 2` cannot run the
 repair. It measures the gain against the best incumbent any worker took
 (`async_limits_`, [parallel_tree_search.md](parallel_tree_search.md)): a point
 with a tolerance-sized gain does not move the cutoff, and its leaf is
-re-solved the same way. The point (also one that gains only through the
-candidate one-opt's move) is buffered for the acceptance at the sync, which
-runs the repair. Each
+re-solved the same way. That solve proves that the node holds nothing better
+or offers a point again, so the leaf's first point is not buffered. Every
+other point of such a gain (a heuristic's, the re-solved leaf's, or one that
+gains only through the candidate one-opt's move) is buffered for the
+acceptance at the sync, which runs the repair. Each
 `BranchAndBoundData` keeps one such LP (`repair_.lp_`, `beers/bnb/RepairLp.h`),
 built on the first repair; each later repair sets all column and row bounds
 and re-solves warm from the held basis. It is safe to keep: the original

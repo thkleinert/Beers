@@ -2227,9 +2227,11 @@ HighsSymmetries& NodeSearch::getSymmetries() const {
 
 bool NodeSearch::addIncumbent(const std::vector<double>& sol, double solobj,
                                const int solution_source,
-                               const bool print_display_line, bool* rejected) {
+                               const bool print_display_line, bool* rejected,
+                               const bool leaf_retried) {
   if (mipsolver.mipdata_->parallelLockActive()) {
-    return mipworker.addIncumbent(sol, solobj, solution_source, rejected);
+    return mipworker.addIncumbent(sol, solobj, solution_source, rejected,
+                                  leaf_retried);
   } else {
     return mipsolver.mipdata_->addIncumbent(sol, solobj, solution_source,
                                             print_display_line, false,
@@ -2551,9 +2553,12 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
     const auto& sol = *leaf;
     double cutoffbnd = getCutoffBound();
     bool rejected = false;
+    // The retry of a rejected leaf (below).
+    const bool leaf_retried =
+        !tight_retry && mipsolver.model_->bilevel_.hasComplementarityPairs();
     addIncumbent(sol, leafobj,
                  inheuristic ? heuristic_source : kSolutionSourceEvaluateNode,
-                 true, &rejected);
+                 true, &rejected, leaf_retried);
     if (getUpperLimit() < cutoffbnd) relaxation_->setCutoff(getUpperLimit());
 
     // A point rejected by the original-space check does not bound
@@ -2570,7 +2575,7 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
       rejected = false;
     if (tight_retry && !rejected)
       ++mipsolver.mipdata_->counters_.rejected_leaves_rescued_;
-    if (rejected && !tight_retry) {
+    if (rejected && leaf_retried) {
       // First rejection at this node: re-solve its LP once at a
       // tighter tolerance.  It either yields a point the
       // original-space check accepts, proves the node infeasible, or

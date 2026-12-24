@@ -165,9 +165,11 @@ class TreeWorker {
   void setLpRelaxation(LpRelaxation* lp) { lp_ = lp; }
 
   // `rejected`, when given, is set to true when the point improves but the
-  // worker does not take it.
+  // worker does not take it.  leaf_retried: the point is a tree leaf's,
+  // and the caller re-solves a rejected one at a tight tolerance.
   bool addIncumbent(const std::vector<double>& sol, double solobj,
-                    int solution_source, bool* rejected = nullptr);
+                    int solution_source, bool* rejected = nullptr,
+                    bool leaf_retried = false);
 
   // What a worker makes of a point: taken as its incumbent; no better than
   // the reference objective; infeasible in the original space; or better only

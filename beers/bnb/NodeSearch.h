@@ -472,11 +472,12 @@ class NodeSearch {
 
   HighsSymmetries& getSymmetries() const;
 
-  // `rejected`: see BranchAndBoundData::transformNewIntegerFeasibleSolution.
+  // `rejected`: see BranchAndBoundData::transformNewIntegerFeasibleSolution;
+  // leaf_retried: see TreeWorker::addIncumbent.
   bool addIncumbent(const std::vector<double>& sol, double solobj,
                     const int solution_source,
                     const bool print_display_line = true,
-                    bool* rejected = nullptr);
+                    bool* rejected = nullptr, bool leaf_retried = false);
 };
 
 #endif

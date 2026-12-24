@@ -75,7 +75,8 @@ void TreeWorker::resetSepa() {
 }
 
 bool TreeWorker::addIncumbent(const std::vector<double>& sol, double solobj,
-                              int solution_source, bool* rejected) {
+                              int solution_source, bool* rejected,
+                              const bool leaf_retried) {
   // A point the serial acceptance (BranchAndBoundData::addIncumbent at the
   // next sync) will reject must not move ANY limit, this worker's own copies
   // included: until the next pause they drive this worker's pruning, its
@@ -133,8 +134,12 @@ bool TreeWorker::addIncumbent(const std::vector<double>& sol, double solobj,
     }
   }
   // Can't repair solutions locally, so also buffer the rejected ones: the
-  // serial acceptance at the next sync decides.
-  if (buffer_for_moved || verdict != PointVerdict::kNotImproving)
+  // serial acceptance at the next sync decides.  Not a tolerance-sized gain
+  // of a leaf the caller re-solves at a tight tolerance: that solve proves
+  // that the node holds nothing better, or ends in a point offered again.
+  if (buffer_for_moved ||
+      (verdict != PointVerdict::kNotImproving &&
+       !(verdict == PointVerdict::kToleranceSized && leaf_retried)))
     solutions_.push_back({sol, solobj, solution_source,
                           verdict == PointVerdict::kTaken ? upper_bound
                                                           : -kHighsInf});
