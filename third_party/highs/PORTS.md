@@ -17,7 +17,7 @@ upstream changes were looked at or why one was left out. This file records that.
 |---|---|
 | **Base** | `04024d701`, ERGO-Code/HiGHS v1.15.1 (merge of upstream #3127) |
 | **Examined up to** | `v1.16.0` (`f3f113d230`, merge of upstream #3608), examined 2026-11-30 |
-| **After v1.16.0** | not examined; single pull requests from after it are ported on their own and have rows below (#3719 with #3811, whose files are those of `v1.16.1`; #3687, which is in `v1.16.1`; #3889, which is in no release yet) |
+| **After v1.16.0** | not examined; single pull requests from after it are ported on their own and have rows below (#3719 with #3811, whose files are those of `v1.16.1`; #3687 and #3714, which are in `v1.16.1`; #3889, which is in no release yet) |
 
 To triage a later upstream release, fetch its tag and list what is new since the examined
 commit:
@@ -230,6 +230,7 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3592 | ipx | HiPO log output | | not applicable | | Beers has no HiPO |
 | #3596 | presolve | Variable-bound cliques only for sides with an origin row | no | not applicable | | Code from #3264 |
 | #3687 | util | The division of `HighsCDouble` renormalises both operands; the time check of inequality strengthening runs every 100 rows | yes | ported | #732 | Without renormalisation repeated divisions lose all precision (0.375 / 0.9167 gave -0.097), which made inequality strengthening derive wrong coefficients or loop upstream. The fork renormalised the dividend of strengthening's cover step but not the divisor; that local call is dropped, since the division now renormalises both. `HighsCDouble.h` is the file of `v1.16.1`, recorded in `LATER_RELEASE_FILES` |
+| #3714 | presolve | A substitution with scale 0 fixes the column instead of storing zero coefficients | yes | ported | #732 | Follow-up of the ported #3260, whose implied-bound snapshot lets simple probing substitute with scale 0; the zeros made a row's dynamism NaN, a forcing row then fixed columns wrongly (wrong Infeasible) or the column-wise copy crashed. The fork's `substitute` has no row argument and does not delete the column (upstream moved that into `substitute` with #3312): the column leaves every row, and the caller's doubleton-equation postsolve record restores its value. The guard only skips the zero entries, the cost transfer and the integrality upgrade |
 | #3889 | presolve | The doubleton-equation loop starts again from the first equation when the row it presolved shrank below its key | yes | ported | #732 | Follow-up of the ported #3566: a row that shrank to one nonzero was skipped, and sparsify crashed on it upstream. No Beers model is known that reaches it; upstream's model (with the doubleton-equation rule off) solves correctly before the fix as well |
 
 ## Pull requests, grouped

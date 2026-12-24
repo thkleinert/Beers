@@ -625,10 +625,15 @@ void Presolver::substitute(HighsInt substcol, HighsInt staycol, double offset,
                            double scale) {
   // Complementarity-member columns are never chosen as the substituted column.
   assert(!isComplMember(substcol));
+  // With scale 0 the substitution fixes substcol at offset: it adds no
+  // coefficients of staycol (a zero entry makes the row's dynamism NaN and
+  // breaks the conversion to column-wise storage) and keeps staycol's type.
+  const bool fixesSubstCol = scale == 0.0;
   // Preserve explicit integrality, i.e., upgrade implied integral
   // column if it is substituting an integral column. Pair members are never
   // implied integer, so this never changes a pair member's type.
-  if (model->integrality_[substcol] == HighsVarType::kInteger &&
+  if (!fixesSubstCol &&
+      model->integrality_[substcol] == HighsVarType::kInteger &&
       model->integrality_[staycol] == HighsVarType::kImplicitInteger) {
     model->integrality_[staycol] = HighsVarType::kInteger;
     for (const HighsSliceNonzero& nonzero : getColumnVector(staycol)) {
@@ -656,7 +661,7 @@ void Presolver::substitute(HighsInt substcol, HighsInt staycol, double offset,
     if (model->row_upper_[colrow] != kHighsInf)
       model->row_upper_[colrow] -= colval * offset;
 
-    addToMatrix(colrow, staycol, scale * colval);
+    if (!fixesSubstCol) addToMatrix(colrow, staycol, scale * colval);
     // printf("after substitution: ");
     // debugPrintRow(colrow);
 
@@ -669,11 +674,13 @@ void Presolver::substitute(HighsInt substcol, HighsInt staycol, double offset,
     model->offset_ += model->col_cost_[substcol] * offset;
     assert(std::isfinite(model->offset_));
 
-    model->col_cost_[staycol] += scale * model->col_cost_[substcol];
-    complState_.redundancy.touchCol(staycol);
+    if (!fixesSubstCol) {
+      model->col_cost_[staycol] += scale * model->col_cost_[substcol];
+      complState_.redundancy.touchCol(staycol);
 
-    if (std::abs(model->col_cost_[staycol]) <= options->small_matrix_value)
-      model->col_cost_[staycol] = 0.0;
+      if (std::abs(model->col_cost_[staycol]) <= options->small_matrix_value)
+        model->col_cost_[staycol] = 0.0;
+    }
     model->col_cost_[substcol] = 0.0;
   }
 }

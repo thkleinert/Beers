@@ -51,7 +51,8 @@ beers_test_executable(beers-test-tiny-coefficients TestTinyCoefficients.cpp
     BEERS_ISSUE3478_LP="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/issue-3478.lp")
 beers_test(NAME beers_unit_tiny_coefficients COMMAND beers-test-tiny-coefficients)
 # Presolve and postsolve fixes for wrong results (HiGHS #3234,
-# #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313):
+# #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313,
+# #3714):
 # HiGHS's regression models must reach the right status, objective and
 # postsolved duals.
 beers_test_executable(beers-test-presolve-wrong-results

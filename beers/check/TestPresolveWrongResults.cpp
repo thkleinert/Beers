@@ -8,7 +8,8 @@
 // see third_party/highs/LICENSE.txt.
 
 // Presolve and postsolve fixes for wrong results (HiGHS #3234,
-// #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313).
+// #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313,
+// #3714).
 //
 // Each case is a model from HiGHS's regression tests, or one of the same
 // defect found on Beers' own instances (simple-probing-implied-bounds), on
@@ -17,6 +18,8 @@
 // The MIP cases run with presolve on (and off where HiGHS's test checks both)
 // under both simplex solvers.
 #include <cmath>
+#include <cstdio>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <vector>
@@ -72,6 +75,100 @@ void readFile(Highs& highs, const char* file) {
   if (highs.readModel(file) != HighsStatus::kOk)
     beers_test::check(false, std::string("read ") + file);
 }
+
+// Writes a model given as MPS text to a file of the given name in the working
+// directory, reads it and removes the file.
+void readMpsText(Highs& highs, const std::string& name, const char* text) {
+  const std::string file = name + ".mps";
+  {
+    std::ofstream out(file);
+    out << text;
+  }
+  if (highs.readModel(file) != HighsStatus::kOk)
+    beers_test::check(false, "read " + file);
+  std::remove(file.c_str());
+}
+
+// HiGHS issue 3633: x8 is free, but r0 and r2 imply x8 = -6. Optimum 22.5 at
+// x = (-2, 4.25, 3, 5, 1, -91/48, 1, 607/48, -6, -6, 6, 1, 2.5).
+const char* const kIssue3633Mps = R"(NAME zeroentry
+ROWS
+ N obj
+ L r0
+ E r1
+ L r2
+ E r3
+ L r4
+ G r5
+ L r6
+ E r7
+ L r8
+COLUMNS
+    x0    r1    2
+    x1    r1    0.5
+    x1    r3    1
+    MARKER    'MARKER'    'INTORG'
+    x2    r0    -3
+    x2    r5    -4
+    x2    r8    -4
+    x3    r3    -2
+    x3    r4    -1
+    x4    r7    -2
+    MARKER    'MARKER'    'INTEND'
+    x5    r5    -3
+    x5    r6    2
+    MARKER    'MARKER'    'INTORG'
+    x6    r3    2
+    x6    r7    -1
+    MARKER    'MARKER'    'INTEND'
+    x7    r6    2
+    x8    r0    -2
+    x8    r2    -2
+    x8    r3    2
+    x8    r8    4
+    MARKER    'MARKER'    'INTORG'
+    x9    obj    -3.75
+    x9    r2    -4
+    x10    r3    0.5
+    x11    r8    3
+    MARKER    'MARKER'    'INTEND'
+    x12    r5    -0.25
+    x12    r8    -4
+RHS
+    RHS    r0    3
+    RHS    r1    -1.875
+    RHS    r2    39
+    RHS    r3    -12.75
+    RHS    r4    -5
+    RHS    r5    -6.9375
+    RHS    r6    22
+    RHS    r7    -3
+    RHS    r8    -40
+RANGES
+    RNG    r2    3
+    RNG    r4    1.5
+    RNG    r6    0.5
+    RNG    r8    4
+BOUNDS
+ LO BND x0 -2
+ LO BND x1 4.25
+ MI BND x2
+ UI BND x2 3
+ FR BND x3
+ LI BND x4 0
+ MI BND x5
+ UP BND x5 3.25
+ FR BND x6
+ FR BND x7
+ FR BND x8
+ LI BND x9 -6
+ LI BND x10 2
+ UI BND x10 6
+ LI BND x11 1
+ LO BND x12 2.5
+ UP BND x12 2.75
+ENDATA
+)";
 
 }  // namespace
 
@@ -320,6 +417,18 @@ int main() {
                      h.setOptionValue("mip_rel_gap", 0.0);
                      h.setOptionValue("mip_abs_gap", 0.0);
                    }});
+
+  // #3714: simple probing on r3 substitutes x8 = -6 + 0 x4, the scale 0
+  // coming from x8's coinciding implied bounds. The zero coefficients of x4
+  // it stored made the dynamism of r8 NaN, the forcing-row test passed and
+  // fixed x2 and x12, and presolve declared the model infeasible.
+  cases.push_back(
+      {"issue-3633",
+       [](Highs& h) { readMpsText(h, "issue-3633", kIssue3633Mps); },
+       HighsModelStatus::kOptimal,
+       22.5,
+       {"off", "on"},
+       nullptr});
 
   for (const MipCase& c : cases) runMip(c);
 
