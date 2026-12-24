@@ -42,9 +42,10 @@ HeuristicLedger::end_root()
         p_root_spent_ = p_spent_;
         n_root_spent_ = n_spent_;
         // The root's no-point spend counts at most N in the tree: a run is
-        // charged what it used, also past its cap (a completion has none,
-        // and a block solve stops only at its next clamp check), and that
-        // debt would leave no-point node runs nothing for a long time.
+        // charged what it used, also past its cap (a completion has none, a
+        // CLNS ladder and a PADM block solve stop only at their next limit
+        // check), and that debt, tens of effort seconds on large models,
+        // would leave no-point node runs nothing for the rest of the solve.
         n_root_excess_ = std::max(Real(0), n_spent_ - kNoPoint);
         w_root_ = work_;
       }

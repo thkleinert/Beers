@@ -103,7 +103,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `heuristic_driver_context.h` | `HeuristicDriverContext`: the references every driver and the root heuristic pass share (budget, latches, results, options, facts, candidate injector), built once by `KktHeuristics`. |
 | `heuristic_facts.h` | `HeuristicFacts`: the effective KKT bounds, the leader twins and the leader lift, each with one writer; `RoundPoints`, the points and the dual bound of the call a heuristic run belongs to, with the point-in-hand test and the root-bound test on them. |
 | `heuristic_options.h` | `HeuristicOptions`: the options the heuristics run with, resolved once at their setup: the PADM options, the run's feature controls, the KKT model's tolerances and value limit. |
-| `heuristic_budget.h` | `HeuristicBudget`: the time/effort budget of the heuristics (branch-and-bound time limit, soft root pool and its draw-down, hard wall allowance, the cap formula, node pools). |
+| `heuristic_budget.h` | `HeuristicBudget`: the time/effort budget of the heuristics (the heuristic ledgers of the built-in engines, the root PADM lanes and the user heuristics, branch-and-bound time limit, hard wall allowance, the cap formula). |
 | `heuristic_latches.h` | `HeuristicLatches`: which engines are on, which root passes and once-per-solve lanes have run, the node kill switch. |
 | `heuristic_results.h` | `HeuristicResults`: the root heuristics table, the live row of running engines, the injected row. |
 | `heuristic_engine_state.h` | The state each engine keeps between runs: `PadmState`, `GreedyState`, `RoundingState`, `DvsState`, `UserHeuristicState` (registered user heuristics and their services), plus `NodeCadence` and `ServiceThread`. |

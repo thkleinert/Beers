@@ -150,6 +150,48 @@ trees, same rows, lp-lp 1.009, mip-lp 1.011): the completion does not overdraw i
 by enough to matter anywhere on the panels, so they cannot separate the two forms. The
 simpler, uncapped one stays.
 
+### PADM lanes charged to the serial chain's ledger
+
+At `-j >= 2` the root PADM lanes draw a ledger of their own
+([heuristics.md](heuristics.md), "The heuristic ledger"). Three rules that charge them to the
+chain's ledger at the join were measured against it (scratch build on develop 1fc7258003,
+`-r mip-lp -j 4`): the **sum** of the lanes, the **longest lane** only, and the longest lane
+with each lane **capped** at the serial run's progress-probe limit (0.4 of the account, 2.0
+effort-s).
+
+**Mechanism.** On OR5x250-0.75_8.dat-100 the root starts with a point in hand, so the account
+is P with 5 effort-s. The serial PADM run takes 2.01 and stops on its probe; the dual-seed lane
+takes 2.00 and the penalty lane 5.12 (each lane may use the whole account). The sum, 9.14,
+refuses everything after the join: complementarity RINS, root reduced cost, RENS, RINS and node
+PADM run 0 times. The debt of 4.14 needs W > 83 effort-s to be paid back out of 0.05 W, and the
+solve ends at W = 51. At `-j 1` the stock root heuristics find the optimum 32417 at the root,
+the root restarts shrink the model from 250 to 79 binaries and 4651 nodes finish it; with the
+sum the tree starts from the penalty lane's 33050 on the full model and takes 236k-253k nodes.
+The slowdown needs no threads: at `-j 1` with the lanes run one after the other
+(`BEERS_TEST_PADM_LANES_SEQUENTIAL`) the sum gives 199884 nodes. Models with the exact
+strong-duality rows and a MIP block of about 2 effort-s or more are hit; under `-r lp-lp` the
+block solves are LPs of 0.001-0.15 effort-s and nothing is refused.
+
+P spent / left at the join (effort-s, allowance 5.00):
+
+| instance | sum | longest lane | longest lane, capped | own ledger |
+|---|---|---|---|---|
+| OR5x250-0.75_8.dat-100 | 9.14 / 0 | 7.13 / 0 | 4.35 / 0.66 | 2.01 / 2.99 |
+| OR5x250-0.75_9.dat-100 | 6.08 / 0 | 4.07 / 0.93 | 4.07 / 0.93 | 2.00 / 3.00 |
+| OR5x500-0.75_3.dat-100 | 9.12 / 0 | 7.11 / 0 | 5.07 / 0 | 2.03 / 2.99 |
+
+OR5x250-0.75_8.dat-100, wall seconds over the seeds 0-4 (one solve at a time on hyper-threads
+of busy cores): sum 38 / 43 / 33 / 45 / 49, longest lane 40 (seed 0 only), capped 18 / 11 / 16 /
+2.5 / 2.5, own ledger 14 / 8.7 / 2.5 / 2.5 / 2.5, lanes off 3 / 8.7 / 2.5 / 2.5 / 2.5, `-j 1`
+4 / 18.5 / 3.7 / 4.1 / 3.5. On seed 0 the own ledger is slower than no lanes because the stock
+heuristics then start from the lane's 33050 and end at 32500. OR5x500-0.75_3.dat-100 at 60 s:
+gap 1.57 % with the sum, 0.21 % longest lane, 0.18-0.19 % capped, 0.08 % own ledger.
+
+**Why the others lose.** The longest lane alone already spends the account. The cap overshoots,
+because it is tested only at a block MIP's limit checks (2.34 and 3.04 effort-s against 2.0),
+and it also ends lanes that would find a point. Forgiving the excess on P at the end of the root
+comes too late: the root heuristics are refused before it.
+
 ### Paced root PADM runs
 
 **Rule tried.** Root PADM runs on a MIP 1st block may together have spent at most the work the
