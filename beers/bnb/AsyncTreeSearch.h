@@ -33,7 +33,7 @@ namespace bnb {
 //
 // The tree uses the driver's per-node steps (evaluateNode, pruneNode,
 // separateAndStoreBasis, runHeuristics, diveWorker, backtrackPlunge), its
-// synchronisation steps (syncSolutions, rebaseWorkerLimits, syncPools,
+// synchronisation steps (rebaseWorkerLimits, syncPools,
 // syncGlobalDomain, syncGlobalPseudoCost, resetGlobalDomain, syncSepaStats)
 // and its restart vote (checkRestart, recordRestartVote, performRestart),
 // as a friend of TreeSearchDriver.  The incumbent restart check of the

@@ -838,6 +838,9 @@ struct BranchAndBoundData {
                     const bool print_display_line = true,
                     const bool is_user_solution = false,
                     bool* rejected = nullptr);
+  // Offers the points the tree workers buffered to addIncumbent, with no
+  // worker running.
+  void syncSolutions();
 
   const std::vector<double>& getSolution() const;
 

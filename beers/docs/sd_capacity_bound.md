@@ -1016,15 +1016,24 @@ values change in three ways:
 
 1. `TreeWorker::lowerLimits` lowers the worker's copies, and in the
    asynchronous loop CAS-mins the lock-free limits, only for a point that
-   passes `complementarityFeasible` on the presolved vector and
-   `solutionFeasible` on the postsolved vector: the tests the serial
+   passes `complementarityFeasible` on the presolved vector,
+   `solutionFeasible` on the postsolved vector and the test for a
+   tolerance-sized gain (`toleranceSizedGain`): the tests the serial
    acceptance (`BranchAndBoundData::addIncumbent`) applies first, with the
-   same postsolve map. Under (A1) such a point is a point of `M`, and the
-   serial acceptance takes it unless its upper bound is already at or below
-   it (the two objective values agree up to roundoff inside the feasibility
-   tolerance). The point is buffered (`solutions_`) whenever it improves
-   the worker's bound; with candidate one-opt the point as given is
-   buffered and the serial acceptance rebuilds the same moved point.
+   same postsolve map. Under (A1) such a point is a point of `M`. In the
+   asynchronous loop the gain is measured against the best point any worker
+   took since the last sync (`async_limits_.incumbent_`, one worker at a
+   time), so the points taken form a chain of falling objectives.
+   `BranchAndBoundData::syncSolutions` offers the chain in that order and
+   before every other buffered point, so each point meets the incumbent it
+   was judged against and the serial acceptance takes it (the two objective
+   values agree up to roundoff inside the feasibility tolerance). The one
+   other incumbent it can meet is a better one that the acceptance of an
+   earlier point found (the probe after an improvement); a point that is
+   then refused gained at most the tolerance-sized window on it. Every
+   point taken is buffered (`solutions_`); with candidate one-opt the point
+   as given is buffered and the serial acceptance rebuilds the same moved
+   point.
 2. The serial acceptance at a sync writes mipdata's limits and every worker
    copy, and `rebaseWorkerLimits` sets the lock-free limits from them.
 3. A restart sets the lock-free limits to `+inf` and switches them off

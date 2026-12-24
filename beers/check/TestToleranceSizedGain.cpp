@@ -18,10 +18,15 @@
 // - Controls: an exactly feasible point with a gain of that size is taken,
 //   and so is the inexact point where its gain is larger.
 // - A tree worker keeps its limits at a tolerance-sized gain, reports the
-//   point as rejected and buffers it for the next sync.
+//   point as rejected and buffers it for the next sync.  The gain is measured
+//   against the best incumbent any worker published.
+// - The sync offers the points the workers took before the others.
+// - A worker buffers a point that only candidate one-opt improves, by a
+//   tolerance-sized gain.
 // The size of a gain is relative to the original objective: with c = -offset
 // the original objectives are those without an offset, and so are all
 // verdicts.
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <string>
@@ -122,7 +127,21 @@ void run(const double offset) {
   check(!data.workers.empty(), tag + "a tree worker");
   if (!data.workers.empty()) {
     TreeWorker& worker = data.workers[0];
-    worker.upper_bound = optimum;
+    // The state the workers of the asynchronous tree share, with an incumbent
+    // of objective `ub` synced.
+    auto& shared = data.async_limits_;
+    auto sync = [&](const double ub) {
+      data.upper_bound = ub;
+      data.upper_limit = data.computeNewUpperLimit(ub, 0.0, 0.0);
+      data.optimality_limit = data.upper_limit;
+      worker.upper_bound = ub;
+      worker.upper_limit = data.upper_limit;
+      worker.optimality_limit = data.optimality_limit;
+      worker.solutions_.clear();
+      shared.live_ = true;
+      shared.rebase(ub, data.upper_limit, data.optimality_limit);
+    };
+    sync(optimum);
     const double limit = worker.upper_limit;
     const size_t buffered = worker.solutions_.size();
     rejected = false;
@@ -131,11 +150,57 @@ void run(const double offset) {
     check(worker.upper_bound == optimum && worker.upper_limit == limit,
           tag + "worker: limits unchanged");
     check(worker.solutions_.size() == buffered + 1, tag + "worker: buffered");
-    worker.upper_bound = optimum + 1e-3;
+    sync(optimum + 1e-3);
     rejected = false;
     worker.addIncumbent(inexact, objective(inexact), source, &rejected);
     check(!rejected && isBound(worker.upper_bound, objective(inexact)),
           tag + "worker: larger gain lowers its bound");
+    check(shared.incumbent_ == worker.upper_bound &&
+              shared.upper_.load() == worker.upper_limit,
+          tag + "worker: larger gain published");
+
+    // Another worker published an incumbent after this one's last sync: a
+    // gain that is tolerance-sized against it is not a large one.
+    sync(optimum + 1e-3);
+    const double other_limit = data.computeNewUpperLimit(optimum, 0.0, 0.0);
+    shared.publish(optimum, other_limit, other_limit);
+    rejected = false;
+    worker.addIncumbent(inexact, objective(inexact), source, &rejected);
+    check(rejected, tag + "shared incumbent: rejected");
+    check(isBound(worker.upper_bound, optimum + 1e-3),
+          tag + "shared incumbent: the worker's bound unchanged");
+    check(shared.incumbent_ == optimum && shared.upper_.load() == other_limit,
+          tag + "shared incumbent: nothing published");
+    check(worker.solutions_.size() == 1, tag + "shared incumbent: buffered");
+
+    // The sync offers the points the workers took first, whatever the order
+    // of the workers: the untaken point meets the incumbent it was judged
+    // against, not the older one.
+    sync(optimum + 1e-3);
+    worker.addIncumbent(inexact, objective(inexact), source);
+    worker.addIncumbent(unrepairable, objective(unrepairable), source);
+    check(worker.solutions_.size() == 2, tag + "sync: two points buffered");
+    std::reverse(worker.solutions_.begin(), worker.solutions_.end());
+    data.syncSolutions();
+    check(isBound(data.upper_bound, objective(inexact)),
+          tag + "sync: the taken point is the incumbent");
+    check(worker.solutions_.empty(), tag + "sync: buffers emptied");
+
+    // Candidate one-opt moves z to 1, a tolerance-sized gain; the point as
+    // given does not improve.  The serial acceptance has to see the point.
+    sync(optimum);
+    data.root_primal_.one_opt_cols_ = {2};
+    data.root_primal_.one_opt_pair_row_.assign(model.num_row_, 0);
+    const std::vector<double> movable = {1.0, 1.0, 0.0, 6e-7, 6e-7, 1.0};
+    rejected = false;
+    worker.addIncumbent(movable, objective(movable), source, &rejected);
+    check(worker.solutions_.size() == 1, tag + "one-opt: buffered");
+    check(!rejected && worker.upper_bound == optimum &&
+              shared.incumbent_ == optimum,
+          tag + "one-opt: limits unchanged");
+    data.root_primal_.one_opt_cols_.clear();
+    worker.solutions_.clear();
+    shared.live_ = false;
   }
   owner.resetGlobalScheduler(true);
 }

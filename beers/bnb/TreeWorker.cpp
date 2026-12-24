@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <memory>
+#include <mutex>
 #include <utility>
 
 #include "beers/node/node_relaxation_registry.h"
@@ -74,7 +75,7 @@ void TreeWorker::resetSepa() {
 }
 
 bool TreeWorker::addIncumbent(const std::vector<double>& sol, double solobj,
-                                  int solution_source, bool* rejected) {
+                              int solution_source, bool* rejected) {
   // A point the serial acceptance (BranchAndBoundData::addIncumbent at the
   // next sync) will reject must not move ANY limit, this worker's own copies
   // included: until the next pause they drive this worker's pruning, its
@@ -86,68 +87,86 @@ bool TreeWorker::addIncumbent(const std::vector<double>& sol, double solobj,
   // presolved vector with feastol and fails closed on unevaluable pairs; the
   // postsolved-space check in transformNewIntegerFeasibleSolution is not the
   // same test.
+  // The point is judged against the best incumbent any worker took, not this
+  // worker's own alone: against an older one, a gain that is tolerance-sized
+  // (BranchAndBoundData::toleranceSizedGain) would look like a real one.
   // Candidate one-opt (BranchAndBoundData::candidateOneOpt): the moved
   // point lowers this worker's limits, and only the point as given is
   // buffered.  The serial acceptance at the sync rebuilds the same moved
   // point from it (the step depends on the point and the model only),
   // offers it first and takes the point as given when it rejects the moved
-  // one.  When this worker's own check rejects the moved point, the point
-  // as given takes the ordinary path.
+  // one.  When the worker's check rejects the moved point, the point as
+  // given takes the ordinary path, and it is buffered even if it does not
+  // improve itself: the serial acceptance can repair the moved point.
   // A point whose objective is not finite moves no limit and is not
   // buffered (BranchAndBoundData::addIncumbent refuses it as well).
   if (!std::isfinite(solobj)) return false;
+  const std::lock_guard<std::mutex> offer(mipdata_.async_limits_.offer_mutex_);
+  const double reference =
+      std::min(upper_bound, mipdata_.async_limits_.incumbent_);
   int compl_feasible = -1;
+  bool buffer_for_moved = false;
   if (!mipdata_.root_primal_.one_opt_cols_.empty()) {
     compl_feasible = mipdata_.complementarityFeasible(sol) ? 1 : 0;
     std::vector<double> moved;
     double moved_obj;
     if (compl_feasible &&
-        mipdata_.candidateOneOpt(sol, solobj, upper_bound, moved, moved_obj)) {
-      bool moved_rejected = false;
-      lowerLimits(moved, moved_obj, &moved_rejected);
-      if (!moved_rejected) {
-        solutions_.emplace_back(sol, solobj, solution_source);
+        mipdata_.candidateOneOpt(sol, solobj, reference, moved, moved_obj)) {
+      const PointVerdict verdict = lowerLimits(moved, moved_obj, reference);
+      if (verdict == PointVerdict::kTaken) {
+        solutions_.push_back({sol, solobj, solution_source, upper_bound});
         return true;
       }
+      buffer_for_moved = verdict == PointVerdict::kInfeasible ||
+                         verdict == PointVerdict::kToleranceSized;
     }
   }
-  const bool improves = solobj < upper_bound;
-  if (improves && (compl_feasible == 1 ||
-                   (compl_feasible < 0 && mipdata_.complementarityFeasible(sol))))
-    lowerLimits(sol, solobj, rejected);
-  // Can't repair solutions locally, so also buffer infeasible ones: the
+  PointVerdict verdict = PointVerdict::kNotImproving;
+  if (solobj < reference) {
+    verdict = PointVerdict::kInfeasible;
+    if (compl_feasible == 1 ||
+        (compl_feasible < 0 && mipdata_.complementarityFeasible(sol))) {
+      verdict = lowerLimits(sol, solobj, reference);
+      if (rejected && (verdict == PointVerdict::kInfeasible ||
+                       verdict == PointVerdict::kToleranceSized))
+        *rejected = true;
+    }
+  }
+  // Can't repair solutions locally, so also buffer the rejected ones: the
   // serial acceptance at the next sync decides.
-  if (improves) solutions_.emplace_back(sol, solobj, solution_source);
+  if (buffer_for_moved || verdict != PointVerdict::kNotImproving)
+    solutions_.push_back({sol, solobj, solution_source,
+                          verdict == PointVerdict::kTaken ? upper_bound
+                                                          : -kHighsInf});
   return true;
 }
 
-void TreeWorker::lowerLimits(const std::vector<double>& sol, double solobj,
-                                 bool* rejected) {
-  if (!(solobj < upper_bound)) return;
+TreeWorker::PointVerdict TreeWorker::lowerLimits(
+    const std::vector<double>& sol, double solobj, double reference) {
+  if (!(solobj < reference)) return PointVerdict::kNotImproving;
   // Get the transformed objective and solution if required
-  const std::pair<bool, double> transformed_solobj =
-      transformNewIntegerFeasibleSolution(sol);
-  if (!transformed_solobj.first && rejected) *rejected = true;
-  if (transformed_solobj.first && std::isfinite(transformed_solobj.second) &&
-      transformed_solobj.second < upper_bound) {
-    upper_bound = transformed_solobj.second;
-    double new_upper_limit =
-        mipdata_.computeNewUpperLimit(upper_bound, 0.0, 0.0);
-    if (new_upper_limit < upper_limit) {
-      upper_limit = new_upper_limit;
-      optimality_limit = mipdata_.computeNewUpperLimit(
-          upper_bound, mipsolver_.options_mip_->mip_abs_gap,
-          mipsolver_.options_mip_->mip_rel_gap);
-      // Asynchronous tree search: let every other worker prune against
-      // this cutoff at its very next node (see async_limits_.upper_).  The
-      // atomics are re-based from mipdata at every sync as well.
-      mipdata_.async_limits_.publish(upper_limit, optimality_limit);
-    }
+  double transformed_solobj;
+  const PointVerdict verdict =
+      judgePoint(sol, reference, transformed_solobj);
+  if (verdict != PointVerdict::kTaken) return verdict;
+  upper_bound = transformed_solobj;
+  double new_upper_limit = mipdata_.computeNewUpperLimit(upper_bound, 0.0, 0.0);
+  if (new_upper_limit < upper_limit) {
+    upper_limit = new_upper_limit;
+    optimality_limit = mipdata_.computeNewUpperLimit(
+        upper_bound, mipsolver_.options_mip_->mip_abs_gap,
+        mipsolver_.options_mip_->mip_rel_gap);
   }
+  // Asynchronous tree search: let every other worker prune against
+  // this cutoff at its very next node (see async_limits_.upper_).  The
+  // shared values are re-based from mipdata at every sync as well.
+  mipdata_.async_limits_.publish(upper_bound, upper_limit, optimality_limit);
+  return PointVerdict::kTaken;
 }
 
-std::pair<bool, double> TreeWorker::transformNewIntegerFeasibleSolution(
-    const std::vector<double>& sol) const {
+TreeWorker::PointVerdict TreeWorker::judgePoint(
+    const std::vector<double>& sol, double reference,
+    double& transformed_solobj) const {
   HighsSolution solution;
   solution.col_value = sol;
   solution.value_valid = true;
@@ -175,20 +194,20 @@ std::pair<bool, double> TreeWorker::transformNewIntegerFeasibleSolution(
       bound_violation_, row_violation_, integrality_violation_,
       complementarity_violation_, mipsolver_quad_objective_value);
 
-  const double transformed_solobj = static_cast<double>(
+  transformed_solobj = static_cast<double>(
       static_cast<HighsInt>(mipsolver_.orig_model_->sense_) *
           mipsolver_quad_objective_value -
       mipsolver_.model_->offset_);
 
+  if (!feasible) return PointVerdict::kInfeasible;
+  if (!std::isfinite(transformed_solobj) || !(transformed_solobj < reference))
+    return PointVerdict::kNotImproving;
   // The serial acceptance takes a tolerance-sized gain only as its repair LP
-  // confirms it, which a worker cannot run: for this worker the point counts
-  // as rejected.  It is buffered all the same, and its leaf is re-solved at a
-  // tight tolerance.
-  if (feasible && mipdata_.toleranceSizedGain(solution, transformed_solobj,
-                                              upper_bound))
-    feasible = false;
-
-  return std::make_pair(feasible, transformed_solobj);
+  // confirms it, which a worker cannot run: for the worker the point counts
+  // as rejected.
+  if (mipdata_.toleranceSizedGain(solution, transformed_solobj, reference))
+    return PointVerdict::kToleranceSized;
+  return PointVerdict::kTaken;
 }
 
 bool TreeWorker::trySolution(const std::vector<double>& solution,
