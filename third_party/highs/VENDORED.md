@@ -194,11 +194,11 @@ python3 beers/tools/standalone_split.py check            # what ctest and CI run
 ```
 
 The check fails when a vendored file no longer matches its recorded patch,
-when a patch file has no patched file, when a file of a later release no
-longer has the git blob id its manifest row records (`manifest` records a
-new one only against the release's tag) (or, with the release's
-tag, is not the tag's file), and when a file under `third_party/highs/`,
-tracked or not, is missing from the manifest.  `records`
+when a patch file has no patched file, when a file of a later release or its
+manifest row does not carry the git blob id `LATER_RELEASE_FILES` names, and
+when a file under `third_party/highs/`, tracked or not, is missing from the
+manifest.  When the release's tag is there, `check` also compares that blob
+id with the tag's file.  `records`
 keeps the "why" column; a new row starts with the kind of change it can tell
 from the tags and is given its reason by hand.
 
@@ -578,9 +578,10 @@ Files with no v1.15.1 counterpart, identical to v1.16.0 (ported test instances).
 
 Files that are the file of the same path in a later upstream
 release (`LATER_RELEASE_FILES` in
-`beers/tools/standalone_split.py`).  They have no patch record; the
-manifest row holds the release and the git blob id of the file, and
-`check` compares the file with both.
+`beers/tools/standalone_split.py`), which names the release and
+the git blob id of each.  They have no patch record.  `check` wants the
+file and its manifest row to carry that blob id, and compares it with the
+release's tag when the tag is there.
 
 | file | HiGHS | blob |
 |---|---|---|

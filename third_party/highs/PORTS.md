@@ -17,6 +17,7 @@ upstream changes were looked at or why one was left out. This file records that.
 |---|---|
 | **Base** | `04024d701`, ERGO-Code/HiGHS v1.15.1 (merge of upstream #3127) |
 | **Examined up to** | `v1.16.0` (`f3f113d230`, merge of upstream #3608), examined 2026-11-30 |
+| **After v1.16.0** | not examined; single pull requests from after it are ported on their own and have rows below (#3719 with #3811, whose files are those of `v1.16.1`) |
 
 To triage a later upstream release, fetch its tag and list what is new since the examined
 commit:

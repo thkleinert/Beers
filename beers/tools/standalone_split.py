@@ -38,8 +38,8 @@ move that carries it there and its class:
   P  patched: differs from v1.15.1; the patch is recorded
   A  from a later release: identical to the file of the same path in a
      later upstream release, no patch recorded; the v1.16.0 files that
-     have no v1.15.1 file, and the files LATER_RELEASE_FILES names, whose
-     manifest rows carry the release and the git blob id of the file
+     have no v1.15.1 file, and the files LATER_RELEASE_FILES names with
+     their release and git blob id, which their manifest rows carry too
   W  written for Beers, kept in the vendored block: a generic utility
      beside upstream's own
   R  verbatim up to the rename map: equal to the v1.15.1 file once the rows
@@ -147,16 +147,19 @@ TOP_FILES = {
 UPSTREAM_NAME = {"README_HiGHS.md": "README.md"}
 
 # Vendored files that are the file of the same path in a later upstream
-# release (class A): source path -> release, a key of RELEASE_TAGS.  The
-# manifest row records the release and the file's git blob id; manifest
-# compares the file with the release's tag when the tag is there, and keeps
-# a row whose file still has the recorded blob id when it is not.  These
-# files have no patch record, so the vendored block holds no text of their
-# v1.15.1 versions.
+# release (class A): source path -> (release, a key of RELEASE_TAGS; the
+# git blob id of the release's file, `git ls-tree <tag> -- <path>`).  This
+# table is the reference: manifest and check want the file and its manifest
+# row to carry this blob id, and compare it with the release's tag as well
+# when the tag is there.  These files have no patch record, so the vendored
+# block holds no text of their v1.15.1 versions.
 LATER_RELEASE_FILES = {
-    "highs/ipm/basiclu/lu_dfs.c": "1.16.1",
-    "highs/ipm/ipx/sparse_utils.cc": "1.16.1",
-    "highs/ipm/ipx/sparse_utils.h": "1.16.1",
+    "highs/ipm/basiclu/lu_dfs.c":
+        ("1.16.1", "4777c563683be84ca35371982ab55c835ec73c26"),
+    "highs/ipm/ipx/sparse_utils.cc":
+        ("1.16.1", "29691fadcf41e795b6f4191cfc09bd9a13e487b0"),
+    "highs/ipm/ipx/sparse_utils.h":
+        ("1.16.1", "fbfe1b5ea213fed21318df9eed5f15ad43c4ae13"),
 }
 
 # Copied, not moved: the licence and the authors list stay at the top level
@@ -621,9 +624,7 @@ def forwarding_target(root, data, exists=True):
 
 def build_manifest(root, upstream=None):
     base = Base(root, upstream)
-    old_rows = read_manifest(root, missing_ok=True)
-    dests = destinations(old_rows)
-    old = {r.source: r for r in old_rows}
+    dests = destinations(read_manifest(root, missing_ok=True))
     norm = Normalizer(root)
     rows = []
     for src in sorted(sources_in_tree(root, dests)):
@@ -646,7 +647,7 @@ def build_manifest(root, upstream=None):
         if klass is None and src in LATER_RELEASE_FILES:
             rows.append(later_release_row(root, Row(
                 src, dst, move, "A", upstream,
-                "cp" if src in COPIES else "mv"), cur, old.get(src)))
+                "cp" if src in COPIES else "mv"), cur))
             continue
         if klass is None:
             if upstream == "-":
@@ -678,25 +679,33 @@ def build_manifest(root, upstream=None):
     return rows
 
 
-def later_release_row(root, row, cur, old):
-    """row with the release LATER_RELEASE_FILES names and the blob id of
-    the file at cur.  With the release's tag the file must be the tag's
-    file; without it, the old manifest row must name the same release and
-    blob id, so that no blob id is recorded unchecked."""
-    release = LATER_RELEASE_FILES[row.source]
+def later_release_problem(root, path, cur, release, blob):
+    """What is wrong with the file at cur as the file of release whose blob
+    id LATER_RELEASE_FILES names, or None: the release must have a tag
+    entry, the file must have the blob id, and the release's tag, when it
+    is there, must hold that blob at path."""
     if release not in RELEASE_TAGS or release == F_RELEASE:
-        raise SplitError("%s: LATER_RELEASE_FILES names HiGHS %s; the later "
-                         "releases are %s" % (row.source, release, ", ".join(
-                             sorted(set(RELEASE_TAGS) - {F_RELEASE}))))
-    row.release, row.blob = release, blob_id(read_bytes(root, cur))
-    have, want = release_blob(root, release, row.source)
-    if have:
-        if want != row.blob:
-            raise SplitError("%s is not the file of HiGHS %s" % (cur, release))
-    elif old is None or (old.release, old.blob) != (row.release, row.blob):
-        raise SplitError("%s: no tag %s to compare it with, and the manifest "
-                         "does not record this file for HiGHS %s" % (
-                             cur, RELEASE_TAGS[release], release))
+        return ("%s: LATER_RELEASE_FILES names HiGHS %s; the later releases "
+                "are %s" % (path, release, ", ".join(
+                    sorted(set(RELEASE_TAGS) - {F_RELEASE}))))
+    if blob_id(read_bytes(root, cur)) != blob:
+        return ("%s is not the file of HiGHS %s that LATER_RELEASE_FILES "
+                "names" % (cur, release))
+    have, tagged = release_blob(root, release, path)
+    if have and tagged != blob:
+        return ("%s: LATER_RELEASE_FILES names a blob id that is not the "
+                "file of %s" % (path, RELEASE_TAGS[release]))
+    return None
+
+
+def later_release_row(root, row, cur):
+    """row with the release and the blob id LATER_RELEASE_FILES names for
+    the file at cur."""
+    release, blob = LATER_RELEASE_FILES[row.source]
+    problem = later_release_problem(root, row.source, cur, release, blob)
+    if problem:
+        raise SplitError(problem)
+    row.release, row.blob = release, blob
     return row
 
 
@@ -1000,11 +1009,11 @@ python3 beers/tools/standalone_split.py check            # what ctest and CI run
 ```
 
 The check fails when a vendored file no longer matches its recorded patch,
-when a patch file has no patched file, when a file of a later release no
-longer has the git blob id its manifest row records (`manifest` records a
-new one only against the release's tag) (or, with the release's
-tag, is not the tag's file), and when a file under `third_party/highs/`,
-tracked or not, is missing from the manifest.  `records`
+when a patch file has no patched file, when a file of a later release or its
+manifest row does not carry the git blob id `LATER_RELEASE_FILES` names, and
+when a file under `third_party/highs/`, tracked or not, is missing from the
+manifest.  When the release's tag is there, `check` also compares that blob
+id with the tag's file.  `records`
 keeps the "why" column; a new row starts with the kind of change it can tell
 from the tags and is given its reason by hand.
 
@@ -1247,10 +1256,11 @@ def render_records(root, rows, base, old_md):
         md += ("\n## Files from later releases\n\n"
                "Files that are the file of the same path in a later upstream\n"
                "release (`LATER_RELEASE_FILES` in\n"
-               "`beers/tools/standalone_split.py`).  They have no patch "
-               "record; the\nmanifest row holds the release and the git "
-               "blob id of the file, and\n`check` compares the file with "
-               "both.\n\n"
+               "`beers/tools/standalone_split.py`), which names the release "
+               "and\nthe git blob id of each.  They have no patch record.  "
+               "`check` wants the\nfile and its manifest row to carry that "
+               "blob id, and compares it with the\nrelease's tag when the "
+               "tag is there.\n\n"
                "| file | HiGHS | blob |\n|---|---|---|\n")
         md += "\n".join(later) + "\n"
     removed = removed_upstream(base, rows) if base.upstream is None else None
@@ -1601,29 +1611,23 @@ def release_blob(root, release, path):
 
 
 def later_release_findings(root, rows, srcs):
-    """The rows of LATER_RELEASE_FILES: class A with their release, the
-    file has the recorded blob id, and the release's tag, when it is there,
-    holds that blob at the same path."""
+    """The rows of LATER_RELEASE_FILES: class A with the release and the
+    blob id the table names, and the file passes later_release_problem."""
     out = []
     n = 0
     for r in rows:
         want = LATER_RELEASE_FILES.get(r.source)
         if r.source not in srcs or (want is None and r.release is None):
             continue
-        if want is None or r.klass != "A" or r.release != want:
+        if want is None or r.klass != "A" or (r.release, r.blob) != want:
             out.append("%s: the manifest row disagrees with "
                        "LATER_RELEASE_FILES; run the manifest command"
                        % r.source)
             continue
-        cur = current_path(root, r)
-        if blob_id(read_bytes(root, cur)) != r.blob:
-            out.append("%s differs from the file of HiGHS %s that the "
-                       "manifest records" % (cur, r.release))
-            continue
-        have, blob = release_blob(root, r.release, r.source)
-        if have and blob != r.blob:
-            out.append("%s: the manifest's blob id is not the file of %s"
-                       % (cur, RELEASE_TAGS[r.release]))
+        problem = later_release_problem(root, r.source, current_path(root, r),
+                                        *want)
+        if problem:
+            out.append(problem)
             continue
         n += 1
     print("check: %d files of later releases verified" % n)
@@ -3758,7 +3762,7 @@ def self_test():
         expect("records writes its patch",
                os.path.exists(os.path.join(root, PATCH_DIR, same_src +
                                            ".diff")))
-        globals()["LATER_RELEASE_FILES"] = {same_src: "1.16.1"}
+        globals()["LATER_RELEASE_FILES"] = {same_src: ("1.16.1", lblob)}
         code, out = run("check", "--require-base", *upa)
         expect("check refuses a P row of LATER_RELEASE_FILES: " + out,
                code == 1 and "disagrees with LATER_RELEASE_FILES" in out)
@@ -3777,26 +3781,42 @@ def self_test():
         code, out = run("check", "--require-base", *upa)
         expect("check passes the file of a later release: " + out,
                code == 0 and "1 files of later releases verified" in out)
-        write_bytes(root, same, later + b"int beers;\n")
+        edited = later + b"int beers;\n"
+        eblob = blob_id(edited)
+        write_bytes(root, same, edited)
         code, out = run("check", "--require-base", *upa)
         expect("check refuses an edited file of a later release: " + out,
-               code == 1 and "differs from the file of HiGHS 1.16.1" in out)
+               code == 1 and "is not the file of HiGHS 1.16.1" in out)
         code, out = run("manifest", *upa)
-        expect("manifest refuses a file that is not the release's: " + out,
+        expect("manifest refuses a file that is not the table's: " + out,
                code == 2 and "is not the file of HiGHS 1.16.1" in out)
-        write_bytes(root, same, later)
-        tag_git("tag", "-d", "v1.16.1")
+        put(MANIFEST, text(MANIFEST).replace(lblob, eblob))
         code, out = run("check", "--require-base", *upa)
-        expect("check without the tag compares the blob id: " + out,
-               code == 0)
+        expect("check refuses a file and manifest row edited together: "
+               + out, code == 1 and "disagrees with LATER_RELEASE_FILES"
+               in out)
+        globals()["LATER_RELEASE_FILES"] = {same_src: ("1.16.1", eblob)}
+        code, out = run("check", "--require-base", *upa)
+        expect("check with the tag refuses a table entry that is not the "
+               "tag's file: " + out, code == 1 and "is not the file of "
+               "v1.16.1" in out)
         code, out = run("manifest", *upa)
-        expect("manifest without the tag keeps the recorded row: " + out,
+        expect("manifest refuses it too: " + out,
+               code == 2 and "is not the file of v1.16.1" in out)
+        tag_git("tag", "-d", "v1.16.1")
+        globals()["LATER_RELEASE_FILES"] = {same_src: ("1.16.1", lblob)}
+        code, out = run("check", "--require-base", *upa)
+        expect("check without the tag refuses the edited file and row: "
+               + out, code == 1 and "disagrees with LATER_RELEASE_FILES"
+               in out)
+        write_bytes(root, same, later)
+        code, out = run("manifest", *upa)
+        expect("manifest without the tag writes the table's row: " + out,
                code == 0 and row + "\n" in text(MANIFEST))
-        write_bytes(root, same, later + b"int beers;\n")
-        code, out = run("manifest", *upa)
-        expect("manifest without the tag refuses a new blob id: " + out,
-               code == 2 and "no tag v1.16.1" in out)
-        globals()["LATER_RELEASE_FILES"] = {same_src: "1.14.0"}
+        code, out = run("check", "--require-base", *upa)
+        expect("check without the tag passes the table's file: " + out,
+               code == 0)
+        globals()["LATER_RELEASE_FILES"] = {same_src: ("1.14.0", lblob)}
         code, out = run("manifest", *upa)
         expect("manifest refuses a release without a tag entry: " + out,
                code == 2 and "names HiGHS 1.14.0" in out)
