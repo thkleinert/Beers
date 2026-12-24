@@ -744,11 +744,11 @@ int HighsPrimalHeuristics::complementarityLns(
   // of them): k_tick * search-LP ticks + k_rtick * repair-LP ticks
   // + k_node * nodes * sqrt(sz) + k_publish * points taken to the original
   // space * sz, with sz = nnz + rows + cols of the search LP.  A point that
-  // addIncumbent refuses before that costs microseconds and is not charged.  Fit of the call wall on the M2
-  // laptop (~150 CLNS calls over 50 instances, least squares on
-  // log(predicted/actual)); rms log error 0.75, i.e. within the ~3x
-  // tolerance det_effort.hpp documents.  Per family the median
-  // predicted/actual is 0.8 on xuLarge -- the family where the budget binds
+  // addIncumbent refuses before that costs microseconds and is not charged.
+  // Fit of the call wall on the M2 laptop (~150 CLNS calls over 50
+  // instances, least squares on log(predicted/actual)); rms log error 0.75,
+  // i.e. within the ~3x tolerance det_effort.hpp documents.  Per family the
+  // median predicted/actual is 0.8 on xuLarge -- the family where the budget binds
   // and CLNS earns its root optima -- 1.3 on interKP (futile searches that
   // run to the budget) and 1.7 on 2AP05 (searches that end exhausted, well
   // inside the budget).  A per-node charge linear in sz fits the whole set

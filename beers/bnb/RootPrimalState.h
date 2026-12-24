@@ -65,11 +65,10 @@ struct RootPrimalState {
   // the cutoff refuses first is not one of them: its price is a sweep over
   // the pairs that ends at the first violated one, and under mip-lp every
   // node LP whose fractional columns can be rounded offers such a point.
-  // The reader takes
-  // before/after deltas, so the count stays cumulative: runSetup, which an
-  // internal restart calls in the middle of the root evaluation, does not
-  // reset it.  addIncumbent runs on the solving thread only (tree workers
-  // buffer their points while the parallel lock is on).
+  // The reader takes before/after deltas, so the count stays cumulative:
+  // runSetup, which an internal restart calls in the middle of the root
+  // evaluation, does not reset it.  addIncumbent runs on the solving thread
+  // only (tree workers buffer their points while the parallel lock is on).
   int64_t addinc_transforms_ = 0;
   // Set while the heuristic NodeSearch of complementarityLns runs: that
   // search publishes through addIncumbent, whose improved-incumbent branch
