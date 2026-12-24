@@ -99,8 +99,9 @@ struct MipCounters {
   // improving calls, wall in addIncumbent and in its original-space
   // transform (postsolve, feasibility check, repair LP).  Written by
   // addIncumbent on the solving thread; complementarityLns prints
-  // before/after deltas, so they are never reset.  The call count, which
-  // the LNS effort meter reads, is RootPrimalState::addinc_calls_.
+  // before/after deltas, so they are never reset.  The count of
+  // transforms, which the LNS effort meter reads, is
+  // RootPrimalState::addinc_transforms_.
   int64_t addinc_improving_ = 0;
   double addinc_time_ = 0.0;
   double transform_time_ = 0.0;

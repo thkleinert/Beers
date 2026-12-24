@@ -1802,9 +1802,7 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
   // call.
   const bool moved_offer = root_primal_.in_one_opt_;
   root_primal_.in_one_opt_ = false;
-  // addIncumbent's profile for the [clns] line; the call count also feeds
-  // the effort meter of complementarityLns (root_primal_.addinc_calls_)
-  if (!moved_offer) ++root_primal_.addinc_calls_;
+  // addIncumbent's profile for the [clns] line
   struct AddIncTimer {
     BranchAndBoundData& md;
     double t0;
@@ -1863,6 +1861,7 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
   const bool possibly_store_as_new_incumbent = solobj < upper_bound;
   const bool get_transformed_solution =
       possibly_store_as_new_incumbent || execute_mip_solution_callback;
+  if (possibly_store_as_new_incumbent) ++root_primal_.addinc_transforms_;
   // Get the transformed objective and solution if required
   const double t_transform0 = mipsolver.timer_.read();
   const double transformed_solobj =

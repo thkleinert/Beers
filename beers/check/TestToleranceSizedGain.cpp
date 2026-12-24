@@ -24,6 +24,9 @@
 // - The sync offers the points the workers took before the others.
 // - A worker buffers a point that only candidate one-opt improves, by a
 //   tolerance-sized gain.
+// - The acceptance counts the points it takes to the original space, which
+//   complementarityLns charges: a point refused by the pair check or for its
+//   objective is not counted.
 // The size of a gain is relative to the original objective: with c = -offset
 // the original objectives are those without an offset, and so are all
 // verdicts.
@@ -124,6 +127,21 @@ void run(const double offset) {
         tag + "larger gain of an inexact point");
   check(isBound(data.upper_bound, objective(inexact)),
         tag + "the inexact point as given");
+
+  const std::vector<double> open_pair = {1.0, 1.0, 0.0, 0.5, 0.5, 1.0};
+  auto transforms = [&](const std::vector<double>& x, const double ub) {
+    const int64_t before = data.root_primal_.addinc_transforms_;
+    offer(x, ub);
+    return data.root_primal_.addinc_transforms_ - before;
+  };
+  check(transforms(open_pair, optimum + 1e-3) == 0,
+        tag + "a point that violates a pair is not transformed");
+  check(transforms(exact, optimum) == 0,
+        tag + "a point that does not improve is not transformed");
+  check(transforms(exact, optimum + 1e-3) == 1,
+        tag + "a taken point is transformed once");
+  check(transforms(unrepairable, optimum) == 1,
+        tag + "a point refused in the original space is transformed once");
 
   check(!data.workers.empty(), tag + "a tree worker");
   if (!data.workers.empty()) {

@@ -58,14 +58,19 @@ struct RootPrimalState {
   // The ladder's ledger grant draws the no-point account (its rows' effort
   // is then the no-point part, MipHeuristicTally::effort_n).
   bool clns_on_n_ = false;
-  // Calls of BranchAndBoundData::addIncumbent (a moved one-opt offer is
-  // not counted): complementarityLns charges the calls its search makes to
-  // its effort meter, and the [clns] line prints them.  The reader takes
+  // Points BranchAndBoundData::addIncumbent took to the original space
+  // (postsolve, row values, feasibility check), a moved one-opt offer
+  // included: complementarityLns charges those of its search to its effort
+  // meter, and the [clns] line prints them.  A point that the pair check or
+  // the cutoff refuses first is not one of them: its price is a sweep over
+  // the pairs that ends at the first violated one, and under mip-lp every
+  // node LP whose fractional columns can be rounded offers such a point.
+  // The reader takes
   // before/after deltas, so the count stays cumulative: runSetup, which an
   // internal restart calls in the middle of the root evaluation, does not
   // reset it.  addIncumbent runs on the solving thread only (tree workers
   // buffer their points while the parallel lock is on).
-  int64_t addinc_calls_ = 0;
+  int64_t addinc_transforms_ = 0;
   // Set while the heuristic NodeSearch of complementarityLns runs: that
   // search publishes through addIncumbent, whose improved-incumbent branch
   // would re-enter complementarityRootProbe (nested probe pass), and its
