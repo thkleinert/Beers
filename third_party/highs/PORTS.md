@@ -17,7 +17,7 @@ upstream changes were looked at or why one was left out. This file records that.
 |---|---|
 | **Base** | `04024d701`, ERGO-Code/HiGHS v1.15.1 (merge of upstream #3127) |
 | **Examined up to** | `v1.16.0` (`f3f113d230`, merge of upstream #3608), examined 2026-11-30 |
-| **After v1.16.0** | not examined; single pull requests from after it are ported on their own and have rows below (#3719 with #3811, whose files are those of `v1.16.1`) |
+| **After v1.16.0** | not examined; single pull requests from after it are ported on their own and have rows below (#3719 with #3811, whose files are those of `v1.16.1`; #3889, which is in no release yet) |
 
 To triage a later upstream release, fetch its tag and list what is new since the examined
 commit:
@@ -229,6 +229,7 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3591 | cuts | Machine-scheduling separator merges coefficients | | not applicable | | Separator from #2990 |
 | #3592 | ipx | HiPO log output | | not applicable | | Beers has no HiPO |
 | #3596 | presolve | Variable-bound cliques only for sides with an origin row | no | not applicable | | Code from #3264 |
+| #3889 | presolve | The doubleton-equation loop starts again from the first equation when the row it presolved shrank below its key | yes | ported | #732 | Follow-up of the ported #3566: a row that shrank to one nonzero was skipped, and sparsify crashed on it upstream. No Beers model is known that reaches it; upstream's model (with the doubleton-equation rule off) solves correctly before the fix as well |
 
 ## Pull requests, grouped
 

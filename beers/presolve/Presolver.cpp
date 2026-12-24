@@ -1538,10 +1538,14 @@ Presolver::Result Presolver::removeDoubletonEquations(
     assert(isEquation(eqrow));
     if (rowsize[eqrow] > 2) return Result::kOk;
     // rowPresolve may erase or re-key the entry of eqrow (e.g. removeFixedCol
-    // calls reinsertEquation), so continue from a copy of its key
+    // calls reinsertEquation), so continue from a copy of its key. A row that
+    // shrank is re-keyed below the key and would be skipped by upper_bound,
+    // so the loop starts again from the first equation.
     const auto key = *eq;
     PRESOLVER_CHECKED_CALL(rowPresolve(postsolve_stack, eqrow));
-    eq = rowDeleted[eqrow] ? equations.begin() : equations.upper_bound(key);
+    eq = rowDeleted[eqrow] || rowsize[eqrow] < key.first
+             ? equations.begin()
+             : equations.upper_bound(key);
   }
 
   return Result::kOk;

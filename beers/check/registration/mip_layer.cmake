@@ -22,8 +22,8 @@ beers_test_executable(beers-test-builtin-simplex-fixes
     BEERS_ISSUE2300_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/issue-2300.mps")
 beers_test(NAME beers_unit_builtin_simplex_fixes COMMAND beers-test-builtin-simplex-fixes)
 # Presolve robustness fixes (HiGHS #3261, #3270, #3367,
-# #3385, #3392, #3472, #3566, #3580): HiGHS's regression models
-# must presolve fully, reach the right status and not read stale data.
+# #3385, #3392, #3472, #3566, #3580, #3889): HiGHS's regression
+# models must presolve fully, reach the right status and not read stale data.
 beers_test_executable(beers-test-presolve-robustness
   TestPresolveRobustness.cpp
   DEFINITIONS
