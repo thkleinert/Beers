@@ -348,6 +348,20 @@ TEST_CASE("completion-after-the-wall-deadline", "[greedy][budget]") {
   CHECK(h->tally(0).solves == 1);
 }
 
+TEST_CASE("completion-with-a-huge-wall-left", "[greedy][budget]") {
+  // A finite wall left too large for the clock's nanosecond ticks (a library
+  // caller's time limit of 1e12 s) is no deadline, like an infinite one: the
+  // run solves instead of reading an overflowed deadline as passed.
+  for (const double left : {1e12, std::numeric_limits<double>::infinity()}) {
+    CAPTURE(left);
+    auto g = completion(bard());
+    g->set_tick_budget(1e9);
+    g->set_wall_deadline(left);
+    REQUIRE(g->run({3.0}, kCap));
+    CHECK(g->tally(0).solves == 1);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The polish: decode the pattern of a KKT point, re-optimise its LP.
 // ---------------------------------------------------------------------------
