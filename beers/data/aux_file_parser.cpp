@@ -1,13 +1,20 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for AUXFileParser (see aux_file_parser.h): the
 ///         .aux (BOBILib) parser -- parse_aux_file and its parse_dimension /
 ///         parse_real token helpers.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/data/aux_file_parser.h>
+
+#include <cerrno>
+
+#include "util/ClassicLocale.h"
 
 namespace beers
 {
@@ -48,21 +55,27 @@ AUXFileParser::Real
 AUXFileParser::parse_real(const std::string& text, const char* what)
       {
 	std::string e_where("AUX_FILE_PARSER");
-	double value = 0.0;
-	std::size_t consumed = 0;
-	try
-	  {
-	    value = std::stod(text, &consumed);
-	  }
-	catch (...)
-	  {
-	    throw beers::util::DefaultException(
-	      e_where, std::string("Invalid ") + what + ": '" + text + "'.");
-	  }
-	if (consumed != text.size())
+	// A decimal number (ClassicLocale.h), read in the classic locale;
+	// refused if no number starts the text, if characters follow it, or if
+	// its value is out of the range of double.
+	const std::size_t length =
+	  classicNumberLength(text.data(), text.size(), kClassicNumberDecimal);
+	if (length == 0)
+	  throw beers::util::DefaultException(
+	    e_where, std::string("Invalid ") + what + ": '" + text + "'.");
+	if (length != text.size())
 	  throw beers::util::DefaultException(
 	    e_where, std::string("Trailing characters in ") + what + ": '"
 	               + text + "'.");
+	double value = 0;
+	const int saved_errno = errno;
+	errno = 0;
+	classicStrictNumber(text.data(), length, kClassicNumberDecimal, value);
+	const bool out_of_range = errno == ERANGE;
+	errno = saved_errno;
+	if (out_of_range)
+	  throw beers::util::DefaultException(
+	    e_where, std::string("Invalid ") + what + ": '" + text + "'.");
 	return static_cast<Real>(value);
       }
 
@@ -121,7 +134,7 @@ AUXFileParser::parse_aux_file(const std::string& filename,
 		    in_vars = false;
 		    continue;
 		  }
-		// line is "var_name coeff" (name may contain spaces; coeff is last token)
+		// line is "var_name coeff": a name contains no space
 		std::istringstream iss(line);
 		std::string token;
 		std::vector<std::string> tokens;
@@ -130,18 +143,18 @@ AUXFileParser::parse_aux_file(const std::string& filename,
 		if (tokens.size() < 2)
 		  {
 		    std::string e_where("AUX_FILE_PARSER");
-		    std::string e_msg("Variable line must contain name and objective coefficient.");
+		    std::string e_msg("Variable line \"" + line + "\" has no objective coefficient.");
+		    throw beers::util::DefaultException(e_where, e_msg);
+		  }
+		if (tokens.size() > 2)
+		  {
+		    std::string e_where("AUX_FILE_PARSER");
+		    std::string e_msg("Variable line \"" + line + "\" has more than a name and an objective coefficient; names cannot contain spaces.");
 		    throw beers::util::DefaultException(e_where, e_msg);
 		  }
 		const Real coeff =
-		  parse_real(tokens.back(), "objective coefficient in variable line");
-		tokens.pop_back();
-		std::string var_name;
-		for (size_t i = 0; i < tokens.size(); ++i)
-		  {
-		    if (i > 0) var_name += ' ';
-		    var_name += tokens[i];
-		  }
+		  parse_real(tokens[1], "objective coefficient in variable line");
+		const std::string& var_name = tokens[0];
 		ll_var_names.push_back(var_name);
 		LO.push_back(coeff);
 		continue;

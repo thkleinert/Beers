@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Regression controls for the persistent polish LP's per-call budgets.
 #include <cmath>
 #include <cstdlib>
@@ -6,15 +11,16 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/core/bilevel_rounding.h"
-#include "beers/data/highs_model_ops.h"
+#include "beers/data/model_ops.h"
+#include "TestUtil.hpp"
 
 using Rounding = beers::core::rounding::BilevelRounding;
+using beers::core::ComplColPair;
+using beers::core::ComplKind;
 
-static void check(bool ok, const char* message) {
-  if (!ok) throw std::runtime_error(message);
-}
+using beers_test::throwing::check;
 
 static HighsLp model(int cols, int rows) {
   HighsLp lp;
@@ -46,9 +52,8 @@ int main(int argc, char** argv) {
   try {
     check(argc == 2, "expected test mode");
     const std::string mode = argv[1];
+    const std::vector<ComplColPair> empty_col_pairs;
     const std::vector<Rounding::Pair> empty_pairs;
-    const std::vector<char> at_upper;
-    const std::vector<double> bound;
     Highs source;
     source.setOptionValue("output_flag", false);
     const bool wall = mode == "persistent-wall";
@@ -59,11 +64,12 @@ int main(int argc, char** argv) {
     }
     check(source.passModel(lp) == HighsStatus::kOk, "model rejected");
     if (wall) {
-      std::vector<Rounding::Pair> pairs;
-      for (int j = 0; j < 100; ++j) pairs.push_back({2 * j, 2 * j + 1});
-      Rounding rounding(source, pairs, empty_pairs, at_upper, bound);
-      // Alternating faces require genuine warm reoptimization. The old
-      // absolute time_limit eventually refuses a solve at iteration zero.
+      std::vector<ComplColPair> pairs;
+      for (int j = 0; j < 100; ++j)
+        pairs.push_back({2 * j, 2 * j + 1, ComplKind::VAR_LB, 0.0});
+      Rounding rounding(source, pairs, empty_pairs);
+      // Alternating faces require genuine warm reoptimization. An
+      // absolute time_limit would eventually refuse a solve at iteration zero.
       // Each individual face is tiny relative to its own 0.1s allowance.
       for (int attempt = 0; attempt < 1000; ++attempt) {
         std::vector<double> point(200, 0);
@@ -75,7 +81,7 @@ int main(int argc, char** argv) {
       std::cout << "1000 alternating persistent faces solved\n";
       return 0;
     }
-    Rounding rounding(source, empty_pairs, empty_pairs, at_upper, bound);
+    Rounding rounding(source, empty_col_pairs, empty_pairs);
     std::vector<double> point(50, 0);
     if (mode == "effort") {
       // BEERS_TICKS_PER_SEC=1: even one effort second is just one tick.
@@ -104,10 +110,10 @@ int main(int argc, char** argv) {
       // hand the polish enough work to finish.  W = the LP's own work
       // for one cold solve of this LP, measured on an independent instance;
       // the fire gets half of it.  The polish must stop on work, and the
-      // fire then reports no point.  A renewed 0.05 s floor in remaining()
-      // (#28) solves it.
+      // fire then reports no point.  A 0.05 s floor renewed in remaining()
+      // would solve it.
       const double rate = 2.1e8;
-      Rounding probe(source, empty_pairs, empty_pairs, at_upper, bound);
+      Rounding probe(source, empty_col_pairs, empty_pairs);
       check(probe.run(point, 1e9), "cold control solve failed");
       const double cold = probe.effort_used();
       check(cold > 3, "cold solve counted no work");

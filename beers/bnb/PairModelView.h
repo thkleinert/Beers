@@ -1,0 +1,66 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+/**@file beers/bnb/PairModelView.h
+ * @brief What the lambda clean-up (LambdaCleanup.h) and the lambda probe
+ * (LambdaProbe.h) read of the MIP solver: the presolved model, its pair
+ * valuation over the row-wise matrix, the feasibility tolerance, the
+ * presolve row scales, and the solver's options, timer and profiling.
+ *
+ * A view: every member points to data owned elsewhere.  In a solve,
+ * BranchAndBoundData::pairModelView fills it from the solver; a test fills
+ * it directly.  Valid while that data is not rebuilt.
+ */
+#ifndef BEERS_BNB_PAIR_MODEL_VIEW_H_
+#define BEERS_BNB_PAIR_MODEL_VIEW_H_
+
+#include <vector>
+
+#include "beers/bnb/PairValuation.h"
+#include "beers/lp_data/HighsLp.h"
+#include "util/HighsInt.h"
+
+class BeersOptions;
+class HighsTimer;
+struct HighsProfiling;
+namespace presolve {
+class PostsolveStack;
+}
+
+namespace beers {
+namespace bnb {
+
+struct PairModelView {
+  // The model the pairs and the row-wise matrix belong to (the presolved
+  // model in a solve): pair lists, costs, column and row bounds,
+  // integrality.
+  const HighsLp* model;
+  PairValuation pairs;
+  // BranchAndBoundData::feastol.
+  double feastol;
+  // The cumulative presolve scaling of each original row
+  // (BranchAndBoundData::orig_row_scale_; empty until a row is scaled) and
+  // the postsolve stack that maps presolved rows to original rows.  `postsolve`
+  // is read only when `orig_row_scale` is not empty.
+  const std::vector<double>* orig_row_scale;
+  const presolve::PostsolveStack* postsolve;
+  const BeersOptions* options;
+  const HighsTimer* timer;
+  HighsProfiling* profiling;
+
+  // |scale| of presolved row `row` (1 when unscaled or not an original row).
+  double presolvedRowScale(HighsInt row) const;
+  // The column's type in `model` (continuous when the model has no
+  // integrality).
+  HighsVarType variableType(HighsInt col) const {
+    if (model->integrality_.empty()) return HighsVarType::kContinuous;
+    return model->integrality_[col];
+  }
+};
+
+}  // namespace bnb
+}  // namespace beers
+
+#endif  // BEERS_BNB_PAIR_MODEL_VIEW_H_

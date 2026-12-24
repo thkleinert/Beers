@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Optional preprocessing on the original follower recession cone.
 #include "beers/core/follower_unboundedness.h"
 
@@ -9,7 +14,7 @@
 #include <numeric>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/data/aux_lp.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
@@ -20,8 +25,9 @@ using Clock = std::chrono::steady_clock;
 // An error-free floating expansion retains the EXACT dot-product sign of
 // double coefficients and double candidate values. Ordinary feasibility
 // tolerances can certify a false ray in a nearly dependent equality system,
-// or after HiGHS drops a small matrix entry. Equality must be exact here;
-// rejecting an approximate valid direction merely falls back to KKT.
+// or after the solver object drops a small matrix entry. Equality must be
+// exact here; rejecting an approximate valid direction merely falls back to
+// KKT.
 class ExactSum {
  public:
   bool add_product(double a, double b) {
@@ -164,7 +170,7 @@ bool rational_direction(const std::vector<double>& direction,
 
 FollowerUnboundednessResult check_follower_unboundedness(
     const util::InstanceData& data, int threads, Clock::time_point deadline,
-    double work_limit, const FeatureControlFields& controls) {
+    double work_limit, const util::FeatureControlFields& controls) {
   FollowerUnboundednessResult result;
 #if defined(__FAST_MATH__) || \
     (defined(__FINITE_MATH_ONLY__) && __FINITE_MATH_ONLY__ > 0)
@@ -176,10 +182,6 @@ FollowerUnboundednessResult check_follower_unboundedness(
   result.reason = "inconclusive: check budget exhausted";
   auto expired = [&] { return Clock::now() >= deadline; };
   if (expired()) return result;
-  if (data.Gl.num_nonzeros() || data.Hl.num_nonzeros()) {
-    result.reason = "inconclusive: nonlinear follower objective";
-    return result;
-  }
   // Deterministic structural admission charge. Scans/certificate recovery
   // have fixed, size-bounded loops; the remaining allowance bounds the LP.
   // This is a policy proxy, not a calibration of those non-LP operations.
@@ -291,9 +293,10 @@ FollowerUnboundednessResult check_follower_unboundedness(
   }
   if (expired()) return result;
   // The direction LP, on the LP interface.  Not an aux_lp preset: no
-  // HiGHS tuning, presolve on, dual simplex, `threads` exactly as given (it
-  // runs on the main thread in the bilevel presolve, possibly its first
-  // solve, so it must not create that thread's scheduler at another size).
+  // tuning of the solver object, presolve on, dual simplex, `threads`
+  // exactly as given (it runs on the main thread in the bilevel presolve,
+  // possibly its first solve, so it must not create that thread's scheduler
+  // at another size).
   // With bilevel_simplex_solver=beers-lp and its control on, the engine
   // answers it: the cold route behind the LP presolve.
   LpSettings settings;

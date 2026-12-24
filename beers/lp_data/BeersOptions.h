@@ -1,0 +1,1185 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+//
+// Derived from HiGHS 1.15.1 highs/lp_data/HighsOptions.h; modified for Beers.
+// HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
+// see third_party/highs/LICENSE.txt.
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+/*                                                                       */
+/*    This file is part of the HiGHS linear optimization suite           */
+/*                                                                       */
+/*    Available as open-source under the MIT License                     */
+/*                                                                       */
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+/**@file lp_data/BeersOptions.h
+ * @brief
+ */
+#ifndef BEERS_LP_DATA_BEERS_OPTIONS_H_
+#define BEERS_LP_DATA_BEERS_OPTIONS_H_
+
+#include <cstring>  // For strlen
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "beers/lp_data/FeatureControlTable.h"
+#include "io/HighsIO.h"
+#include "lp_data/HConst.h"
+#include "lp_data/HighsStatus.h"
+#include "simplex/SimplexConst.h"
+#include "util/HFactorConst.h"
+
+using std::string;
+
+enum class OptionStatus { kOk = 0, kUnknownOption, kIllegalValue };
+
+const bool kAdvancedInDocumentation = false;
+
+class OptionRecord {
+ public:
+  HighsOptionType type;
+  std::string name;
+  std::string description;
+  bool advanced;
+
+  OptionRecord(HighsOptionType Xtype, std::string Xname,
+               std::string Xdescription, bool Xadvanced) {
+    this->type = Xtype;
+    this->name = Xname;
+    this->description = Xdescription;
+    this->advanced = Xadvanced;
+  }
+
+  virtual ~OptionRecord() {}
+};
+
+class OptionRecordBool : public OptionRecord {
+ public:
+  bool* value;
+  bool default_value;
+  OptionRecordBool(std::string Xname, std::string Xdescription, bool Xadvanced,
+                   bool* Xvalue_pointer, bool Xdefault_value)
+      : OptionRecord(HighsOptionType::kBool, Xname, Xdescription, Xadvanced) {
+    value = Xvalue_pointer;
+    default_value = Xdefault_value;
+    *value = default_value;
+  }
+
+  void assignvalue(bool Xvalue) { *value = Xvalue; }
+
+  virtual ~OptionRecordBool() {}
+};
+
+class OptionRecordInt : public OptionRecord {
+ public:
+  HighsInt* value;
+  HighsInt lower_bound;
+  HighsInt default_value;
+  HighsInt upper_bound;
+  OptionRecordInt(std::string Xname, std::string Xdescription, bool Xadvanced,
+                  HighsInt* Xvalue_pointer, HighsInt Xlower_bound,
+                  HighsInt Xdefault_value, HighsInt Xupper_bound)
+      : OptionRecord(HighsOptionType::kInt, Xname, Xdescription, Xadvanced) {
+    value = Xvalue_pointer;
+    lower_bound = Xlower_bound;
+    default_value = Xdefault_value;
+    upper_bound = Xupper_bound;
+    *value = default_value;
+  }
+
+  void assignvalue(HighsInt Xvalue) { *value = Xvalue; }
+
+  virtual ~OptionRecordInt() {}
+};
+
+class OptionRecordDouble : public OptionRecord {
+ public:
+  double* value;
+  double lower_bound;
+  double upper_bound;
+  double default_value;
+  OptionRecordDouble(std::string Xname, std::string Xdescription,
+                     bool Xadvanced, double* Xvalue_pointer,
+                     double Xlower_bound, double Xdefault_value,
+                     double Xupper_bound)
+      : OptionRecord(HighsOptionType::kDouble, Xname, Xdescription, Xadvanced) {
+    value = Xvalue_pointer;
+    lower_bound = Xlower_bound;
+    default_value = Xdefault_value;
+    upper_bound = Xupper_bound;
+    *value = default_value;
+  }
+
+  void assignvalue(double Xvalue) { *value = Xvalue; }
+
+  virtual ~OptionRecordDouble() {}
+};
+
+class OptionRecordString : public OptionRecord {
+ public:
+  std::string* value;
+  std::string default_value;
+  OptionRecordString(std::string Xname, std::string Xdescription,
+                     bool Xadvanced, std::string* Xvalue_pointer,
+                     std::string Xdefault_value)
+      : OptionRecord(HighsOptionType::kString, Xname, Xdescription, Xadvanced) {
+    value = Xvalue_pointer;
+    default_value = Xdefault_value;
+    *value = default_value;
+  }
+
+  void assignvalue(std::string Xvalue) { *value = Xvalue; }
+
+  virtual ~OptionRecordString() {}
+};
+
+void highsOpenLogFile(HighsLogOptions& log_options,
+                      std::vector<OptionRecord*>& option_records,
+                      const std::string& log_file);
+
+bool optionOffChooseOnOk(const HighsLogOptions& report_log_options,
+                         const string& name, const string& value);
+bool optionSolverOk(const HighsLogOptions& report_log_options,
+                    const string& value);
+bool optionMipLpSolverOk(const HighsLogOptions& report_log_options,
+                         const string& value);
+
+bool boolFromString(std::string value, bool& bool_value);
+
+OptionStatus getOptionIndex(const HighsLogOptions& report_log_options,
+                            const std::string& name,
+                            const std::vector<OptionRecord*>& option_records,
+                            HighsInt& index);
+
+OptionStatus checkOptions(const HighsLogOptions& report_log_options,
+                          const std::vector<OptionRecord*>& option_records);
+OptionStatus checkOption(const HighsLogOptions& report_log_options,
+                         const OptionRecordInt& option);
+OptionStatus checkOption(const HighsLogOptions& report_log_options,
+                         const OptionRecordDouble& option);
+
+OptionStatus checkOptionValue(const HighsLogOptions& report_log_options,
+                              OptionRecordInt& option_records,
+                              const HighsInt value);
+OptionStatus checkOptionValue(const HighsLogOptions& report_log_options,
+                              OptionRecordDouble& option_records,
+                              const double value);
+OptionStatus checkOptionValue(const HighsLogOptions& report_log_options,
+                              OptionRecordString& option_records,
+                              const std::string& value);
+
+OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
+                                 const std::string& name,
+                                 std::vector<OptionRecord*>& option_records,
+                                 const bool value);
+
+OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
+                                 const std::string& name,
+                                 std::vector<OptionRecord*>& option_records,
+                                 const HighsInt value);
+#ifdef HIGHSINT64
+inline OptionStatus setLocalOptionValue(
+    const HighsLogOptions& report_log_options, const std::string& name,
+    std::vector<OptionRecord*>& option_records, const int value) {
+  return setLocalOptionValue(report_log_options, name, option_records,
+                             HighsInt{value});
+}
+#endif
+OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
+                                 const std::string& name,
+                                 std::vector<OptionRecord*>& option_records,
+                                 const double value);
+OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
+                                 const std::string& name,
+                                 HighsLogOptions& log_options,
+                                 std::vector<OptionRecord*>& option_records,
+                                 const std::string& value);
+OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
+                                 const std::string& name,
+                                 HighsLogOptions& log_options,
+                                 std::vector<OptionRecord*>& option_records,
+                                 const char* value);
+
+OptionStatus setLocalOptionValue(OptionRecordBool& option, const bool value);
+OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
+                                 OptionRecordInt& option, const HighsInt value);
+OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
+                                 OptionRecordDouble& option,
+                                 const double value);
+OptionStatus setLocalOptionValue(const HighsLogOptions& report_log_options,
+                                 OptionRecordString& option,
+                                 const std::string& value);
+
+void possibleLowerCaseOptionValue(const std::string& name, std::string& value);
+
+OptionStatus passLocalOptions(const HighsLogOptions& report_log_options,
+                              const BeersOptions& from_options,
+                              BeersOptions& to_options);
+
+OptionStatus getLocalOptionValues(
+    const HighsLogOptions& report_log_options, const std::string& name,
+    const std::vector<OptionRecord*>& option_records, bool* current_value,
+    bool* default_value = nullptr);
+OptionStatus getLocalOptionValues(
+    const HighsLogOptions& report_log_options, const std::string& name,
+    const std::vector<OptionRecord*>& option_records, HighsInt* current_value,
+    HighsInt* min_value = nullptr, HighsInt* max_value = nullptr,
+    HighsInt* default_value = nullptr);
+OptionStatus getLocalOptionValues(
+    const HighsLogOptions& report_log_options, const std::string& name,
+    const std::vector<OptionRecord*>& option_records, double* current_value,
+    double* min_value = nullptr, double* max_value = nullptr,
+    double* default_value = nullptr);
+OptionStatus getLocalOptionValues(
+    const HighsLogOptions& report_log_options, const std::string& name,
+    const std::vector<OptionRecord*>& option_records,
+    std::string* current_value, std::string* default_value = nullptr);
+
+OptionStatus getLocalOptionType(
+    const HighsLogOptions& report_log_options, const std::string& name,
+    const std::vector<OptionRecord*>& option_records,
+    HighsOptionType* type = nullptr);
+
+void resetLocalOptions(std::vector<OptionRecord*>& option_records);
+
+const string kSimplexString = "simplex";
+const string kIpmString = "ipm";
+const string kIpxString = "ipx";
+
+// Strings for command line options
+const string kModelFileString = "model_file";
+const string kPresolveString = "presolve";
+const string kSolverString = "solver";
+const string kParallelString = "parallel";
+const string kThreadsString = "threads";
+const string kRunCrossoverString = "run_crossover";
+const string kTimeLimitString = "time_limit";
+const string kRandomSeedString = "random_seed";
+const string kWriteSolutionFileString = "solution_file";
+const string kVersionString = "version";
+const string kWriteModelFileString = "write_model_file";
+const string kReadSolutionFileString = "read_solution_file";
+
+// String for HiGHS log file option
+const string kLogFileString = "log_file";
+
+// String for other file names
+#ifdef HIGHS_DEBUGSOL
+const string kMipDebugSolutionFileString = "mip_debug_solution_file";
+#endif
+
+// Strings for MIP LP/IPM options
+const string kMipLpSolverString = "mip_lp_solver";
+
+struct BeersOptionsStruct : public beers::util::FeatureControlFields {
+  // Run-time options read from the command line
+  std::string presolve;
+  std::string solver;
+  std::string parallel;
+  HighsInt threads;
+  std::string run_crossover;
+  double time_limit;
+  std::string read_solution_file;
+  std::string write_model_file;
+  std::string solution_file;
+  HighsInt random_seed;
+
+  // Options read from the file
+  double infinite_cost;
+  double infinite_bound;
+  double small_matrix_value;
+  double large_matrix_value;
+  double kkt_tolerance;
+  double primal_feasibility_tolerance;
+  double dual_feasibility_tolerance;
+  double primal_residual_tolerance;
+  double dual_residual_tolerance;
+  double optimality_tolerance;
+  double objective_bound;
+  double objective_target;
+  HighsInt user_objective_scale;
+  HighsInt user_bound_scale;
+  HighsInt highs_debug_level;
+  HighsInt highs_analysis_level;
+  HighsInt simplex_strategy;
+  HighsInt simplex_scale_strategy;
+  HighsInt simplex_dual_edge_weight_strategy;
+  HighsInt simplex_primal_edge_weight_strategy;
+  HighsInt simplex_iteration_limit;
+  HighsInt simplex_update_limit;
+  HighsInt simplex_min_concurrency;
+  HighsInt simplex_max_concurrency;
+
+  std::string log_file;
+
+  HighsInt write_solution_style;
+  HighsInt glpsol_cost_row_location;
+
+  // Control of HiGHS log
+  bool output_flag;
+  bool log_to_console;
+  bool timeless_log;
+
+  // Options for IPM solver
+  double ipm_optimality_tolerance;
+  HighsInt ipm_iteration_limit;
+
+
+  // Advanced options
+  HighsInt log_dev_level;
+  bool log_githash;
+  bool solve_relaxation;
+  bool allow_unbounded_or_infeasible;
+  bool use_implied_bounds_from_presolve;
+  bool lp_presolve_requires_basis_postsolve;
+  bool use_warm_start;
+  HighsInt cost_scale_factor;
+  HighsInt allowed_matrix_scale_factor;
+  HighsInt allowed_cost_scale_factor;
+  HighsInt ipx_dualize_strategy;
+  HighsInt simplex_dualize_strategy;
+  HighsInt simplex_permute_strategy;
+  HighsInt max_dual_simplex_cleanup_level;
+  HighsInt max_dual_simplex_phase1_cleanup_level;
+  HighsInt simplex_price_strategy;
+  HighsInt simplex_unscaled_solution_strategy;
+  HighsInt presolve_reduction_limit;
+  HighsInt restart_presolve_reduction_limit;
+  HighsInt presolve_substitution_maxfillin;
+  HighsInt presolve_rule_off;
+  HighsInt presolve_rule_test;
+  bool presolve_rule_logging;
+  bool presolve_remove_slacks;
+  bool no_unnecessary_rebuild_refactor;
+  double rebuild_refactor_solution_error_tolerance;
+  double dual_steepest_edge_weight_error_tolerance;
+  double dual_steepest_edge_weight_log_error_threshold;
+  double dual_simplex_cost_perturbation_multiplier;
+  double primal_simplex_bound_perturbation_multiplier;
+  double dual_simplex_pivot_growth_tolerance;
+  double presolve_pivot_threshold;
+  double factor_pivot_threshold;
+  double factor_pivot_tolerance;
+  double start_crossover_tolerance;
+  bool less_infeasible_DSE_check;
+  bool less_infeasible_DSE_choose_row;
+  bool run_centring;
+  HighsInt max_centring_steps;
+  double centring_ratio_tolerance;
+
+
+  // Options for MIP solver
+  bool mip_detect_symmetry;
+  bool mip_allow_restart;
+  HighsInt mip_max_nodes;
+  HighsInt mip_max_stall_nodes;
+  HighsInt mip_max_start_nodes;
+  HighsInt mip_max_leaves;
+  HighsInt mip_max_improving_sols;
+  HighsInt mip_lp_age_limit;
+  HighsInt mip_pool_age_limit;
+  HighsInt mip_pool_soft_limit;
+  HighsInt mip_pscost_minreliable;
+  HighsInt bilevel_best_bound_node_interval;
+  std::string bilevel_complementarity_branching_policy;
+  std::string bilevel_complementarity_branching_point;
+  HighsInt mip_min_cliquetable_entries_for_parallelism;
+  HighsInt mip_report_level;
+  double mip_feasibility_tolerance;
+  double mip_rel_gap;
+  double mip_abs_gap;
+  double bilevel_max_tree_memory;
+  double bilevel_min_free_memory;
+  double mip_heuristic_effort;
+  bool mip_heuristic_run_feasibility_jump;
+  bool mip_heuristic_run_rins;
+  bool mip_heuristic_run_rens;
+  bool mip_heuristic_run_root_reduced_cost;
+  bool mip_heuristic_run_zi_round;
+  bool mip_heuristic_run_shifting;
+  double mip_min_logging_interval;
+  std::string mip_lp_solver;
+#ifdef HIGHS_DEBUGSOL
+  std::string mip_debug_solution_file;
+#endif
+  bool mip_improving_solution_save;
+  bool mip_improving_solution_report_sparse;
+  std::string mip_improving_solution_file;
+  bool mip_root_presolve_only;
+  HighsInt mip_lifting_for_probing;
+  bool mip_allow_cut_separation_at_nodes;
+  HighsInt bilevel_complementarity_cut_limit;
+  HighsInt bilevel_complementarity_cut_frequency;
+  HighsInt bilevel_padm_node_frequency;
+  bool bilevel_verbose;
+  double bilevel_follower_unboundedness_time_limit;
+
+  // Logging callback identifiers
+  HighsLogOptions log_options;
+  virtual ~BeersOptionsStruct() {}
+
+  BeersOptionsStruct()
+      : presolve(""),
+        solver(""),
+        parallel(""),
+        threads(0),
+        run_crossover(""),
+        time_limit(0.0),
+        read_solution_file(""),
+        write_model_file(""),
+        solution_file(""),
+        random_seed(0),
+        infinite_cost(0.0),
+        infinite_bound(0.0),
+        small_matrix_value(0.0),
+        large_matrix_value(0.0),
+        kkt_tolerance(kDefaultKktTolerance),
+        primal_feasibility_tolerance(0.0),
+        dual_feasibility_tolerance(0.0),
+        primal_residual_tolerance(kDefaultKktTolerance),
+        dual_residual_tolerance(kDefaultKktTolerance),
+        optimality_tolerance(kDefaultKktTolerance),
+        objective_bound(0.0),
+        objective_target(0.0),
+        user_objective_scale(0),
+        user_bound_scale(0),
+        highs_debug_level(0),
+        highs_analysis_level(kHighsAnalysisLevelMin),
+        simplex_strategy(0),
+        simplex_scale_strategy(0),
+        simplex_dual_edge_weight_strategy(kSimplexEdgeWeightStrategyChoose),
+        simplex_primal_edge_weight_strategy(kSimplexEdgeWeightStrategyChoose),
+        simplex_iteration_limit(0),
+        simplex_update_limit(0),
+        simplex_min_concurrency(1),
+        simplex_max_concurrency(kSimplexConcurrencyLimit),
+        log_file(""),
+        write_solution_style(kSolutionStyleRaw),
+        glpsol_cost_row_location(0),
+        output_flag(false),
+        log_to_console(false),
+        timeless_log(false),
+        ipm_optimality_tolerance(0.0),
+        ipm_iteration_limit(0),
+        log_dev_level(0),
+        log_githash(true),
+        solve_relaxation(false),
+        allow_unbounded_or_infeasible(false),
+        use_implied_bounds_from_presolve(false),
+        lp_presolve_requires_basis_postsolve(false),
+        use_warm_start(true),
+        cost_scale_factor(0),
+        allowed_matrix_scale_factor(0),
+        allowed_cost_scale_factor(0),
+        ipx_dualize_strategy(kIpxDualizeStrategyLukas),
+        simplex_dualize_strategy(kHighsOptionOff),
+        simplex_permute_strategy(kHighsOptionOff),
+        max_dual_simplex_cleanup_level(1),
+        max_dual_simplex_phase1_cleanup_level(2),
+        simplex_price_strategy(kSimplexPriceStrategyRowSwitchColSwitch),
+        simplex_unscaled_solution_strategy(kSimplexUnscaledSolutionStrategyRefine),
+        presolve_reduction_limit(-1),
+        restart_presolve_reduction_limit(-1),
+        presolve_substitution_maxfillin(10),
+        presolve_rule_off(0),
+        presolve_rule_test(0),
+        presolve_rule_logging(false),
+        presolve_remove_slacks(false),
+        no_unnecessary_rebuild_refactor(true),
+        rebuild_refactor_solution_error_tolerance(1e-8),
+        dual_steepest_edge_weight_error_tolerance(kHighsInf),
+        dual_steepest_edge_weight_log_error_threshold(1e1),
+        dual_simplex_cost_perturbation_multiplier(1.0),
+        primal_simplex_bound_perturbation_multiplier(0.0),
+        dual_simplex_pivot_growth_tolerance(1e-9),
+        presolve_pivot_threshold(0.01),
+        factor_pivot_threshold(kDefaultPivotThreshold),
+        factor_pivot_tolerance(kDefaultPivotTolerance),
+        start_crossover_tolerance(kDefaultIpmTolerance),
+        less_infeasible_DSE_check(true),
+        less_infeasible_DSE_choose_row(true),
+        run_centring(false),
+        max_centring_steps(5),
+        centring_ratio_tolerance(100),
+        mip_detect_symmetry(false),
+        mip_allow_restart(false),
+        mip_max_nodes(0),
+        mip_max_stall_nodes(0),
+        mip_max_start_nodes(500),
+        mip_max_leaves(0),
+        mip_max_improving_sols(0),
+        mip_lp_age_limit(10),
+        mip_pool_age_limit(30),
+        mip_pool_soft_limit(10000),
+        mip_pscost_minreliable(8),
+        bilevel_best_bound_node_interval(0),
+        bilevel_complementarity_branching_policy(""),
+        bilevel_complementarity_branching_point(""),
+        mip_min_cliquetable_entries_for_parallelism(100000),
+        mip_report_level(1),
+        mip_feasibility_tolerance(0.0),
+        mip_rel_gap(0.0),
+        mip_abs_gap(0.0),
+        bilevel_max_tree_memory(0.0),
+        bilevel_min_free_memory(0.0),
+        mip_heuristic_effort(0.0),
+        mip_heuristic_run_feasibility_jump(false),
+        mip_heuristic_run_rins(false),
+        mip_heuristic_run_rens(false),
+        mip_heuristic_run_root_reduced_cost(false),
+        mip_heuristic_run_zi_round(false),
+        mip_heuristic_run_shifting(false),
+        mip_min_logging_interval(5),
+        mip_lp_solver(""),
+#ifdef HIGHS_DEBUGSOL
+        mip_debug_solution_file(""),
+#endif
+        mip_improving_solution_save(false),
+        mip_improving_solution_report_sparse(false),
+        mip_improving_solution_file(kHighsFilenameDefault),
+        mip_root_presolve_only(false),
+        mip_lifting_for_probing(-1),
+        // clang-format off
+        mip_allow_cut_separation_at_nodes(true),
+        bilevel_complementarity_cut_limit(10),
+        bilevel_complementarity_cut_frequency(1),
+        bilevel_padm_node_frequency(50),
+        bilevel_verbose(false),
+        bilevel_follower_unboundedness_time_limit(1.0) {};
+  // clang-format on
+};
+
+// For now, but later change so HiGHS properties are string based so that new
+// options (for debug and testing too) can be added easily. The options below
+// are just what has been used to parse options from argv.
+// todo: when creating the new options don't forget underscores for class
+// variables but no underscores for struct
+// Where a setting in the settings history of BeersOptions came from.
+// Which setting of a name wins is decided by its position in the history
+// alone (the later one); the source only decides how the configuration
+// banner of a bilevel solve lists the setting.
+enum class OptionSource {
+  // The caller's own setting: the default, and what a library caller
+  // passes.
+  kExplicit,
+  // A setting of a named configuration (the command line's --preset).
+  kPreset,
+  // A setting written through a dedicated flag or dedicated setter of a
+  // front end: the command line's -t, -j, -p, --seed, -b, --memory-limit,
+  // --follower-unboundedness-time-limit and -V, the C API's
+  // beers_set_time_limit, beers_set_threads and beers_set_output.  The
+  // banner shows these in its own rows (Time limit, Threads, ...) and not
+  // as overrides; a library caller normally never passes it.
+  kDedicated,
+};
+
+// One setting of the history: the option's name, the value as it was set
+// (`kind` says which: text, kept as written and parsed as the solver
+// parses text, or a typed value, replayed as it was given) and its source.
+// `value` is also the text the banner prints: the text as written, or the
+// typed value in a locale-independent decimal form.
+struct OptionSetting {
+  enum class Kind { kText, kBool, kInt, kDouble };
+  std::string name;
+  std::string value;
+  OptionSource source = OptionSource::kExplicit;
+  Kind kind = Kind::kText;
+  bool bool_value = false;
+  HighsInt int_value = 0;
+  double double_value = 0.0;
+};
+
+// Sets `setting` on `target` (an options object or a solver object): a
+// typed value as given, text as the target parses text.
+template <class Target>
+HighsStatus replaySetting(Target& target, const OptionSetting& setting) {
+  switch (setting.kind) {
+    case OptionSetting::Kind::kBool:
+      return target.setOptionValue(setting.name, setting.bool_value);
+    case OptionSetting::Kind::kInt:
+      return target.setOptionValue(setting.name, setting.int_value);
+    case OptionSetting::Kind::kDouble:
+      return target.setOptionValue(setting.name, setting.double_value);
+    case OptionSetting::Kind::kText:
+      break;
+  }
+  return target.setOptionValue(setting.name, setting.value);
+}
+
+// A setting the options refused: the name, the value as given (a number in
+// a locale-independent decimal form) and the reason.
+struct RefusedOptionSetting {
+  std::string name;
+  std::string value;
+  std::string reason;
+};
+
+class BeersOptions : public BeersOptionsStruct {
+ public:
+  BeersOptions() {
+    initRecords();
+    setLogOptions();
+  }
+
+  BeersOptions(const BeersOptions& options) {
+    initRecords();
+    BeersOptionsStruct::operator=(options);
+    settings_ = options.settings_;
+    refused_ = options.refused_;
+    setLogOptions();
+  }
+
+  const BeersOptions& operator=(const BeersOptions& other) {
+    if (&other != this) {
+      if ((HighsInt)records.size() == 0) initRecords();
+      BeersOptionsStruct::operator=(other);
+      settings_ = other.settings_;
+      refused_ = other.refused_;
+      this->log_options.log_stream = other.log_options.log_stream;
+      setLogOptions();
+    }
+    return *this;
+  }
+
+  // Sets an option and appends the setting to the settings history: what
+  // a bilevel solve (beers::core::Solver) reads, in order, the later
+  // setting of a name winning.  A text value is parsed as the solver parses
+  // option text; a bool, integer or double is kept and replayed as given,
+  // so no number is formatted and parsed on the way.  An unknown name, a
+  // value the option refuses or a NaN returns kError, writes nothing,
+  // logs nothing and is remembered (refusedSettings()): Solver::solve and
+  // Solver::usage_error refuse the object and name every refused setting.
+  // A log_file setting is recorded, not opened.  The registered options are
+  // the records (beers/docs/solver_options.md lists them); a field written
+  // directly, or a plain field that is no option (such as
+  // mip_pool_age_limit), is not in the history, and the solve refuses an
+  // object whose options differ from what its history sets.
+  //
+  // An integer given for a double option converts exactly (60 and 60.0 are
+  // the same setting); a double given for an integer option is refused.
+  // An integer is HighsInt(4) or an int
+  // literal, which is portable: under HIGHSINT64 an int overload forwards
+  // to the HighsInt one.  Other integer types (long, unsigned, size_t) can
+  // be ambiguous; cast them to HighsInt.
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, const std::string& value,
+      OptionSource source = OptionSource::kExplicit);
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, const char* value,
+      OptionSource source = OptionSource::kExplicit);
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, bool value,
+      OptionSource source = OptionSource::kExplicit);
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, HighsInt value,
+      OptionSource source = OptionSource::kExplicit);
+#ifdef HIGHSINT64
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, int value,
+      OptionSource source = OptionSource::kExplicit) {
+    return setOptionValue(name, HighsInt(value), source);
+  }
+#endif
+  [[nodiscard]] HighsStatus setOptionValue(
+      const std::string& name, double value,
+      OptionSource source = OptionSource::kExplicit);
+
+  // The settings the options refused, in order.
+  const std::vector<RefusedOptionSetting>& refusedSettings() const {
+    return refused_;
+  }
+
+  // The settings in the order they were made.  Copies of the object share
+  // the history until one of them appends to it.
+  const std::vector<OptionSetting>& settings() const;
+
+  // there is deliberately no move constructor or move assignment operator.
+  // each option record holds a pointer to the member of the object that
+  // created it, so records cannot be taken over from another object: a move
+  // constructor that steals them leaves the new object's records pointing at
+  // the members of the moved-from object (and dangling once it is destroyed).
+  // without move operations, rvalues bind to the copy constructor and copy
+  // assignment operator above, which give each object its own records. do
+  // not declare the move operations as deleted, since this would make moving
+  // (e.g. via std::move or returning by value) fail to compile.
+
+  virtual ~BeersOptions() {
+    if (records.size() > 0) deleteRecords();
+  }
+
+ private:
+  void initRecords() {
+    OptionRecordBool* record_bool;
+    OptionRecordInt* record_int;
+    OptionRecordDouble* record_double;
+    OptionRecordString* record_string;
+    bool advanced = false;
+    const bool now_advanced = true;
+    // Options read from the command line
+    record_string = new OptionRecordString(
+        kPresolveString, "Presolve: \"off\", \"choose\" or \"on\"", advanced,
+        &presolve, kHighsChooseString);
+    records.push_back(record_string);
+
+    record_string = new OptionRecordString(
+        kSolverString,
+        "LP solver: \"choose\", \"simplex\", "
+        "\"ipm\" or \"ipx\", ",
+        advanced, &solver, kHighsChooseString);
+    records.push_back(record_string);
+
+    record_string = new OptionRecordString(
+        kParallelString, "Parallel: \"off\", \"choose\" or \"on\"", advanced,
+        &parallel, kHighsChooseString);
+    records.push_back(record_string);
+
+    record_int = new OptionRecordInt(
+        kThreadsString,
+        "Maximum number of threads used by Beers (0: automatic)", advanced,
+        &threads, 0, 0, kHighsIInf);
+    records.push_back(record_int);
+
+    record_string = new OptionRecordString(
+        kRunCrossoverString, "Run IPM crossover: \"off\", \"choose\" or \"on\"",
+        advanced, &run_crossover, kHighsOnString);
+    records.push_back(record_string);
+
+    record_double =
+        new OptionRecordDouble(kTimeLimitString, "Time limit (seconds)",
+                               advanced, &time_limit, 0, kHighsInf, kHighsInf);
+    records.push_back(record_double);
+
+    //
+    // Options read from the file
+    record_double = new OptionRecordDouble(
+        "infinite_cost",
+        "Limit on |cost coefficient|: values greater than or equal to "
+        "this will be treated as infinite",
+        advanced, &infinite_cost, 1e15, 1e20, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "infinite_bound",
+        "Limit on |constraint bound|: values greater than or equal to "
+        "this will be treated as infinite",
+        advanced, &infinite_bound, 1e15, 1e20, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "small_matrix_value",
+        "Lower limit on |matrix entries|: values less than or equal to this "
+        "will be "
+        "treated as zero",
+        advanced, &small_matrix_value, 1e-12, 1e-9, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "large_matrix_value",
+        "Upper limit on |matrix entries|: values greater than or equal to "
+        "this will be treated as infinite",
+        advanced, &large_matrix_value, 1e0, 1e15, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "primal_feasibility_tolerance", "Primal feasibility tolerance",
+        advanced, &primal_feasibility_tolerance, kMinimumKktTolerance,
+        kDefaultKktTolerance, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "dual_feasibility_tolerance", "Dual feasibility tolerance", advanced,
+        &dual_feasibility_tolerance, kMinimumKktTolerance, kDefaultKktTolerance,
+        kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "objective_bound",
+        "Objective bound for termination of the dual simplex solver", advanced,
+        &objective_bound, -kHighsInf, kHighsInf, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "objective_target",
+        "Objective target for termination of the MIP solver", advanced,
+        //"primal simplex and "
+        &objective_target, -kHighsInf, -kHighsInf, kHighsInf);
+    records.push_back(record_double);
+
+    record_int =
+        new OptionRecordInt(kRandomSeedString, "Random seed used in Beers",
+                            advanced, &random_seed, 0, 0, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "user_objective_scale",
+        "Exponent of power-of-two objective scaling for model", advanced,
+        &user_objective_scale, -kHighsIInf, 0, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "user_bound_scale", "Exponent of power-of-two bound scaling for model",
+        advanced, &user_bound_scale, -kHighsIInf, 0, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt("highs_debug_level",
+                                     "Debugging level in Beers", now_advanced,
+                                     &highs_debug_level, kHighsDebugLevelMin,
+                                     kHighsDebugLevelMin, kHighsDebugLevelMax);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "simplex_strategy",
+        "Strategy for simplex solver 0 => Choose; 1 => Dual (serial); 2 => "
+        "Dual (SIP); 3 => Dual (PAMI); 4 => Primal",
+        advanced, &simplex_strategy, kSimplexStrategyMin, kSimplexStrategyDual,
+        kSimplexStrategyMax);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "simplex_scale_strategy",
+        "Simplex scaling strategy: off / choose / equilibration (default) / "
+        "forced "
+        "equilibration / max value (0/1/2/3/4)",
+        advanced, &simplex_scale_strategy, kSimplexScaleStrategyMin,
+        kSimplexScaleStrategyEquilibration, kSimplexScaleStrategyMax);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "simplex_iteration_limit",
+        "Iteration limit for simplex solver when solving LPs, but not "
+        "subproblems in the MIP solver",
+        advanced, &simplex_iteration_limit, 0, kHighsIInf, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "simplex_update_limit",
+        "Limit on the number of simplex UPDATE operations", advanced,
+        &simplex_update_limit, 0, 5000, kHighsIInf);
+    records.push_back(record_int);
+
+    record_bool =
+        new OptionRecordBool("output_flag", "Enables or disables solver output",
+                             advanced, &output_flag, true);
+    records.push_back(record_bool);
+
+    record_bool = new OptionRecordBool("log_to_console",
+                                       "Enables or disables console logging",
+                                       advanced, &log_to_console, true);
+    records.push_back(record_bool);
+
+    record_string = new OptionRecordString(kLogFileString, "Log file", advanced,
+                                           &log_file, "");
+    records.push_back(record_string);
+
+    record_string = new OptionRecordString(
+        kReadSolutionFileString, "Read solution file", advanced,
+        &read_solution_file, kHighsFilenameDefault);
+    records.push_back(record_string);
+
+    record_string = new OptionRecordString(
+        kWriteModelFileString, "Write model file", advanced, &write_model_file,
+        kHighsFilenameDefault);
+    records.push_back(record_string);
+
+    record_string =
+        new OptionRecordString(kWriteSolutionFileString, "Write solution file",
+                               advanced, &solution_file, kHighsFilenameDefault);
+    records.push_back(record_string);
+
+    record_bool = new OptionRecordBool(
+        "mip_detect_symmetry", "Whether MIP symmetry should be detected",
+        advanced, &mip_detect_symmetry, true);
+    records.push_back(record_bool);
+
+    record_bool = new OptionRecordBool("mip_allow_restart",
+                                       "Whether MIP restart is permitted",
+                                       advanced, &mip_allow_restart, true);
+    records.push_back(record_bool);
+
+    record_int = new OptionRecordInt("mip_max_nodes",
+                                     "MIP solver max number of nodes", advanced,
+                                     &mip_max_nodes, 0, kHighsIInf, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "mip_max_stall_nodes",
+        "MIP solver max number of nodes where estimate is above cutoff bound",
+        advanced, &mip_max_stall_nodes, 0, kHighsIInf, kHighsIInf);
+    records.push_back(record_int);
+
+#ifdef HIGHS_DEBUGSOL
+    record_string = new OptionRecordString(
+        kMipDebugSolutionFileString,
+        "Solution file for debug solution of the MIP solver", advanced,
+        &mip_debug_solution_file, kHighsFilenameDefault);
+    records.push_back(record_string);
+#endif
+
+    record_int = new OptionRecordInt(
+        "mip_max_leaves", "MIP solver max number of leaf nodes", advanced,
+        &mip_max_leaves, 0, kHighsIInf, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "mip_max_improving_sols",
+        "Limit on the number of improving solutions found to stop the MIP "
+        "solver prematurely",
+        advanced, &mip_max_improving_sols, 1, kHighsIInf, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "bilevel_best_bound_node_interval",
+        "Every this many node queue pops, force selection of the best-bound "
+        "node to improve the dual bound. 1 = always best-bound (pure "
+        "dual-focused search). 0 = use the default (10).",
+        advanced, &bilevel_best_bound_node_interval, 0, 0, kHighsIInf);
+    records.push_back(record_int);
+
+    record_string = new OptionRecordString(
+        "bilevel_complementarity_branching_policy",
+        "Named complementarity branching policy (see "
+        "beers/bnb/ComplementarityBranching.h for the registry): "
+        "\"max-product\", \"pseudocost\", \"probe\", \"maxminviolation\" or "
+        "any policy registered by the application. Empty (default) = "
+        "\"max-product\"",
+        advanced, &bilevel_complementarity_branching_policy, "");
+    records.push_back(record_string);
+
+    record_string = new OptionRecordString(
+        "bilevel_complementarity_branching_point",
+        "Complementarity branching-point strategy (see "
+        "beers/bnb/ComplementarityBranching.h): the point pair-branching "
+        "candidates are built from, before the policy scores them. "
+        "\"node\" (the node LP point), \"face\" (the canonical point of the "
+        "node LP's optimal face), \"auto\" (decides once per solve) or any "
+        "strategy registered by the application. Empty (default) = "
+        "\"auto\"",
+        advanced, &bilevel_complementarity_branching_point, "");
+    records.push_back(record_string);
+
+    record_double = new OptionRecordDouble(
+        "mip_feasibility_tolerance", "MIP integrality tolerance", advanced,
+        &mip_feasibility_tolerance, kMinimumMipTolerance, kDefaultMipTolerance,
+        kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "mip_heuristic_effort", "Effort spent for MIP heuristics", advanced,
+        &mip_heuristic_effort, 0.0, 0.05, 1.0);
+    records.push_back(record_double);
+
+    record_bool =
+        new OptionRecordBool("mip_heuristic_run_feasibility_jump",
+                             "Use the feasibility jump heuristic", advanced,
+                             &mip_heuristic_run_feasibility_jump, true);
+    records.push_back(record_bool);
+
+    record_bool =
+        new OptionRecordBool("mip_heuristic_run_rins", "Use the RINS heuristic",
+                             advanced, &mip_heuristic_run_rins, true);
+    records.push_back(record_bool);
+
+    record_bool =
+        new OptionRecordBool("mip_heuristic_run_rens", "Use the RENS heuristic",
+                             advanced, &mip_heuristic_run_rens, true);
+    records.push_back(record_bool);
+
+    record_bool =
+        new OptionRecordBool("mip_heuristic_run_root_reduced_cost",
+                             "Use the rootReducedCost heuristic", advanced,
+                             &mip_heuristic_run_root_reduced_cost, true);
+    records.push_back(record_bool);
+
+    record_int = new OptionRecordInt(
+        "bilevel_complementarity_cut_limit",
+        "Maximum number of complementarity intersection cuts generated per "
+        "separation round. Pairs are sorted by s_i*lambda_i violation and the "
+        "most violated are processed first.",
+        advanced, &bilevel_complementarity_cut_limit, 0, 10, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "bilevel_complementarity_cut_frequency",
+        "Generate complementarity intersection cuts every this many B&B nodes. "
+        "1 = every node (default). 0 disables cuts.",
+        advanced, &bilevel_complementarity_cut_frequency, 0, 1, kHighsIInf);
+    records.push_back(record_int);
+
+    record_int = new OptionRecordInt(
+        "bilevel_padm_node_frequency",
+        "Node PADM runs at every this many evaluated open nodes (the switch "
+        "is bilevel_padm_node)",
+        advanced, &bilevel_padm_node_frequency, 1, 50, kHighsIInf);
+    records.push_back(record_int);
+
+    record_bool = new OptionRecordBool(
+        "bilevel_verbose",
+        "Writes the verbose run log of a bilevel solve: the diagnostic lines "
+        "and the expanded configuration banner (the command line's -V)",
+        advanced, &bilevel_verbose, false);
+    records.push_back(record_bool);
+
+    record_double = new OptionRecordDouble(
+        "bilevel_follower_unboundedness_time_limit",
+        "Budget of the follower-unboundedness check in nominal seconds (work "
+        "seconds under deterministic budgets, wall seconds otherwise); 0 "
+        "gives the check no budget",
+        advanced, &bilevel_follower_unboundedness_time_limit, 0.0, 1.0,
+        kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "mip_rel_gap",
+        "Tolerance on relative gap, |ub-lb|/|ub|, to determine whether "
+        "optimality has been reached for a MIP instance",
+        advanced, &mip_rel_gap, 0.0, 1e-4, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "mip_abs_gap",
+        "Tolerance on absolute gap of MIP, |ub-lb|, to determine whether "
+        "optimality has been reached for a MIP instance",
+        advanced, &mip_abs_gap, 0.0, 1e-6, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "bilevel_max_tree_memory",
+        "MIP solver limit, in MB, on the estimated storage of the open-node "
+        "queue; the solve stops with model status kMemoryStop when "
+        "reached (infinite: no limit). Deterministic, unlike "
+        "bilevel_min_free_memory",
+        advanced, &bilevel_max_tree_memory, 0.0, kHighsInf, kHighsInf);
+    records.push_back(record_double);
+
+    record_double = new OptionRecordDouble(
+        "bilevel_min_free_memory",
+        "MIP solver floor, in MB, on the memory still available to the "
+        "process (system MemAvailable, or the cgroup headroom when lower): "
+        "the solve stops with model status kMemoryStop when available memory "
+        "falls below it while this process holds at least 1 GB. -1: "
+        "max(2048 MB, 3% of the total); 0: no live check",
+        advanced, &bilevel_min_free_memory, -1.0, -1.0, kHighsInf);
+    records.push_back(record_double);
+
+    record_string =
+        new OptionRecordString(kMipLpSolverString,
+                               "MIP LP solver: \"choose\", \"simplex\", "
+                               "\"ipm\" or \"ipx\"",
+                               advanced, &mip_lp_solver, kHighsChooseString);
+    records.push_back(record_string);
+
+    record_double = new OptionRecordDouble(
+        "ipm_optimality_tolerance", "IPM optimality tolerance", advanced,
+        &ipm_optimality_tolerance, kMinimumIpmTolerance, kDefaultIpmTolerance,
+        kHighsInf);
+    records.push_back(record_double);
+
+    record_int = new OptionRecordInt(
+        "ipm_iteration_limit", "Iteration limit for IPM solver", advanced,
+        &ipm_iteration_limit, 0, kHighsIInf, kHighsIInf);
+    records.push_back(record_int);
+
+    beers::register_feature_control_records(records, *this);
+
+    // Fix the number of user settable options
+    num_user_settable_options_ = static_cast<HighsInt>(records.size());
+
+    // Advanced options
+    advanced = true;
+
+    record_int =
+        new OptionRecordInt("log_dev_level",
+                            "Output development messages: 0 => none; 1 => "
+                            "info; 2 => detailed; 3 => verbose",
+                            advanced, &log_dev_level, kHighsLogDevLevelMin,
+                            kHighsLogDevLevelNone, kHighsLogDevLevelMax);
+    records.push_back(record_int);
+
+    record_bool = new OptionRecordBool(
+        "solve_relaxation", "Solve the relaxation of discrete model components",
+        advanced, &solve_relaxation, false);
+    records.push_back(record_bool);
+
+    record_bool =
+        new OptionRecordBool("allow_unbounded_or_infeasible",
+                             "Allow ModelStatus::kUnboundedOrInfeasible",
+                             advanced, &allow_unbounded_or_infeasible, false);
+    records.push_back(record_bool);
+
+    record_bool = new OptionRecordBool(
+        "lp_presolve_requires_basis_postsolve",
+        "Prevents LP presolve steps for which postsolve cannot maintain a "
+        "basis",
+        advanced, &lp_presolve_requires_basis_postsolve, true);
+    records.push_back(record_bool);
+
+    record_bool = new OptionRecordBool("use_warm_start",
+                                       "Use any warm start that is available",
+                                       advanced, &use_warm_start, true);
+    records.push_back(record_bool);
+
+    record_int = new OptionRecordInt(
+        "allowed_matrix_scale_factor",
+        "Largest power-of-two factor permitted when "
+        "scaling the constraint matrix",
+        advanced, &allowed_matrix_scale_factor, 0,
+        kDefaultAllowedMatrixPow2Scale, kMaxAllowedMatrixPow2Scale);
+    records.push_back(record_int);
+
+    record_double = new OptionRecordDouble(
+        "primal_simplex_bound_perturbation_multiplier",
+        "Primal simplex bound perturbation multiplier: 0 => no perturbation",
+        advanced, &primal_simplex_bound_perturbation_multiplier, 0.0, 1.0,
+        kHighsInf);
+    records.push_back(record_double);
+
+    record_int = new OptionRecordInt(
+        "presolve_rule_off", "Bit mask of presolve rules that are not allowed",
+        advanced, &presolve_rule_off, 0, 0, kHighsIInf);
+    records.push_back(record_int);
+
+    record_bool = new OptionRecordBool(
+        "presolve_rule_logging", "Log effectiveness of presolve rules for LP",
+        advanced, &presolve_rule_logging, false);
+    records.push_back(record_bool);
+
+    record_bool =
+        new OptionRecordBool("run_centring", "Perform centring steps or not",
+                             advanced, &run_centring, false);
+    records.push_back(record_bool);
+
+    // Set up the log_options aliases
+    log_options.clear();
+    log_options.log_stream =
+        log_file.empty() ? nullptr : fopen(log_file.c_str(), "w");
+    log_options.output_flag = &output_flag;
+    log_options.log_to_console = &log_to_console;
+    log_options.log_dev_level = &log_dev_level;
+  }
+
+  void deleteRecords() {
+    for (auto record : records) delete record;
+  }
+
+ public:
+  std::vector<OptionRecord*> records;
+  HighsInt num_user_settable_options_;
+  void setLogOptions();
+
+ private:
+  void appendSetting(OptionSetting setting);
+  HighsStatus refuse(const std::string& name, std::string value,
+                     std::string reason);
+  std::shared_ptr<const std::vector<OptionSetting>> settings_;
+  std::vector<RefusedOptionSetting> refused_;
+};
+
+void warnSolverInvalid(const BeersOptions& options,
+                       const std::string& problem_type);
+
+bool solverValidForLp(const std::string& solver);
+bool solverValidForMip(const std::string& solver);
+
+#endif

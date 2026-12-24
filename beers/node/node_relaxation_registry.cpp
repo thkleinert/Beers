@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    Node-relaxation interface of the Beers solver                      */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 #include "beers/node/node_relaxation_registry.h"
 
 #include <map>
@@ -13,9 +11,9 @@
 
 #include "beers/node/default_node_relaxation.h"
 #include "io/HighsIO.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 
 namespace beers {
 
@@ -55,10 +53,9 @@ std::vector<std::string> registeredNodeRelaxations() {
 
 std::unique_ptr<NodeRelaxation> createNodeRelaxation(
     const NodeRelaxationSetup& setup) {
-  const HighsMipSolver& mipsolver = setup.worker.getMipSolver();
+  const BranchAndBound& mipsolver = setup.worker.getMipSolver();
   const std::string& name = mipsolver.options_mip_->bilevel_node_relaxation;
-  const bool pairs = !mipsolver.model_->bilevel_.pairs.empty() ||
-                     !mipsolver.model_->bilevel_.row_pairs.empty();
+  const bool pairs = mipsolver.model_->bilevel_.hasComplementarityPairs();
   if (name != kDefaultName && !mipsolver.submip && pairs) {
     NodeRelaxationFactory factory = nullptr;
     {

@@ -13,14 +13,15 @@ the tests are in [beers_lp.md](beers_lp.md); rejected alternatives in
 code as "beers_lp_design.md section N".
 
 The engine has no dependency on any other LP solver: it reads and writes
-only the neutral types of `LpSolverTypes.h` (`LpModel`, `LpBasis`). The
-adapter that owns it decides which solves reach it and answers every other
-solve, and every declined one, with its own solver.
-
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: since
-> 2026-11-26 (issue #105) it runs only with `BEERS_ALLOW_MIP_LP=1`
-> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)). The
-> runs of it recorded in this file predate the switch; to repeat one, set it.
+only the neutral types of `beers/lp/LpTypes.h` (`LpModel`, `LpBasis`). The
+adapter that owns it decides which solves reach it. A solve no route takes
+goes to the solver object's own solve, whose simplex is this engine under
+the default `bilevel_simplex_solver=beers-lp` and the HiGHS simplex
+under `bilevel_simplex_solver=highs` (which builds no routes, so no solve
+reaches the engine). A solve that a route declines comes back unanswered
+(status unknown, no solution: `BeersLpRoutes::answerDeclined`), and so does
+a solve that the engine declines inside the object's own solve
+(`BeersSimplex`); no other solver re-solves either.
 
 ## 1. Result contract
 
@@ -28,7 +29,7 @@ A solve returns one of:
 
 - **Optimal**: primal and dual feasible within tolP / tolD in original
   units, verified (section 9.1) before it is returned.
-- **Infeasible**: with a Farkas ray, by the native solver's absolute rule
+- **Infeasible**: with a Farkas ray, by the HiGHS simplex's absolute rule
   on node LPs and by the tolP-relaxed test on the λ-cleanup lane
   (section 9.2); a claim of primal phase 1 always by the tolP-relaxed
   test (section 7.1).
@@ -54,8 +55,10 @@ A solve returns one of:
   comes from the request's interrupt flag, read every 16 iterations
   together with the clock of the time limit, so one stop overruns by at
   most 16 iterations and the exit's L(y) pass.
-- **Unreliable(reason)**: no claim. The adapter re-solves natively, warm
-  from the engine's basis; the engine's state is dropped. The reasons are
+- **Unreliable(reason)**: no claim. The adapter returns the request
+  unanswered ([beers_lp.md, section 4.6](beers_lp.md#46-decline-the-request-is-returned-unanswered));
+  the basis the attempt reached goes to the solver object's basis store,
+  from which the engine starts cold at the next solve. The reasons are
   `Decline` (accuracy, stall, unproven infeasibility, unverified
   Unbounded, bad edit, ...). On the node route the engine restarts by
   itself before it returns one (section 7.2).
@@ -82,8 +85,8 @@ negated (`LpData`) and solved as that minimisation; the public boundary of
 | row duals, reduced costs (live, bound duals, any state) | out | `colDual`, `rowDual`, `exportColDual(s)`, `exportRowDual(s)` |
 | values, basis, Farkas ray, primal ray, infeasibility measures, tableau queries | out | none: they carry no sign of the sense |
 
-The internal state, checkpoints, `freshReducedCostRatio` and `debugGap`
-stay in the minimisation sense.
+The internal state, checkpoints and `freshReducedCostRatio` stay in the
+minimisation sense.
 
 `LpData` holds the immutable column- and row-wise copies of A, costs and
 bounds, scaled by powers of two (exact): two to four equilibration passes
@@ -153,14 +156,13 @@ classes in native-tick units; it is the figure the adapter charges to the
 effort clock (`beers_lp.md`, section 4.8). Flip solves, the `kOther`
 class (fresh primal / dual values, weight checks, shift removal, cost
 edits, tableau queries) and solves inside a `WorkPause` (basis installs)
-are counted but not part of it. The tick-clock follow-up (2026-11-15)
-measured what charging them would
-do on the λ-cleanup lane (10 cells): flips and `kOther` add 0.17-0.36 of
+are counted but not part of it. What charging them would do, measured on
+the λ-cleanup lane (10 cells): flips and `kOther` add 0.17-0.36 of
 the charge in units (0.83 on nursesched-medium, plus 0.72 in installs) and
 take 6-14 % of the lane's wall (33 % with installs on nursesched-medium),
 while the charged classes take 20-41 % and the uncounted rest (PRICE,
 ratio test, updates, edit application) 35-59 %; charged with
-`kBeersLpTickScale` they would move the lane from 1.03x to 0.81x native's
+`kBeersLpTickScale` they would move the lane from 1.03x to 0.81x the HiGHS simplex's
 ticks per wall second (geomean over 10 cells), so they stay uncharged.
 
 ## 5. Updates, epochs and refactors
@@ -220,8 +222,15 @@ updates and the eta append.
 
 The ratio test (`RatioTest`) is Harris two-pass with bound flipping: groups
 of candidates are passed while the dual slope stays positive and flipped
-to their other bound; within the last group the largest |alpha| wins, with
-a seeded tie-break. The Harris tolerance ramps from 0.5 to 0.99 tolD over
+to their other bound, with no limit on the number of groups; within the
+last group the largest |alpha| wins, with a seeded tie-break. The passes
+read only a window of the candidates with the smallest ratios, doubled
+when it cannot decide a pass. A pass scans the window; a window that has
+served 8 passes is sorted by ratio, and a pass then costs the size of its
+group. A build of the window costs O(nq) for the nq candidates and a run
+takes at most log2(nq / 128) + 2 builds, so one ratio test costs
+O(nq log nq) at worst and O(nq) when it ends within 8 passes of the first
+window. The Harris tolerance ramps from 0.5 to 0.99 tolD over
 the first 100 updates after a refactor. A pivot below the acceptance
 threshold rejects the row for the solve.
 
@@ -237,7 +246,7 @@ round, 115 pivots per declined attempt on a 103-row LP). The smallest-ratio
 step turns no reduced cost wrong-signed. Replays of 498 dumped LPs of that
 instance that declined for this reason: 427 still declined before, 247
 with the standalone step of the recovery chain (section 7.2), 50 with this
-rule as well; every answer has the native solver's status and objective.
+rule as well; every answer has the HiGHS simplex's status and objective.
 
 DSE weights are exact at a cold install (blocked BTRANs) and carried by
 variable across restores; on the cleanup lane an approximate update
@@ -291,7 +300,7 @@ O(column length).
   when the request asks for it (`Request::perturbColdEntry`; the node
   adapter asks for it on root requests, slack starts and the first start
   after a decline), zero-cost structurals get a random cost shift of
-  bounded magnitude, with the sign of their finite lower bound; not on large LPs (`BEERS_LP_PERTURB_MAX_ROWS`) and not on
+  bounded magnitude, with the sign of their finite lower bound; not on large LPs (at least `Config::perturbMaxRows` rows, 5000) and not on
   LPs with many free structurals (the free-column rule). Wrong signs the
   perturbation creates are repaired by cost shifts only, never by
   flipping a boxed column across its range; those shifts land at a small
@@ -426,12 +435,12 @@ again on the iterations and the time the request has left:
      values of that size); a pivot the factor does not resolve to that
      agreement rejects the row as the ratio test would have, without an
      accuracy failure (three of those declined satellites1-25_50_50 node
-     LPs for accuracy). The native dual simplex accepts candidates down
+     LPs for accuracy). The HiGHS simplex accepts candidates down
      to 1e-9 at a fresh factor as well. Measured on general30-20-20-20-20-6
      `-r mip-lp`: the leaving row's only candidate was a free difference
      column reached through cut rows with coefficients near 1e-6, |alpha|
      = 2e-8; the declined node LPs end Infeasible two pivots later, as the
-     native solver's (replay of 47 dumped declines: 25 of them declined in
+     HiGHS simplex's (replay of 47 dumped declines: 25 of them declined in
      every step from the dumped basis, all 47 are answered).
      The step's ratio test passes candidates below the threshold
      (`Input::passSmall`) and goes on flipping. A passed candidate with an
@@ -452,7 +461,7 @@ again on the iterations and the time the request has left:
      cmflsp50-24-8-8_0_100 `-r mip-lp` (11166 rows): gaps of 64 to 560
      against tolerances of 1e-6 to 4e-6, rounding bounds below 4e-7, every
      row met 2 to 5 updates after its refactor; with the recheck all 18
-     dumped declines end Infeasible (the native solver: Infeasible on 6,
+     dumped declines end Infeasible (the HiGHS simplex: Infeasible on 6,
      Unknown on 12).
    - **The absolute rule's guarantee as the claim.** The absolute rule
      claims with (2) gap > t and (3) errM <= 1e-6 gap, two sufficient
@@ -463,7 +472,7 @@ again on the iterations and the time the request has left:
      `-r mip-lp`: x = 2 + 2e-6 against the bound 2, x = 8 + 8.97e-6 against
      8), and (3) on a gap far above t whose rounding bound exceeds the share
      (satellites1-25_50_50: gap 3.75, errM 2.9e-5, tolerance 1e-6). Each LP
-     is infeasible in exact arithmetic; the native solver claims them.
+     is infeasible in exact arithmetic; the HiGHS simplex claims them.
    - **Primal ratio-test entries below the pivot tolerance do not block**
      (the primal cleanup after a shift removal, primal phase 2). An
      entering column blocked only by such a row ended the cleanup (|alpha|
@@ -472,7 +481,7 @@ again on the iterations and the time the request has left:
      times its tiny rate, the cleanup returns to the dual loop (code 2),
      which pivots it out. general30-30-30-20-20-3 `-r mip-lp`: the entering
      column was blocked by a row with |alpha| = 3.3e-8 at a primal slack of
-     2.7e-5; the two reproducing dumps end Optimal at the native solver's
+     2.7e-5; the two reproducing dumps end Optimal at the HiGHS simplex's
      objective. Taking the small pivot instead (as in the dual loop) also
      answered them, but on dumped cleanup-lane LPs replayed in the node
      configuration it reached a verified Optimal 4e-4 below the native
@@ -499,7 +508,7 @@ again on the iterations and the time the request has left:
      that pivots it in for the leaving variable
      (`DualSimplex::noteSmallPivotStart`). The bar only keeps the restart
      from running where it cannot help (enigma-0.500000 seed 4 of
-     `check/lp_dumps` has its entry between 1e-9 and 1e-7 and records
+     `beers/check/lp_dumps` has its entry between 1e-9 and 1e-7 and records
      none; a test pins it); it is not what keeps the restart's answers
      sound (below), and original units are the user's.
    - *Attempt.* When step 3 ends Unreliable, that basis is installed
@@ -528,7 +537,7 @@ again on the iterations and the time the request has left:
      own sides; a third solve restores the sides from the basis it reached
      and answers. Otherwise the claim answers as without the attempt, from
      the basis step 3 reached.
-   - *Measured.* The LP of issue #223 (4 columns, 5 rows, entries 1 to
+   - *Measured.* A feasible LP the radius does not exclude (4 columns, 5 rows, entries 1 to
      1e13, every feasible point has x1 >= 1e6): x1 is scaled by 2^-6, its
      row by 2^-26, so its entry 1.0 is 2.3e-10 scaled; x0 and x1 are
      near-dependent in three rows and every feasible basis holds both, so
@@ -598,7 +607,7 @@ accuracy after 2767 pivots, the standalone solve from the entry basis ends
 Optimal in 1574; of 498 small LPs declined for dual infeasibility after
 the shift removal it answers 180, of 44 declined for a rejected pivot or
 that reason 15 (replays of dumped declined requests, every answer the
-native solver's status and objective). On the measured node LPs (30 runs of six
+HiGHS simplex's status and objective). On the measured node LPs (30 runs of six
 decline-heavy instances, 5.2 million node-route solves, 1424 declines
 without the chain) the reached basis answered 1319 of the 1505 solves that
 entered the chain and the entry basis 141 of the other 186; 45 declined.
@@ -606,7 +615,7 @@ Left out, by measurement:
 
 - **Unproven infeasibility**: the reason is a property of the LP at its
   tolerances, not of the path. The two steps answered 3 of 89 such solves;
-  the native solver ends them Infeasible in 0 to 2 iterations.
+  the HiGHS simplex ends them Infeasible in 0 to 2 iterations.
 - **A raised Markowitz threshold** in the restarts (the accuracy path's
   step, section 3): no more answers than the ordinary threshold. The
   measured declines are not factor error; a rejected pivot or a wrong sign
@@ -627,7 +636,7 @@ Left out, by measurement:
 
 ## 8. Dual phase 1
 
-Wrong-signed reduced costs of unboxed nonbasics beyond phase1ShiftLimit
+Wrong-signed reduced costs of unboxed nonbasics beyond kPhase1ShiftLimit
 tolD are not shifted. The engine runs one of: shifts only (a test setting),
 artificial bounds on the original LP, or the auxiliary problem (boxed and
 fixed variables to [0, 0], free ones boxed); the adaptive mode learns from
@@ -638,16 +647,27 @@ slack basis takes phase 1 at every size: it has no history, its large
 wrong signs are the LP's own costs, and shifting them away runs the dual
 loop on another LP whose shift removal leaves the LP to the primal
 cleanup. For the same reason a solve that meets more than
-phase1SwitchIters large wrong signs at once takes phase 1 whatever the
+kPhase1SwitchIters large wrong signs at once takes phase 1 whatever the
 LP's history: each shifted column that stays nonbasic is dual infeasible
 after the shift removal and costs the cleanup at least one pivot, so the
 count alone predicts a cleanup above the switch level (a warm re-solve
 after new costs for every column). The entry perturbation of a solve that enters with the
 auxiliary phase 1 pending is applied when that phase 1 ends: its repair
-would shift the pending wrong signs away (the reference solver also
+would shift the pending wrong signs away (the HiGHS simplex also
 perturbs only in phase 2). Pair-tree node LPs take the artificial box as
 the phase-1 side below that size. Artificial bounds are released before any return and
 never checkpointed.
+
+Wrong signs that follow a basis repair (a factorization that replaced
+singular columns by logicals) are shifted at every size, never handed to
+phase 1. They come from the repair: the removed column and the duals the
+inserted logical moves. Phase 1 prices exactly those, pivots the removed
+column back into the basis the repair found singular, and the next
+refactor removes it again; on LPs with near-parallel columns this
+alternation can restart phase 1, which moves every nonbasic to its
+auxiliary bound, dozens of times within one solve. The HiGHS simplex
+likewise restores dual feasibility after a rebuild in phase 2 by bound
+flips and cost shifts.
 
 ## 9. Verification and certificates
 
@@ -698,12 +718,12 @@ M = sum_j max(z_j l_j, z_j u_j) over all variables (an infinite side with
 z_j != 0 means no claim). Infeasible iff
 M + tolP (sum |z_j| + sum |ybar_i|) < 0 with compensated summation and a
 rigorous rounding margin, i.e. infeasible with every bound relaxed by tolP
-(certified). Otherwise (node LPs, since 2026-11-15), after the artificial bounds are
+(certified). Otherwise (node LPs), after the artificial bounds are
 released and a fresh factor retried, the claim needs the leaving variable's
 violation and the gap -M both above the tolerance the row was selected
 with (tolP in the variable's original units), absolute, and the rounding
 bound errM of M within 1e-6 of the gap, so the ray proves infeasibility of
-the LP as given beyond rounding (the native dual simplex's standard, at
+the LP as given beyond rounding (the HiGHS simplex's standard, at
 the row selection's threshold); the λ-cleanup lane
 (`certifiedInfeasible`) and every ray this refuses decline (unproven
 infeasibility), unless the recovery chain's tolerance claim answers them
@@ -788,7 +808,7 @@ stored at checkpoint time (`Checkpoint::heldBytes`). The tally is const: the
 epoch sleep of section 11 (`Engine::sleepRetiredEpochs`, `SleepStats`)
 runs on each state just before the tally counts it, in the same walk, so an
 epoch's resident bytes are read after its sleep as when all sleeps ran
-first (2026-11-15: one walk over the kept states instead of two). An incremental
+first (one walk over the kept states instead of two). An incremental
 tally can keep a snapshot's figures without walking it: `SnapshotPart`
 (`Engine::snapshotPart`: own bytes, checkpoint and its holder count and
 bytes, the epoch it pins, its row set) holds until a call on the snapshot
@@ -804,14 +824,17 @@ those object sizes moves every bound that reads it. The bounds themselves
 
 ## 13. Files
 
-Engine (`beers/lp/`, no native-solver names):
+Engine (`beers/lp/`: no HiGHS name in code; its comments and this document name the HiGHS simplex only by that phrase):
 
 | file | contents |
 |---|---|
 | `Config.{h,cpp}` | `Config`: every `DualSimplex` setting with its default; `Config::defaults()` parses the `BEERS_LP_*` environment once per process, each engine copies it (`DualSimplex::config()`) |
 | `Env.{h,cpp}` | the process-wide snapshot of the `BEERS_LP_*` variables |
 | `PrimalPhase1.cpp` | primal phase 1 and the `Method::kPrimal` entry from a primal infeasible state (section 7.1; `DualSimplex` members) |
-| `DualSimplex.{h,cpp}` | the dual simplex (sections 6-10): `iterate()` runs a pass as `passChecks`, `chooseRow` (CHUZR), `optimalityExit`, `prepareRow` (BTRAN, PRICE), `tieLadder`, `chooseColumn` (CHUZC), `ftranColumn`, `prepareUpdate`, `flipBounds` (BFRT), `updateIterate`, `changeBasis`, `checkStall` (forced inline into `iterate()`, `BEERS_LP_LOOP_STEP`: out of line they cost 0.6-0.9 % of a run, 2026-11-13); `primalPhase2()` as `primalChecks`, `primalPrice`, `primalRatio`, `primalFlipOrRay`, `primalPivotRow`, `primalUpdate`, `primalEndIteration`, `primalExit`; `Counters` with enum-indexed arrays |
+| `DualSimplex.{h,cpp}` | the dual simplex (sections 6-10): `iterate()` runs a pass as `passChecks`, `chooseRow` (CHUZR), `optimalityExit`, `prepareRow` (BTRAN, PRICE), `tieLadder`, `chooseColumn` (CHUZC), `ftranColumn`, `prepareUpdate`, `flipBounds` (BFRT), `updateIterate`, `changeBasis`, `checkStall` (forced inline into `iterate()`, `BEERS_LP_LOOP_STEP`: out of line they cost 0.6-0.9 % of a run); `DualSimplex.cpp` holds the loop with the steps, CHUZR and PRICE, the shifts the loop makes, the entry perturbation and `finish`; `Counters` with enum-indexed arrays |
+| `DualSimplexModel.cpp`, `DualSimplexBasis.cpp`, `DualSimplexShifts.cpp`, `DualSimplexVerify.cpp`, `DualSimplexRecovery.cpp`, `DualSimplexCheckpoint.cpp`, `DualSimplexBound.cpp`, `DualSimplexCertificates.cpp`, `DualSimplexExports.cpp` | `DualSimplex` members by concern: load, sizing, row events and layout; refactor, fresh values, DSE weights, dual infeasibility repair, basis install and bound edits; unboxed shifts, dual phase 1 and shift removal; Optimal verification and the exit scan; solve entry points, the recovery chain and the crash; checkpoints and activation; the Lagrangian bound and the cutoff; Farkas, tolerance and ray certificates; exports and basis queries |
+| `PrimalPhase2.cpp` | primal clean-up, cost edits and primal phase 2 (sections 7, 7.1; `DualSimplex` members): `primalPhase2()` as `primalChecks`, `primalPrice`, `primalRatio`, `primalFlipOrRay`, `primalPivotRow`, `primalUpdate`, `primalEndIteration`, `primalExit` |
+| `DualSimplexInternal.h` | the helpers the `DualSimplex` units share (not installed) |
 | `BasisFactor.{h,cpp}` | the basis factor (sections 3-5): epochs, refactor, PFI solves and updates, exchange, marks, the cost rule, the solve dispatch |
 | `BasisFactorCompact.cpp`, `BasisFactorFt.cpp`, `BasisFactorLayout.cpp` | compact eta epochs; Forrest-Tomlin epochs and the mode rule; the live row layout over an older epoch (same class) |
 | `BasisFactorImpl.h` | bounds-check macros and timer helpers of the four factor units |
@@ -823,10 +846,10 @@ Engine (`beers/lp/`, no native-solver names):
 Build: the loop steps of `iterate()` are declared `BEERS_LP_LOOP_STEP`
 (`inline __attribute__((always_inline))`, `__forceinline` on MSVC) in
 `DualSimplex.h` and defined only in `DualSimplex.cpp`, so `iterate()`
-compiles to one function as before the split; the shared library is linked
+compiles to one function; the shared library is linked
 with `-Bsymbolic-functions` on Linux so the engine's cross-unit calls are
 direct. Both change the call path only (bitwise); together B&B 0.991
-against the out-of-line form (2026-11-13). The `primalPhase2()` and
+against the out-of-line form. The `primalPhase2()` and
 `MinorBuilder::run` steps stay out of line: they measured no cost.
 
 Route units (`beers/lp_iface/`, private to `BeersLpRoutes`, the routes

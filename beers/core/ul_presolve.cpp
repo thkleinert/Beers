@@ -1,23 +1,26 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for ULPresolve (see ul_presolve.h): the
 ///         upper-level presolve -- leader-box FBBT and the pure-leader dual
 ///         fixing.  The class, stats struct and stats() accessor stay in the
 ///         header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/ul_presolve.h>
 
-#include <beers/data/log_layout.hpp>
+#include <beers/util/log_layout.hpp>
 
 namespace beers
 {
   namespace core
   {
 void
-ULPresolve::run(InstanceData& data, const FeatureControlFields& features,
+ULPresolve::run(InstanceData& data, const util::FeatureControlFields& features,
                 bool integer_leaders)
       {
         stats_ = UL_Presolve_Stats{};
@@ -38,24 +41,24 @@ void
 ULPresolve::print_report() const
       {
         // The "Upper level" part of the Bilevel Presolve block; the caller owns
-        // the block title and its wall time (shape: beers/data/log_layout.hpp).
+        // the block title and its wall time (shape: beers/util/log_layout.hpp).
         // A level that reduced nothing says so on its own row instead of
         // opening a sub-block, and a rule that fired nothing prints nothing.
         namespace lg = ::beers::util;
         if (!enabled_)
           {
-            std::cout << lg::log_row("Upper level",
+            beers::util::log_out() << lg::log_row("Upper level",
                                      "off (bilevel_presolve_upper_level)");
             return;
           }
         if (!stats_.fired())
           {
-            std::cout << lg::log_row("Upper level", "no reductions");
+            beers::util::log_out() << lg::log_row("Upper level", "no reductions");
             return;
           }
-        std::cout << lg::log_row("Upper level");
+        beers::util::log_out() << lg::log_row("Upper level");
         if (stats_.fbbt_tightened)
-          std::cout << lg::log_subrow(
+          beers::util::log_out() << lg::log_subrow(
             "FBBT",
             "tightened " + std::to_string(stats_.fbbt_tightened) +
               (stats_.fbbt_tightened == 1 ? " bound in " : " bounds in ") +
@@ -95,7 +98,7 @@ ULPresolve::fbbt_leader_boxes(InstanceData& data)
         auto improves = [](Real cand, Real cur) {
           // Replacing an INFINITE bound with a finite one always improves.
           // Without this the |cand - cur| test evaluates to inf > inf (or,
-          // with HiGHS's 1e30, to a 1e21-scale threshold) and is false, so
+          // with kHighsInf (1e30), to a 1e21-scale threshold) and is false, so
           // the lever could never do the one thing run()'s own comment gives
           // as its purpose: "make an infinite bound finite" to enable a
           // dual-fix below.

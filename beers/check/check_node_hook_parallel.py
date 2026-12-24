@@ -1,17 +1,24 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
 CTest helper: the heuristic hook's node call point keeps firing once the
-parallel tree has more than one worker (issue #102).
+parallel tree has more than one worker.
 
 With more than one worker every dive runs under the parallel lock, where the
 hook cannot run; the workers defer their cadence points (the newest 16 are
 kept) and the main thread replays them at the next sync
-(parallel_tree_search.md, "The node-heuristic hook").  Before the fix the
-hook saw only the node points of the serial phase before the workers
-existed.  BEERS_PADM_DEBUG prints one `[padm-node-debug] node query` line
+(parallel_tree_search.md, "The asynchronous loop", the paragraph on the
+node-heuristic hook).  The test checks that the hook sees node points after
+the workers exist, not only those of the serial phase before them.
+BEERS_PADM_DEBUG prints one `[padm-node-debug] node query` line
 per node call of the hook, -V the `[node-hook]` counts of the deferral.
-BEERS_TEST_PADM_NODE_FREQ=1 publishes every evaluated open node and
-BEERS_NODE_HEUR_START=0 drops the warm-up.  Both modes run -r lp-lp.
+The runs set node PADM at every evaluated open node
+(-o bilevel_padm_node_frequency=1), so every evaluated open node is
+published; each run's banner must say so (assert_padm_node_freq).
 
   async    -j 2: the asynchronous tree, under a node limit.  Its pauses
            come with a buffered worker solution or the 5 s WALL heartbeat
@@ -29,33 +36,34 @@ BEERS_NODE_HEUR_START=0 drops the warm-up.  Both modes run -r lp-lp.
            replays, still at most 16 per sync; observed 48 replayed idle,
            32-64 busy).  The -t limit is a hang guard only.  Before, a 20 s
            wall limit ended the run: on a busy machine the root used it up
-           and the tree got less than one heartbeat (issue #116).
-  async    uses mod010-0.500000 (a pure-pair model).
-  barrier  -j 2: the barrier loop, which runs a bilevel model whose
-           presolved KKT model has no complementarity pairs (the exact
-           strong-duality row of rndgraph-80_3-3-3_002), under a node
-           limit.  The loop ramps its workers at once.  The run repeats
-           exactly (nodes, LP iterations, calls: observed 2009 nodes, 9
-           syncs, 130 replayed of 131 calls), although the banner says
-           `Deterministic no`.
+           and the tree got less than one heartbeat.
+  The mode uses mod010-0.500000 (a pure-pair model).
+  barrier  -j 2: the barrier loop, which runs a model whose presolved KKT
+           model has no complementarity pairs, under a node limit:
+           synth_barrier_mkp under -r mip-lp, a leader of 70 binaries in
+           five correlated knapsack rows over a follower without rows,
+           which the bilevel presolve resolves; the root heuristics are
+           off (root PADM would solve the leader problem at the root).  Under -r mip-lp a leader with
+           integer columns gets the node heuristics, so
+           the hook is installed.  The loop ramps its workers at once.
 
 Each mode has a -j 1 control: node calls, and nothing deferred.
 
 usage: check_node_hook_parallel.py <async|barrier> <beers> <instance-root>
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+from beers_check_lib import assert_padm_node_freq, environ_without
+
 mode, solver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
-ENV.update(BEERS_PADM_DEBUG="1", BEERS_NODE_HEUR_START="0",
-           BEERS_TEST_PADM_NODE_FREQ="1")
-INSTANCE = ("benchmark-pure-integer/mod010-0.500000" if mode == "async" else
-            "benchmark-network-interdiction/rndgraph-80_3-3-3_002")
-CAP = 16  # HighsMipSolverData::kMaxDeferredNodeQueries
+ENV = environ_without("BEERS_")
+ENV.update(BEERS_PADM_DEBUG="1")
+INSTANCE = {"async": ("benchmark-pure-integer/mod010-0.500000", "lp-lp"),
+            "barrier": ("synthetic/synth_barrier_mkp", "mip-lp")}
+CAP = 16  # beers::bnb::UserSolutionState::kMaxDeferredNodeQueries
 CALL_RE = re.compile(r"^\[padm-node-debug\] node query", re.M)
 HOOK_RE = re.compile(r"^\[node-hook\] deferred node points: buffered=(\d+) "
                      r"evicted=(\d+) replayed=(\d+) discarded=(\d+) "
@@ -66,12 +74,16 @@ FIELDS = ("buffered", "evicted", "replayed", "discarded", "unreplayed",
 
 def run(threads, *args, env=None, codes=(0, 3, 8)):
     # 3: the time limit, 8: the node limit
-    p = subprocess.run([solver, "-i", str(root / INSTANCE), "-r", "lp-lp",
-                        "-j", str(threads), "-V", *args],
+    instance, relax = INSTANCE[mode]
+    # node PADM at every evaluated open node
+    p = subprocess.run([solver, "-i", str(root / instance), "-r", relax,
+                        "-j", str(threads), "-V",
+                        "-o", "bilevel_padm_node_frequency=1", *args],
                        env=dict(ENV, **(env or {})), text=True,
                        stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                        timeout=300)
     assert p.returncode in codes, p.stdout
+    assert_padm_node_freq(p.stdout, 1)
     return p.stdout
 
 
@@ -108,26 +120,28 @@ def deferred(out, tree):
 
 if mode == "async":
     env = {"BEERS_TICKS_PER_SEC": "1e6"}
-    out1 = run(1, "-t", "120", "--highs-option", "mip_max_nodes=200", env=env)
+    out1 = run(1, "-t", "120", "-o", "mip_max_nodes=200", env=env)
     control(out1)
-    out2 = run(2, "-t", "240", "--highs-option", "mip_max_nodes=2000", env=env)
+    out2 = run(2, "-t", "240", "-o", "mip_max_nodes=2000", env=env)
     d = deferred(out2, "asynchronous")
     pauses = re.search(r"^\[async-tree\] .* pauses=(\d+)", out2, re.M)
     assert pauses and int(pauses.group(1)) >= 1, out2
     # A pause after the ramp replays a full queue (observed: 32-64 replayed
-    # over 3-5 syncs, 24 serial calls; before the fix the -j 2 run made only
-    # the serial phase's calls and printed no [node-hook] line).
+    # over 3-5 syncs, 24 serial calls; without the replay the -j 2 run makes
+    # only the serial phase's calls and prints no [node-hook] line).
     assert d["replayed"] >= CAP, d
     print(f"async: -j 1 {calls(out1)} node calls; -j 2 {calls(out2)} node "
           f"calls, {pauses.group(1)} pauses, {d}")
 elif mode == "barrier":
     env = {"BEERS_TICKS_PER_SEC": "1e6"}
-    out1 = run(1, "-t", "120", "--highs-option", "mip_max_nodes=600", env=env)
+    # without the root heuristics: root PADM's MIP first block is the whole
+    # leader problem here and would close the tree at the root; node PADM
+    # (the hook) stays on
+    off = ("-o", "bilevel_root_heuristics=off")
+    out1 = run(1, "-t", "120", "-o", "mip_max_nodes=600", *off, env=env)
     control(out1)
-    out2 = run(2, "-t", "120", "--highs-option", "mip_max_nodes=2000", env=env)
+    out2 = run(2, "-t", "120", "-o", "mip_max_nodes=2000", *off, env=env)
     d = deferred(out2, "barrier loop")
-    # observed: 9 syncs, 130 replayed of 131 calls; without the replay the
-    # -j 2 run would make only the calls before the workers exist
     assert d["syncs"] >= 3, d
     assert d["replayed"] >= 2 * CAP, d
     print(f"barrier: -j 1 {calls(out1)} node calls; -j 2 {calls(out2)} node "

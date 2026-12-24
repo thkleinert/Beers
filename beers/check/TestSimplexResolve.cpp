@@ -1,19 +1,22 @@
-// The object's warm re-solve entry (Highs::resolve) under the built-in
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+// The object's warm re-solve entry (Highs::resolve) under the HiGHS simplex
 // simplex: an edit / re-solve sequence gives exactly what run() or
 // optimizeLp() give on a twin object, field by field, including the
-// work clocks, and the request's own limits do not reach the built-in;
-// the request the built-in receives is completed with the options, the
+// work clocks, and the request's own limits do not reach the HiGHS simplex;
+// the request the HiGHS simplex receives is completed with the options, the
 // direct path is never offered to it, and no export hook fires.
-// Available under the MIT License; see LICENSE.
 #include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
 
-#include "HCheckConfig.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
-#include "lp_data/HighsSimplex.h"
+#include "beers/lp_data/HighsSimplex.h"
 #include "parallel/HighsParallel.h"
 
 namespace {
@@ -30,8 +33,6 @@ void requireSameState(const Highs& reference, const Highs& candidate,
   REQUIRE(a.simplex_iteration_count == b.simplex_iteration_count);
   REQUIRE(a.ipm_iteration_count == b.ipm_iteration_count);
   REQUIRE(a.crossover_iteration_count == b.crossover_iteration_count);
-  REQUIRE(a.pdlp_iteration_count == b.pdlp_iteration_count);
-  REQUIRE(a.qp_iteration_count == b.qp_iteration_count);
   REQUIRE(a.primal_solution_status == b.primal_solution_status);
   REQUIRE(a.dual_solution_status == b.dual_solution_status);
   REQUIRE(a.basis_validity == b.basis_validity);
@@ -130,7 +131,7 @@ struct Twin {
     REQUIRE(builtin().lastRequest().entry == request.entry);
     REQUIRE(builtin().lastRequest().hints == request.hints);
     // Completed: never looser than the caller's value or the option
-    const HighsOptions& options = candidate.getOptions();
+    const BeersOptions& options = candidate.getOptions();
     REQUIRE(builtin().lastRequest().iteration_limit <=
             request.iteration_limit);
     if (options.simplex_iteration_limit < kHighsIInf)
@@ -176,14 +177,14 @@ void runSequence(const std::string& model, const BeersSimplexEntry entry,
   twin.request.entry = entry;
   if (request_limits) {
     // Limits a lean implementation would take from the request; the
-    // built-in takes its limits from the options only
+    // HiGHS simplex takes its limits from the options only
     twin.request.iteration_limit = 1;
     twin.request.time_limit = 0;
     twin.request.objective_cutoff = -kHighsInf;
     twin.request.hints = ~0u;
   }
   const std::string file =
-      std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
+      std::string(BEERS_CHECK_LP_DIR) + "/" + model + ".mps";
   twin.both([&](Highs& h) {
     h.setOptionValue("output_flag", false);
     h.setOptionValue("presolve", "off");

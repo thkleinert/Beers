@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
 CTest helper: the feature controls on the beers command line.
 
-  * a retired environment variable stops the run (exit 1) with an error that
-    names its replacement option; a removed one says it was removed;
-  * -o / --option / --highs-option / --options-file settings reach the
+  * -o / --option / --options-file settings reach the
     banner's Features block with their source, the last setting of a name
     wins, and the preset's settings sit in front of the command line's,
     whatever the argument order (an explicit setting is named as an
@@ -12,25 +15,40 @@ CTest helper: the feature controls on the beers command line.
   * an options file with a malformed line, a missing file, an unknown
     option name and a value HiGHS refuses are usage errors (exit 1),
     reported before the banner; an indented '#' line is a comment;
+  * a flag the command line does not know is a usage error, and so is any
+    -P value but off and improve; -P off sets both PADM switches off, a
+    later -P improve both on;
+  * -o bilevel_verbose=on gives the verbose log, as -V does, and the later
+    of the two settings wins;
+  * the verbose Env knobs row lists the BEERS_* variables of the run and no
+    other name;
+  * the banner's Compl. cuts row shows the node cut frequency with node
+    cuts on (off at 0);
   * an explicit `on` of a parallel control in a one-thread run is a usage
     error, `off` is accepted, and the banner lists the controls that have
     no effect in the run, with the reason;
+  * -o time_limit limits a long branch-and-bound run, whatever -t says;
   * the option reaches the MIP solver: lambda probing evaluates nodes by
     default and none with bilevel_lambda_probing=off.
+  * an option name the options do not know stops the run with the one
+    error of an unknown name or invalid value, whatever the name.
 
 usage: check_feature_controls.py <beers> <instance-stem> <scratch-dir>
+
+The node-PADM runs set node PADM at every evaluated open node
+(-o bilevel_padm_node_frequency=1); their banner must say so
+(assert_padm_node_freq).
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+from beers_check_lib import assert_padm_node_freq, environ_without
+
 solver, instance, scratch = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 scratch.mkdir(parents=True, exist_ok=True)
-BASE_ENV = {k: v for k, v in os.environ.items()
-            if not k.startswith(("BEERS_", "HIGHS_", "PADM_",
-                                 "HBS_"))}  # rename-to-beers: keep
+BASE_ENV = environ_without(("BEERS_", "HIGHS_"))
 BASE_ENV["BEERS_DETERMINISTIC"] = "1"
 
 
@@ -70,25 +88,43 @@ def preset_row(out):
     return m.group(1).strip() if m else None
 
 
-# Retired and removed environment variables.
-out = run([], env={"HBS_LAMBDA_PROBE": "0"}, code=1)
-assert "HBS_LAMBDA_PROBE is no longer read" in out, out
-assert "option bilevel_lambda_probing" in out, out
-out = run([], env={"HBS_PLUNGE": "100"}, code=1)
-assert "HBS_PLUNGE was removed" in out, out
-# rename-to-beers: off
-out = run([], env={"HBS_DETERMINISTIC": "0"}, code=1)
-assert ("HBS_DETERMINISTIC is no longer read: environment variables now use "
-        "the prefix BEERS_; HBS_DETERMINISTIC would be BEERS_DETERMINISTIC"
-        in out), out
-# rename-to-beers: on
-
 # Defaults, explicit settings, last setting wins.
 assert settings(run([])) == ["all defaults"]
 assert settings(run(["-o", "bilevel_lambda_probing=off"])) == \
     ["bilevel_lambda_probing=off (explicit)"]
-assert settings(run(["--highs-option", "bilevel_lambda_probing=off"])) == \
-    ["bilevel_lambda_probing=off (explicit)"]
+# A flag the command line does not know stops the run before the banner
+# and the load, and so does a -P value other than off and improve.
+for args in (["--highs-option", "bilevel_lambda_probing=off"],
+             ["--padm-penalty=5"], ["-Q", "5"]):
+    out = run(args, code=1)
+    assert "Usage:" in out, out
+    assert "Configuration" not in out and "Instance" not in out, out
+for args, msg in (
+        (["-P", "first"], "Invalid -P 'first': expected off or improve"),
+        (["--padm=stationary"],
+         "Invalid -P 'stationary': expected off or improve"),
+        (["-P", "of"], "Invalid -P 'of': expected off or improve"),
+        (["-P=off"], "Invalid -P '=off': expected off or improve")):
+    out = run(args, code=1)
+    assert msg in out, out
+    assert "Configuration" not in out and "Instance" not in out, out
+assert settings(run(["-P", "off"])) == \
+    ["bilevel_padm_root=off (explicit)", "bilevel_padm_node=off (explicit)"]
+assert settings(run(["-P", "off", "-P", "improve"])) == ["all defaults"]
+# The verbose log is the option bilevel_verbose; -V is its shorthand,
+# appended in place, so a later setting wins either way.
+assert "[structure]" in run(["-o", "bilevel_verbose=on"], verbose=False)
+assert "[structure]" not in run(["-V", "-o", "bilevel_verbose=off"],
+                                verbose=False)
+assert "[structure]" in run(["-o", "bilevel_verbose=off", "-V"], verbose=False)
+assert "[structure]" not in run([], verbose=False)
+# The Env knobs row lists the BEERS_* variables only.
+out = run([], env={"HIGHS_COMPL_PROP": "0", "PADM_SOLVER_LOG": "1",
+                   "BEERS_NODE_HEUR_DRY_MAX": "8"})
+knobs = re.search(r"^  Env knobs +(.*)$", out, re.M)
+assert knobs, out
+assert knobs.group(1) == ("BEERS_DETERMINISTIC=1, BEERS_NODE_HEUR_DRY_MAX=8"), \
+    knobs.group(0)
 assert settings(run(["--option", "bilevel_lambda_probing=off",
                      "-o", "bilevel_lambda_probing=on"])) == ["all defaults"]
 
@@ -104,23 +140,30 @@ for args in (["--preset", "literature", "-o", "bilevel_lambda_probing=on"],
     assert not any(r.startswith("bilevel_lambda_probing")
                    for r in features(out)), out
 
-# The paper-1 preset must select the node point in the actual MIP, not merely
+# The literature preset must select the node point in the actual MIP, not merely
 # list an option. An explicit override still wins irrespective of order.
 out = run(["--preset", "literature", "-V"])
 assert re.search(r"^\[config\] cuts .*\bpoint=node\b", out, re.M), out
-for args in (["--preset", "literature", "-o", "mip_complementarity_branching_point=face", "-V"],
-             ["-o", "mip_complementarity_branching_point=face", "--preset", "literature", "-V"]):
+for args in (["--preset", "literature", "-o", "bilevel_complementarity_branching_point=face", "-V"],
+             ["-o", "bilevel_complementarity_branching_point=face", "--preset", "literature", "-V"]):
     out = run(args)
-    assert "overridden: mip_complementarity_branching_point" in preset_row(out), out
+    assert "overridden: bilevel_complementarity_branching_point" in preset_row(out), out
     assert re.search(r"^\[config\] cuts .*\bpoint=face\b", out, re.M), out
 
 # Exercise successful node PADM, not just the absence of a message on a run
 # where the heuristic never fired. Both runs keep the same solve options.
-padm_env = {"BEERS_NODE_HEUR_START": "0", "BEERS_TEST_PADM_NODE_FREQ": "1",
-            "BEERS_NODE_HEUR_DRY_MAX": "1"}
-padm_args = ["--preset", "literature", "--no-builtin-root-heur"]
+# Without root heuristics the root spends nothing, so the tree's point
+# account is the share q W of the solve's work alone: a low policy rate
+# makes W large enough in effort seconds for several node runs (one dry
+# run fires the dry-streak switch).
+# Node PADM at every evaluated open node.
+padm_env = {"BEERS_NODE_HEUR_DRY_MAX": "1", "BEERS_TICKS_PER_SEC": "2e5"}
+padm_args = ["--preset", "literature", "--no-builtin-root-heur",
+             "-o", "bilevel_padm_node_frequency=1"]
 quiet = run(padm_args, env=padm_env, verbose=False)
 verbose = run(padm_args + ["-V"], env=padm_env)
+assert_padm_node_freq(quiet, 1)
+assert_padm_node_freq(verbose, 1)
 assert "[padm-node] run " not in quiet, quiet
 assert re.search(r"\[padm-node\] run \d+: certified candidate", verbose), verbose
 # Force the built-in dry-streak switch to fire as well: its routine status
@@ -150,12 +193,15 @@ commented.write_text("  # an indented comment\n\t# a tab\n"
                      "bilevel_lambda_probing = off\n")
 assert settings(run(["--options-file", str(commented)])) == \
     ["bilevel_lambda_probing=off (explicit)"]
-# A setting HiGHS rejects stops the run before the banner and the load.
+# A setting the option layer rejects stops the run before the banner and
+# the load.
 for bad_setting in ("bilevel_no_such_control=off",
                     "bilevel_lambda_probing=maybe",
-                    "bilevel_compl_propagation=8"):
+                    "bilevel_compl_propagation=8",
+                    "bilevel_padm_node_frequency=0"):
     out = run(["-o", bad_setting], code=1)
-    assert "HiGHS rejected '" + bad_setting + "'" in out, out
+    assert ("unknown option name or invalid value in '" + bad_setting + "'"
+            in out), out
     assert "Configuration" not in out and "Instance" not in out, out
 
 
@@ -173,7 +219,7 @@ assert re.search(r"^  Threads +2$", out, re.M), out
 assert re.search(r"^  Deterministic +no$", out, re.M), out
 # Raw thread settings reach the actual MIP scheduling policy, including when
 # they override -j. Compare the runtime diagnostic with the banner; checking
-# only the latter previously missed a serial tree behind a parallel header.
+# only the latter would miss a serial tree behind a parallel header.
 # The Tree search row names the setting that decided the tree.
 for args, threads, parallel, row in (
     (["-j", "2"], 2, True, "parallel"),
@@ -186,10 +232,6 @@ for args, threads, parallel, row in (
      "parallel (parallel=on overrides bilevel_parallel_tree=off)"),
     (["--parallel-tree", "-o", "threads=2"], 2, True, "parallel"),
     (["-o", "threads=2", "-o", "parallel=on"], 2, True, "parallel"),
-    # Upstream's replay option does not take a pair model off the
-    # asynchronous tree.
-    (["-o", "threads=2", "-o", "mip_search_simulate_concurrency=true"], 2, True,
-     "parallel"),
 ):
     out = run([*args, "-o", "mip_max_nodes=1"], code=8)
     assert re.search(r"^  Threads +" + str(threads) + r"$", out, re.M), out
@@ -235,9 +277,11 @@ verbose = run([])
 for label in ("Features", "Env knobs", "Follower check", "Memory stop",
               "Synthetic ticks", "Budget policy", "LP threads"):
     assert not re.search(r"^  " + label + r" +", quiet, re.M), (label, quiet)
-assert not re.search(r"^  Heuristics +[0-9]+$", quiet, re.M), quiet
+assert not re.search(r"^  Heuristics +[0-9]+ runs, ", quiet, re.M), quiet
 assert re.search(r"^  Synthetic ticks +[1-9][0-9]*$", verbose, re.M), verbose
-assert re.search(r"^  Heuristics +[1-9][0-9]*$", verbose, re.M), verbose
+assert re.search(r"^  Heuristics +[1-9][0-9]* runs, ", verbose, re.M), verbose
+# The solve's own work is part of the default report (W > 0).
+assert re.search(r"^  Work +[0-9.]*[1-9][0-9.]* effort-s", quiet, re.M), quiet
 assert re.search(r"^  Deterministic +yes$", quiet, re.M), quiet
 assert re.search(r"^  Branching +max-product, automatic point$", quiet, re.M), quiet
 assert re.search(r"^    Unboundedness +.* \([0-9.]+s\)$", quiet, re.M), quiet
@@ -260,26 +304,53 @@ quiet = run(["--preset", "literature"], verbose=False)
 assert preset_row(quiet) == "literature", quiet
 assert "Features" not in quiet and "no effect" not in quiet, quiet
 assert re.search(r"^  Branching +max-product, node solution$", quiet, re.M), quiet
-assert "HiGHS option" not in quiet and "mip_complementarity_branching_point=" not in quiet, quiet
+assert "Overrides" not in quiet and "bilevel_complementarity_branching_point=" not in quiet, quiet
 quiet = run(["--preset", "literature", "-o", "bilevel_lambda_probing=on"], verbose=False)
 assert re.search(r"^  Overrides +bilevel_lambda_probing=on$", quiet, re.M), quiet
 quiet = run(["-o", "bilevel_lambda_probing=off", "-o", "bilevel_lambda_probing=on"], verbose=False)
 assert "Overrides" not in quiet, quiet
 quiet = run(["-o", "bilevel_node_cut_globalization=on"], verbose=False)
 assert re.search(r"^  Notice +bilevel_node_cut_globalization=on has no effect", quiet, re.M), quiet
+# The node-PADM frequency: the PADM row shows it while node PADM runs, a
+# Notice says it has no effect without node PADM.
+quiet = run(["-o", "bilevel_padm_node_frequency=7"], verbose=False)
+assert re.search(r"^ +nodes every 7$", quiet, re.M), quiet
+assert "bilevel_padm_node_frequency" not in quiet, quiet
+for args in (["-P", "off"], ["-o", "bilevel_padm_node=off"]):
+    quiet = run(args + ["-o", "bilevel_padm_node_frequency=7"], verbose=False)
+    assert re.search(r"^  Notice +bilevel_padm_node_frequency=7 has no effect "
+                     r"\(node PADM off\)$", quiet, re.M), quiet
+# The Compl. cuts row shows the cut frequency in use; frequency 0 adds no
+# cut separator.
+assert re.search(r"^  Compl. cuts +root, freq 1$", run([], verbose=False), re.M)
+# Root separation runs at any frequency of at least 1: with root cuts only
+# the row keeps freq 1; with node cuts it shows the node frequency.
+quiet = run(["-o", "bilevel_complementarity_cut_frequency=3"], verbose=False)
+assert re.search(r"^  Compl. cuts +root, freq 1$", quiet, re.M), quiet
+quiet = run(["-C", "node", "-o", "bilevel_complementarity_cut_frequency=3"], verbose=False)
+assert re.search(r"^  Compl. cuts +node, freq 3$", quiet, re.M), quiet
+quiet = run(["-C", "both", "-o", "bilevel_complementarity_cut_frequency=2"], verbose=False)
+assert re.search(r"^  Compl. cuts +root \+ node, freq 2$", quiet, re.M), quiet
+quiet = run(["-o", "bilevel_complementarity_cut_frequency=0"], verbose=False)
+assert re.search(r"^  Compl. cuts +off$", quiet, re.M), quiet
 quiet = run(["-b", "pseudocost"], verbose=False)
 assert re.search(r"^  Branching +pseudocost, automatic point$", quiet, re.M), quiet
-quiet = run(["-b", "pseudocost", "-o", "mip_complementarity_branching_policy=max-product"],
+quiet = run(["-b", "pseudocost", "-o", "bilevel_complementarity_branching_policy=max-product"],
             verbose=False)
 assert re.search(r"^  Branching +max-product, automatic point$", quiet, re.M), quiet
-quiet = run(["-o", "mip_complementarity_branching_policy=pseudocost",
-             "-o", "mip_complementarity_branching_point=node", "--memory-limit", "1"], verbose=False)
+quiet = run(["-o", "bilevel_complementarity_branching_policy=pseudocost",
+             "-o", "bilevel_complementarity_branching_point=node", "--memory-limit", "1"], verbose=False)
 assert re.search(r"^  Branching +pseudocost, node solution$", quiet, re.M), quiet
 assert re.search(r"^  Tree memory limit +1 GB$", quiet, re.M), quiet
-assert "mip_complementarity_branching_policy=" not in quiet, quiet
-# The removed integer selector stops the run and names its replacement.
-bad = run(["-o", "mip_complementarity_branching_rule=1"], code=1)
-assert "mip_complementarity_branching_rule was removed; use mip_complementarity_branching_policy" in bad, bad
+assert "bilevel_complementarity_branching_policy=" not in quiet, quiet
+# An option name the options do not know stops the run with the error of
+# an unknown name, also where the name is the bilevel_ option's with mip_.
+for bad_setting in ("mip_complementarity_branching_rule=1",
+                    "mip_" + "max_tree_memory=1"):
+    bad = run(["-o", bad_setting], code=1)
+    assert ("Error: option: unknown option name or invalid value in '" +
+            bad_setting + "'.") in bad, bad
+    assert "bilevel_" not in bad, bad
 quiet = run(["--preset", "literature", "-o", "bilevel_lambda_probing=off"], verbose=False)
 assert "Overrides" not in quiet, quiet
 quiet = run(["-o", "mip_detect_symmetry=true"], verbose=False)
@@ -289,4 +360,17 @@ assert re.search(r"^  Threads +2$", quiet, re.M), quiet
 assert re.search(r"^  Deterministic +no$", quiet, re.M), quiet
 quiet = run([], env={"BEERS_DETERMINISTIC": "0"}, verbose=False)
 assert re.search(r"^  Deterministic +no$", quiet, re.M), quiet
+
+# The option time_limit limits the branch-and-bound phase as well: a tree
+# that runs for minutes stops at the option's 3 s, not at -t 300.
+long_tree = Path(instance).parent.parent / "benchmark-mixed-integer" / "exp-1-500-5-5_0_100"
+p = subprocess.run([solver, "-i", str(long_tree), "-r", "lp-lp", "-j", "1",
+                    "-t", "300", "-o", "time_limit=3"], env=dict(BASE_ENV),
+                   text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                   timeout=120)
+assert p.returncode == 3, (p.returncode, p.stdout)
+assert re.search(r"^  Time limit +3 s$", p.stdout, re.M), p.stdout
+assert re.search(r"^  Status +Time limit reached$", p.stdout, re.M), p.stdout
+nodes = re.search(r"^  Nodes +(\d+)$", p.stdout, re.M)
+assert nodes and int(nodes.group(1)) > 0, p.stdout
 print("OK")

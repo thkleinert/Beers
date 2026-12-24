@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  One block of the PADM reformulation (padm_reformulation.h): the
@@ -8,10 +13,8 @@
 ///         solver object with the per-solve recipe, BeersObjectLp) at its
 ///         first solve and stays there: its edits are that LP's edits and
 ///         its re-solves warm solves of it.  A block with integer columns
-///         or a quadratic objective is solved in its solver object.
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
+///         is solved in its solver object; a block handed a quadratic
+///         objective is refused.
 // -----------------------------------------------------------------------------
 
 #ifndef PADM_HEURISTIC_PADM_BLOCK_H
@@ -26,7 +29,7 @@
 
 #include "beers/lp_iface/BeersObjectLp.h"
 
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 #include <beers/data/mip_solver_exit_codes.hpp>
 
 namespace beers
@@ -54,9 +57,6 @@ namespace beers
       /// The block is on its LP (after its first solve as a continuous
       /// linear block).
       bool on_block_lp() const { return bool(lp_); }
-      /// The block gets a quadratic objective at some point (it may not
-      /// carry one yet): it is never moved onto an LP.
-      void set_quadratic() { quadratic_ = true; }
       /// Integrality on `cols`: every later solve is a MIP solve of the
       /// solver object, seeded with mip_start().  Before the first solve
       /// only (a block on its LP is not moved back; non-empty
@@ -80,10 +80,6 @@ namespace beers
       void add_constr(const std::vector<Index>& idxs, const RealVector& coeffs,
                       char sense, Real rhs, const std::string& name);
       void set_rhs(Index row, Real rhs);
-      /// Quadratic objective (blocks marked set_quadratic only).
-      void pass_hessian(
-        const std::map<std::pair<HighsInt, HighsInt>, double>& hess);
-      void remove_qobj();
       //@}
 
       /** @name  Solver set-up (either representation). */
@@ -112,9 +108,11 @@ namespace beers
        *
        *  @param  time_limit  wall seconds for this solve
        *  @param  tick_clamp  if > 0, work limit for this solve, in the
-       *                      units of work() (LP solves only)
-       *  @param  stop        polled during an LP solve; true stops it
-       *                      (nullptr = none)
+       *                      units of work(); a MIP solve reads it at the
+       *                      MIP solver's limit checks against its joint
+       *                      LP's work
+       *  @param  stop        polled during a solve (a MIP solve: at its
+       *                      limit checks); true stops it (nullptr = none)
        *
        *  A work stop and a stop request both map to TIME_LIMIT; an
        *  unmappable outcome to NUMERIC.  A failed solver call throws.
@@ -132,7 +130,8 @@ namespace beers
       Real max_primal_infeasibility() const;
       /// Cumulative deterministic work of this block's solves: update
       /// ticks, build ticks, scan entries, LP presolve and postsolve
-      /// units, as priced for block solves by the block LP.
+      /// units, as priced for block solves by the block LP; for a MIP
+      /// block also the work of its MIP solves' joint LP.
       double work() const;
       /// The point a MIP solve is seeded with (the previous optimal one).
       const RealVector& mip_start() const { return mip_start_; }
@@ -148,8 +147,6 @@ namespace beers
       bool set_basis(LpBasis basis);
       //@}
 
-      std::string solver_name() const;
-
     private:
       /// Continuous and linear as it stands, and not marked otherwise.
       bool lp_eligible() const;
@@ -161,7 +158,7 @@ namespace beers
                                  const std::atomic<bool>* stop,
                                  const TraceTag& tag);
 
-      /// Raw work counters, for the trace line.
+      /// Raw work counters of the block's LP, for the trace line.
       using Counters = BeersLpWorkCounters;
       Counters counters() const;
       /// The readings of the stop callback during a traced solve.
@@ -173,17 +170,21 @@ namespace beers
       };
       void observe(double iterations, double work_since_start);
       void trace(const TraceTag& tag, const Counters& start, double work0,
-                 double time_limit, int native_status, double iterations,
+                 double time_limit, double time_limit_set,
+                 int native_status, double iterations,
                  double wall_secs, bool clamped, double tick_clamp,
                  double engine_max_step = 0.0) const;
 
       Highs model_;
       std::unique_ptr<BeersObjectLp> lp_;
       LpSettings lp_settings_;       //< of lp_: thread policy, method, output
-      bool quadratic_ = false;
       bool mip_ = false;
       bool primal_simplex_ = false;
       RealVector mip_start_;
+      /// Work of the MIP solves so far: per solve, the last reading of its
+      /// joint LP's work at the solver's limit checks (the MIP interrupt
+      /// callback), which the solver object's own clocks do not see.
+      double mip_work_ = 0.0;
       bool clamp_hit_ = false;
       ClampObservation seen_;        //< written only while tracing
     };

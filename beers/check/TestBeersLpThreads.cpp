@@ -1,4 +1,9 @@
-// Thread-safety test of Beers LP (milestone M11b).
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+// Thread-safety test of Beers LP.
 //
 // Each Beers LP engine (Workspace + Engine objects) must be fully
 // per-instance: no shared mutable statics (checkpoint stamps, serials,

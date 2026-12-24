@@ -1,0 +1,100 @@
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+/*                                                                       */
+/*    This file is part of the HiGHS linear optimization suite           */
+/*                                                                       */
+/*    Available as open-source under the MIT License                     */
+/*                                                                       */
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+#ifndef HIGHS_PRIMAL_HEURISTICS_H_
+#define HIGHS_PRIMAL_HEURISTICS_H_
+
+#include <mutex>
+#include <vector>
+
+#include "lp_data/HStruct.h"
+#include "lp_data/HighsLp.h"
+#include "util/HighsRandom.h"
+
+class BranchAndBound;
+class TreeWorker;
+class LpRelaxation;
+
+class HighsPrimalHeuristics {
+ private:
+  const BranchAndBound& mipsolver;
+  std::vector<HighsInt> intcols;
+  // The fixing-rate observations of all workers, merged in by
+  // flushStatistics.  In the asynchronous tree a worker flushes them at a
+  // plunge end while other workers' RENS/RINS read them
+  // (determineTargetFixingRate), so both sides hold observationsMutex.
+  double successObservations;
+  HighsInt numSuccessObservations;
+  double infeasObservations;
+  HighsInt numInfeasObservations;
+  mutable std::mutex observationsMutex;
+
+  HighsRandom randgen;
+
+ public:
+  HighsPrimalHeuristics(BranchAndBound& mipsolver);
+
+  void setupIntCols();
+
+  bool solveSubMip(TreeWorker& worker, HighsLp lp,
+                   const HighsBasis& basis, double fixingRate,
+                   std::vector<double> colLower, std::vector<double> colUpper,
+                   HighsInt maxleaves, HighsInt maxnodes, HighsInt stallnodes);
+
+  double determineTargetFixingRate(TreeWorker& worker);
+
+  void rootReducedCost(TreeWorker& worker);
+
+  void RENS(TreeWorker& worker, const std::vector<double>& relaxationsol);
+
+  void RINS(TreeWorker& worker, const std::vector<double>& relaxationsol);
+
+  // Complementarity RINS (bilevel_clns, default on): pin the zero side of every
+  // pair on which the incumbent `inc` and the root LP point `rootlp` agree,
+  // leave the rest free, drop the least confident `unpin_frac` of those
+  // pins, and search the restricted pair tree with NodeSearch in heuristic
+  // mode (pair branching, propagation and the lambda-overlay all apply)
+  // under a node limit and a time budget.  Returns bit 0 = improved the
+  // incumbent, bit 1 = neighbourhood searched exhaustively.
+  int complementarityLns(TreeWorker& worker,
+                         const std::vector<double>& inc,
+                         const std::vector<double>& rootlp,
+                         int64_t node_limit, double time_budget,
+                         double unpin_frac);
+
+  void feasibilityPump(TreeWorker& worker);
+
+  void centralRounding(TreeWorker& worker);
+
+  void flushStatistics(BranchAndBound& mipsolver, TreeWorker& worker);
+
+  bool tryRoundedPoint(TreeWorker& worker, const std::vector<double>& point,
+                       const int solution_source);
+
+  bool linesearchRounding(TreeWorker& worker,
+                          const std::vector<double>& point1,
+                          const std::vector<double>& point2,
+                          const int solution_source);
+
+  void randomizedRounding(TreeWorker& worker,
+                          const std::vector<double>& relaxationsol);
+
+  void shifting(TreeWorker& worker,
+                const std::vector<double>& relaxationsol);
+
+  void ziRound(TreeWorker& worker,
+               const std::vector<double>& relaxationsol);
+
+  bool addIncumbent(const std::vector<double>& sol, double solobj,
+                    const int solution_source, TreeWorker& worker);
+
+  bool trySolution(const std::vector<double>& solution,
+                   const int solution_source, TreeWorker& worker);
+
+};
+
+#endif

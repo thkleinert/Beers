@@ -1,10 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // ------------------------------------------------------------------------------
 /// @file
 /// @brief  Parameter names for the MIP Solvers.
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
-/// @author  Fränk Plein
 // ------------------------------------------------------------------------------
 
 #ifndef UTIL_SOLVER_PARAMETERS_CCT

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Dual-vertex search (bilevel_dvs_seeded) -- see dual_vertex_search.h for the idea.
 #include "beers/core/dual_vertex_search.h"
 
@@ -9,8 +14,9 @@
 #include <unordered_set>
 
 #include <beers/data/aux_lp.h>
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 namespace beers
@@ -41,7 +47,7 @@ namespace beers
       // the per-solve overhead (computeDual, matrix update, setup) scales
       // with the model and dominates (xuLarge1000: 6-11 ms per ~10-iteration
       // re-solve).  Least-squares fit of the call wall on the M2 laptop
-      // (2026-09-25, 64 DVS calls / 24k solves over 50 instances, the
+      // (64 DVS calls / 24k solves over 50 instances, the
       // recommended stack in wall mode), relative-error weighted, with
       // sz = nnz + rows + cols of the solved LP:
       //   per solve   kTick * ticks + kSolve * sz + kIterRow * iters * rows
@@ -55,13 +61,14 @@ namespace beers
       // (cold, time-capped start LPs are under-predicted) -- the ~3x
       // tolerance det_effort.hpp documents for ticks alone.  So on this
       // machine an effort second is ~ a wall second, as the caps were tuned.
-      // kTick was 0.26 against the synthetic ticks.  Since 2026-11-16 the LP
+      // The fit gave kTick 0.26 against the synthetic ticks alone.  The LP
       // effort also carries the PRICE / CHUZC / CHUZR scans, which the
-      // per-solve and per-iteration terms had absorbed: over the 191 root DVS
-      // calls of the 2026-11-16 census the honest booking ran a median 1.108x
-      // the tick-only one (p10 1.033, p90 1.150).  0.23 centres it back:
-      // all-call median honest / old 1.00 at 0.227, and on the calls over 50 ms
-      // the old median booked work per wall second (0.921) at 0.231.
+      // per-solve and per-iteration terms absorb in that fit: over 191 root
+      // DVS calls the booking with the scans ran a median 1.108x the
+      // tick-only one (p10 1.033, p90 1.150).  0.23 centres it back: the
+      // all-call median ratio to the tick-only booking is 1.00 at 0.227, and
+      // on the calls over 50 ms the tick-only median booked work per wall
+      // second (0.921) is met at 0.231.
       const double kTick = 0.23;
       const double kSolve = 0.85;
       const double kIterRow = 0.2;
@@ -169,14 +176,27 @@ namespace beers
           lp.col_lower_ = *col_lb;
           lp.col_upper_ = *col_ub;
         }
-      for (auto t : lp.integrality_)
-        if (t != HighsVarType::kContinuous) return false;
-      if (lp.bilevel_.pairs.empty() && lp.bilevel_.row_pairs.empty())
+      if (!lp.bilevel_.hasComplementarityPairs())
         return false;
       n_col_ = (int)lp.num_col_;
       n_row_ = (int)lp.num_row_;
       if (n_dual_ <= 0 || first_dual_ < 0 || first_dual_ + n_dual_ > n_col_)
         return false;
+      // Integer columns (an integer leader under -r mip-lp, the linking
+      // columns the exact strong-duality rows declare binary in either
+      // relaxation) stay in plp_ and elp_ as continuous columns that every
+      // run fixes at the start point's rounded value (fix_integers): the
+      // walk moves on the follower's dual polyhedron D at a fixed integral
+      // point of them, so every pinned LP optimum is integral there.  D
+      // does not read them; an integer column inside the dual block would
+      // be pinned by the walk itself, so such a model is not supported.
+      int_cols_.clear();
+      for (int j = 0; j < (int)lp.integrality_.size() && j < n_col_; ++j)
+        if (lp.integrality_[j] != HighsVarType::kContinuous)
+          {
+            if (j >= first_dual_ && j < first_dual_ + n_dual_) return false;
+            int_cols_.push_back(j);
+          }
       side_.assign(n_dual_, Side());
       col_sides_.assign(n_col_, {});
       for (const auto& p : lp.bilevel_.pairs)
@@ -196,6 +216,13 @@ namespace beers
         }
       col_lo_ = lp.col_lower_;
       col_hi_ = lp.col_upper_;
+      int_lo_.clear();
+      int_hi_.clear();
+      for (int j : int_cols_)
+        {
+          int_lo_.push_back(col_lo_[j]);
+          int_hi_.push_back(col_hi_[j]);
+        }
       row_lo_ = lp.row_lower_;
       row_hi_ = lp.row_upper_;
       dlo_.assign(col_lo_.begin() + first_dual_,
@@ -352,6 +379,49 @@ namespace beers
       for (int c : dirty) set_col_bounds(c);
     }
 
+    bool DualVertexSearch::fix_integers(std::vector<double>& z)
+    {
+      for (size_t k = 0; k < int_cols_.size(); ++k)
+        {
+          const int j = int_cols_[k];
+          const double lo = std::ceil(int_lo_[k] - 1e-9);
+          const double hi = std::floor(int_hi_[k] + 1e-9);
+          if (!(lo <= hi)) return false;
+          const double v = std::max(lo, std::min(hi, std::round(z[j])));
+          z[j] = v;
+          col_lo_[j] = col_hi_[j] = v;
+          set_col_bounds(j);
+          if (elp_) elp_->highs().changeColsBounds(1, &j, &v, &v);
+        }
+      return true;
+    }
+
+    int DualVertexSearch::primal_rows_violated(const std::vector<double>& z) const
+    {
+      // Activities of the rows that hold no dual column (drow_src_ are the
+      // dual-only rows; a row with a dual column is a follower row whose
+      // dual side the walk owns), on plp_'s matrix.
+      HighsSparseMatrix colwise;
+      const HighsLp& lp = plp_->highs().getLp();
+      const HighsSparseMatrix* a =
+          &lp_iface_conversions::colwiseMatrix(lp, colwise);
+      std::vector<double> act(n_row_, 0.0);
+      std::vector<char> has_dual(n_row_, 0);
+      for (int j = 0; j < n_col_; ++j)
+        for (HighsInt p = a->start_[j]; p < a->start_[j + 1]; ++p)
+          {
+            act[a->index_[p]] += a->value_[p] * z[j];
+            if (j >= first_dual_ && j < first_dual_ + n_dual_)
+              has_dual[a->index_[p]] = 1;
+          }
+      int n = 0;
+      for (int r = 0; r < n_row_; ++r)
+        if (!has_dual[r] && (act[r] < row_lo_[r] - 1e-6 * (1 + std::fabs(row_lo_[r]))
+                             || act[r] > row_hi_[r] + 1e-6 * (1 + std::fabs(row_hi_[r]))))
+          ++n;
+      return n;
+    }
+
     double DualVertexSearch::solve_primal(bool presolved)
     {
       ++stats_.lps;
@@ -395,7 +465,7 @@ namespace beers
       // it row-wise).
       HighsSparseMatrix colwise;
       const HighsSparseMatrix* a =
-        &BeersObjectLp::colwiseMatrix(plp_->highs().getLp(), colwise);
+        &lp_iface_conversions::colwiseMatrix(plp_->highs().getLp(), colwise);
       const HighsInt* st = a->start_.data();
       const HighsInt* ix = a->index_.data();
       const double* vl = a->value_.data();
@@ -565,9 +635,22 @@ namespace beers
         return best_obj_ < z_obj - 1e-6 * std::max(1.0, std::fabs(z_obj));
       };
       if (!ok_ || (int)z.size() != n_col_) return finish("unsupported");
+      // The integer columns are fixed at the start point's rounded values
+      // for the whole run (a seeded start is integral already), and the
+      // dual start reads the point as fixed.
+      std::vector<double> z_int;
+      if (!int_cols_.empty())
+        {
+          z_int = z;
+          if (!fix_integers(z_int)) return finish("int-empty-box");
+          stats_.int_fixed = (int)int_cols_.size();
+          if (P.count_row_viol)
+            stats_.int_row_viol = primal_rows_violated(z_int);
+        }
+      const std::vector<double>& z0 = int_cols_.empty() ? z : z_int;
       dstart_presolve_ = P.start_presolve;
       dstart_ipm_ = P.dstart_ipm;
-      if (!dual_start(z)) return finish("dual-start-fail");
+      if (!dual_start(z0)) return finish("dual-start-fail");
       stats_.t_dual_start = elapsed();
       std::vector<char> in = support_of(lam_);
 
@@ -634,8 +717,7 @@ namespace beers
       // better point exists, the rest of the walk is pure wall clock
       const auto at_bound = [&]() {
         return best_obj_ <= P.stop_obj + 1e-9 * std::max(1.0, std::fabs(P.stop_obj))
-          || best_obj_ - P.stop_obj
-               <= std::max(P.stop_gap * std::fabs(best_obj_), P.stop_abs_gap);
+          || heuristicGapClosed(best_obj_, P.stop_obj, P.stop_tol);
       };
       if (cur.feas)
         {
@@ -895,7 +977,8 @@ namespace beers
           ++stall;
           // take the move on D
           // the pivoted basis, inexact: the LP repairs it if needed
-          // (an alien HighsBasis on HiGHS, as the fresh one built here was)
+          // (an alien HighsBasis on the solver object, as the fresh one built
+          // here was)
           LpBasis b;
           b.valid = true;
           b.exact = false;

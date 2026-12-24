@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Tests of the auxiliary LPs of the primal heuristics on the node-LP engine
 // composite (kLpHintAuxiliary): the first
 // solve without a basis (with and without LP presolve), warm re-solves
@@ -5,7 +10,6 @@
 // basis with tableau reads, work limits, an unbounded answer, a crossed
 // bound, the tally class of the LP's owner and the factory.
 // Each answer is compared with the object's own solve on the same LP.
-// Available under the MIT License; see LICENSE.
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -13,9 +17,10 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/data/aux_lp.h"
 #include "beers/check/BeersLpTestKernel.h"
+#include "beers/check/LpRouteTestSupport.hpp"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/LpRouteTally.h"
 
@@ -27,27 +32,13 @@ class Composite : public BeersLpKernel {
     setAuxiliaryRoutes(cls);
   }
 };
-void check(bool condition, const std::string& message) {
-  if (!condition) throw std::runtime_error(message);
-}
-bool readCheckLp(const std::string& name, LpModel& m) {
-  Highs h;
-  h.setOptionValue("output_flag", false);
-  if (h.readModel(std::string(BEERS_CHECK_LP_DIR) + "/" + name + ".mps") ==
-      HighsStatus::kError)
-    return false;
-  HighsLp lp = h.getLp();
-  lp.integrality_.clear();
-  return BeersObjectLp::fromHighsLp(lp, m) == LpReturn::kOk;
-}
-void setup(BeersTestLp& lp, const LpModel& model, bool presolve) {
-  LpSettings settings;
-  settings.method = LpMethod::kDualSimplex;
-  settings.presolve = presolve ? LpToggle::kOn : LpToggle::kOff;
-  settings.threads = LpThreads::kSerial;
-  check(lp.configure(settings) != LpReturn::kError, "configure");
-  check(lp.loadModel(model) != LpReturn::kError, "load");
-}
+using beers_test::throwing::check;
+using beers_test::near_relative;
+using beers_test::readCheckLp;
+using beers_test::setup;
+using beers_test::row;
+using beers_test::Delta;
+using beers_test::delta;
 LpSolveResult solve(BeersTestLp& lp, LpSolveRequest r = LpSolveRequest()) {
   r.hints = kLpHintAuxiliary;
   LpSolveResult result;
@@ -56,22 +47,6 @@ LpSolveResult solve(BeersTestLp& lp, LpSolveRequest r = LpSolveRequest()) {
             result.route == LpSolveRoute::kUnanswered,
         "solve call");
   return result;
-}
-bool near(double a, double b, double tolerance) {
-  return std::fabs(a - b) <= tolerance * std::max(1.0, std::fabs(b));
-}
-LpRouteClassCounts row(LpRouteClass cls) {
-  LpRouteCounts counts;
-  lpRouteTallyRead(counts);
-  return counts.cls[int(cls)];
-}
-// What moved in a class row.
-struct Delta {
-  int64_t offered, answered, declined, unshaped;
-};
-Delta delta(const LpRouteClassCounts& a, const LpRouteClassCounts& b) {
-  return {b.offered - a.offered, b.answered - a.answered,
-          b.declined - a.declined, b.unshaped - a.unshaped};
 }
 
 const char* kNames[] = {"adlittle", "afiro",  "25fv47",   "e226",
@@ -115,11 +90,11 @@ void firstSolves() {
         continue;
       }
       ++optimal;
-      check(near(a.objective, b.objective, 1e-9), label + ": objective");
+      check(near_relative(a.objective, b.objective, 1e-9), label + ": objective");
       check(engine.basisValid() && engine.primalValuesValid() &&
                 engine.dualValuesValid(),
             label + ": state");
-      check(engine.nodeStats().cold_reductions == (presolve ? 1 : 0),
+      check(engine.coldStats().reductions == (presolve ? 1 : 0),
             label + ": reduction");
       // Warm, with the presolve field on.
       LpSolveRequest again;
@@ -130,7 +105,7 @@ void firstSolves() {
       check(d2.offered == 1 && d2.answered == 1 && d2.unshaped == 0,
             label + ": warm request with presolve on is answered");
       check(c.status == LpStatus::kOptimal &&
-                near(c.objective, b.objective, 1e-9) &&
+                near_relative(c.objective, b.objective, 1e-9) &&
                 c.simplex_iterations == 0,
             label + ": warm answer");
     }
@@ -179,7 +154,7 @@ void editsAndResolves() {
       ++requests;
       check(a.status == b.status, label + ": status after the cost edit");
       if (a.status == LpStatus::kOptimal)
-        check(near(a.objective, b.objective, 1e-7),
+        check(near_relative(a.objective, b.objective, 1e-7),
               label + ": objective after the cost edit");
       // Bounds: a few columns fixed at the first optimum's value, a few
       // rows tightened to their activity at it.
@@ -196,7 +171,7 @@ void editsAndResolves() {
       ++requests;
       check(a.status == b.status, label + ": status after the bound edit");
       if (a.status == LpStatus::kOptimal)
-        check(near(a.objective, b.objective, 1e-7),
+        check(near_relative(a.objective, b.objective, 1e-7),
               label + ": objective after the bound edit");
       // and released again
       for (LpIndex j = round; j < m.num_col; j += 9)
@@ -399,7 +374,7 @@ void workLimits() {
               label + ": passed deadline");
       }
       const LpSolveResult c = solve(engine);
-      check(c.status == LpStatus::kOptimal && near(c.objective, objective, 1e-9),
+      check(c.status == LpStatus::kOptimal && near_relative(c.objective, objective, 1e-9),
             label + ": finished after the limit");
       check(c.route == LpSolveRoute::kSpecialised, label + ": by the engine");
     }
@@ -429,7 +404,7 @@ void statuses() {
   Composite engine(LpRouteClass::kCompletion);
   setup(engine, m, false);
   LpSolveResult r = solve(engine);
-  check(r.status == LpStatus::kOptimal && near(r.objective, 0.0, 1e-9) &&
+  check(r.status == LpStatus::kOptimal && near_relative(r.objective, 0.0, 1e-9) &&
             r.route == LpSolveRoute::kSpecialised,
         "bounded first solve");
   const LpIndex idx[2] = {0, 1};
@@ -483,7 +458,7 @@ void statuses() {
   upper = 1.0;
   engine.changeColBounds(1, &col, &lower, &upper);
   r = solve(engine);
-  check(r.status == LpStatus::kOptimal && near(r.objective, 0.0, 1e-9) &&
+  check(r.status == LpStatus::kOptimal && near_relative(r.objective, 0.0, 1e-9) &&
             r.route == LpSolveRoute::kSpecialised,
         "after the crossing");
   // A barrier request stays with the object's own solve and is counted.

@@ -1,0 +1,486 @@
+--- a/highs/lp_data/HighsLpUtils.cpp
++++ b/highs/lp_data/HighsLpUtils.cpp
+@@ -12,6 +12,8 @@
+ 
+ #include <algorithm>
+ #include <cassert>
++#include <limits>
++#include <locale>
+ 
+ #include "HConfig.h"
+ #include "io/Filereader.h"
+@@ -20,6 +22,7 @@
+ #include "lp_data/HighsModelUtils.h"
+ #include "lp_data/HighsSolution.h"
+ #include "lp_data/HighsStatus.h"
++#include "util/ClassicLocale.h"
+ #include "util/HighsCDouble.h"
+ #include "util/HighsMatrixUtils.h"
+ #include "util/HighsSort.h"
+@@ -563,7 +566,12 @@
+                  num_non_semi);
+     return_status = HighsStatus::kWarning;
+   }
+-  if (!num_non_continuous_variables) {
++  // With complementarity pairs registered, an all-continuous integrality_
++  // is a legitimate state, not a user mistake: addComplementarityPair /
++  // addComplementarityRowPair populate it deliberately because MIP solver
++  // code assumes integrality_ is non-empty whenever isMip() is true.
++  if (!num_non_continuous_variables && lp.bilevel_.pairs.empty() &&
++      lp.bilevel_.row_pairs.empty()) {
+     highsLogUser(options.log_options, HighsLogType::kWarning,
+                  "No semi-integer/integer variables in model with non-empty "
+                  "integrality\n");
+@@ -946,13 +954,9 @@
+   if (try_scaling) {
+     // Scaling will be tried, so ensure that any previous scaling is not applied
+     lp.unapplyScale();
+-    const bool analyse_lp_data =
+-        kHighsAnalysisLevelModelData & options.highs_analysis_level;
+-    if (analyse_lp_data) analyseLp(options.log_options, lp);
+     scaleLp(options, lp);
+     // If the LP is now scaled, then the scaling is new
+     new_scaling = lp.is_scaled_;
+-    if (analyse_lp_data && lp.is_scaled_) analyseLp(options.log_options, lp);
+   } else if (lp.scale_.has_scaling) {
+     // Scaling factors are known, so ensure that they are applied
+     lp.applyScale();
+@@ -1859,27 +1863,6 @@
+   return num_int;
+ }
+ 
+-void getLpCosts(const HighsLp& lp, const HighsInt from_col,
+-                const HighsInt to_col, double* XcolCost) {
+-  assert(0 <= from_col && from_col < lp.num_col_);
+-  assert(0 <= to_col && to_col < lp.num_col_);
+-  if (from_col > to_col) return;
+-  for (HighsInt col = from_col; col < to_col + 1; col++)
+-    XcolCost[col - from_col] = lp.col_cost_[col];
+-}
+-
+-void getLpColBounds(const HighsLp& lp, const HighsInt from_col,
+-                    const HighsInt to_col, double* XcolLower,
+-                    double* XcolUpper) {
+-  assert(0 <= from_col && from_col < lp.num_col_);
+-  assert(0 <= to_col && to_col < lp.num_col_);
+-  if (from_col > to_col) return;
+-  for (HighsInt col = from_col; col < to_col + 1; col++) {
+-    if (XcolLower != nullptr) XcolLower[col - from_col] = lp.col_lower_[col];
+-    if (XcolUpper != nullptr) XcolUpper[col - from_col] = lp.col_upper_[col];
+-  }
+-}
+-
+ void getLpRowBounds(const HighsLp& lp, const HighsInt from_row,
+                     const HighsInt to_row, double* XrowLower,
+                     double* XrowUpper) {
+@@ -1889,27 +1872,6 @@
+   for (HighsInt row = from_row; row < to_row + 1; row++) {
+     if (XrowLower != nullptr) XrowLower[row - from_row] = lp.row_lower_[row];
+     if (XrowUpper != nullptr) XrowUpper[row - from_row] = lp.row_upper_[row];
+-  }
+-}
+-
+-// Get a single coefficient from the matrix
+-void getLpMatrixCoefficient(const HighsLp& lp, const HighsInt Xrow,
+-                            const HighsInt Xcol, double* val) {
+-  assert(0 <= Xrow && Xrow < lp.num_row_);
+-  assert(0 <= Xcol && Xcol < lp.num_col_);
+-
+-  HighsInt get_el = -1;
+-  for (HighsInt el = lp.a_matrix_.start_[Xcol];
+-       el < lp.a_matrix_.start_[Xcol + 1]; el++) {
+-    if (lp.a_matrix_.index_[el] == Xrow) {
+-      get_el = el;
+-      break;
+-    }
+-  }
+-  if (get_el < 0) {
+-    *val = 0;
+-  } else {
+-    *val = lp.a_matrix_.value_[get_el];
+   }
+ }
+ 
+@@ -2110,71 +2072,6 @@
+                "             Start   %10" HIGHSINT_FORMAT "\n", num_nz);
+ }
+ 
+-void analyseLp(const HighsLogOptions& log_options, const HighsLp& lp) {
+-  /*
+-  vector<double> min_colBound;
+-  vector<double> min_rowBound;
+-  vector<double> colRange;
+-  vector<double> rowRange;
+-  min_colBound.resize(lp.num_col_);
+-  min_rowBound.resize(lp.num_row_);
+-  colRange.resize(lp.num_col_);
+-  rowRange.resize(lp.num_row_);
+-  for (HighsInt col = 0; col < lp.num_col_; col++)
+-    min_colBound[col] = min(fabs(lp.col_lower_[col]), fabs(lp.col_upper_[col]));
+-  for (HighsInt row = 0; row < lp.num_row_; row++)
+-    min_rowBound[row] = min(fabs(lp.row_lower_[row]), fabs(lp.row_upper_[row]));
+-  for (HighsInt col = 0; col < lp.num_col_; col++)
+-    colRange[col] = lp.col_upper_[col] - lp.col_lower_[col];
+-  for (HighsInt row = 0; row < lp.num_row_; row++)
+-    rowRange[row] = lp.row_upper_[row] - lp.row_lower_[row];
+-  */
+-  std::string message;
+-  if (lp.is_scaled_) {
+-    message = "Scaled";
+-  } else {
+-    message = "Unscaled";
+-  }
+-  highsLogDev(log_options, HighsLogType::kInfo, "\n%s model data: Analysis\n",
+-              message.c_str());
+-  if (lp.is_scaled_) {
+-    const HighsScale& scale = lp.scale_;
+-    analyseVectorValues(&log_options, "Column scaling factors", lp.num_col_,
+-                        scale.col, true, lp.model_name_);
+-    analyseVectorValues(&log_options, "Row    scaling factors", lp.num_row_,
+-                        scale.row, true, lp.model_name_);
+-  }
+-  analyseVectorValues(&log_options, "Column costs", lp.num_col_, lp.col_cost_,
+-                      true, lp.model_name_);
+-  analyseVectorValues(&log_options, "Column lower bounds", lp.num_col_,
+-                      lp.col_lower_, true, lp.model_name_);
+-  analyseVectorValues(&log_options, "Column upper bounds", lp.num_col_,
+-                      lp.col_upper_, true, lp.model_name_);
+-  //  analyseVectorValues(&log_options, "Column min abs bound", lp.num_col_,
+-  //                      min_colBound, true, lp.model_name_);
+-  //  analyseVectorValues(&log_options, "Column range", lp.num_col_, colRange,
+-  //  true,
+-  //                      lp.model_name_);
+-  analyseVectorValues(&log_options, "Row lower bounds", lp.num_row_,
+-                      lp.row_lower_, true, lp.model_name_);
+-  analyseVectorValues(&log_options, "Row upper bounds", lp.num_row_,
+-                      lp.row_upper_, true, lp.model_name_);
+-  //  analyseVectorValues(&log_options, "Row min abs bound", lp.num_row_,
+-  //                      min_rowBound, true, lp.model_name_);
+-  //  analyseVectorValues(&log_options, "Row range", lp.num_row_, rowRange,
+-  //  true,
+-  //                      lp.model_name_);
+-  analyseVectorValues(&log_options, "Matrix sparsity",
+-                      lp.a_matrix_.start_[lp.num_col_], lp.a_matrix_.value_,
+-                      true, lp.model_name_);
+-  analyseMatrixSparsity(log_options, "Constraint matrix", lp.num_col_,
+-                        lp.num_row_, lp.a_matrix_.start_, lp.a_matrix_.index_);
+-  analyseModelBounds(log_options, "Column", lp.num_col_, lp.col_lower_,
+-                     lp.col_upper_);
+-  analyseModelBounds(log_options, "Row", lp.num_row_, lp.row_lower_,
+-                     lp.row_upper_);
+-}
+-
+ HighsStatus readSolutionFile(const std::string& filename,
+                              const BeersOptions& options, HighsLp& lp,
+                              HighsBasis& basis, HighsSolution& solution,
+@@ -2188,6 +2085,7 @@
+     return HighsStatus::kError;
+   }
+   std::ifstream in_file(filename);
++  in_file.imbue(std::locale::classic());
+   if (in_file.fail()) {
+     highsLogUser(log_options, HighsLogType::kError,
+                  "readSolutionFile: Cannot open readable file \"%s\"\n",
+@@ -2298,8 +2196,11 @@
+     read_solution.col_value.assign(lp_num_col, 0);
+     assert(is_col);
+     for (;;) {
+-      // Only false return is for encountering EOF
+-      if (!readSolutionFileIdDoubleLineOk(name, value, in_file)) break;
++      // A false return without a name is for encountering EOF
++      if (!readSolutionFileIdDoubleLineOk(log_options, name, value, in_file)) {
++        if (name.empty()) break;
++        return readSolutionFileErrorReturn(in_file);
++      }
+       return_status =
+           getIndexFromName(log_options, from_method, is_col, name,
+                            lp.col_hash_.name2index, iCol, lp.col_names_);
+@@ -2311,7 +2212,7 @@
+   } else if (sparse) {
+     read_solution.col_value.assign(lp_num_col, 0);
+     for (HighsInt iX = 0; iX < num_col; iX++) {
+-      if (!readSolutionFileIdDoubleIntLineOk(name, value, iCol, in_file))
++      if (!readSolutionFileIdDoubleIntLineOk(log_options, name, value, iCol, in_file))
+         return readSolutionFileErrorReturn(in_file);
+       if (have_col_names) {
+         // Use the column name if possible
+@@ -2325,7 +2226,7 @@
+   } else {
+     assert(is_col);
+     for (HighsInt iX = 0; iX < num_col; iX++) {
+-      if (!readSolutionFileIdDoubleLineOk(name, value, in_file))
++      if (!readSolutionFileIdDoubleLineOk(log_options, name, value, in_file))
+         return readSolutionFileErrorReturn(in_file);
+       if (have_col_names) {
+         // Use the column name if possible
+@@ -2374,7 +2275,7 @@
+   is_col = false;
+   assert(!is_col);
+   for (HighsInt iX = 0; iX < num_row; iX++) {
+-    if (!readSolutionFileIdDoubleLineOk(name, value, in_file))
++    if (!readSolutionFileIdDoubleLineOk(log_options, name, value, in_file))
+       return readSolutionFileErrorReturn(in_file);
+     if (num_row_ok) {
+       if (have_row_names) {
+@@ -2436,7 +2337,7 @@
+     is_col = true;
+     assert(is_col);
+     for (HighsInt iX = 0; iX < num_col; iX++) {
+-      if (!readSolutionFileIdDoubleLineOk(name, dual, in_file))
++      if (!readSolutionFileIdDoubleLineOk(log_options, name, dual, in_file))
+         return readSolutionFileErrorReturn(in_file);
+       if (have_col_names) {
+         // Use the column name if possible
+@@ -2464,7 +2365,7 @@
+     is_col = false;
+     assert(!is_col);
+     for (HighsInt iX = 0; iX < num_row; iX++) {
+-      if (!readSolutionFileIdDoubleLineOk(name, dual, in_file))
++      if (!readSolutionFileIdDoubleLineOk(log_options, name, dual, in_file))
+         return readSolutionFileErrorReturn(in_file);
+       if (have_row_names) {
+         // Use the row name if possible
+@@ -2533,6 +2434,19 @@
+   return true;
+ }
+ 
++// Whether text, as a whole, is an integer of HighsInt range: digits with an
++// optional sign
++static bool readSolutionFileIntegerOk(const std::string& text,
++                                      HighsInt& value) {
++  long long number = 0;
++  if (!classicStrictInteger(text.data(), text.size(), number) ||
++      number < std::numeric_limits<HighsInt>::min() ||
++      number > std::numeric_limits<HighsInt>::max())
++    return false;
++  value = static_cast<HighsInt>(number);
++  return true;
++}
++
+ bool readSolutionFileHashKeywordIntLineOk(std::string& hash,
+                                           std::string& keyword,
+                                           std::string& value_string,
+@@ -2552,12 +2466,9 @@
+ 
+   // Read the value
+   if (in_file.eof()) return false;
+-  // Read as a string, and then check it only contains digits
++  // Read as a string, and then check it is an integer
+   in_file >> value_string;
+-  if (value_string[std::strspn(value_string.c_str(), "-0123456789")])
+-    return false;
+-  value = std::stoi(value_string);  // integer value
+-  return true;
++  return readSolutionFileIntegerOk(value_string, value);
+ }
+ 
+ bool readSolutionFileIdIgnoreLineOk(std::string& id, std::ifstream& in_file) {
+@@ -2567,24 +2478,52 @@
+   return true;
+ }
+ 
+-bool readSolutionFileIdDoubleLineOk(std::string& id, double& value,
++// Reads the next word of in_file as the value of id: a decimal number
++// with an optional sign and exponent, or inf or infinity
++static bool readSolutionFileValueOk(const HighsLogOptions& log_options,
++                                    const std::string& id, double& value,
+                                     std::ifstream& in_file) {
++  std::string text;
++  in_file >> text;
++  if (classicStrictNumber(text.data(), text.size(), kClassicNumberInfinity,
++                          value))
++    return true;
++  highsLogUser(log_options, HighsLogType::kError,
++               "readSolutionFile: cannot convert \"%s\" to a number in the "
++               "line of \"%s\"\n",
++               text.c_str(), id.c_str());
++  return false;
++}
++
++bool readSolutionFileIdDoubleLineOk(const HighsLogOptions& log_options,
++                                    std::string& id, double& value,
++                                    std::ifstream& in_file) {
++  id.clear();
+   if (in_file.eof()) return false;
+   in_file >> id;  // Id
+   if (in_file.eof()) return false;
+-  in_file >> value;  // double value
+-  return true;
+-}
+-
+-bool readSolutionFileIdDoubleIntLineOk(std::string& id, double& value,
++  return readSolutionFileValueOk(log_options, id, value, in_file);
++}
++
++bool readSolutionFileIdDoubleIntLineOk(const HighsLogOptions& log_options,
++                                       std::string& id, double& value,
+                                        HighsInt& index,
+                                        std::ifstream& in_file) {
++  id.clear();
+   if (in_file.eof()) return false;
+   in_file >> id;  // Id
+   if (in_file.eof()) return false;
+-  in_file >> value;  // double value
++  if (!readSolutionFileValueOk(log_options, id, value, in_file)) return false;
+   if (in_file.eof()) return false;
+-  in_file >> index;  // double value
++  std::string index_text;
++  in_file >> index_text;
++  if (!readSolutionFileIntegerOk(index_text, index)) {
++    highsLogUser(log_options, HighsLogType::kError,
++                 "readSolutionFile: cannot convert \"%s\" to an index in the "
++                 "line of \"%s\"\n",
++                 index_text.c_str(), id.c_str());
++    return false;
++  }
+   return true;
+ }
+ 
+@@ -2839,24 +2778,6 @@
+   return HighsStatus::kOk;
+ }
+ 
+-HighsStatus readBasisFile(const HighsLogOptions& log_options, HighsLp& lp,
+-                          HighsBasis& basis, const std::string& filename) {
+-  // Opens a basis file as an ifstream
+-  HighsStatus return_status = HighsStatus::kOk;
+-  std::ifstream in_file;
+-  in_file.open(filename.c_str(), std::ios::in);
+-  if (in_file.is_open()) {
+-    return_status = readBasisStream(log_options, lp, basis, in_file);
+-    in_file.close();
+-  } else {
+-    highsLogUser(log_options, HighsLogType::kError,
+-                 "readBasisFile: Cannot open readable file \"%s\"\n",
+-                 filename.c_str());
+-    return_status = HighsStatus::kError;
+-  }
+-  return return_status;
+-}
+-
+ HighsStatus readBasisStream(const HighsLogOptions& log_options, HighsLp& lp,
+                             HighsBasis& basis, std::ifstream& in_file) {
+   // Reads a basis as an ifstream, returning an error if what's read is
+@@ -3100,6 +3021,11 @@
+ void reportPresolveReductions(const HighsLogOptions& log_options,
+                               HighsPresolveStatus presolve_status,
+                               const HighsLp& lp, const HighsLp& presolved_lp) {
++  // The "Presolve reductions: ..." summary is suppressed for BILEVEL models
++  // only: there the per-pass HiGHS presolve log already shows the counts and
++  // the complementarity presolve table reports the bilevel-specific
++  // breakdown.  Plain LP/MIP users keep the upstream line.
++  if (!lp.bilevel_.empty()) return;
+   const HighsInt num_col_from = lp.num_col_;
+   const HighsInt num_row_from = lp.num_row_;
+   const HighsInt num_nz_from = lp.a_matrix_.numNz();
+@@ -3362,110 +3288,6 @@
+   // Clear any modifications inherited from lp_
+   lp.mods_.clear();
+   return lp;
+-}
+-
+-void removeRowsOfCountOne(const HighsLogOptions& log_options, HighsLp& lp) {
+-  vector<HighsInt>& a_start = lp.a_matrix_.start_;
+-  vector<HighsInt>& a_index = lp.a_matrix_.index_;
+-  vector<double>& a_value = lp.a_matrix_.value_;
+-  vector<HighsInt> a_count;
+-  vector<HighsInt> ar_count;
+-  vector<HighsInt> ar_start;
+-  vector<HighsInt> ar_index;
+-  vector<double> ar_value;
+-  const bool have_name = lp.row_names_.size() > 0;
+-  HighsInt num_nz = a_start[lp.num_col_];
+-  const HighsInt original_num_nz = num_nz;
+-  const HighsInt original_num_row = lp.num_row_;
+-  HighsInt num_row_count_1 = 0;
+-  ar_count.assign(lp.num_row_, 0);
+-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
+-    for (HighsInt iEl = a_start[iCol]; iEl < a_start[iCol + 1]; iEl++)
+-      ar_count[a_index[iEl]]++;
+-  }
+-  ar_start.push_back(0);
+-  for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
+-    ar_start.push_back(ar_start[iRow] + ar_count[iRow]);
+-    ar_count[iRow] = ar_start[iRow];
+-  }
+-  ar_index.resize(num_nz);
+-  ar_value.resize(num_nz);
+-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
+-    for (HighsInt iEl = a_start[iCol]; iEl < a_start[iCol + 1]; iEl++) {
+-      HighsInt iRow = a_index[iEl];
+-      ar_index[ar_count[iRow]] = iCol;
+-      ar_value[ar_count[iRow]] = a_value[iEl];
+-      ar_count[iRow]++;
+-    }
+-  }
+-  HighsInt newRow = 0;
+-  HighsInt newEl = 0;
+-  for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
+-    const HighsInt row_count = ar_start[iRow + 1] - ar_start[iRow];
+-    if (row_count == 1) {
+-      HighsInt iCol = ar_index[ar_start[iRow]];
+-      double value = ar_value[ar_start[iRow]];
+-      assert(value);
+-      if (value > 0) {
+-        if (lp.row_lower_[iRow] > -kHighsInf)
+-          lp.col_lower_[iCol] =
+-              std::max(lp.row_lower_[iRow] / value, lp.col_lower_[iCol]);
+-        if (lp.row_upper_[iRow] < kHighsInf)
+-          lp.col_upper_[iCol] =
+-              std::min(lp.row_upper_[iRow] / value, lp.col_upper_[iCol]);
+-      } else {
+-        if (lp.row_lower_[iRow] > -kHighsInf)
+-          lp.col_upper_[iCol] =
+-              std::min(lp.row_lower_[iRow] / value, lp.col_upper_[iCol]);
+-        if (lp.row_upper_[iRow] < kHighsInf)
+-          lp.col_lower_[iCol] =
+-              std::max(lp.row_upper_[iRow] / value, lp.col_lower_[iCol]);
+-      }
+-      num_row_count_1++;
+-      continue;
+-    }
+-    lp.row_lower_[newRow] = lp.row_lower_[iRow];
+-    lp.row_upper_[newRow] = lp.row_upper_[iRow];
+-    if (have_name) lp.row_names_[newRow] = lp.row_names_[iRow];
+-    ar_start[newRow] = newEl;
+-    for (HighsInt iEl = ar_start[iRow]; iEl < ar_start[iRow + 1]; iEl++) {
+-      ar_index[newEl] = ar_index[iEl];
+-      ar_value[newEl] = ar_value[iEl];
+-      newEl++;
+-    }
+-    newRow++;
+-  }
+-  ar_start[newRow] = newEl;
+-  lp.num_row_ = newRow;
+-  lp.row_lower_.resize(newRow);
+-  lp.row_upper_.resize(newRow);
+-  if (have_name) lp.row_names_.resize(newRow);
+-
+-  num_nz = ar_start[lp.num_row_];
+-  a_count.assign(lp.num_col_, 0);
+-  for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
+-    for (HighsInt iEl = ar_start[iRow]; iEl < ar_start[iRow + 1]; iEl++)
+-      a_count[ar_index[iEl]]++;
+-  }
+-  a_start[0] = 0;
+-  for (HighsInt iCol = 0; iCol < lp.num_col_; iCol++) {
+-    a_start[iCol + 1] = a_start[iCol] + a_count[iCol];
+-    a_count[iCol] = a_start[iCol];
+-  }
+-  a_index.resize(num_nz);
+-  a_value.resize(num_nz);
+-  for (HighsInt iRow = 0; iRow < lp.num_row_; iRow++) {
+-    for (HighsInt iEl = ar_start[iRow]; iEl < ar_start[iRow + 1]; iEl++) {
+-      HighsInt iCol = ar_index[iEl];
+-      a_index[a_count[iCol]] = iRow;
+-      a_value[a_count[iCol]] = ar_value[iEl];
+-      a_count[iCol]++;
+-    }
+-  }
+-  assert(original_num_row - lp.num_row_ == num_row_count_1);
+-  assert(original_num_nz - num_nz == num_row_count_1);
+-  highsLogUser(log_options, HighsLogType::kWarning,
+-               "Removed %d rows of count 1\n", (int)num_row_count_1);
+ }
+ 
+ void getSubVectors(const HighsIndexCollection& index_collection,

@@ -1,9 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for aux_lp.h: the auxiliary-LP preset and the
 ///         shared edits and reads of an LP on its solver object.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/data/aux_lp.h>
@@ -15,10 +18,12 @@
 #include <string>
 #include <utility>
 
-#include "beers/core/feature_controls.h"
+#include "beers/util/feature_controls.h"
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 #include <beers/data/default_exception.hpp>
+#include <beers/data/model_ops.h>
 
 namespace beers
 {
@@ -74,32 +79,12 @@ make_aux_lp(const LpSettings& settings)
           std::unique_ptr<BeersObjectLp>(new BeersObjectLp()), settings);
     }
 
-// Named, not anonymous: the library is a unity build.
-namespace aux_lp_detail
-{
-// The tally class of an LP of `owner`.
-inline LpRouteClass
-aux_lp_owner_class(AuxLpOwner owner)
-    {
-      switch (owner)
-        {
-        case AuxLpOwner::kDvs: return LpRouteClass::kDvs;
-        case AuxLpOwner::kCompletion: return LpRouteClass::kCompletion;
-        case AuxLpOwner::kPolish: return LpRouteClass::kPolish;
-        case AuxLpOwner::kStrategyCuts: return LpRouteClass::kStrategyCuts;
-        case AuxLpOwner::kFollowerCheck: return LpRouteClass::kFollowerCheck;
-        case AuxLpOwner::kUserDuals: return LpRouteClass::kUserDuals;
-        }
-      return LpRouteClass::kDvs;
-    }
-} // namespace aux_lp_detail
-
 std::unique_ptr<BeersObjectLp>
 make_aux_lp(const LpSettings& settings,
-            const ::beers::core::FeatureControlFields& controls,
+            const ::beers::util::FeatureControlFields& controls,
             AuxLpOwner owner)
     {
-      if (!::beers::core::beers_lp_selected(controls))
+      if (!::beers::util::beers_lp_selected(controls))
         {
           std::unique_ptr<BeersObjectLp> lp = make_aux_lp(settings);
           if (lp) lp->selectSimplexSolver(controls);
@@ -110,12 +95,12 @@ make_aux_lp(const LpSettings& settings,
       lp = aux_lp_detail::aux_lp_configure(std::move(lp), settings);
       if (!lp) return lp;
       lp->selectSimplexSolver(controls);
-      lp->setAuxiliaryRoutes(aux_lp_detail::aux_lp_owner_class(owner));
+      lp->setAuxiliaryRoutes(aux_lp_owner_class(owner));
       return lp;
     }
 
 std::unique_ptr<BeersObjectLp>
-make_owned_lp(const ::beers::core::FeatureControlFields& controls,
+make_owned_lp(const ::beers::util::FeatureControlFields& controls,
               AuxLpOwner owner)
     {
       std::unique_ptr<BeersObjectLp> lp(new BeersObjectLp());
@@ -123,28 +108,10 @@ make_owned_lp(const ::beers::core::FeatureControlFields& controls,
       return lp;
     }
 
-void
-set_up_owned_lp(BeersObjectLp& lp,
-                const ::beers::core::FeatureControlFields& controls,
-                AuxLpOwner owner)
-    {
-      if (::beers::core::beers_lp_selected(controls))
-        lp.takeEngineRoutes();
-      lp.setAuxiliaryRoutes(aux_lp_detail::aux_lp_owner_class(owner));
-      lp.selectSimplexSolver(controls);
-    }
-
 std::unique_ptr<BeersObjectLp>
 make_aux_lp(const LpSettings& settings, const Highs& host, AuxLpOwner owner)
     {
       return make_aux_lp(settings, host.getOptions(), owner);
-    }
-
-uint32_t
-aux_lp_hints(const BeersObjectLp& lp)
-    {
-      return lp.routesHints(kLpHintAuxiliary) ? uint32_t(kLpHintAuxiliary)
-                                              : uint32_t(kLpHintNone);
     }
 
 std::unique_ptr<BeersObjectLp>
@@ -161,9 +128,9 @@ make_lp_from(const Highs& source, const HighsLp& model, BeersLpWorkClock work)
       // hands its simplex solver controls to the block's solver object):
       // the LP takes the engine's routes, and every solve of it carries
       // aux_lp_hints.
-      const HighsOptions& options = source.getOptions();
+      const BeersOptions& options = source.getOptions();
       const bool routed = work == BeersLpWorkClock::kBlock &&
-                          ::beers::core::beers_lp_selected(options) &&
+                          ::beers::util::beers_lp_selected(options) &&
                           options.bilevel_node_lp_padm_blocks;
       std::unique_ptr<BeersObjectLp> lp(new BeersObjectLp());
       if (routed) lp->takeEngineRoutes();
@@ -199,18 +166,9 @@ aux_lp_check(LpReturn status, const char* where)
         throw DefaultException(std::string("AUX_LP::") + where,
                                "the LP's solver object returned an error status");
     }
-
-inline void
-aux_lp_sense_to_bounds(char sense, double rhs, double& lb, double& ub)
-    {
-      if      (sense == '<') { lb = -kLpInf; ub = rhs;    }
-      else if (sense == '>') { lb = rhs;     ub = kLpInf; }
-      else                   { lb = rhs;     ub = rhs;    }
-    }
 } // namespace aux_lp_detail
 
 using aux_lp_detail::aux_lp_check;
-using aux_lp_detail::aux_lp_sense_to_bounds;
 
 void
 aux_lp_add_var(BeersObjectLp& lp, double lb, double ub, double obj)
@@ -236,7 +194,7 @@ aux_lp_add_constr(BeersObjectLp& lp, int numnz, const int* idx,
                   const double* val, char sense, double rhs)
     {
       double lb, ub;
-      aux_lp_sense_to_bounds(sense, rhs, lb, ub);
+      hgs_sense_to_bounds(sense, rhs, lb, ub);
       const HighsInt start = 0;
       aux_lp_check(lp.addRows(1, &lb, &ub, numnz, &start, idx, val),
                    "addConstr");
@@ -251,7 +209,7 @@ aux_lp_add_constrs(BeersObjectLp& lp, int num, int numnz,
     {
       std::vector<double> lbs(num), ubs(num);
       for (int i = 0; i < num; ++i)
-        aux_lp_sense_to_bounds(senses[i], rhs[i], lbs[i], ubs[i]);
+        hgs_sense_to_bounds(senses[i], rhs[i], lbs[i], ubs[i]);
       aux_lp_check(lp.addRows(num, lbs.data(), ubs.data(), numnz,
                               starts.data(), idx.data(), val.data()),
                    "addConstrs");
@@ -261,7 +219,7 @@ void
 aux_lp_set_lb(BeersObjectLp& lp, int col, double value)
     {
       const double upper = lp.highs().getLp().col_upper_[col];
-      aux_lp_check(BeersObjectLp::lpReturn(
+      aux_lp_check(lp_iface_conversions::lpReturnOf(
                        lp.highs().changeColsBounds(1, &col, &value, &upper)),
                    "LB set");
     }
@@ -270,7 +228,7 @@ void
 aux_lp_set_ub(BeersObjectLp& lp, int col, double value)
     {
       const double lower = lp.highs().getLp().col_lower_[col];
-      aux_lp_check(BeersObjectLp::lpReturn(
+      aux_lp_check(lp_iface_conversions::lpReturnOf(
                        lp.highs().changeColsBounds(1, &col, &lower, &value)),
                    "UB set");
     }
@@ -278,19 +236,7 @@ aux_lp_set_ub(BeersObjectLp& lp, int col, double value)
 char
 aux_lp_constr_sense(const BeersObjectLp& lp, int row)
     {
-      const double lo = lp.highs().getLp().row_lower_[row];
-      const double hi = lp.highs().getLp().row_upper_[row];
-      const bool lo_inf = lo <= -kLpInf / 2;
-      const bool hi_inf = hi >=  kLpInf / 2;
-      // A free row has no (sense, rhs) representation (hgs_constr_sense).
-      if (lo_inf && hi_inf)
-        throw DefaultException("AUX_LP::constr_sense",
-                               "free row " + std::to_string(row) +
-                                 " has no sense/rhs representation");
-      if (lo_inf)   return '<';
-      if (hi_inf)   return '>';
-      if (lo == hi) return '=';
-      return '<';
+      return lp_row_sense(lp.highs().getLp(), row, "AUX_LP::constr_sense");
     }
 
 void
@@ -298,8 +244,8 @@ aux_lp_set_rhs(BeersObjectLp& lp, int row, double rhs)
     {
       const char sense = aux_lp_constr_sense(lp, row);
       double lb, ub;
-      aux_lp_sense_to_bounds(sense, rhs, lb, ub);
-      aux_lp_check(BeersObjectLp::lpReturn(
+      hgs_sense_to_bounds(sense, rhs, lb, ub);
+      aux_lp_check(lp_iface_conversions::lpReturnOf(
                        lp.highs().changeRowsBounds(1, &row, &lb, &ub)),
                    "RHS set");
     }
@@ -310,17 +256,9 @@ aux_lp_set_costs(BeersObjectLp& lp, const std::vector<double>& cost)
       HighsInt num_col = lp.highs().getNumCol();
       if (HighsInt(cost.size()) < num_col) num_col = HighsInt(cost.size());
       if (num_col == 0) return;
-      aux_lp_check(BeersObjectLp::lpReturn(
+      aux_lp_check(lp_iface_conversions::lpReturnOf(
                        lp.highs().changeColsCost(0, num_col - 1, cost.data())),
                    "ObjCoeffs set");
-    }
-
-void
-aux_lp_set_cost(BeersObjectLp& lp, int col, double cost)
-    {
-      aux_lp_check(BeersObjectLp::lpReturn(
-                       lp.highs().changeColsCost(1, &col, &cost)),
-                   "ObjCoeff set");
     }
 
 double
@@ -362,8 +300,7 @@ aux_lp_exit_code(const BeersObjectLp& lp, const LpSolveResult& result,
         case LpStatus::kObjectiveCutoff:        return MIPSolverExitCode::USER_OBJ_LIMIT;
         case LpStatus::kIterationLimit:         return MIPSolverExitCode::ITERATION_LIMIT;
         case LpStatus::kTimeLimit:              return MIPSolverExitCode::TIME_LIMIT;
-        // the old tick clamp's kInterrupt mapped to TIME_LIMIT too: a budget
-        // stop in work units instead of wall seconds
+        // a budget stop in work units instead of wall seconds
         case LpStatus::kWorkLimit:              return MIPSolverExitCode::TIME_LIMIT;
         case LpStatus::kInterrupted:            return MIPSolverExitCode::TIME_LIMIT;
         case LpStatus::kUnknown:                return MIPSolverExitCode::SUBOPTIMAL;

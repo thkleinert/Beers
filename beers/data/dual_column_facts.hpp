@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The follower-dual FACTS TABLE: per lower-level dual column (lambda
@@ -11,25 +16,23 @@
 ///         derived before the reformulation exists: LL presolve's dual-side
 ///         zero pins (C1), the closed form (lambda_bound_derivation.h) and
 ///         the C1.d dominated-bound pins.  (The stationarity interval FBBT,
-///         C3, used to be one more writer; it is a model presolve and now
-///         lives in HPresolve::complementarityBoundTighten.)
+///         C3, is not a writer: it is a model presolve, in
+///         Presolver::complementarityBoundTighten.)
 ///         ModelBuilder::dual_lower_level creates the dual columns WITH these
 ///         bounds, so the KKT model is never "built, then presolved" by the
-///         front end -- presolving the reformulated model is HPresolve's job.
+///         front end -- presolving the reformulated model is Presolver's job.
 ///
-///         FILL ORDER is owned by KktReformulation::derive_dual_facts, which
+///         FILL ORDER is owned by KktModel::derive_dual_facts, which
 ///         states the two ordering invariants (everything before pair
 ///         registration; C1.d last among the witness-pinning writers).  Each
 ///         writer is ONE call there, so a source can be dropped (or moved
-///         into HPresolve) by deleting one line.
+///         into Presolver) by deleting one line.
 ///
 ///         Index space: LOCAL dual ids k in [0, data.num_ll_duals()), i.e.
 ///         offsets from first_dual_var_idx.  Bounds are stored exactly as
-///         HiGHS stores them (hgs_infinity() for an absent bound), so the
-///         model built from the table is bit-identical to the old
-///         build-then-write sequence.
-///
-/// @author  Thomas Kleinert
+///         the model stores them (hgs_infinity() for an absent bound), so the
+///         model built from the table is bit-identical to building the
+///         columns first and writing the bounds after.
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_DUAL_COLUMN_FACTS_HPP
@@ -38,7 +41,7 @@
 #include <vector>
 
 #include <beers/data/pbc.hpp>
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 #include <beers/data/instance_data.h>
 
 namespace beers

@@ -1,10 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  PADM penalty-split reformulation: builds the two alternating models
 ///         from the shared bilevel instance for the PADM heuristic solver.
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef PADM_HEURISTIC_PADM_REFORMULATION_H
@@ -25,13 +27,12 @@
 #include <algorithm>
 #include <utility>
 
-#include <beers/data/env_flag.hpp>
+#include <beers/util/env_flag.hpp>
 #include <beers/data/mip_solver_exit_codes.hpp>
 #include <beers/data/pbc.hpp>
 #include <beers/data/model_builder.h>
 #include <beers/data/model_sanity_checker.hpp>
-#include <beers/data/highs_model_ops.h>
-#include <beers/data/hgs_options.hpp>
+#include <beers/data/model_ops.h>
 #include <beers/data/solver_parameters.hpp>
 
 #include <beers/data/instance_data.h>
@@ -40,6 +41,7 @@
 #include <beers/data/variable_vector.hpp>
 
 #include <beers/padm/padm_block.h>
+#include <beers/padm/relaxation_mode.h>
 
 // ----------------------------------------------------------------------------
 // class definitions
@@ -49,14 +51,6 @@ namespace beers
 {
   namespace padm_heuristic
   {
-    /**
-     *  @brief  Relaxation mode for integer/binary variables.
-     *          - NONE: no relaxation (default).
-     *          - MIP_LP: relax lower-level integer/binary to continuous (mip-lp).
-     *          - LP_LP: relax both levels' integer/binary to continuous (lp-lp).
-     */
-    enum class RelaxationMode { NONE, MIP_LP, LP_LP };
-
     class PadmReformulation
     {
 
@@ -71,12 +65,11 @@ namespace beers
       using Index     = int;
 
       /// Smallest time limit worth handing a sub-solve.  At or below this the
-      /// solve is skipped and reported as TIME_LIMIT: HiGHS aborts a ~0-second
-      /// solve at iteration 0 with model status kNotset, which becomes
-      /// HighsStatus::kError and throws out of hgs_check.  See solve_1st.
+      /// solve is skipped and reported as TIME_LIMIT: the solver object aborts
+      /// a ~0-second solve at iteration 0 with model status kNotset, which
+      /// becomes HighsStatus::kError and throws out of hgs_check.  See
+      /// solve_1st.
       static constexpr Real kMinSolveSecs = 1e-4;
-
-      using SolverOptions = beers::util::HGSOptions;
 
       using RealVector   = std::vector<Real>;
       using IndexVector  = std::vector<Index>;
@@ -90,14 +83,16 @@ namespace beers
 
       /**
        *  @brief  Constructor.  Takes the shared, already-parsed instance data
-       *          (parsed once by the host KktReformulation) rather than a file
+       *          (parsed once by the host KktModel) rather than a file
        *          pair, so the bilevel problem is never parsed twice.
        *
+       *          The 1st block is built with every primal column
+       *          continuous in either relaxation; integrality enters only
+       *          through impose_integrality (the certified set).
+       *
        *  @param  instance_data: the shared parsed bilevel instance
-       *  @param  relaxation_mode: relax integer/binary to continuous (NONE, MIP_LP, LP_LP)
        */
-      PadmReformulation(const InstanceData& instance_data,
-		      RelaxationMode relaxation_mode = RelaxationMode::NONE);
+      explicit PadmReformulation(const InstanceData& instance_data);
 
       /**
        *  @brief  Build the two PADM models.
@@ -110,14 +105,14 @@ namespace beers
        *
        *  @param  time_limit  wall-clock cap handed to the sub-solver
        *  @param  tick_clamp  if > 0, deterministic work cap for THIS solve
-       *                      (LP and QP solves only)
+       *                      (not on a MIP block)
        *
-       *  The tick clamp.  The progress probe used to clamp early
-       *  sub-solves by WALL seconds (probe ticks converted at the reference
-       *  rate), which made the truncate-or-finish verdict on a cold
-       *  sub-solve a race against machine speed: on a machine slower than
-       *  the reference rate the clamp under-allocates and the whole PADM
-       *  run lives or dies on scheduler noise (measured: xuLarge1000-1
+       *  The tick clamp.  Clamping early sub-solves by WALL seconds (probe
+       *  ticks converted at the reference rate) would make the
+       *  truncate-or-finish verdict on a cold sub-solve a race against
+       *  machine speed: on a machine slower than the reference rate the
+       *  clamp under-allocates and the whole PADM run lives or dies on
+       *  scheduler noise (measured: xuLarge1000-1
        *  flips 119 <-> 557 B&B nodes under load / MALLOC_PERTURB_ / binary
        *  relink).  The work a block solve is charged (update, INVERT and
        *  PRICE/CHUZC/CHUZR scan work, LP presolve and postsolve, as
@@ -125,8 +120,7 @@ namespace beers
        *  refactorization, and the stop is evaluated once per iteration, so
        *  it is exactly reproducible.  The clamp also stops the block's LP
        *  presolve.  A continuous linear block is an LP on its own solver
-       *  object and the clamp is its request's work limit; a QP block is a solver
-       *  object with the same stop in its callback (PadmBlock).  The stop
+       *  object and the clamp is its request's work limit.  The stop
        *  maps to TIME_LIMIT.
        */
       MIPSolverExitCode
@@ -161,8 +155,7 @@ namespace beers
        *  own column order: build_2nd() calls dual_lower_level_native at
        *  offset 0 and the KKT model's dual block is built by the SAME
        *  builder from the SAME InstanceData, so entry k describes this
-       *  model's column k over [0, lb.size()).  Extra 2nd-model columns
-       *  beyond that (the Gl mus) are left alone.
+       *  model's column k over [0, lb.size()).
        *
        *  WHY.  The host commits a whole family of dual-column facts that
        *  this model, built free-ranged, knows nothing about:
@@ -209,7 +202,7 @@ namespace beers
        *  The host hands over the EFFECTIVE primal boxes -- the presolved
        *  model's bounds mapped back to original space -- which hold at every
        *  feasible point of the KKT model while its complementarity pairs are
-       *  alive (HighsMipSolverData::computeEffectiveOrigBounds).  Same
+       *  alive (BranchAndBoundData::computeEffectiveOrigBounds).  Same
        *  TIGHTEN-ONLY contract and the same "output is only a candidate"
        *  soundness scope as restrict_dual_columns.  Must be called after
        *  build_models(); returns the number of columns actually tightened.
@@ -230,9 +223,9 @@ namespace beers
       /**
        *  @brief  Configure both PADM models' solver (threads, output).
        *
-       *  When PADM runs embedded in another HiGHS-based solver, its LP
-       *  solves must use the same thread count as the host: HiGHS has one
-       *  global thread scheduler and a mismatching solve breaks later ones.
+       *  When PADM runs embedded in another solve, its LP solves must use
+       *  the same thread count as the host: every solve on a thread shares
+       *  its task scheduler, and a mismatching solve breaks later ones.
        *  Options are set on the solver instances, so this may be called
        *  before build_models().
        */
@@ -259,6 +252,15 @@ namespace beers
       update_1st(Real penalty_param);
 
       /**
+       *  @brief  The 1st block's next costs (built from the 2nd block's
+       *          current point at `penalty_param`) equal, exactly, the
+       *          costs its last update_1st set: the next 1st model is the
+       *          last one.  False before the first update_1st.
+       */
+      bool
+      first_costs_repeat(Real penalty_param);
+
+      /**
        *  @brief  Fix variables in the objective in 2nd model.
        */
       void
@@ -277,14 +279,12 @@ namespace beers
       use_primal_simplex();
 
       /**
-       *  @brief  True iff the upper-level objective is linear (no Hu/Gu terms).
-       */
-      bool
-      ul_objective_is_linear() const;
-
-      /**
        *  @brief  Add (or tighten) the upper-level objective cut
-       *          cu^T x + du^T y <= rhs in the 1st PADM problem.
+       *          c + cu^T x + du^T y <= rhs in the 1st PADM problem.
+       *
+       *  rhs is in the original objective space: c is the leader objective
+       *  constant (InstanceData::ul_obj_const), which ul_objective_value()
+       *  includes too.  The row is cu^T x + du^T y <= rhs - c.
        *
        *  The cut only involves primal variables (x, y) and thus leaves the
        *  2nd PADM problem (the lower-level dual) untouched. On the first call
@@ -316,7 +316,6 @@ namespace beers
       Real ul_objective_value()            const { return ul_objective_value_; }
       Real ul_p_objective_value()          const { return ul_p_objective_value_; }
       Real ll_objective_value()            const { return ll_objective_value_; }
-      std::string solver_name()            const { return block_1st_.solver_name(); }
       //@}
 
 
@@ -325,8 +324,8 @@ namespace beers
        *
        */
       // Returned by const reference: the ADM loop fetches these every
-      // iteration, and the old by-value form materialized a fresh
-      // num_vars-sized vector (one hgs_x call per entry) per fetch.  The
+      // iteration, and a by-value form would materialize a fresh
+      // num_vars-sized vector per fetch.  The
       // model's own col_value vector has identical content after a solve;
       // callers that must survive the next solve keep their own copy.
       const RealVector&
@@ -344,8 +343,8 @@ namespace beers
        *          only the linking leader columns the KKT model re-binarized
        *          (enable_sd_exact_mode), which can be strictly smaller than
        *          the source file's integer columns.  This deliberately
-       *          overrides relaxation_mode_ for exactly these columns and no
-       *          others: blanket source integrality would over-constrain the
+       *          overrides the all-continuous build for exactly these
+       *          columns and no others: blanket source integrality would over-constrain the
        *          alternation on instances where nothing certifies.  Call
        *          after build_models(); 1st-block solves become MIPs.
        *
@@ -378,20 +377,6 @@ namespace beers
       synthetic_ticks() const;
 
       /**
-       *  @brief  Whether the 1st model is still the plain HPR.
-       *
-       *  False once anything has RESTRICTED its feasible set relative to the
-       *  high-point relaxation: an upper-level objective cut
-       *  (add_or_update_objective_cut) or imposed integrality
-       *  (impose_integrality).  Only then is the optimal value of the 1st
-       *  model at penalty 0 a valid lower bound on the bilevel value --
-       *  see PadmHeuristic::compute_hpr_bound_.
-       */
-      bool
-      first_model_is_plain_hpr() const
-      { return !has_objective_cut_ && !block_1st_.is_mip(); }
-
-      /**
        *  @brief  Whether the 1st block is solved as a MIP (imposed
        *          integrality, impose_integrality).  Its solves are then
        *          not bounded by the tick clamp -- only by the wall limit.
@@ -417,16 +402,6 @@ namespace beers
       /// Block solves interrupted by a positive tick clamp (solve_1st)
       /// so far on this instance; cumulative, callers take deltas.
       long long clamp_hits() const { return clamp_hits_; }
-
-      /**
-       *  @brief  Nothing from this instance reaches std::cout.
-       *
-       *  Set before build_models(): the BEERS_PADM_SOLVER_LOG diagnostics (the
-       *  [padm-debug] dump and HiGHS output on both models) are skipped and
-       *  both models' output is forced off.  For a run off the MIP thread,
-       *  which must not write the process-global std::cout.
-       */
-      void set_quiet(bool quiet) { quiet_ = quiet; }
 
       /**
        *  @brief  Record both blocks' current bases (and the MIP start of a
@@ -458,15 +433,19 @@ namespace beers
        *  lower-level primal row hard: that is what makes each
        *  lambda_i * slack_i term non-negative, so a gap of zero forces every
        *  term to zero instead of letting them cancel.  A sub-solve that came
-       *  back SUBOPTIMAL (HiGHS kUnknown) is exactly the case where that
+       *  back SUBOPTIMAL (kUnknown) is exactly the case where that
        *  premise is not guaranteed, so PadmHeuristic checks it rather than
-       *  assuming it.  (backlog 3.4)
+       *  assuming it.
        */
       Real
       first_model_primal_infeasibility() const
       { return block_1st_.max_primal_infeasibility(); }
 
     private:
+      /// The 1st block's costs at `penalty_param` from the 2nd block's
+      /// current point (update_1st, first_costs_repeat).
+      void costs_1st(Real penalty_param, RealVector& coeffs);
+
 
       /**
        *  @brief  Build the 1st model.
@@ -475,8 +454,8 @@ namespace beers
       build_1st();
 
       /**
-       *  @brief  Relax integer/binary primal variables to continuous according to relaxation_mode_.
-       *          MIP_LP: lower level only; LP_LP: both levels.
+       *  @brief  Relax every integer/binary primal variable of the 1st
+       *          block to continuous (both levels).
        */
       void
       relax_integer_vars();
@@ -496,33 +475,24 @@ namespace beers
       PadmBlock block_2nd_;
       // A working copy of the shared parsed instance.  NOT a re-parse: it is
       // copied once (in memory) from the single InstanceData the host
-      // KktReformulation parsed.  A copy (not a shared ref) is required because
+      // KktModel parsed.  A copy (not a shared ref) is required because
       // model building mutates the instance (ModelBuilder::dual_lower_level_native
       // takes a non-const InstanceData&, and SparseMatrix caches unique
       // indices lazily).
       InstanceData data_;
-      IndexVector map_Gl_index_to_Gl_unique_pos_;
-      RelaxationMode relaxation_mode_;
       bool has_objective_cut_;  //< Whether the objective cut row exists in the 1st model
       Index objective_cut_row_; //< Row index of the objective cut in the 1st model
       RealVector base_coeffs_1st_; //< Invariant objective part of the 1st model (cu, du)
       RealVector base_coeffs_2nd_; //< Invariant objective part of the 2nd model (b, bounds)
       // per-iteration dense objective scratch buffers (see update_1st/2nd)
       RealVector coeffs_scratch_1st_;
+      RealVector costs_check_1st_;  //< first_costs_repeat's scratch
       RealVector coeffs_scratch_2nd_;
-      // cached triangular hessian maps (see update_1st/2nd): the 0.5 Hu +
-      // 0.5 Gu part of the 1st model and the whole -0.5 Gl map of the 2nd
-      // model are model-constant
-      std::map<std::pair<HighsInt, HighsInt>, double> hess_1st_base_;
-      std::map<std::pair<HighsInt, HighsInt>, double> hess_2nd_;
-      bool hess_1st_base_built_ = false;
-      bool hess_2nd_built_ = false;
       RealVector seeded_2nd_;      //< Warm-start 2nd-block solution (until first solve_2nd)
       RealVector seeded_1st_;      //< Warm-start 1st-block solution (until first solve_1st)
       bool models_built_ = false;    //< build_models() already ran (persistent reuse)
       const std::atomic<bool>* stop_flag_ = nullptr; //< see set_stop_flag
       long long clamp_hits_ = 0;                     //< see clamp_hits
-      bool quiet_ = false;           //< see set_quiet
       struct WarmState
       {
         bool set = false;
@@ -535,7 +505,7 @@ namespace beers
       /** @name  Scalar algorithmic data. */
       //@{
       Real strong_duality_error_; //< Dual - primal objecitve of the lower level
-      Real ul_objective_value_;   //< Objective function value of the upper level
+      Real ul_objective_value_;   //< Upper-level objective value, constant included
       Real ul_p_objective_value_; //< Penalty objective function (of the 1st PADM)
       Real ll_objective_value_;   //< Objective function value of the lower level
       //@}

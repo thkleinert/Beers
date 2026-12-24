@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // A rejected built-in heuristic candidate is routine; an external user's
 // rejected point still needs a warning. The certification verdict is equal.
 #include <cstdlib>
@@ -6,9 +11,10 @@
 #include <vector>
 
 #include "TestUtil.hpp"
-#include "Highs.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/lp_data/Highs.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/util/env_flag.hpp"
 
 static void capture(HighsLogType, const char* message, void* data) {
   *static_cast<std::string*>(data) += message;
@@ -24,7 +30,7 @@ int main() {
   lp.integrality_ = {HighsVarType::kContinuous};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_ = {0, 0};
-  HighsOptions options;
+  BeersOptions options;
   options.bilevel_user_solution_dual_repair = false;
   options.log_to_console = false;
   std::string log;
@@ -32,15 +38,14 @@ int main() {
   options.log_options.user_log_callback_data = &log;
   HighsCallback callback(nullptr);
   HighsSolution initial;
-  HighsMipSolver solver(callback, options, lp, initial);
-  solver.mipdata_.reset(new HighsMipSolverData(solver));
+  BranchAndBound solver(callback, options, lp, initial);
+  solver.mipdata_.reset(new BranchAndBoundData(solver));
   solver.mipdata_->postSolveStack.initializeIndexMaps(0, 1);
   const std::vector<double> invalid{-1.0};
   auto attempt = [&](int source, bool verbose) {
-    if (verbose) setenv("BEERS_VERBOSE", "1", 1);
-    else unsetenv("BEERS_VERBOSE");
+    const beers::util::VerboseScope scope(verbose);
     callback.data_in.user_solution_source = source;
-    solver.mipdata_->user_solution_cert_.valid = false;
+    solver.mipdata_->user_solutions_.user_solution_cert_.valid = false;
     log.clear();
     beers_test::check(!solver.mipdata_->certifyUserSolution(invalid),
                       "infeasible candidate is always rejected");

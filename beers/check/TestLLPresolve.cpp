@@ -1,6 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  Unit tests pinning lower-level-presolve conventions (spec section 6,
+/// @brief  Unit tests pinning lower-level-presolve conventions (ll_presolve_spec.md, section 6,
 ///         test 1 -- "pin it with a unit test, do not assume").  Two case
 ///         tables, selected by argv: the duality-fixing SIGN CONVENTION
 ///         (default), the C1.e empty-D rule (--emptyd), and four
@@ -8,9 +13,9 @@
 ///          synth_domb   -- C1.d dominated bounds (both sides, controls,
 ///                          apply_dominated commits, dual-column arithmetic);
 ///          synth_forced -- C1.b forced-row '=' flip beside a dead row;
-///          synth_c3     -- the dual block C3 USED to tighten: no front-end
-///                          writer clamps lambda_R1 or the fixed-side mu
-///                          (fast0507 class) any more; elastic gated off;
+///          synth_c3     -- the dual block C3 tightens in Presolver: no
+///                          front-end writer clamps lambda_R1 or the
+///                          fixed-side mu (fast0507 class); elastic gated off;
 ///          synth_ulpre  -- ULPresolve leader FBBT + pure-leader dual fix;
 ///          synth_intbound_fbbt -- ULPresolve rounding of integer leaders.
 ///
@@ -20,7 +25,7 @@
 ///         BOBILib MINIMIZE convention) and asserts, in order:
 ///
 ///          1. the loader convention: InstanceData.dl stores the follower
-///             objective NEGATED, i.e. in MAXIMIZE convention (the fork's
+///             objective NEGATED, i.e. in MAXIMIZE convention (the solver's
 ///             internal convention -- ModelBuilder::lower_level() maximizes
 ///             and the stationarity rhs is -dl);
 ///          2. the duality-fixing decisions on all five follower variables:
@@ -37,7 +42,7 @@
 ///         --- --emptyd arm: C1.e, LL rows with no follower variable ---
 ///
 ///         Loads synth_emptyd (derivation in beers/check/CMakeLists.txt),
-///         builds the KKT dual block exactly as KktReformulation::build_model
+///         builds the KKT dual block exactly as KktModel::build_model
 ///         does (facts table, then the block created from it), and asserts
 ///         that apply_dual_side commits lambda_p := [0, 0]
 ///         on BOTH empty-D rows.  The equality row is the point of the arm:
@@ -48,8 +53,6 @@
 ///         Usage:  TestLLPresolve <instance-stem (synth_signs)>
 ///                 TestLLPresolve --emptyd <instance-stem (synth_emptyd)>
 ///         (paths without the .mps/.aux extension).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cmath>
@@ -61,7 +64,7 @@
 
 #include <beers/core/ll_presolve.h>
 #include <beers/core/ul_presolve.h>
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 #include <beers/data/instance_data.h>
 #include <beers/data/instance_loader.h>
 #include <beers/data/ll_row_view.hpp>
@@ -119,7 +122,7 @@ run_empty_d_checks(const std::string& stem)
     check(pre.row_has_empty_d(r) == view.D[r].empty(),
           "row " + std::to_string(r) + ": detection matches D_p == 0");
 
-  // Build the KKT model the way KktReformulation::build_model does, up to the
+  // Build the KKT model the way KktModel::build_model does, up to the
   // dual-side commit: apply_dual_side onto the facts table, then hpr and the
   // dual block created from it.
   //
@@ -255,11 +258,11 @@ namespace
 
   const double kInf = 1e30;  // compare against hgs_infinity() magnitudes
 
-  // Mirror KktReformulation::build_model's pipeline far enough for the
+  // Mirror KktModel::build_model's pipeline far enough for the
   // dual-column assertions: the presolve's three dual-side passes onto the
   // facts table in their build order (no closed form, so no validity
   // stamp), then HPR + the dual block created from the table.  (C3, the
-  // stationarity FBBT that used to sit between the two, is HPresolve's.)
+  // stationarity FBBT, is Presolver's and does not run here.)
   int build_kkt(Highs& model, InstanceDataT& data, LLPresolveT& pre,
                 bool run_apply_dominated)
   {
@@ -393,7 +396,7 @@ namespace
     return 0;
   }
 
-  // ---- synth_c3: what the front end no longer commits ---------------------
+  // ---- synth_c3: what the front end does not commit -----------------------
   // Layout: X=0 ([0,1]); YF=1 FREE (no bounds -> owns NO mu columns);
   // YB=2 ([0,5]).  R1 = 0: X + YF <= 3; R2 = 1: YB <= 4.  dl (internal MAX
   // convention) = +2 for YF, -2 for YB.  The elastic chain is gated OFF
@@ -401,12 +404,12 @@ namespace
   //   - YB (aux +2, coefficient +1) duality-fixes at lb 0; R2 then has max
   //     activity 0 < 4 -> dead.
   //   - YF's stationarity is  lambda_R1 = dl(YF) = 2  EXACTLY (a free
-  //     column contributes no mu).  The front end's C3 used to commit
-  //     ub(lambda_R1) = 2 + 3e-9; that FBBT now runs inside HPresolve (on
-  //     pair members only), so the built model must carry +inf here.
+  //     column contributes no mu).  C3's FBBT runs inside Presolver (on
+  //     pair members only), not in the front end, so the built model must
+  //     carry +inf here.
   //   - The FIXED-side mu of YB (mu_lb: it fixed at lb) must stay
   //     free-ranged -- committing it is the fast0507 wrong-infeasible bug
-  //     class.  No front-end writer touches it, and in HPresolve it is not
+  //     class.  No front-end writer touches it, and in Presolver it is not
   //     a member (its pair is never registered).  Dual layout:
   //     [l_R1 l_R2 mu_lb(YB) mu_ub(YB)] = fd+0..3.
   int run_c3(const std::string& stem)
@@ -427,7 +430,7 @@ namespace
     Highs model;
     const int fd = build_kkt(model, data, pre, /*run_apply_dominated=*/true);
     check(hgs::hgs_ub(model, fd + R1) >= kInf,
-          "c3: lambda_R1 ub left to HPresolve (no front-end C3 commit)");
+          "c3: lambda_R1 ub left to Presolver (no front-end C3 commit)");
     check(near(hgs::hgs_ub(model, fd + R2), 0.0),
           "c3: dead R2's lambda ub pinned to 0");
     check(hgs::hgs_ub(model, fd + (int)data.lb_dual_pos(0)) >= kInf,
@@ -444,7 +447,7 @@ namespace
   // ---- synth_ulpre: ULPresolve ------------------------------------------
   // Layout: XP=0, XC=1 (leaders, [0,5]); Y1=2 (follower).  UL row U1:
   // XP + XC <= 1 -> leader FBBT tightens BOTH ubs 5 -> 1.  The front end
-  // fixes nothing else: XP's dominated-column fixing is HPresolve's
+  // fixes nothing else: XP's dominated-column fixing is Presolver's
   // (bilevel_presolve_compl_dual_fixing, ctest beers_synth_ulfix_dualfix).
   int run_ulpre(const std::string& stem)
   {
@@ -668,107 +671,6 @@ namespace
     std::printf("all checks passed (c1c)\n");
     return 0;
   }
-
-  // ---- synth_glstand: the Gl/Hl (quadratic follower) stand-down ----------
-  // The .aux/loader path cannot express a nonzero Gl/Hl (the loader asserts
-  // Hl empty and reads no quadratic follower data), so the stand-down is
-  // tested at unit level: load a normal instance that fires a reduction, then
-  // inject a nonzero into data.Gl (and, separately, data.Hl) before run().
-  //
-  // synth_glstand: X=0 (leader, [0,4]); Y=1 (follower, [0,5]); LL row RF=0:
-  // -X + Y <= 0.  dl(Y) = -3 (max convention), coeff of Y in RF is +1 and
-  // finite lb -> duality fixing pins Y at lb 0 (duality_fix_lb == 1), and
-  // apply_dual_side pins Y's OPPOSITE-side mu (mu_ub) to 0.  Follower min 3*Y
-  // gives Y = 0; leader min -X + Y = -X gives X = 4, optimum -4.
-  //
-  // With a nonzero Gl (or Hl) run() sets enabled_ = false and returns before
-  // any rule: no stat fires, no primal bound is pinned, and apply_dual_side /
-  // no-ops, so the model's dual columns are untouched.  The
-  // SAME instance without the injection is the mutation contrast (rules fire).
-  int run_glstand(const std::string& stem)
-  {
-    // Baseline (no Gl): the reduction fires.
-    InstanceLoaderT loader_b(stem + ".mps", stem + ".aux");
-    InstanceDataT data_b = loader_b.get_instance_data();
-    check(data_b.ul_num_primal_vars == 1 && data_b.ll_num_primal_vars == 1,
-          "glstand: one leader and one follower variable");
-    LLPresolveT pre_b;
-    pre_b.run(data_b);
-    check(pre_b.enabled(), "glstand: baseline is enabled");
-    check(pre_b.stats().fired() && pre_b.stats().duality_fix_lb == 1,
-          "glstand: baseline fires the duality fix (Y -> lb)");
-    check(near(data_b.primal_vars.lb(1), 0.0) &&
-              near(data_b.primal_vars.ub(1), 0.0),
-          "glstand: baseline pins Y to [0, 0]");
-    Highs model_b;
-    const int fd_b = build_kkt(model_b, data_b, pre_b,
-                               /*run_apply_dominated=*/true);
-    check(near(hgs::hgs_ub(model_b, fd_b + (int)data_b.ub_dual_pos(0)), 0.0),
-          "glstand: baseline pins the fixed var's opposite-side mu_ub to 0");
-
-    // Stand-down (nonzero Gl): nothing fires, model untouched.
-    InstanceLoaderT loader_g(stem + ".mps", stem + ".aux");
-    InstanceDataT data_g = loader_g.get_instance_data();
-    data_g.Gl.add_entry(0, 0, 1.0);  // inject a quadratic follower term
-    LLPresolveT pre_g;
-    pre_g.run(data_g);
-    check(!pre_g.enabled(), "glstand: nonzero Gl disables the component");
-    check(!pre_g.stats().fired() && pre_g.stats().duality_fix_lb == 0,
-          "glstand: no rule fired under the stand-down");
-    check(near(data_g.primal_vars.lb(1), 0.0) &&
-              near(data_g.primal_vars.ub(1), 5.0),
-          "glstand: Y's box is UNTOUCHED (not fixed) under Gl");
-    check(pre_g.pinned_dual_ids().empty(),
-          "glstand: no dual pin was recorded");
-
-    // Model side: apply_dual_side is inert.  The model
-    // is built from CLEAN data (hpr cannot be handed a quadratic follower),
-    // and the appliers are driven with the stand-down presolve; the "before"
-    // state is the sign-constraint block built without any facts.
-    InstanceDataT data_c = InstanceLoaderT(stem + ".mps",
-                                           stem + ".aux").get_instance_data();
-    beers::util::DualColumnFacts facts_c =
-      beers::util::DualColumnFacts::sign_constraints(data_c);
-    pre_g.apply_dual_side(facts_c, data_c);   // !enabled_ -> no-op
-    Highs model_c;
-    hgs::hgs_init(model_c);
-    ModelBuilderT::hpr(model_c, data_c);
-    const int fd_c = hgs::hgs_num_vars(model_c);
-    ModelBuilderT::dual_lower_level(model_c, data_c, fd_c, facts_c);
-    Highs model_ref;
-    hgs::hgs_init(model_ref);
-    ModelBuilderT::hpr(model_ref, data_c);
-    ModelBuilderT::dual_lower_level(model_ref, data_c, fd_c);
-    const int n_dual = (int)data_c.num_ll_duals();
-    std::vector<double> lb_before(n_dual), ub_before(n_dual);
-    for (int k = 0; k < n_dual; ++k)
-      {
-        lb_before[k] = hgs::hgs_lb(model_ref, fd_c + k);
-        ub_before[k] = hgs::hgs_ub(model_ref, fd_c + k);
-      }
-    bool untouched = true;
-    for (int k = 0; k < n_dual; ++k)
-      // exact equality: "untouched" means byte-identical, and near() would
-      // report inf != inf (inf - inf is NaN) on the free dual columns.
-      if (hgs::hgs_lb(model_c, fd_c + k) != lb_before[k] ||
-          hgs::hgs_ub(model_c, fd_c + k) != ub_before[k])
-        untouched = false;
-    check(untouched, "glstand: the appliers left every dual column untouched");
-
-    // The Hl leg of the same guard.
-    InstanceDataT data_h = InstanceLoaderT(stem + ".mps",
-                                           stem + ".aux").get_instance_data();
-    data_h.Hl.add_entry(0, 0, 1.0);
-    LLPresolveT pre_h;
-    pre_h.run(data_h);
-    check(!pre_h.enabled() && !pre_h.stats().fired(),
-          "glstand: nonzero Hl also disables the component");
-
-    if (failures)
-      { std::fprintf(stderr, "%d check(s) FAILED\n", failures); return 1; }
-    std::printf("all checks passed (glstand)\n");
-    return 0;
-  }
 }
 
 int main(int argc, char** argv)
@@ -798,7 +700,6 @@ int main(int argc, char** argv)
   if (base == "synth_intbound_fbbt") return run_ulpre_integer(stem);
   if (base == "synth_release") return run_release(stem);
   if (base == "synth_c1c")     return run_c1c(stem);
-  if (base == "synth_glstand") return run_glstand(stem);
 
   if (empty_d) run_empty_d_checks(stem);
   else         run_sign_checks(stem);

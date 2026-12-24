@@ -1,0 +1,393 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+// -----------------------------------------------------------------------------
+/// @file
+/// @brief  HeuristicReport bodies (see heuristic_report.h): improvement
+///         attribution, display names, and the heuristics table and report.
+// -----------------------------------------------------------------------------
+
+
+#include <beers/core/heuristic_report.h>
+
+#include <beers/util/log_layout.hpp>
+
+// kSolutionSource* -- the lane letters an injected candidate reports with.
+#include "beers/bnb/BranchAndBoundData.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <ios>
+#include <iomanip>
+#include <iostream>
+#include <mutex>
+#include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include <beers/util/env_flag.hpp>
+#include "beers/util/det_effort.hpp"
+
+namespace beers
+{
+  namespace core
+  {
+      bool
+      HeuristicReport::attr_on()
+      {
+        static const bool v =
+          ::beers::util::beers_env_on("BEERS_HEUR_ATTR", false)
+          || ::beers::util::beers_env_on("BEERS_HEUR_INJECT_DEBUG",
+                                                false);
+        return v;
+      }
+
+      void
+      HeuristicReport::emit_attribution(const char* phase, Real entry_bound, size_t from) const
+      {
+        if (!attr_on())
+          return;
+        const auto num = [](Real v) {
+          std::ostringstream os;
+          if (!(std::fabs(v) < Real(1e30)))
+            os << "inf";
+          else
+            os << std::setprecision(10) << double(v);
+          return os.str();
+        };
+        Real best_before = std::fabs(entry_bound) < Real(1e30)
+          ? entry_bound : Real(1e300);
+        const Real entry = best_before;
+        for (size_t i = from; i < results_.heur_results_.size(); ++i)
+          {
+            const auto& h = results_.heur_results_[i];
+            const Real obj = h.has_obj ? h.obj : Real(1e300);
+            const char* verdict = "NONE";
+            if (h.has_obj)
+              {
+                if (!(std::fabs(entry) < Real(1e30))) verdict = "CREATED";
+                else if (obj < entry)                 verdict = "IMPROVED";
+                else                                  verdict = "DOMINATED";
+              }
+            const Real d_entry = (h.has_obj && std::fabs(entry) < Real(1e30))
+              ? entry - obj : Real(1e300);
+            const Real d_best =
+              (h.has_obj && std::fabs(best_before) < Real(1e30))
+              ? best_before - obj : Real(1e300);
+            std::cerr << "[heur-attr] phase=" << phase
+                      << " engine=" << h.name
+                      << " secs=" << std::setprecision(6) << double(h.secs)
+                      << " found=" << (h.has_obj ? 1 : 0)
+                      << " obj=" << num(obj)
+                      << " verdict=" << verdict
+                      << " entry=" << num(entry)
+                      << " best_before=" << num(best_before)
+                      << " d_entry=" << num(d_entry)
+                      << " d_best=" << num(d_best)
+                      << "\n";
+            if (h.has_obj && obj < best_before)
+              best_before = obj;
+          }
+      }
+
+      // Row label for the log.  The INTERNAL tags (greedy-root, round-cand,
+      // padm-alt, ...) stay exactly as they are -- env knobs, docs, the
+      // attribution diagnostics and every benchmark script key on them -- but
+      // what the tags name is the mechanism, so the table says that instead:
+      // the greedy lane COMPLETES a leader assignment into a bilevel-feasible
+      // point, round-cand POLISHES such a point by decoding its sigma and
+      // re-solving LP(sigma) (it is not a rounding of the LP relaxation; those
+      // lanes were culled), and PADM is PADM.  The suffix names the pass.
+      std::string
+      HeuristicReport::display_heur_name(const std::string& tag)
+      {
+        auto suffix = [&](const char* base, const char* pass) {
+          return std::string(base) + (pass[0] ? std::string(" (") + pass + ")"
+                                              : std::string());
+        };
+        if (tag == "greedy-root")     return suffix("Completion", "");
+        if (tag == "greedy-alt")      return suffix("Completion", "alt");
+        if (tag == "greedy-sepa")     return suffix("Completion", "sepa");
+        if (tag == "round-cand")      return suffix("Polish", "");
+        if (tag == "round-cand-alt")  return suffix("Polish", "alt");
+        if (tag == "padm-root")       return suffix("PADM", "");
+        if (tag == "padm-alt")        return suffix("PADM", "alt");
+        if (tag == "padm-node")       return suffix("PADM", "nodes");
+        if (tag == "padm-rescue")     return suffix("PADM", "rescue");
+        if (tag == "padm-dual-first")  return suffix("PADM", "dual seed");
+        if (tag == "padm-scale-aware") return suffix("PADM", "penalty");
+        // DVS, like PADM: "Dual vertex search (fallback)" is 29 characters
+        // against the table's 17-wide name column and pushed its figures
+        // out of line (the W source letter's legend spells it out).
+        //
+        // The suffix names WHAT THE WALK IS SEEDED FROM, not where in the
+        // chain it sits.  "lane" and "fallback" named the call site, which
+        // said nothing about the mechanism and was actively wrong for the
+        // fallback: its early call point (on with bilevel_dvs_no_point, by
+        // default) fires inside the lane, AHEAD of PADM, so a
+        // position-based name would have read "end of root" for a run that
+        // is not at the end of root.  On the 434-instance rpv2-300 run all
+        // 14 fallback calls came from that early path and the kRootDone one
+        // fired zero times.  The seed, by contrast, is the real mechanical
+        // difference between the three and never moves.
+        if (tag == "dvs-seeded")             return suffix("DVS", "seeded");
+        if (tag == "dvs-lane")               return suffix("DVS", "lane");
+        if (tag == "dvs-rootlp")        return suffix("DVS", "root LP");
+        if (tag == "dvs-nopoint")    return suffix("DVS", "no point");
+        // the same runs from the leader-lifted root point
+        if (tag == "greedy-lift")       return suffix("Completion", "lift");
+        if (tag == "dvs-rootlp-lift")   return suffix("DVS", "lifted LP");
+        if (tag == "dvs-nopoint-lift")  return suffix("DVS", "lift, no pt");
+        if (tag == "padm-lift")         return suffix("PADM", "lift");
+        return tag;  // anything new shows its tag rather than vanishing
+      }
+
+      // Which solution source a candidate's tag belongs to.  Mirrors
+      // display_heur_name: the tags are the interface, the lanes are what the
+      // log reports.  An unmapped tag keeps the generic user-solution source
+      // rather than borrowing a letter that means something else.
+      int
+      HeuristicReport::source_for_tag(const std::string& tag)
+      {
+        if (tag.rfind("[greedy", 0) == 0 || tag.rfind("greedy", 0) == 0)
+          return kSolutionSourceBilevelCompletion;
+        if (tag.rfind("[round", 0) == 0 || tag.rfind("round", 0) == 0)
+          return kSolutionSourceBilevelPolish;
+        if (tag.rfind("[padm", 0) == 0 || tag.rfind("padm", 0) == 0)
+          return kSolutionSourceBilevelPadm;
+        if (tag.rfind("[dvs", 0) == 0 || tag.rfind("dvs", 0) == 0)
+          return kSolutionSourceBilevelVertex;
+        return kSolutionSourceUserSolution;
+      }
+
+      void
+      HeuristicReport::print_heuristics_table()
+      {
+        if (results_.heur_results_.empty())
+          return;
+        const std::ios_base::fmtflags f = beers::util::log_out().flags();
+        const std::streamsize p = beers::util::log_out().precision();
+        // A row of the Root block whose value is a small table (shape:
+        // beers/util/log_layout.hpp): the label sits in the block's label
+        // column, the per-heuristic rows one level deeper, and the injection
+        // marker takes the two columns before them -- it belongs to the row it
+        // marks, and as a trailing "used" column it was a header-width of
+        // mostly-empty space.
+        namespace lg = ::beers::util;
+        beers::util::log_out() << lg::log_row(
+          "Heuristics",
+          lg::log_dim(std::string(7, ' ') + "objective   time(s)"));
+        // Ten significant digits for the objective, not four decimals: the
+        // value printed here is the one a reader (or a log parser) matches
+        // against the final primal in the report, which carries full
+        // precision.  At four decimals a root incumbent that IS the reported
+        // optimum reads as different from it -- 2155.7370 vs 2155.73700787 --
+        // and ownership of the primal becomes unprovable from the log.
+        auto num = [](double v, int prec, bool fixed) {
+          std::ostringstream os;
+          if (fixed) os << std::fixed;
+          os << std::setprecision(prec) << v;
+          return os.str();
+        };
+        // The star marks the candidate the manager actually INJECTED (the
+        // one the B&B received as first incumbent), not the lowest
+        // objective: an uninjectable fractional candidate can carry a
+        // relaxation-grade objective no feasible point beats.
+        for (const auto& h : results_.heur_results_)
+          {
+            const bool injected = h.name == results_.injected_heur_;
+            beers::util::log_out() << "  " << (injected ? lg::log_accent("*")
+                                           : std::string(" "))
+                      << " " << std::left << std::setw(17)
+                      << display_heur_name(h.name) << std::right
+                      << std::setw(16)
+                      << (h.has_obj ? num(h.obj, 10, false) : std::string("--"))
+                      << std::setw(10) << num(h.secs, 4, true) << "\n";
+          }
+        beers::util::log_out().flags(f);
+        beers::util::log_out().precision(p);
+      }
+
+      void
+      HeuristicReport::print_heuristics_report(
+        const MipHeuristicReport& mip) const
+      {
+        if (!::beers::util::beers_verbose()) return;
+        using Tally = MipHeuristicTally;
+        // The bilevel rows first, in the order they first ran; their letter
+        // follows from the row tag, the account each engine charged comes
+        // with its tally.
+        std::vector<Tally> rows;
+        {
+          HeuristicResults& r = results_;
+          std::lock_guard<std::mutex> lk(r.heur_progress_mutex_);
+          for (const Tally& t : r.tallies_)
+            {
+              Tally d = t;
+              d.name = display_heur_name(t.name);
+              char letter = 0;
+              for (const UserHeuristicState::UserHeuristic& u :
+                   user_heuristics_)
+                if (t.name.rfind(u.name, 0) == 0)
+                  letter = u.letter;
+              if (!letter)
+                switch (source_for_tag(t.name))
+                  {
+                    case kSolutionSourceBilevelCompletion: letter = 'G'; break;
+                    case kSolutionSourceBilevelPolish:     letter = 'O'; break;
+                    case kSolutionSourceBilevelPadm:       letter = 'A'; break;
+                    case kSolutionSourceBilevelVertex:     letter = 'W'; break;
+                    default: break;
+                  }
+              d.source = letter;
+              rows.push_back(std::move(d));
+            }
+        }
+        for (const Tally& t : mip.rows)
+          rows.push_back(t);
+        if (rows.empty()) return;
+
+        // Final-incumbent credit, an approximation: the first row of the
+        // final incumbent's letter whose best accepted point has the final
+        // objective (relative 1e-6).  No such row: nobody.
+        int credit = -1;
+        if (mip.final_source)
+          for (int k = 0; k < int(rows.size()); ++k)
+            if (rows[k].source == mip.final_source && rows[k].accepted > 0
+                && std::fabs(rows[k].best_accepted - mip.final_objective)
+                     <= 1e-6 * std::max(1.0, std::fabs(mip.final_objective)))
+              {
+                credit = k;
+                break;
+              }
+
+        namespace lg = ::beers::util;
+        // The effort column is what each engine charges: effort seconds
+        // under BEERS_DETERMINISTIC, its budget's wall seconds otherwise.
+        const char* unit = util::det_effort() ? "effort-s" : "budget-s";
+        long long runs = 0;
+        double effort = 0.0, wall = 0.0;
+        for (const Tally& t : rows)
+          {
+            runs += t.calls;
+            if (t.books_effort) effort += t.effort;
+            wall += t.wall;
+          }
+        std::ostringstream head;
+        head << std::fixed << std::setprecision(3) << runs << " runs, "
+             << effort << " " << unit << " booked, " << wall << " s wall";
+        beers::util::log_out() << lg::log_row("Heuristics", head.str());
+        {
+          std::ostringstream w;
+          w << std::fixed << std::setprecision(3) << "W " << mip.work_end
+            << " effort-s at the end";
+          if (mip.work_root >= 0.0)
+            w << ", " << mip.work_root << " at the end of the root";
+          beers::util::log_out() << lg::log_row_cont(w.str());
+        }
+        // Columns: runs, runs with a point in hand at their start, runs that
+        // found a point, runs with an accepted point, what was charged, wall,
+        // the stop reasons (own, allowance, cap, clamp, probe, deadline,
+        // skipped),
+        // the account charged.  "-": the engine books no effort.
+        std::ostringstream hdr;
+        hdr << "    " << std::left << std::setw(20) << "" << std::right
+            << std::setw(6) << "calls" << std::setw(5) << "pt0"
+            << std::setw(6) << "found" << std::setw(5) << "acc"
+            << std::setw(10) << unit << std::setw(9) << "wall-s"
+            << "  own/allowance/cap/clamp/probe/deadline/skipped  charges\n";
+        beers::util::log_out() << hdr.str();
+        static const char* const kAccount[] = {"none", "ledger",
+                                               "user ledger"};
+        for (int k = 0; k < int(rows.size()); ++k)
+          {
+            const Tally& t = rows[k];
+            std::ostringstream os;
+            std::string nm = t.name;
+            if (nm.size() > 19) nm = nm.substr(0, 19);
+            os << "    " << std::left << std::setw(20) << nm << std::right
+               << std::setw(6) << t.calls;
+            os << std::setw(5) << t.with_point << std::setw(6) << t.points
+               << std::setw(5) << t.accepted;
+            if (t.books_effort || t.effort > 0.0)
+              os << std::setw(10) << std::fixed << std::setprecision(3)
+                 << t.effort;
+            else
+              os << std::setw(10) << "-";
+            os << std::setw(9) << std::fixed << std::setprecision(3)
+               << t.wall << "  ";
+            for (int s = 0; s < Tally::kStopCount; ++s)
+              os << (s ? "/" : "") << t.stops[s];
+            os << "  " << kAccount[t.account];
+            if (!t.books_effort)
+              os << (t.effort > 0.0 ? " (LP work, not booked)"
+                                    : " (books no effort)");
+            if (t.lp_iterations >= 0)
+              os << ", " << t.lp_iterations << " LP it.";
+            if (k == credit) os << "  final incumbent";
+            beers::util::log_out() << os.str() << "\n";
+          }
+        {
+          std::ostringstream os;
+          os << "final incumbent (by letter and objective) ";
+          if (mip.final_source)
+            os << mip.final_source << ": "
+               << (credit >= 0 ? rows[credit].name
+                               : std::string("no heuristic row matches"));
+          else
+            os << "none";
+          beers::util::log_out() << lg::log_row_cont(os.str());
+        }
+        if (!mip.incumbents_by_source.empty())
+          {
+            std::ostringstream os;
+            os << "incumbents by source";
+            for (const auto& e : mip.incumbents_by_source)
+              os << " " << e.first << " " << e.second;
+            beers::util::log_out() << lg::log_row_cont(os.str());
+          }
+        // The ledger's two accounts (allowance, spent, left) at the end of
+        // the root and of the solve; the rows that charge a ledger add up
+        // to what it was charged, in the same units in both modes.  The
+        // root's N spend above N that the tree does not count is printed
+        // last, so that left = max(0, allowance - spent + forgiven) holds
+        // on the line for both accounts (0 forgiven for P).
+        const auto ledger_lines = [&](const HeuristicLedger& l,
+                                      Tally::Account acc, const char* name) {
+          double p_rows = 0.0, n_rows = 0.0;
+          bool any = false;
+          for (const Tally& t : rows)
+            if (t.account == acc)
+              {
+                any = true;
+                p_rows += t.effort - t.effort_n;
+                n_rows += t.effort_n;
+              }
+          if (!any) return;
+          using A = HeuristicLedger::Account;
+          std::ostringstream os;
+          os << std::fixed << std::setprecision(6) << name;
+          if (l.in_tree())
+            os << " at the end of the root: P "
+               << double(l.allowance_at_root_end(A::kP)) << " / spent "
+               << double(l.p_spent_at_root_end()) << ", N "
+               << double(l.allowance_at_root_end(A::kN)) << " / spent "
+               << double(l.n_spent_at_root_end()) << ";";
+          os << " at the end: P " << double(l.allowance(A::kP))
+             << " / spent " << double(l.spent(A::kP)) << " / left "
+             << double(l.left(A::kP)) << ", N " << double(l.allowance(A::kN))
+             << " / spent " << double(l.spent(A::kN)) << " / left "
+             << double(l.left(A::kN)) << " (rows " << p_rows << " + "
+             << n_rows << "); N forgiven " << double(l.n_forgiven());
+          beers::util::log_out() << lg::log_row_cont(os.str());
+        };
+        ledger_lines(budget_.ledger, Tally::kLedger, "ledger");
+        ledger_lines(budget_.user_ledger, Tally::kUserLedger, "user ledger");
+      }
+
+  } // namespace core
+} // namespace beers

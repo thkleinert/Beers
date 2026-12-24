@@ -1,16 +1,28 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for the two non-trivial InstanceData members
 ///         (see instance_data.h): report_structure (the instance-structure
 ///         summary) and zero_sum_interdiction_certificate.  All data members
 ///         and the small dual-index accessors stay in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/data/instance_data.h>
 
-#include <beers/data/log_layout.hpp>
+#include <beers/util/log_layout.hpp>
+#include <beers/util/env_flag.hpp>
+
+#include <cmath>
+#include <cstdlib>
+#include <iostream>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
 
 namespace beers
 {
@@ -20,19 +32,6 @@ InstanceData::ZeroSumCertificate
 InstanceData::zero_sum_interdiction_certificate() const
       {
         ZeroSumCertificate cert;
-        // Quadratic objective blocks void everything below: "leader
-        // objective = ratio * phi on the follower columns" is a claim
-        // about LINEAR objectives, and the concave-vertex argument the
-        // consumers build on it (enable_sd_exact_mode's dropped
-        // complementarity, report_structure's integral-vertex line) needs
-        // the leader objective linear in the leader vars. Before this
-        // guard a QUADOBJ instance fired the certificate and then crashed
-        // in the resulting MIQP solve -- safe only by accident. Component
-        // flags deliberately stay false: a report showing all legs green
-        // with ok=no would only mislead.
-        if (Hu.num_nonzeros() != 0 || Gu.num_nonzeros() != 0 ||
-            Hl.num_nonzeros() != 0 || Gl.num_nonzeros() != 0)
-          return cert;
         std::set<Index> leadvars;
         for (Count p = 0; p < A.num_nonzeros(); ++p) leadvars.insert(A.col(p));
         for (Count p = 0; p < C.num_nonzeros(); ++p) leadvars.insert(C.col(p));
@@ -67,8 +66,8 @@ InstanceData::zero_sum_interdiction_certificate() const
         // but the leader's objective omits would pass while breaking
         // proportionality outright (there the leader is indifferent to part
         // of what the follower maximizes, which is not a zero-sum game).
-        // This matters more than when it only drove a printed line: the
-        // certificate now gates enable_sd_exact_mode().
+        // This matters beyond the printed line: the certificate gates
+        // enable_sd_exact_mode().
         if (cert.zero_sum)
           {
             std::set<Index> du_support;
@@ -85,7 +84,7 @@ InstanceData::zero_sum_interdiction_certificate() const
       }
 
 // The per-level dimensions, as the rows of the Instance block (shape:
-// beers/data/log_layout.hpp).  The app prints these right after the parse,
+// beers/util/log_layout.hpp).  The app prints these right after the parse,
 // so a long KKT build cannot delay the load confirmation; the block title and
 // the source file are already on screen by then.
 void
@@ -108,7 +107,7 @@ InstanceData::report_dimensions(bool ul_relaxed, bool ll_relaxed) const
               << "), " << nrow << " rows";
           return oss.str();
         };
-        std::cout << lg::log_row("Upper level",
+        beers::util::log_out() << lg::log_row("Upper level",
                                  level(ul_num_primal_vars, ul_num_integer_vars,
                                        ul_num_binary_vars,
                                        ul_num_primal_constraints, ul_relaxed))
@@ -123,8 +122,8 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
                         bool budget_polytope_integral) const
       {
         // Diagnostic-only: coupling stats + the interdiction detector.  The
-        // dimensions moved to report_dimensions (printed at load time), so
-        // this whole method is now -V material.
+        // dimensions are report_dimensions' (printed at load time), so this
+        // whole method is -V material.
         (void)ul_relaxed;
         (void)ll_relaxed;
         if (!beers_verbose()) return;
@@ -137,10 +136,10 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
         for (Count p = 0; p < B.num_nonzeros(); ++p) { B_llvars.insert(B.col(p)); B_ulrows.insert(B.row(p)); }
         for (Count p = 0; p < C.num_nonzeros(); ++p) { C_ulvars.insert(C.col(p)); C_llrows.insert(C.row(p)); }
 
-        std::cout << "[structure] LL-vars in UL-constraints: nnz=" << B.num_nonzeros()
+        beers::util::log_out() << "[structure] LL-vars in UL-constraints: nnz=" << B.num_nonzeros()
                   << " distinct-LL-vars=" << (int) B_llvars.size()
                   << " UL-rows-touched=" << (int) B_ulrows.size() << "\n";
-        std::cout << "[structure] UL-vars in LL-constraints: nnz=" << C.num_nonzeros()
+        beers::util::log_out() << "[structure] UL-vars in LL-constraints: nnz=" << C.num_nonzeros()
                   << " distinct-UL-vars=" << (int) C_ulvars.size()
                   << " LL-rows-touched=" << (int) C_llrows.size() << "\n";
 
@@ -148,18 +147,18 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
         // in C). They are decoupled from the follower and are never
         // complementarity members, so ordinary dual reductions (dominated /
         // dual-fixing) are sound on them even under complementarity -- where
-        // HiGHS currently disables those reductions wholesale. This counts the
+        // presolve disables those reductions wholesale. This counts the
         // eligible universe for a UL dual-fixing lever.
         Index pure_leader_in_rows = 0;
         for (Index v : leadvars)
           if (!C_ulvars.count(v)) ++pure_leader_in_rows;
-        std::cout << "[structure] pure-leader cols (leader vars in A but not C): "
+        beers::util::log_out() << "[structure] pure-leader cols (leader vars in A but not C): "
                   << (int) pure_leader_in_rows << " (of "
                   << (int) ul_num_primal_vars << " leader vars, "
                   << (int) C_ulvars.size() << " coupled into LL)\n";
 
         const ZeroSumCertificate cert = zero_sum_interdiction_certificate();
-        std::cout << "[structure] zero-sum interdiction: " << (cert.ok ? "YES" : "no")
+        beers::util::log_out() << "[structure] zero-sum interdiction: " << (cert.ok ? "YES" : "no")
                   << "  (UL-pure-leader=" << (int) cert.ul_pure_leader
                   << " leader->follower-coupling=" << (int) cert.has_coupling
                   << " LLobj-no-leader=" << (int) cert.ll_obj_no_leader
@@ -170,10 +169,10 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
         // genuinely fractional leader optimum.
         // (details: docs/internal/misc.md)
         if (cert.ok && budget_polytope_integral)
-          std::cout << "[structure] -> leader optimum is at an integral vertex; "
+          beers::util::log_out() << "[structure] -> leader optimum is at an integral vertex; "
                        "solvable as binary interdiction, not general LPCC\n";
         else if (cert.ok)
-          std::cout << "[structure] -> zero-sum coupling holds but no recognized "
+          beers::util::log_out() << "[structure] -> zero-sum coupling holds but no recognized "
                        "unit-cardinality leader budget row was found; leader is "
                        "NOT guaranteed binary at the LP-LP relaxation optimum\n";
       }

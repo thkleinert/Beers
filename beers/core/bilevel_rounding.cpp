@@ -1,11 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for BilevelRounding (see bilevel_rounding.h): the
 ///         LP-point rounding/polish heuristic -- sigma decode, the polish model
 ///         build/solve, bound save/restore.  Small accessors and the bound
 ///         structs stay in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/bilevel_rounding.h>
@@ -31,7 +34,7 @@ BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
           // remaining effort.  Without it the per-solve limit is remaining()
           // itself (wall), clamped to this deadline.  Each solve's limits
           // are relative to that solve (LpSolveRequest), never to the
-          // persistent polish LP's lifetime clock (#27).
+          // persistent polish LP's lifetime clock.
           const auto t0 = std::chrono::steady_clock::now();
           polish_ticks0_ = polish_ ? polish_->effort() : 0.0;
           if (!(time_cap > 0) || !std::isfinite(time_cap) ||
@@ -46,15 +49,15 @@ BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
           //
           // Before any of that: a fire whose restore_bounds() failed left the
           // model pinned on a stale sigma, so rebuild rather than polish
-          // against it.  (backlog 4.5)
+          // against it.
           if (polish_stale_)
             {
               polish_.reset();
               polish_stale_ = false;
             }
           polish_ticks0_ = polish_ ? polish_->effort() : 0.0;
-          const double rate = det_ticks_per_sec();
-          if (det_effort() && (!(rate > 0) || !std::isfinite(rate) ||
+          const double rate = util::det_ticks_per_sec();
+          if (util::det_effort() && (!(rate > 0) || !std::isfinite(rate) ||
                               !std::isfinite(time_cap * rate)))
             return false;
           if (!polish_ && !polish_failed_)
@@ -75,7 +78,7 @@ BilevelRounding::run(const std::vector<Real>& point, Real time_cap,
             const Real effort_left = remaining(t0, time_cap);
             // Deterministic work stop of THIS solve: what the fire has left,
             // relative to the polish LP's current effort (at least one work
-            // unit), as #27 set it.  Equivalent to one fire-level stop at
+            // unit).  Equivalent to one fire-level stop at
             // ticks0 + cap x rate while only the solves count work, and still
             // per solve if something else (a lazy build) ever does.
             if (polish_)
@@ -102,7 +105,7 @@ BilevelRounding::Real
 BilevelRounding::remaining(const std::chrono::steady_clock::time_point& t0,
                   Real cap) const
         {
-          const Real used = Real(effort_secs(polish_ticks_used(), t0));
+          const Real used = Real(util::effort_secs(polish_ticks_used(), t0));
           return std::max(Real(0), cap - used);
         }
 
@@ -127,9 +130,9 @@ BilevelRounding::build_polish()
             }
           // A rebuild (run() after a failed restore_bounds()) refills the
           // bookkeeping below from scratch: appending to the previous build's
-          // entries duplicated every integer column, so decode() wrote the
-          // '#<values>' key section twice and no later key matched a face
-          // tried before the rebuild.  (#27)
+          // entries would duplicate every integer column, so decode() would
+          // write the '#<values>' key section twice and no later key would
+          // match a face tried before the rebuild.
           int_cols_.clear();
           col_orig_.clear();
           row_orig_.clear();
@@ -147,8 +150,7 @@ BilevelRounding::build_polish()
 
           // An auxiliary LP (aux_lp), single-threaded: runs on its own async
           // thread, keep it off the shared work-stealing pool.  A failed load
-          // was ignored before (the restore originals below then read past
-          // an empty model); now it leaves no polish LP, and run() fails.
+          // leaves no polish LP, and run() fails.
           polish_ = ::beers::util::make_aux_lp(
             ::beers::util::aux_lp_settings(1, /*presolve_off=*/true,
                                            /*output=*/debug_),
@@ -160,8 +162,7 @@ BilevelRounding::build_polish()
             polish_.reset();
           if (!polish_)
             {
-              // Latched: the old code kept its (empty) polish model and
-              // never rebuilt it, so neither do later fires.
+              // Latched: later fires do not rebuild it either.
               polish_failed_ = true;
               if (debug_ || ::beers::util::beers_verbose())
                 std::cerr << "[round] polish LP not built\n";
@@ -175,12 +176,12 @@ BilevelRounding::build_polish()
           const double* col_hi = polish_lp.col_upper_.data();
           const double* row_lo = polish_lp.row_lower_.data();
           const double* row_hi = polish_lp.row_upper_.data();
-          for (const auto& p : col_pairs_)
+          for (const ComplColPair& c : col_pairs_)
             {
-              col_orig_.push_back({p.first,  col_lo[p.first],
-                                              col_hi[p.first]});
-              col_orig_.push_back({p.second, col_lo[p.second],
-                                              col_hi[p.second]});
+              col_orig_.push_back({c.primal_col, col_lo[c.primal_col],
+                                                 col_hi[c.primal_col]});
+              col_orig_.push_back({c.dual_col,   col_lo[c.dual_col],
+                                                 col_hi[c.dual_col]});
             }
           for (const auto& p : row_pairs_)
             {
@@ -223,13 +224,12 @@ BilevelRounding::decode(const std::vector<Real>& point, bool apply)
 
           for (Count k = 0; k < (Count)col_pairs_.size(); ++k)
             {
-              const auto& p = col_pairs_[k];
-              const bool up = k < (Count)col_at_upper_.size() &&
-                              col_at_upper_[k] != 0;
-              const Real bv =
-                  k < (Count)col_bound_.size() ? col_bound_[k] : Real(0);
+              const ComplColPair& c = col_pairs_[k];
+              const Pair p(c.primal_col, c.dual_col);
+              const bool up = c.at_upper();
+              const Real bv = c.bound_val;
               // a = |primal RESIDUAL from the pair's reference bound|
-              // (== |value| for the historic slack encoding, bv 0 lower)
+              // (== |value| for a lower-side pair at bound 0)
               const Real a = std::fabs(up ? bv - point[p.first]
                                           : point[p.first] - bv);
               const Real b = std::fabs(point[p.second]);
@@ -326,7 +326,7 @@ BilevelRounding::decode(const std::vector<Real>& point, bool apply)
             }
           // Integer columns: round to the nearest in-bounds integer and fix.
           // Part of the canonical key:
-          // with integer columns present, sigma alone no longer determines
+          // with integer columns present, sigma alone does not determine
           // the polish point, so dedup across fires must see the values too.
           Count n_int_fix = 0;
           if (!int_cols_.empty())
@@ -366,9 +366,9 @@ BilevelRounding::polish_solve(Real effort_left, Real wall_left)
               return false;
             }
           LpSolveRequest request;
-          request.time_limit = det_effort() ? double(wall_left)
+          request.time_limit = util::det_effort() ? double(wall_left)
                                            : double(std::min(wall_left, effort_left));
-          if (det_effort()) request.work_deadline = polish_stop_tick_;
+          if (util::det_effort()) request.work_deadline = polish_stop_tick_;
           // the engine answers the LP where the instance routes it
           request.hints = ::beers::util::aux_lp_hints(*polish_);
           LpSolveResult result;

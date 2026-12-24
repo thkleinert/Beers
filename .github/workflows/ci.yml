@@ -1,6 +1,7 @@
 name: ci
 
-# CI for Beers: one Linux build and a ctest run.
+# CI for Beers: one Linux build and a ctest run, the safety net for the
+# build of the solver and its library.
 #
 # The upstream HiGHS CI matrix (cross-platform builds, Python wheels, nuget,
 # julia, sanitizers, valgrind, clang-format, ...) is not part of this
@@ -26,11 +27,13 @@ name: ci
 #      the build whatever the tests say: a red test must not cost every later
 #      run a cold build.
 #   4. a pull request builds only once it is ready for review and only when it
-#      targets `develop` or `main`.  Draft PRs are opened when work starts
-#      and take many pushes; a PR into a collection branch is covered when
-#      that branch's own PR runs.  TRADE-OFF, accepted deliberately: nothing
-#      builds before "ready for review".  `workflow_dispatch` runs any branch
-#      by hand.
+#      targets `develop`, `main` or the collection branch
+#      `feat/upstream-1.16-ports`.  Draft PRs are opened when work starts
+#      and take many pushes.  The collection branch's own PR into develop
+#      stays a draft while ports collect, so the PRs into it are where its
+#      commits build.  TRADE-OFF, accepted deliberately: nothing builds
+#      before "ready for review".  `workflow_dispatch` runs any branch by
+#      hand.
 #
 # Measured before the change: ~132 s for a clean 2-core build on a dev machine,
 # so appreciably longer on a hosted runner -- multiplied by every push.
@@ -43,11 +46,10 @@ on:
     tags: ['beers-v*']
     paths-ignore:
       - '**.md'
-      - 'docs/**'
       - 'beers/docs/**'
       - 'website/**'
   pull_request:
-    branches: [develop, main]
+    branches: [develop, main, feat/upstream-1.16-ports]
     types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
 
@@ -85,8 +87,8 @@ jobs:
           fi
           echo "$(wc -l < files.txt) changed files"
           code=false; website=false
-          grep -qvE '\.md$|^docs/|^beers/docs/|^website/' files.txt && code=true
-          grep -qE '^website/|^beers/docs/solver_options\.md$|^beers/app/presets\.cpp$|^beers/app/RunBeers\.cpp$|^CHANGELOG\.md$' files.txt && website=true
+          grep -qvE '\.md$|^beers/docs/|^website/' files.txt && code=true
+          grep -qE '^website/|^beers/docs/solver_options\.md$|^beers/app/presets\.cpp$|^beers/app/run_steps\.h$|^beers/app/command_line\.cpp$|^CHANGELOG\.md$' files.txt && website=true
           echo "code=$code website=$website"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "website=$website" >> "$GITHUB_OUTPUT"
@@ -108,6 +110,53 @@ jobs:
       - name: Build
         working-directory: website
         run: npm ci --no-audit --no-fund && npm run build
+
+  # The library as macOS builds it: beers/CMakeLists.txt makes libbeers a
+  # unity build in batches of 8 on Apple, and nothing else compiles that
+  # configuration (a stale exclusion can break it unnoticed).  The
+  # same batches on Linux catch the collisions of file-local names between
+  # the sources of one batch.  Compiles the library only; no tests.
+  build-unity-linux:
+    needs: changes
+    if: >-
+      ${{ !cancelled() &&
+          (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+          (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 300M
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ccache
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ccache
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-unity-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            ccache-unity-${{ runner.os }}-
+
+      - name: Configure
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_UNITY_BUILD=ON -DCMAKE_UNITY_BUILD_BATCH_SIZE=8
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      - name: Build the library
+        run: cmake --build build --target libbeers --parallel "$(nproc)"
+
+      - name: Save ccache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-unity-${{ runner.os }}-${{ github.sha }}
 
   build-test-linux:
     needs: changes
@@ -136,6 +185,11 @@ jobs:
       - name: Install ccache
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ccache
 
+      # beers_unit_option_text reads option text under a comma-decimal C
+      # locale, which the runner does not have installed.
+      - name: Comma-decimal locale
+        run: sudo locale-gen de_DE.UTF-8
+
       # Restores the most recent cache through the prefix and, after the
       # build, writes a fresh one (the key carries the sha) -- the standard
       # ccache pattern.  A PR reads the cache of its base branch, which is
@@ -148,12 +202,12 @@ jobs:
           restore-keys: |
             ccache-${{ runner.os }}-
 
-      # ALL_TESTS=ON builds upstream's own Catch suite (unit_tests: 332 test
-      # cases, ~1.26M assertions, ~14 s) alongside the fork's bilevel tests.
-      # The fork edits upstream files (HPresolve, HighsSearch, HighsDomain,
-      # ...) constantly, and without this flag upstream's unit tests for
-      # exactly those files never run anywhere.  Compile cost is ~46 extra
-      # test TUs, absorbed by ccache after the first build.
+      # ALL_TESTS=ON builds upstream's Catch suite (unit_tests) alongside the
+      # bilevel tests and the Beers Catch cases (beers-unit-tests).
+      # The fork edits files of HiGHS origin (presolve, the search, the
+      # domain, ...) constantly, and without this flag upstream's unit tests
+      # for exactly those files never run anywhere.  The extra test TUs are
+      # absorbed by ccache after the first build.
       # BEERS_PRISTINE_LP_REFERENCE=ON fetches pristine HiGHS 1.15.1 and
       # builds the reference LP driver of beers_untuned_lp_agreement_*, the
       # check that the in-tree LP side is 1.15.1 plus counters, fixes and
@@ -165,10 +219,26 @@ jobs:
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
           -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
 
+      # The vendored HiGHS block: the split manifest covers the tree, no
+      # vendored file includes a beers/ header outside the documented
+      # exceptions, and every patch record turns the v1.15.1 file into the
+      # vendored one.  The configure step fetched pristine v1.15.1 for the
+      # LP reference build; the check reads it from there.
+      - name: Vendored split
+        run: >
+          python3 beers/tools/standalone_split.py check --require-base
+          --upstream build/_deps/beers_pristine_highs-src
+
+      # The rename map (beers/tools/rename-map.tsv) is applied: no tracked
+      # file outside third_party/highs/ carries a name the map replaces.
+      - name: Names
+        run: python3 beers/tools/standalone_split.py names --check
+
       # A bare --parallel is make -j without a limit.  With most of the tree
       # missing from the cache that starts every compiler at once, and a
       # runner has lost its connection in this step that way.
       - name: Build
+        id: build
         run: cmake --build build --parallel "$(nproc)"
 
       # Saved here, not in a post step: a post step is skipped when a test
@@ -191,12 +261,20 @@ jobs:
         working-directory: build/check
         run: stdbuf -oL -eL ../bin/unit_tests --durations yes --order lex
 
+      # A pull request leaves out the slow tier (label beers_slow, listed in
+      # beers/check/CMakeLists.txt); pushes to develop and main run it, so
+      # every merge still runs every test.  The step runs after a failed
+      # Unit tests (or Vendored split, Names) step, so one red step does not
+      # hide the others, but not after a failed build: ctest does not build
+      # first (the tests only order themselves after unit-test-build), so
+      # it would test stale or missing programs.
       - name: Test
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 20
         run: >
           ctest --test-dir build --parallel --timeout 300 --output-on-failure
           -E '^unit_tests_all$'
+          ${{ github.event_name == 'pull_request' && '-LE beers_slow' || '' }}
 
       # Hit rate is the number that says whether the cache is earning its keep.
       # If it sits near zero, the key or CCACHE_DIR is wrong and the budget fix

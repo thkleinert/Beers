@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  LP-point rounding ("side-fix + polish") primal heuristic for
@@ -16,11 +21,11 @@
 ///         Infeasible polishes are simply discarded -- the heuristic can
 ///         never inject an unsound point.
 ///
-///         Integer columns arise on the SD-exact path (leader binarized,
-///         complementarity dropped -- there rounding IS the heuristic, pairs
-///         are empty) and in MIP-LP mode (integer upper level); the polish
-///         LP fixes them at rounded integral values.
-///         (bug history + LPCC framing: docs/heuristics.md)
+///         Integer columns arise where the exact strong-duality rows
+///         declare the linking leader columns binary (implied binarity) and
+///         in MIP-LP mode (integer upper level); the polish LP fixes them
+///         at rounded integral values.
+///         (LPCC framing: docs/heuristics.md, "Rounding: integer")
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_BILEVEL_ROUNDING_H
@@ -37,13 +42,14 @@
 #include <utility>
 #include <vector>
 
-#include <Highs.h>
+#include <beers/lp_data/Highs.h>
 
-#include <beers/data/env_flag.hpp>
+#include <beers/util/env_flag.hpp>
 #include <beers/data/mip_solver_exit_codes.hpp>
 #include <beers/data/pbc.hpp>
-#include <beers/data/highs_model_ops.h>
-#include "beers/core/det_effort.hpp"
+#include <beers/data/model_ops.h>
+#include <beers/core/kkt_pair.h>
+#include "beers/util/det_effort.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 namespace beers
@@ -62,20 +68,15 @@ namespace beers
         using Pair     = std::pair<Index, Index>;
 
         // `src` is the full KKT model (leader objective, all rows); the pair
-        // lists are the reformulation's compl_pairs_ / compl_row_pairs_ in
-        // the same (original-space) index space.  col_at_upper/col_bound
-        // run in lockstep with col_pairs_ (compl_at_upper_/compl_bound_val_)
-        // and say which of the primal member's own bounds the pair's
-        // residual is measured from: all (0, 0.0) under the historic slack
-        // encoding.  The polish model is built lazily on the first run,
-        // after src is final.
+        // lists are the reformulation's compl_col_pairs_ / compl_row_pairs_
+        // in the same (original-space) index space.  Each column pair's
+        // record says which of the primal member's own bounds the pair's
+        // residual is measured from (at_upper(), bound_val).  The polish
+        // model is built lazily on the first run, after src is final.
         BilevelRounding(const Highs& src,
-                         const std::vector<Pair>& col_pairs,
-                         const std::vector<Pair>& row_pairs,
-                         const std::vector<char>& col_at_upper,
-                         const std::vector<Real>& col_bound)
-          : src_(src), col_pairs_(col_pairs), row_pairs_(row_pairs),
-            col_at_upper_(col_at_upper), col_bound_(col_bound)
+                         const std::vector<ComplColPair>& col_pairs,
+                         const std::vector<Pair>& row_pairs)
+          : src_(src), col_pairs_(col_pairs), row_pairs_(row_pairs)
         {}
 
         // Round-and-polish from `point` (original-space KKT LP point).
@@ -94,7 +95,7 @@ namespace beers
         // fixed at ROUNDED values, so a fractional-integer candidate may
         // polish infeasible -- which just discards it, never unsounds it.
         //
-        // wall_left: the -t wall the caller has left (HeuristicManager::
+        // wall_left: the -t wall the caller has left (HeuristicBudget::
         // wall_left); it is the deadline of the whole FIRE, counted from
         // run()'s entry and shared by every polish solve of the fire.
         // +inf = no deadline.
@@ -188,16 +189,14 @@ namespace beers
         struct IntCol    { Index idx; Real lo, hi; };
 
         const Highs& src_;
-        const std::vector<Pair>& col_pairs_;
+        const std::vector<ComplColPair>& col_pairs_;
         const std::vector<Pair>& row_pairs_;
-        // lockstep with col_pairs_: pair side + reference bound (see ctor)
-        const std::vector<char>& col_at_upper_;
-        const std::vector<Real>& col_bound_;
         std::unique_ptr<BeersObjectLp> polish_;
         // Seconds polish_ has solved for.  Each polish solve's time_cap was
-        // written as an absolute HiGHS time_limit on this persistent
-        // instance, read against its accumulated run clock; the per-solve
-        // limit that keeps that reading is time_cap minus these seconds.
+        // written as an absolute time_limit of the solver object on this
+        // persistent instance, read against its accumulated run clock; the
+        // per-solve limit that keeps that reading is time_cap minus these
+        // seconds.
         double polish_secs_ = 0.0;
         // build_polish() could not build the LP (a failed load): no later
         // fire retries it (run() returns false).
@@ -215,11 +214,10 @@ namespace beers
         // row-activity scratch for decode(); member so the buffer's
         // allocation is reused across per-node fires
         std::vector<Real> act_;
-        // BEERS_ROUND_DEBUG, latched ONCE per process.  Previously run()
-        // re-read getenv on every fire while build_polish() -- which can
-        // also be reached first through decode_key() -- consumed a stale
-        // default-false debug_, so the env var only half-controlled the
-        // polish model's output flag.
+        // BEERS_ROUND_DEBUG, latched ONCE per process, so run() and
+        // build_polish() -- which can also be reached first through
+        // decode_key() -- read the same value for the polish model's output
+        // flag.
         static bool debug_env();
         const bool debug_ = debug_env();
       };

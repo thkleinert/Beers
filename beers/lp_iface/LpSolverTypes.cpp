@@ -1,14 +1,19 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    Solver-neutral LP interface of the bilevel solver                  */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file beers/lp_iface/LpSolverTypes.cpp
  * @brief Value-type helpers of the solver-neutral LP interface.
  */
 #include "beers/lp_iface/LpSolverTypes.h"
+
+#include <cmath>
+#include <cstddef>
+
+#if defined(__SSE2__)
+#include <emmintrin.h>
+#endif
 
 bool lpBoundsValid(double lower, double upper) {
   return lower < kLpInfiniteBound && upper > -kLpInfiniteBound;
@@ -22,64 +27,31 @@ bool lpBoundsValid(LpIndex num, const double* lower, const double* upper) {
   return true;
 }
 
-LpReturn lpWorseReturn(LpReturn a, LpReturn b) {
-  return static_cast<int>(a) >= static_cast<int>(b) ? a : b;
-}
-
-bool LpModel::consistent() const {
-  if (num_col < 0 || num_row < 0) return false;
-  const size_t nc = static_cast<size_t>(num_col);
-  const size_t nr = static_cast<size_t>(num_row);
-  if (col_cost.size() != nc || col_lower.size() != nc ||
-      col_upper.size() != nc || row_lower.size() != nr ||
-      row_upper.size() != nr || a_start.size() != nc + 1)
-    return false;
-  if (a_start[0] != 0) return false;
-  for (size_t j = 0; j < nc; j++)
-    if (a_start[j + 1] < a_start[j]) return false;
-  const size_t nnz = static_cast<size_t>(a_start[nc]);
-  if (a_index.size() != nnz || a_value.size() != nnz) return false;
-  for (size_t k = 0; k < nnz; k++)
-    if (a_index[k] < 0 || a_index[k] >= num_row) return false;
-  return true;
-}
-
-void LpModel::clear() {
-  num_col = 0;
-  num_row = 0;
-  sense = LpSense::kMinimize;
-  offset = 0.0;
-  col_cost.clear();
-  col_lower.clear();
-  col_upper.clear();
-  row_lower.clear();
-  row_upper.clear();
-  a_start.clear();
-  a_index.clear();
-  a_value.clear();
-}
-
-void LpBasis::clear() {
-  valid = false;
-  exact = false;
-  col_status.clear();
-  row_status.clear();
-  payload_source = BeersLpSource::kNone;
-  payload_values.clear();
-  payload_tags[0] = -1;
-  payload_tags[1] = -1;
-}
-
-void LpSparseVector::setup(LpIndex dimension) {
-  dim = dimension;
-  count = 0;
-  array.assign(dimension, 0.0);
-  index.assign(dimension, 0);
-}
-
-void LpSparseVector::clear() {
-  for (LpIndex k = 0; k < count; k++) array[index[k]] = 0.0;
-  count = 0;
+bool lpValuesFinite(const std::vector<double>& values) {
+  // An entry is finite iff |v| <= max: the compare is false for NaN and for
+  // an infinity.  Branch-free, four entries per step where SSE2 is there.
+  const double* const v = values.data();
+  const size_t n = values.size();
+  size_t i = 0;
+#if defined(__SSE2__)
+  const __m128d abs_mask =
+      _mm_castsi128_pd(_mm_set1_epi64x(0x7fffffffffffffffLL));
+  const __m128d max = _mm_set1_pd(std::numeric_limits<double>::max());
+  __m128d ok0 = _mm_cmpeq_pd(max, max);
+  __m128d ok1 = ok0;
+  for (; i + 4 <= n; i += 4) {
+    ok0 = _mm_and_pd(
+        ok0, _mm_cmple_pd(_mm_and_pd(_mm_loadu_pd(v + i), abs_mask), max));
+    ok1 = _mm_and_pd(
+        ok1, _mm_cmple_pd(_mm_and_pd(_mm_loadu_pd(v + i + 2), abs_mask), max));
+  }
+  bool finite = _mm_movemask_pd(_mm_and_pd(ok0, ok1)) == 3;
+#else
+  bool finite = true;
+#endif
+  for (; i < n; ++i)
+    finite &= std::fabs(v[i]) <= std::numeric_limits<double>::max();
+  return finite;
 }
 
 const char* lpStatusToString(LpStatus status) {

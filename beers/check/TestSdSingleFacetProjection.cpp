@@ -1,8 +1,8 @@
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /// @file TestSdSingleFacetProjection.cpp
 /// @brief The closed-form row of a strong-duality block with one facet per
 ///        link (sdSingleFacetProjection) is the extended formulation's
@@ -20,23 +20,20 @@
 ///    min c'w over the box and the extended formulation (z free, zero
 ///    cost): the row is the exact projection, neither weaker nor stronger.
 ///
-/// @author  Thomas Kleinert
 
 #include <cmath>
 #include <cstdio>
 #include <vector>
 
-#include "Highs.h"
-#include "beers/mip/HighsSdRootAggregate.h"
+#include "beers/lp_data/Highs.h"
+#include "beers/bnb/SdRootAggregate.h"
+#include "TestUtil.hpp"
+
+using namespace beers::bnb;
 
 namespace {
 
-int g_failures = 0;
-
-void check(bool ok, const char* what) {
-  std::printf("%s: %s\n", ok ? "ok" : "FAIL", what);
-  if (!ok) ++g_failures;
-}
+using beers_test::verdict_line::check;
 
 const std::vector<double> kLower = {0.0, -1.0, 0.0, 0.0};
 const std::vector<double> kUpper = {4.0, 2.0, 3.0, 5.0};
@@ -124,6 +121,6 @@ int main() {
                   v_row, v_ef);
     check(ok_row && ok_ef && std::fabs(v_row - v_ef) <= 1e-7, what);
   }
-  std::printf("%s\n", g_failures ? "FAILED" : "PASS");
-  return g_failures ? 1 : 0;
+  std::printf("%s\n", beers_test::failures ? "FAILED" : "PASS");
+  return beers_test::failures ? 1 : 0;
 }

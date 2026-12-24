@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Strategy-value root cuts for the gated-network structure (KNP
@@ -5,12 +10,9 @@
 ///         separated by exact tree DP -- no LPs.
 ///
 ///         The structural fingerprint (Consensus/detect/reachability_bounds/
-///         find_leader_budget_row) this used to define locally now lives in
-///         gated_network_structure.hpp -- it's a general-purpose detector
-///         consumed by unrelated features (bilevel_sd_exact_row), not just these
-///         cuts.
-///
-/// @author  Thomas Kleinert
+///         find_leader_budget_row) is in gated_network_structure.h -- a
+///         general-purpose detector consumed by unrelated features
+///         (bilevel_sd_exact_row), not just these cuts.
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_STRATEGY_CUTS_H
@@ -27,9 +29,9 @@
 #include <beers/data/mip_solver_exit_codes.hpp>
 #include <beers/data/sparse_vector.hpp>
 #include <beers/data/instance_data.h>
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 #include <beers/core/gated_network_structure.h>
-#include <beers/core/feature_controls.h>
+#include <beers/util/feature_controls.h>
 
 namespace beers
 {
@@ -64,10 +66,34 @@ namespace beers
       // applies to the instance at all.
       // -----------------------------------------------------------------
       double
-      family_cut_violation(Highs& model,
+      family_cut_violation(const Highs& model,
                            const InstanceData& data,
                            const std::vector<double>& sol,
                            bool& structured);
+
+      // -----------------------------------------------------------------
+      // Diagnostic (BEERS_STRATCUT_DIAG): family_cut_violation at the LP
+      // points the MIP side publishes to the heuristics hook -- the KKT
+      // root LP ("root"), then up to 20 node LPs ("node"), one
+      // [stratcut-diag] line each.  violation > 0 at a point means a
+      // family cut is violated there, i.e. re-separating the family at
+      // that point (dynamically / at nodes) would tighten the bound; ~0
+      // everywhere means the family is at its closure and a richer family
+      // is needed.  On an instance without the family: one "family not
+      // present" line, then nothing.  One per solve, held by the
+      // heuristics' state (HeuristicManager), which outlives the hook
+      // calls; it owns its count of node lines.
+      // -----------------------------------------------------------------
+      class FamilyCutDiagnostic
+      {
+      public:
+        void report(const char* where, const Highs& model,
+                    const InstanceData& data,
+                    const HighsCallbackOutput* data_out);
+
+      private:
+        int nodes_ = 0;   // node lines printed; 21: silenced
+      };
 
       // -----------------------------------------------------------------
       // Graph-general separation for CYCLIC components.  The tree DP only
@@ -84,7 +110,8 @@ namespace beers
       // Each region gives an INDEPENDENTLY valid minorant (shielding R is one
       // feasible follower strategy costing cut(R) <= budget gates), so the
       // Kelley loop adds every violated one (order-independent closure).
-      // (why this replaced the per-round HiGHS MIP: docs/sd_capacity_bound.md)
+      // (why enumeration and not a per-round MIP: docs/sd_capacity_bound.md,
+      // "Cyclic-component enumeration")
       // -----------------------------------------------------------------
       std::vector<std::vector<int>>
       build_cyclic_candidates(const Consensus& S);
@@ -102,7 +129,7 @@ namespace beers
       int
       add_root_cuts(Highs& target, Highs& hpr,
                     const InstanceData& data,
-                    const FeatureControlFields& controls,
+                    const util::FeatureControlFields& controls,
                     double time_cap, int threads, double wall_cap = kHighsInf);
 
     } // namespace strategy_cuts

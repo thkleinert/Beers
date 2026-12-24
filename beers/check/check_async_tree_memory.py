@@ -1,42 +1,49 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
 CTest helper: the asynchronous tree's worker queues count in the tree
-memory accounting (issue #188).
+memory accounting.
 
 At -j 2 the open nodes of a pair model live in the workers' live and
 public queues, not in the main queue.  The solving report's "Open nodes"
-line and the tree memory limit (mip_max_tree_memory) must see them:
+line and the tree memory limit (bilevel_max_tree_memory) must see them:
 
   * at a node limit the report shows the frontier the queues hold, not 0;
-  * a low mip_max_tree_memory stops the run with "Memory limit reached",
+  * a low bilevel_max_tree_memory stops the run with "Memory limit reached",
     and the estimate in the warning holds more than the LP solver state
     (before, the queues added nothing, so the two were equal), with the
     frontier in the report.  The -j 1 run stops the same way (control).
 
 usage: check_async_tree_memory.py <beers> <instance-root>
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+from beers_check_lib import environ_without
+
 solver, root = sys.argv[1], Path(sys.argv[2])
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
-# The model runs the internal mip-lp relaxation (solver_options.md).
-ENV["BEERS_ALLOW_MIP_LP"] = "1"
+ENV = environ_without("BEERS_")
 INSTANCE = root / "benchmark-interdiction/OR10x500-0.50_6.dat-0"
 OPEN = re.compile(r"^  Open nodes +([0-9]+) \(([0-9]+) stored changes.*; "
                   r"([0-9.]+) MB, peak ([0-9.]+) MB\)$", re.M)
 WARN = re.compile(r"Open-node storage estimate ([0-9.e+]+) MB \(of it LP "
-                  r"solver state ([0-9.e+]+) MB\) reached mip_max_tree_memory")
+                  r"solver state ([0-9.e+]+) MB\) reached bilevel_max_tree_memory")
 
 
 def run(threads, *options):
     args = [solver, "-i", str(INSTANCE), "-r", "mip-lp", "-j", str(threads),
-            "-t", "120", "-V"]
+            "-t", "120", "-V",
+            # the pair tree is under test, not the exact strong-duality
+            # formulation
+            "-o", "bilevel_sd_exact_row=off"]
     for o in options:
-        args += ["--highs-option", o]
+        args += ["-o", o]
     p = subprocess.run(args, env=ENV, text=True, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, timeout=300)
     out = p.stdout
@@ -64,7 +71,7 @@ print("node limit, -j 2: open nodes", nodes, "stored changes", changes,
       "MB", mb)
 
 # Memory limit, with the -j 1 control first.
-LIMIT = "mip_max_tree_memory=60"
+LIMIT = "bilevel_max_tree_memory=60"
 for threads in (1, 2):
     code, status, out, (nodes, changes, mb) = run(threads, LIMIT)
     if threads > 1:

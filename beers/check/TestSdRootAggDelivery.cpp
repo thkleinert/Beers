@@ -1,24 +1,29 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Delivery contract for the root SD aggregation's PERMANENT rows:
-///         whatever HighsSdRootAggregate CLAIMS to have appended must
+///         whatever SdRootAggregate CLAIMS to have appended must
 ///         actually be in the model that gets solved.
 ///
-///         THE BUG THIS PINS.  addSdRootAggregateModelRows has a
+///         WHAT THIS PINS.  addSdRootAggregateModelRows has a
 ///         DEGENERATE-LINEAR branch for a template with no links: lin_sd is
 ///         then the plain linear row base(v) >= -base_const, appended on its
-///         own.  That branch used to
+///         own.  That branch must not
 ///           * set sd_root_agg_rows_done BEFORE the append,
 ///           * ignore addRow's return value,
-///           * call postSolveStack.appendCutsToModel(1) unconditionally, and
+///           * call postSolveStack.appendCutsToModel(1) unconditionally, or
 ///           * log "appended 1 PERMANENT row"
-///         regardless of whether addRow had accepted the row.  It was fed an
-///         UNMAPPED template -- remapSdTemplate was gated on the template
-///         having links, so a template with a base form and zero links kept
-///         ORIGINAL KKT column indices and those were handed to the
-///         PRESOLVED model.  On synth_nolink the stale indices run past the
-///         presolved column count, addRow rejects the row, and the solver
-///         proceeds convinced it delivered a row it never added.
+///         regardless of whether addRow accepted the row.  It must also get
+///         the REMAPPED template: a template with a base form and zero links
+///         left unmapped keeps ORIGINAL KKT column indices, which would be
+///         handed to the PRESOLVED model.  On synth_nolink such stale
+///         indices run past the presolved column count, addRow rejects the
+///         row, and a solver that ignored the rejection would proceed
+///         convinced it delivered a row it never added.
 ///
 ///         The same stale indices are the more dangerous half: had presolve
 ///         removed fewer columns, they would still be IN RANGE, addRow
@@ -55,8 +60,6 @@
 ///         separate the two builds on this instance: the missing row is
 ///         redundant here, both return -1.  The row-count invariant is the
 ///         load-bearing assertion.)
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cctype>
@@ -65,39 +68,14 @@
 #include <cstdlib>
 #include <string>
 
+#include "TestUtil.hpp"
+
 namespace
 {
-  int failures = 0;
-
-  void check(bool ok, const std::string& what)
-  {
-    if (!ok)
-      {
-        std::fprintf(stderr, "FAIL: %s\n", what.c_str());
-        ++failures;
-      }
-    else
-      {
-        std::printf("ok:   %s\n", what.c_str());
-      }
-  }
-
-  bool near(double a, double b, double tol = 1e-6)
-  {
-    return std::fabs(a - b) <= tol;
-  }
-
-  std::string
-  run_capture(const std::string& cmd)
-  {
-    std::string out;
-    FILE* p = popen(cmd.c_str(), "r");
-    if (!p) return out;
-    char buf[4096];
-    while (fgets(buf, sizeof(buf), p)) out += buf;
-    pclose(p);
-    return out;
-  }
+  using beers_test::check;
+  using beers_test::failures;
+  using beers_test::near;
+  using beers_test::run_capture;
 
   // Row count of the model actually handed to the B&B, from the
   //     Solving MIP model with:
@@ -164,9 +142,8 @@ main(int argc, char** argv)
   const std::string binary = argv[2];
   const double reference = argc > 3 ? std::strtod(argv[3], nullptr) : -1.0;
 
-  // No -R: the root-aggregated SD block is unconditional on this tree (the
-  // flag decayed to a no-op and was then dropped from the option string
-  // entirely, so passing it is now an ERROR, not a compatibility nicety).
+  // No flag selects the root-aggregated SD block: it is on by default
+  // (bilevel_sd_root_block).
   //
   // -V is REQUIRED, not decoration: the "[sd-root-agg] appended N PERMANENT
   // row(s)" line this test counts is a diagnostic, and the default log carries

@@ -1,8 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The incumbent check and the incumbent trigger of a pair model
-///         with integer columns at a pause of the asynchronous tree (issues
-///         #192, #271, #299).
+///         with integer columns at a pause of the asynchronous tree.
 ///
 ///         beers-test-async-tree-incumbent-pause <check|trigger> <instance>
 ///                                               <seed> <node limit>
@@ -31,6 +35,20 @@
 ///         pre-phase first then depends on which worker finds which
 ///         incumbent when.
 ///
+///         The root probe's parallel pass (bilevel_parallel_root_probe)
+///         is off.  It runs at every root after a restart, on threads of
+///         its own (std::thread, RootProbe::runParallelPass), not on the
+///         held scheduler threads, and its side workers exchange decisions
+///         through a shared bus as they find them: which sides the pass
+///         decides depends on their timing, and with it the next tree.
+///         Without it the run is the same in every repeat:
+///         the same restarts, nodes and incumbents.  Two wall-clock
+///         thresholds remain and are far from binding here: the tree
+///         pauses unconditionally 5 s after its last pause, and a root LP
+///         slower than 1 s starts the root LP race on threads of its own
+///         (the root LP here takes about 0.04 s; a 6-fold slowdown under
+///         load left the run unchanged).
+///
 ///         Both modes require the asynchronous tree with four workers and
 ///         no node taken by workers 1-3.  `check` requires a rebuild that
 ///         came back unchanged and after it a check at a pause that keeps
@@ -43,7 +61,8 @@
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
+#include "SolveTestSupport.hpp"
 #include "TestUtil.hpp"
 #include "parallel/HighsParallel.h"
 
@@ -68,28 +87,6 @@ constexpr int kThreads = 4;
 constexpr int kHeld = kThreads - 1;
 // Far above the solve's seconds: the node limit ends the run.
 constexpr double kTimeLimit = 600.0;
-
-// min x + y  s.t.  x + y >= 1: attaches the scheduler with kThreads threads.
-void attachScheduler() {
-  HighsLp lp;
-  lp.num_col_ = 2;
-  lp.num_row_ = 1;
-  lp.col_cost_ = {1.0, 1.0};
-  lp.col_lower_ = {0.0, 0.0};
-  lp.col_upper_ = {10.0, 10.0};
-  lp.row_lower_ = {1.0};
-  lp.row_upper_ = {kHighsInf};
-  lp.a_matrix_.format_ = MatrixFormat::kColwise;
-  lp.a_matrix_.start_ = {0, 1, 2};
-  lp.a_matrix_.index_ = {0, 0};
-  lp.a_matrix_.value_ = {1.0, 1.0};
-  Highs h;
-  h.resetGlobalScheduler(true);
-  h.setOptionValue("output_flag", false);
-  h.setOptionValue("threads", kThreads);
-  h.passModel(lp);
-  h.run();
-}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -106,7 +103,7 @@ int main(int argc, char** argv) {
   const std::string node_limit = argv[4];
   const double optimum = std::strtod(argv[5], nullptr);
 
-  attachScheduler();
+  beers_test::attach_scheduler(kThreads);
   check(highs::parallel::attached_num_threads() == kThreads,
         "scheduler attached with " + std::to_string(kThreads) + " threads");
 
@@ -146,43 +143,40 @@ int main(int argc, char** argv) {
   }
 
   // The solve, its stdout (the -V lines) captured in a file.
-  char path[] = "/tmp/beers-async-incumbent-pause-XXXXXX";
-  const int fd = mkstemp(path);
-  check(fd >= 0, "a temporary file for the solve's output");
-  if (fd < 0) {
+  beers_test::VerboseCapture capture("/tmp/beers-async-incumbent-pause-XXXXXX");
+  check(capture.fd() >= 0, "a temporary file for the solve's output");
+  if (capture.fd() < 0) {
     release.store(true);
     tg.taskWait();
     return 1;
   }
-  std::fflush(stdout);
-  const int saved = dup(1);
-  dup2(fd, 1);
-  setenv("BEERS_VERBOSE", "1", 1);
+  capture.begin(false);
   beers::core::KktReformulation problem(
       beers::util::FileHandling::get_mps_filename(instance),
       beers::util::FileHandling::get_aux_filename(instance),
       beers::core::RelaxationMode::MIP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(kTimeLimit);
-  options.threads(kThreads);
-  options.random_seed(seed);
-  options.add_highs_option("mip_max_nodes", node_limit);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", double(kTimeLimit));
+  beers_test::set_option(options, "threads", HighsInt(kThreads));
+  beers_test::set_option(options, "random_seed", HighsInt(seed));
+  beers_test::set_option(options, "mip_max_nodes", node_limit);
+  // The pair tree is under test: without these options the instance gets
+  // the exact strong-duality formulation (declared-binary leader, bounded
+  // duals) and the mip-lp heuristics, whose early incumbents change the
+  // tree the seed was chosen for.
+  beers_test::add_pair_tree_options(options);
+  // The parallel root probe pass runs on threads the holders do not hold
+  // (see the file comment); the serial pass decides the same way in every
+  // run.
+  beers_test::set_option(options, "bilevel_parallel_root_probe", "off");
   solver.solve(options);
-  unsetenv("BEERS_VERBOSE");
-  std::fflush(stdout);
-  dup2(saved, 1);
-  close(saved);
-  close(fd);
+  capture.end();
 
   release.store(true, std::memory_order_release);
   tg.taskWait();
 
-  std::ifstream in(path);
-  std::stringstream buf;
-  buf << in.rdbuf();
-  std::remove(path);
-  const std::string out = buf.str();
+  const std::string out = capture.text();
 
   // Every asynchronous tree of the run (one per restart) ran four workers,
   // and workers 1-3 never took a node.

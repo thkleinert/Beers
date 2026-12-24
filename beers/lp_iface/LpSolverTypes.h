@@ -1,17 +1,15 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    Solver-neutral LP interface of the bilevel solver                  */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file beers/lp_iface/LpSolverTypes.h
  * @brief Neutral value types of the LPs on their solver objects
  * (BeersObjectLp), the engine's routes and the request dump.
  *
  * Design and conventions: beers/docs/simplex_interface.md.
  *
- * This header depends on the standard library only.
+ * This header depends on the standard library and beers/lp/LpTypes.h only.
  *
  * Index space.  A "variable index" is j in [0, num_col) for column j and
  * num_col + i for the logical of row i.  Basic headers, scattered edge
@@ -30,28 +28,14 @@
 #include <string>
 #include <vector>
 
-// Row/column index and count: the solver object's HighsInt (32-bit).
-typedef int LpIndex;
+#include "beers/lp/LpTypes.h"
 
-// Iteration counts and limits.
-typedef int64_t LpCount;
-
-// Infinite bound / no limit.  kLpInf is the canonical value and the one
-// the LPs report.  On input, every bound with |v| >= kLpInfiniteBound is
-// treated as infinite (the common solver convention; design note).
-const double kLpInf = std::numeric_limits<double>::infinity();
-const double kLpInfiniteBound = 1e20;
 // Matrix coefficients with |a| >= kLpLargeMatrixValue (or not finite) are
 // refused by every add, before the solver object sees them.
 const double kLpLargeMatrixValue = 1e15;
-// No iteration limit.
-const LpCount kLpCountInf = std::numeric_limits<LpCount>::max();
 
 // Outcome of a call.  Ordered by severity: kOk < kWarning < kError.
 enum class LpReturn { kOk = 0, kWarning, kError };
-
-// The worse of two call outcomes.
-LpReturn lpWorseReturn(LpReturn a, LpReturn b);
 
 // A bound pair is invalid when lower is +infinity or upper is -infinity
 // (|v| >= kLpInfiniteBound counts as infinite): no point satisfies it, and
@@ -60,16 +44,10 @@ LpReturn lpWorseReturn(LpReturn a, LpReturn b);
 bool lpBoundsValid(double lower, double upper);
 // Every pair of the two arrays (num entries) is valid.
 bool lpBoundsValid(LpIndex num, const double* lower, const double* upper);
-
-// Objective sense.
-enum class LpSense { kMinimize = 0, kMaximize };
-
-// Which implementation an LP's basis or start tag comes from, for identity
-// and basis payloads.  The enumerators name the implementations; nothing else
-// in the neutral layer does.  kNone names none (an LpBasis without
-// payload); kDefault is the solver object's own basis; kBeersLp labels the
-// bases and start tags of the engine's routes (BeersLpRoutes).
-enum class BeersLpSource { kNone = 0, kDefault, kBeersLp };
+// Every entry of an answer vector is finite (no NaN, no infinity).  An
+// answer with a non-finite value in a vector its consumers read is
+// refused where it is taken in (beers/docs/beers_lp.md, section 4.6).
+bool lpValuesFinite(const std::vector<double>& values);
 
 // Outcome of one solve.  The mapping from the solver object's model status
 // is BeersObjectLp::mapResult (beers/docs/simplex_interface.md).
@@ -114,7 +92,6 @@ enum class LpMethod {
   kDualSimplex,
   kPrimalSimplex,
   kBarrier,
-  kFirstOrder,
 };
 
 // Tri-state switch.  kDefault leaves the LP's configured value alone.
@@ -127,81 +104,12 @@ enum class LpStart { kWarm = 0, kCold };
 // Thread policy, applied at solve time (an instance may be built on one
 // thread and solved on another).
 //  kInherit  the instance's own setting: nothing is touched (the solve
-//            runs on the calling thread's fork scheduler)
+//            runs on the calling thread's fork-join scheduler)
 //  kSerial   one thread, on the calling thread
 //  kFixed    LpSettings::num_threads threads
 enum class LpThreads { kInherit = 0, kSerial, kFixed };
 
 enum class LpSolutionStatus { kNone = 0, kInfeasible, kFeasible };
-
-// Nonbasic/basic status of one variable.
-//
-// Row statuses describe the row ACTIVITY a_i x:
-//   kLower  activity at row_lower      kUpper  activity at row_upper
-//   kBasic  logical basic              kZero   free row/col, nonbasic at 0
-//   kNonbasic  nonbasic, bound left to the solver (input only)
-// On an equality row or a fixed column (lower == upper) a nonbasic kLower
-// and kUpper are equivalent: a solve may report either, and setBasis
-// accepts either.
-enum class LpBasisStatus : uint8_t {
-  kLower = 0,
-  kBasic,
-  kUpper,
-  kZero,
-  kNonbasic,
-};
-
-// An LP: min/max c^T x + offset  s.t.  row_lower <= A x <= row_upper,
-// col_lower <= x <= col_upper.  A is column-wise (CSC): column j holds
-// a_index / a_value [a_start[j], a_start[j + 1]); a_start has num_col + 1
-// entries.  Infinite bounds are +-kLpInf.  Continuous variables only.
-struct LpModel {
-  LpIndex num_col = 0;
-  LpIndex num_row = 0;
-  LpSense sense = LpSense::kMinimize;
-  double offset = 0.0;
-  std::vector<double> col_cost;
-  std::vector<double> col_lower;
-  std::vector<double> col_upper;
-  std::vector<double> row_lower;
-  std::vector<double> row_upper;
-  std::vector<LpIndex> a_start;
-  std::vector<LpIndex> a_index;
-  std::vector<double> a_value;
-
-  // Sizes agree with num_col / num_row, a_start is monotone from 0 and
-  // indices are in range.  Does not check values.
-  bool consistent() const;
-  void clear();
-};
-
-// A basis in neutral form, plus an optional payload of the simplex solver.
-//
-// A simplex solver may carry state with the basis (a tag of its retained
-// state, say), and dropping it on a backtrack would change the trajectory.
-// The payload is opaque: its layout and meaning are defined by the
-// implementation payload_source names, which alone reads it; every other
-// one ignores it.  Callers copy it, never interpret it.
-struct LpBasis {
-  // The statuses describe a basis at all.
-  bool valid = false;
-  // Exactly num_row basic variables and consistent statuses, as returned by
-  // getBasis().  false = may be incomplete or singular; the simplex
-  // solver repairs it.
-  bool exact = false;
-  std::vector<LpBasisStatus> col_status;
-  std::vector<LpBasisStatus> row_status;
-
-  // Opaque payload.  kNone = none.
-  BeersLpSource payload_source = BeersLpSource::kNone;
-  std::vector<double> payload_values;
-  // Fixed size on purpose: bases are copied per search node, and a vector
-  // here would add a heap allocation to every copy.  An implementation that
-  // needs more integers stores them in payload_values.
-  int64_t payload_tags[2] = {-1, -1};
-
-  void clear();
-};
 
 // The state a basis was handed out from, as its simplex solver tagged it:
 // the payload kind and tags of that basis and nothing else (no statuses),
@@ -219,21 +127,6 @@ struct LpStartTag {
   explicit LpStartTag(const LpBasis& basis)
       : source(basis.payload_source),
         tags{basis.payload_tags[0], basis.payload_tags[1]} {}
-};
-
-// Sparse vector with a dense value array.  index[0..count) lists the
-// nonzeros in the order the solve produced them (preserved, so downstream
-// aggregation sums in the same order).  array has size dim and is zero
-// outside the listed positions.
-struct LpSparseVector {
-  LpIndex dim = 0;
-  LpIndex count = 0;
-  std::vector<LpIndex> index;
-  std::vector<double> array;
-
-  void setup(LpIndex dimension);
-  // Zero the listed positions, count = 0 (O(count)).
-  void clear();
 };
 
 // Optional capabilities of an LP, as the request dump records them
@@ -254,7 +147,7 @@ enum LpCapability : uint32_t {
   kLpCapabilityPrimalSimplex = 1u << 5,
   kLpCapabilityBarrier = 1u << 6,
   kLpCapabilityCrossover = 1u << 7,
-  kLpCapabilityFirstOrder = 1u << 8,
+  // 1u << 8 is unused.
   // setPrimalStart(): column values the next solve starts from.
   kLpCapabilityPrimalStart = 1u << 9,
   // 1u << 10 is unused.
@@ -375,7 +268,7 @@ struct LpSolveRequest {
   LpStart start = LpStart::kWarm;
   LpMethod method = LpMethod::kDefault;     // overrides LpSettings::method
   LpToggle presolve = LpToggle::kDefault;   // overrides LpSettings::presolve
-  LpToggle crossover = LpToggle::kDefault;  // barrier/first-order only
+  LpToggle crossover = LpToggle::kDefault;  // barrier only
   // Barrier with crossover only.  kOff: the LP returns the crossover
   // basis of the model as it stands (after its LP presolve's postsolve)
   // and leaves the solve's finish to the caller's own simplex: status
@@ -403,8 +296,8 @@ struct LpSolveRequest {
   // Objective cutoff in the model's sense, ADVISORY: for minimisation the
   // LP MAY stop with kObjectiveCutoff once its dual bound exceeds it;
   // it may also ignore it (for example while solving a presolved model) and
-  // finish with another status.  kLpInf = none.  Stage 1 refuses a finite
-  // cutoff on a maximisation model.
+  // finish with another status.  kLpInf = none.  BeersObjectLp::solve
+  // refuses a finite cutoff on a maximisation model (kError).
   double objective_cutoff = kLpInf;
 
   // Polled by the LP during the solve; true -> stop with kInterrupted.
@@ -450,8 +343,7 @@ struct LpSolveResult {
   LpCount ipm_iterations = -1;
   LpCount crossover_iterations = -1;
   // Work of this solve in LP work units, and wall seconds.  Both include
-  // every route the LP tried (a declined specialised attempt and its
-  // fallback alike).
+  // every route the LP tried (a declined specialised attempt included).
   double work = 0.0;
   double seconds = 0.0;
   // The largest work (LP work units) one iteration of this solve was
@@ -492,8 +384,8 @@ struct LpSolveDefaults {
 //           model.
 //  changed  the reduction removed something (false: `model` is the LP as
 //           loaded, in minimisation form).
-//  work     deterministic work of the reduction, in the LP's native
-//           effort (0: not counted).
+//  work     deterministic work of the reduction, in the LP's own effort
+//           units (0: not counted).
 struct LpReduction {
   LpStatus decided = LpStatus::kNotSolved;
   bool changed = false;

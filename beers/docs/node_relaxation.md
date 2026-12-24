@@ -5,21 +5,22 @@ the tree search guarantees when your relaxation offers less than the default.
 
 The interface lives in [`beers/node/node_relaxation.h`](../node/node_relaxation.h); its
 comments are the reference, and this page is the walkthrough. The default implementation is
-[`beers/node/default_node_relaxation.{h,cpp}`](../node/default_node_relaxation.h), the
+[`beers/node/default_node_relaxation.h`](../node/default_node_relaxation.h) (its body,
+which runs the MIP layer's lambda clean-up, is `beers/bnb/default_node_relaxation.cpp`), the
 registry [`beers/node/node_relaxation_registry.{h,cpp}`](../node/node_relaxation_registry.h).
 
 ---
 
 ## 1. What a node relaxation is
 
-Every tree search (`HighsSearch`) owns one `beers::NodeRelaxation`. It is the object the
+Every tree search (`NodeSearch`) owns one `beers::NodeRelaxation`. It is the object the
 search asks for the relaxation of the node it is at: solve it, give me the bound and the
 point, give me the lambda to rank the pair branching candidates with, take these cut rows.
 The search solves no node LP of its own; the one exception is the fresh LP it builds for a
 node whose relaxation could not decide it (the recovery and the all-fixed path, section 3),
 and that LP is wrapped in a temporary `DefaultNodeRelaxation` too.
 
-`DefaultNodeRelaxation` is the joint LP: one `HighsLpRelaxation` over (x, y, lambda,
+`DefaultNodeRelaxation` is the joint LP: one `LpRelaxation` over (x, y, lambda,
 slacks) plus the cut rows, the worker's LP (`mipdata->lps[k]`), which it wraps without
 owning, and the lambda clean-up worker (`bilevel_dual_cleanup`), which it owns. It is the
 reference: a relaxation that forwards every call to it gives the default's tree exactly
@@ -53,7 +54,7 @@ outcome (`NodeSolveOutcome`) says:
 | `objective`, `point` | the point and its objective; the objective feeds the pseudocosts and the node estimate |
 | `point_attains_bound` | no point of your relaxation is better than `point` |
 | `duals` | what the point's lambda entries mean: `kAbsent`, `kPartial` (your own lambda system), `kJointFeasible` (the whole point satisfies every model row and every cut row you hold) |
-| `fractional` | the integral columns fractional at the point, as `HighsLpRelaxation::getFractionalIntegers` reports them |
+| `fractional` | the integral columns fractional at the point, as `LpRelaxation::getFractionalIntegers` reports them |
 | `iterations`, `work` | simplex iterations and LP work units of this solve |
 
 Whenever the status is "solved", `point` and `fractional` are non-null. The outcome and
@@ -103,7 +104,7 @@ implementation the search stays correct through these rules:
 - **Lambda completion before a leaf claim.** A leaf point (primal feasible, integral, every
   pair satisfied) whose lambda is not `kJointFeasible` is not claimed as it is: the search
   re-derives its lambda at the point's fixed primal part
-  (`HighsLambdaCleanup::repairAtFixedPrimal`, model bounds, minimal violation) and offers
+  (`LambdaCleanup::repairAtFixedPrimal`, model bounds, minimal violation) and offers
   the completed point as incumbent. Without a completion the node stays open.
 - **No closure without attainment.** After an accepted leaf, the node is closed only if
   `bound_valid` and `point_attains_bound`. Otherwise the subtree may still hold a better
@@ -136,7 +137,7 @@ implementation the search stays correct through these rules:
   (the local bounds include cutoff-conditional tightenings).
 - **Dual reductions.** `reduceDomainWithDuals` may add only bound changes valid for every
   point of the node better than the upper limit. It may also mark the domain infeasible
-  (`HighsDomain::markInfeasible`) when it proves that no such point exists: the search then
+  (`VariableDomain::markInfeasible`) when it proves that no such point exists: the search then
   closes the node as domain-infeasible (tree weight credited, a cutoff observation on the
   parent's branching, no conflict from a reasonless infeasibility). The default does so
   when its dual feasible LP objective already passes the upper limit, which a reported bound
@@ -146,8 +147,7 @@ implementation the search stays correct through these rules:
   `DualReductionContext` and the one in `ConflictContext` are the same value. The one
   exception lowers it: when the evaluation itself installs an incumbent (an accepted leaf),
   every later read of that evaluation sees the new limit. In the asynchronous parallel tree,
-  an incumbent another worker publishes during the evaluation reaches the next one (issue
-  #155); a limit looser than the newest only prunes less. So a relaxation whose bound is its
+  an incumbent another worker publishes during the evaluation reaches the next one; a limit looser than the newest only prunes less. So a relaxation whose bound is its
   own objective never gets dual reductions past the limit.
 - **Proof scope.** `boundConflict` and `infeasibilityConflict` may add only globally valid
   cuts and conflicts. A proof over rows that depend on node-local bounds must not enter a
@@ -205,7 +205,7 @@ complete classification. Refused rows remain in the pool and can still propagate
 
 Every pool row is globally valid. Each row arrives with one in-LP reference of its pool:
 release it with `mipdata.cutpools[cuts.cutpools[i]].lpCutRemoved(cuts.cutindices[i],
-mipdata.parallelLockActive())` when you drop a kept row, as `HighsLpRelaxation::performAging` does. Refused rows are released by the
+mipdata.parallelLockActive())` when you drop a kept row, as `LpRelaxation::performAging` does. Refused rows are released by the
 seam at once. A refused row stays in its pool: it keeps propagating on the domains, ages by
 the pool's own rule and is offered again at the next separation, so refusing rows can only
 weaken your bound.
@@ -257,8 +257,8 @@ class HelloNodeRelaxation : public beers::NodeRelaxation {
   explicit HelloNodeRelaxation(std::unique_ptr<beers::NodeRelaxation> inner)
       : inner_(std::move(inner)) {}
   const char* name() const override { return "hello"; }
-  void syncDomain(HighsDomain& d) override { inner_->syncDomain(d); }
-  void resetToGlobalDomain(const HighsDomain& d) override {
+  void syncDomain(VariableDomain& d) override { inner_->syncDomain(d); }
+  void resetToGlobalDomain(const VariableDomain& d) override {
     inner_->resetToGlobalDomain(d);
   }
   void setCutoff(double c) override { inner_->setCutoff(c); }
@@ -285,7 +285,7 @@ class HelloNodeRelaxation : public beers::NodeRelaxation {
   const std::vector<double>* reducedCosts() const override {
     return inner_->reducedCosts();
   }
-  double degeneracyFactor(const HighsDomain& d) const override {
+  double degeneracyFactor(const VariableDomain& d) const override {
     return inner_->degeneracyFactor(d);
   }
   void reduceDomainWithDuals(const beers::DualReductionContext& c) override {
@@ -314,7 +314,7 @@ class HelloNodeRelaxation : public beers::NodeRelaxation {
   double averageSolveIterations() const override {
     return inner_->averageSolveIterations();
   }
-  HighsLpRelaxation* jointLp() override { return inner_->jointLp(); }
+  LpRelaxation* jointLp() override { return inner_->jointLp(); }
   std::unique_ptr<beers::NodeRelaxation> clone(
       const beers::NodeRelaxationSetup& setup) const override {
     return std::unique_ptr<beers::NodeRelaxation>(
@@ -353,11 +353,6 @@ its own fresh LP. Only then does the search run the rules of section 3 for you.
 
 ## 8. Tests
 
-> **Internal relaxation.** `mip-lp` (`-r mip-lp`) here is internal and experimental: since
-> 2026-11-26 (issue #105) it runs only with `BEERS_ALLOW_MIP_LP=1`
-> ([solver_options.md](solver_options.md#diagnostics-and-internal-transport)). The
-> seam's mip-lp children set it themselves.
-
 ctest `beers_node_relaxation_seam_{transparency,correctness,parallel,restart,restart_parallel}` runs the
 test-only `test-handicapped` relaxation (the default with handicaps taken away by a bit
 mask: a weaker bound, a much weaker bound, no joint LP, scrambled lambda, primal cut rows
@@ -377,7 +372,7 @@ changed lists left set after a solve):
 - **restart**: the same two handicap sets through tree restarts give the default's optimum,
   the factory runs only from a solved root, instances come from at least two root
   generations, and none is called after its generation ended;
-- **restart_parallel** (issue #82): all handicaps at two threads on K5050W12.KNP under
+- **restart_parallel**: all handicaps at two threads on K5050W12.KNP under
   `-r mip-lp`, where the asynchronous tree restarts: a fanned-out asynchronous tree ends in
   a restart (`[async-tree] ... restart`), clones made after a restart (any restart, a root
   restart included: a tree after it fanned out through the seam again), the restart case's
@@ -400,7 +395,7 @@ pair's lambda set to 0 in the point, so that no pair is violated) on a small pai
   the enumerated optimum;
 - **leaf**: every node is reported unsolved, and at a node with every pair fixed the
   simplex factory is unregistered until the relaxation's next call, so the re-solves of
-  that node (solver objects built then) answer nothing (`beers-lp` only: the built-in
+  that node (solver objects built then) answer nothing (`beers-lp` only: the HiGHS simplex
   simplex cannot be withheld); those nodes are closed with their bounds kept, and the
   exhausted tree ends `Unknown`.
 

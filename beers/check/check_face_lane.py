@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """Face-canonical LP lane: print-only statistics and the start rule.
 
 1. BEERS_FACE_CANON_STATS is print-only: a face run
-   (mip_complementarity_branching_point=face) with and without it must
+   (bilevel_complementarity_branching_point=face) with and without it must
    agree on status, bounds, nodes, LP iterations, synthetic ticks and the
    lambda-probe fingerprint.
 2. The start rule (a face solve after a jump, or after a dive that moved
@@ -11,28 +16,27 @@
    primal start (BEERS_LP_CLEANUP primal_starts > 0), and the run must reach
    the reference optimum.
 
-usage: check_face_lane.py <beers> <instance-root> <reference_optima>
+usage: check_face_lane.py <beers> <instance-root>
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-solver, root, refs = sys.argv[1:4]
+from beers_check_lib import (SOLVE_FIELDS, environ_without, last_values,
+                             reference_optimum)
+
+solver, root = sys.argv[1:3]
 INSTANCE = "benchmark-interdiction/general20-20-10-20-20-4"
-base_env = {k: v for k, v in os.environ.items()
-            if not k.startswith("BEERS_FACE_CANON")}
+base_env = environ_without("BEERS_FACE_CANON")
 base_env.update({"BEERS_LAMBDA_PROBE_STATS": "1",
                  "BEERS_LP_NODE_LP_REPORT": "1"})
-FIELDS = ("Status", "Primal bound", "Dual bound", "Nodes", "LP iterations",
-          "Synthetic ticks")
 
 
 def run(extra, options=()):
     args = [solver, "-i", str(Path(root) / INSTANCE), "-t", "60", "-j", "1",
-            "-r", "lp-lp", "-V", "--highs-option",
-            "mip_complementarity_branching_point=face"]
+            "-r", "lp-lp", "-V", "-o",
+            "bilevel_complementarity_branching_point=face"]
     for o in options:
         args += ["-o", o]
     proc = subprocess.run(args, env=dict(base_env, **extra), text=True,
@@ -45,11 +49,7 @@ def run(extra, options=()):
 
 
 def outcome(text):
-    out = {}
-    for name in FIELDS:
-        found = re.findall(rf"^\s*{name}\s+(\S.*?)\s*$", text, re.M)
-        assert found, (name, text)
-        out[name] = found[-1]
+    out = last_values(text, SOLVE_FIELDS)
     fp = re.findall(r"fingerprint (\w+)", text)
     assert fp, text
     out["fingerprint"] = fp[-1]
@@ -62,11 +62,7 @@ def lane_counter(text, name):
     return int(found[-1])
 
 
-reference = None
-for line in Path(refs).read_text().splitlines():
-    parts = line.split()
-    if len(parts) == 2 and parts[0] == Path(INSTANCE).name:
-        reference = float(parts[1])
+reference = reference_optimum(INSTANCE, "lp-lp")
 assert reference is not None
 
 plain = run({})

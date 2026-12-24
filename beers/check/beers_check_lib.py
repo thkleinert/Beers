@@ -1,0 +1,163 @@
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
+"""Shared support of the Python checkers in this directory.
+
+The checkers import it by name: Python puts the directory of the script it
+runs first on the module path.
+
+  reference_answer(instance, relaxation)
+                                    the instance's entry of reference_optima.txt
+                                    for the relaxation (lp-lp or mip-lp): its
+                                    optimum, "infeasible" or "unbounded"
+  reference_optimum(instance, relaxation)
+                                    the entry's optimum, None for an entry of
+                                    another kind
+  environ_without(prefixes)         the caller's environment without the
+                                    variables whose names start with a prefix
+  solver_parser()                   argparse with --solver, --instance and
+                                    --time-limit
+  run_solver(cmd, env, time_limit)  a solve's exit code and its stdout and
+                                    stderr in one string
+  report_row / report_word / primal_bound
+                                    the first report row of a label
+  SOLVE_FIELDS, last_values(text, fields)
+                                    the last value of each report field
+  solving_report_values(text, fields)
+                                    the values of the fields in the last
+                                    "Solving report"
+  assert_padm_node_freq(out, k)     the banner's PADM row says node PADM runs
+                                    at every k-th node (a run with
+                                    bilevel_padm_node_frequency=k)
+"""
+import argparse
+import os
+import re
+import subprocess
+
+# Reference optima of the check instances per relaxation, next to this
+# module (its header says where each group of entries comes from).
+REFERENCE_OPTIMA = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                "reference_optima.txt")
+
+# The fields of the solving report that identify a solve.
+SOLVE_FIELDS = ("Status", "Primal bound", "Dual bound", "Nodes",
+                "LP iterations", "Synthetic ticks")
+
+
+# The answers of an entry that is not an optimum.
+REFERENCE_STATUSES = ("infeasible", "unbounded")
+
+
+def reference_answer(instance, relaxation):
+    """The known answer of `instance` (by its basename) under `relaxation`:
+    its optimum (a float), "infeasible" or "unbounded"; None without an
+    entry."""
+    name = os.path.basename(instance)
+    with open(REFERENCE_OPTIMA) as f:
+        for line in f:
+            parts = line.split("#", 1)[0].split()
+            if not parts:
+                continue
+            if len(parts) != 3 or parts[1] not in ("lp-lp", "mip-lp"):
+                raise ValueError("%s: malformed line %r"
+                                 % (REFERENCE_OPTIMA, line))
+            if parts[2] in REFERENCE_STATUSES:
+                answer = parts[2]
+            else:
+                try:
+                    answer = float(parts[2])
+                except ValueError:
+                    raise ValueError("%s: malformed line %r"
+                                     % (REFERENCE_OPTIMA, line))
+            if parts[:2] == [name, relaxation]:
+                return answer
+    return None
+
+
+def reference_optimum(instance, relaxation):
+    """The known optimum of `instance` (by its basename) under
+    `relaxation`, or None (no entry, or an infeasible or unbounded one)."""
+    answer = reference_answer(instance, relaxation)
+    return answer if isinstance(answer, float) else None
+
+
+def environ_without(prefixes):
+    """os.environ without the variables whose names start with one of
+    `prefixes` (a string or a tuple of strings)."""
+    return {k: v for k, v in os.environ.items() if not k.startswith(prefixes)}
+
+
+def solver_parser():
+    """An ArgumentParser with --solver and --instance (both required) and
+    --time-limit (int, default 60)."""
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--solver", required=True)
+    ap.add_argument("--instance", required=True)
+    ap.add_argument("--time-limit", type=int, default=60)
+    return ap
+
+
+def run_solver(cmd, env, time_limit):
+    """Runs `cmd` with a timeout of four times `time_limit` plus 60 s; its
+    exit code and its stdout followed by its stderr."""
+    p = subprocess.run(cmd, capture_output=True, text=True, env=env,
+                       timeout=time_limit * 4 + 60)
+    return p.returncode, p.stdout + p.stderr
+
+
+def report_row(out, label):
+    """The rest of the first report row of `label`, trailing blanks
+    stripped, or None."""
+    m = re.search(r"^\s+%s\s+(.+?)\s*$" % label, out, re.M)
+    return m.group(1) if m else None
+
+
+def report_word(out, label):
+    """The first word after the first report row's `label`, or None."""
+    m = re.search(r"^\s+%s\s+(\S+)" % label, out, re.M)
+    return m.group(1) if m else None
+
+
+def primal_bound(out):
+    """The first Primal bound row as a float, or None."""
+    value = report_word(out, "Primal bound")
+    return float(value) if value is not None else None
+
+
+def last_values(text, fields):
+    """{field: the value of its last row} for each of `fields`; every field
+    must have a row."""
+    out = {}
+    for name in fields:
+        found = re.findall(rf"^\s*{name}\s+(\S.*?)\s*$", text, re.M)
+        assert found, (name, text)
+        out[name] = found[-1]
+    return out
+
+
+def solving_report_values(text, fields):
+    """The values of `fields`, in order, from the rows of the last
+    "Solving report"; every field must have a row."""
+    report = text.rsplit("Solving report", 1)[-1]
+    values = []
+    for name in fields:
+        m = re.search(r"^  " + re.escape(name) + r" +(.*)$", report, re.M)
+        assert m, (name, text)
+        values.append(m.group(1))
+    return values
+
+
+# The configuration banner's PADM row: "nodes every K" (beers/core/solver.cpp,
+# print_config_banner).
+PADM_NODE_FREQ_RE = re.compile(r"\bnodes every (\d+)$", re.M)
+
+
+def assert_padm_node_freq(out, k):
+    """The run's banner says node PADM at every k-th node: the run really
+    had bilevel_padm_node_frequency k."""
+    found = PADM_NODE_FREQ_RE.findall(out)
+    assert found and all(int(f) == k for f in found), \
+        ("node PADM frequency %d expected in the banner" % k, found, out)

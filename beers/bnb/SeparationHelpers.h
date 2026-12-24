@@ -1,0 +1,50 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+/**@file beers/bnb/SeparationHelpers.h
+ * @brief Free helpers of CutSeparation: whether the generic MIP
+ * separators run, and the depth bucket of the depth statistics.
+ */
+#ifndef BEERS_BNB_SEPARATION_HELPERS_H_
+#define BEERS_BNB_SEPARATION_HELPERS_H_
+
+#include <atomic>
+#include <cstdlib>
+
+#include "beers/bnb/BranchAndBound.h"
+
+namespace beers {
+namespace bnb {
+
+// Do the generic MIP separators (tableau, path aggregation, mod-k, implied
+// bounds, cliques) run on this model?  Always without complementarity pairs;
+// with pairs only under the exact strong-duality rows of a leader whose
+// linking columns are binary, declared or implied
+// (BilevelAnnotations::sd_exact_rows).
+//
+// Not in a sub-MIP of such a model, whether or not its presolve left any
+// pair: a sub-MIP heuristic is budgeted in LP iterations, and the
+// separators' own work on the product-column rows is outside that budget.
+inline bool genericSeparation(const BranchAndBound& mipsolver) {
+  const bool exact_rows = mipsolver.orig_model_->bilevel_.sd_exact_rows;
+  if (exact_rows && mipsolver.submip) return false;
+  const bool compl_mode = mipsolver.model_->bilevel_.hasComplementarityPairs();
+  return !compl_mode || exact_rows;
+}
+
+// The log2(depth) bucket of the depth statistics (BEERS_DEPTHSTAT=1): of the
+// separation rounds (RoundDepthStat) and of the node cuts (CutDepthStat),
+// both in beers/bnb/SeparationDiagnostics.h.
+inline int depthBucket(HighsInt d) {
+  if (d <= 0) return 0;
+  int b = 1;
+  while ((HighsInt{1} << b) <= d && b < 12) ++b;
+  return b;  // 1 -> depth 1, 2 -> 2..3, 3 -> 4..7, ...
+}
+
+}  // namespace bnb
+}  // namespace beers
+
+#endif  // BEERS_BNB_SEPARATION_HELPERS_H_

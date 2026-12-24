@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """Small random bilevel instances, scored against an exact brute force.
 
 The tool generates tiny bilevel instances from a seed, computes their exact
@@ -407,7 +412,7 @@ def write_instance(inst, name, outdir):
 #
 # The reference is computed from the written files, not from the generator's
 # dict, so it describes exactly what the solver reads. The reader covers the
-# fixed-format MPS subset the generator writes (no RANGES, no objective
+# free-format MPS subset the generator writes (no RANGES, no objective
 # constant) plus FX, MI, PL and FR bounds.
 # ---------------------------------------------------------------------------
 
@@ -750,8 +755,8 @@ UNDECIDED = ('Unbounded relaxation', 'Time limit reached',
 
 # Panels. The suite panel (ctest) holds seeds 1-20 of every shape with an
 # exact reference, plus the instances below: each ends in a wrong answer or
-# a crash on beers-v0.5.2 through a defect fixed since. The docs list which
-# instance shows which defect.
+# a crash through a defect that is fixed. The docs list which instance shows
+# which defect.
 SUITE_SHAPES = ['bin', 'mix', 'lb', 'ub', 'tall', 'coup',
                 'feq', 'irow', 'fix', 'stat', 'big']
 SUITE_SEEDS = (1, 20)
@@ -769,6 +774,8 @@ SUITE_EXTRA = [
     'ub02086', 'ub03936',                # row-wise presolved matrix
     'feq21487',                          # margined dual bound moved by a
                                          # doubleton equation
+    'stat00578',                         # incumbent improved by the
+                                         # feasibility tolerance only
 ]
 RELEASE_SEEDS = (1, 1700)
 
@@ -801,7 +808,6 @@ def run_beers(beers, path, arm_args, time_limit, extra):
     """Run one solve; return (status, primal bound or None, exit code)."""
     cmd = [beers, '-i', path, '-t', str(time_limit), '-j', '1'] + arm_args + extra
     env = dict(os.environ)
-    env['BEERS_ALLOW_MIP_LP'] = '1'
     try:
         p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                            env=env, timeout=time_limit + 60,

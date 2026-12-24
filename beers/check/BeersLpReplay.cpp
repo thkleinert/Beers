@@ -1,5 +1,10 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // beers-lp-replay: solves LP request dumps (BEERS_LP_DUMP, format in
-// beers/docs/lp_request_dump.md) with the native solver and with Beers LP.
+// beers/docs/lp_request_dump.md) with the solver object and with Beers LP.
 //
 //   beers-lp-replay DUMP... [--arms A,B,...] [--time-limit S] [--agree]
 //                   [--tolerance T] [--beers-config auto|cold|node|lane]
@@ -9,19 +14,21 @@
 //                   [--expect-captured]
 //
 // Arms (one solve each, one thread):
-//   native             the native solver (the LP interface's standard
-//                      LP), dual simplex, LP presolve off, from the
-//                      dumped basis or from slack
-//   native-presolve    the same with its LP presolve on (cold)
-//   beers-lp           Beers LP (beers::lp::DualSimplex) loaded with the
-//                      dumped model, solveFromBasis from the dumped basis or
-//                      from slack
-//   presolve-beers-lp  the native LP presolve, Beers LP from slack on the
-//                      reduced LP, postsolve, then the native clean-up
-//                      simplex from the postsolved basis
+//   solver-object           the solver object's own solve by its selected
+//                           simplex (bilevel_simplex_solver), dual simplex,
+//                           LP presolve off, from the dumped basis or from
+//                           slack
+//   solver-object-presolve  the same with its LP presolve on (cold)
+//   beers-lp                Beers LP (beers::lp::DualSimplex) loaded with the
+//                           dumped model, solveFromBasis from the dumped
+//                           basis or from slack
+//   presolve-beers-lp       the solver object's LP presolve, Beers LP from
+//                           slack on the reduced LP, postsolve, then the
+//                           object's clean-up simplex from the postsolved
+//                           basis
 //
 // One line per solve, key=value:
-//   LPREPLAY dump= class= occurrence= arm= status= objective= iterations=
+//   LPREPLAY dump= class= occurrence= arm= simplex= status= objective= iterations=
 //            cleanup_iterations= work= refactors= decline= recovery= proof=
 //            refused= wall=
 //            load_s= presolve_s= reduced_rows= reduced_cols= rows= cols= nnz=
@@ -29,7 +36,7 @@
 //            BEERS_LP_TIMERS=1] [a_<counter>= the engine solve's iteration
 //            anatomy, engine arms]
 // plus, per dump, LPREPLAY_DUMP (what the file holds), LPREPLAY_AGREE (with
-// --agree or several arms), LPREPLAY_VERTEX (the native and the Beers LP arm
+// --agree or several arms), LPREPLAY_VERTEX (the solver-object and the Beers LP arm
 // both Optimal: their vertices compared), LPREPLAY_CAPTURED
 // (--expect-captured) and LPREPLAY_ROUNDTRIP (--roundtrip).
 //
@@ -41,14 +48,17 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <memory>
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
+#include "beers/lp_iface/BeersHighsConversions.h"
+#include "beers/lp_iface/LpEnginePresets.h"
 #include "beers/lp_iface/LpRequestDump.h"
 #include "beers/check/BeersTestLp.h"
 
@@ -61,10 +71,13 @@ double since(Clock::time_point t0) {
 
 enum class BeersConfig { kAuto, kCold, kNode, kLane };
 
+// The arms, in their default order.
+const char* const kArms[] = {"solver-object", "solver-object-presolve", "beers-lp",
+                             "presolve-beers-lp"};
+
 struct Options {
   std::vector<std::string> dumps;
-  std::vector<std::string> arms{"native", "native-presolve", "beers-lp",
-                                "presolve-beers-lp"};
+  std::vector<std::string> arms{std::begin(kArms), std::end(kArms)};
   double time_limit = 600;
   bool agree = false;
   double tolerance = 1e-6;
@@ -82,7 +95,9 @@ struct Options {
 };
 
 struct Outcome {
-  std::string arm, status = "NotRun", decline = "-", recovery = "-", refused = "-", proof = "-";
+  // simplex: the simplex solver the arm's solver object selects
+  // (bilevel_simplex_solver); "-" for the beers-lp arm, which has none.
+  std::string arm, simplex = "-", status = "NotRun", decline = "-", recovery = "-", refused = "-", proof = "-";
   double objective = std::nan("");
   int64_t iterations = -1, cleanup_iterations = -1, refactors = -1;
   int64_t engine_iterations = -1;
@@ -99,7 +114,7 @@ struct Outcome {
   beers::lp::Status engine_status = beers::lp::Status::kNotSolved;
   double engine_objective = 0;
   bool engine_bound = false;
-  // The optimal vertex (Optimal outcomes of the native and Beers LP arms):
+  // The optimal vertex (Optimal outcomes of the solver-object and Beers LP arms):
   // statuses and column values.
   bool vertex = false;
   std::vector<LpBasisStatus> col_status, row_status;
@@ -108,8 +123,8 @@ struct Outcome {
 
 void usage() {
   std::fprintf(stderr,
-               "usage: beers-lp-replay DUMP... [--arms native,native-presolve,"
-               "beers-lp,presolve-beers-lp]\n"
+               "usage: beers-lp-replay DUMP... [--arms solver-object,"
+               "solver-object-presolve,beers-lp,presolve-beers-lp]\n"
                "       [--time-limit S] [--agree] [--tolerance T]\n"
                "       [--beers-config auto|cold|node|lane] "
                "[--beers-perturb on|off]\n"
@@ -146,9 +161,10 @@ bool parseArgs(int argc, char** argv, Options& o) {
       for (;;) {
         const size_t c = s.find(',', start);
         const std::string arm = s.substr(start, c - start);
-        if (arm != "native" && arm != "native-presolve" && arm != "beers-lp" &&
-            arm != "presolve-beers-lp") {
-          std::fprintf(stderr, "unknown arm '%s'\n", arm.c_str());
+        if (std::find(std::begin(kArms), std::end(kArms), arm) == std::end(kArms)) {
+          std::fprintf(stderr, "unknown arm '%s'; the arms are", arm.c_str());
+          for (const char* name : kArms) std::fprintf(stderr, " %s", name);
+          std::fprintf(stderr, "\n");
           return false;
         }
         o.arms.push_back(arm);
@@ -261,7 +277,7 @@ bool readFile(const std::string& path, std::string& out) {
   return true;
 }
 
-// Reload, rewrite and compare; then load the model into the native solver
+// Reload, rewrite and compare; then load the model into the solver object
 // and read it back.
 bool roundtrip(const std::string& path, const LpRequestDumpFile& d) {
   std::string why;
@@ -279,27 +295,27 @@ bool roundtrip(const std::string& path, const LpRequestDumpFile& d) {
                 sameBits(again.request.objective_cutoff, d.request.objective_cutoff) &&
                 again.request.hints == d.request.hints &&
                 again.has_outcome == d.has_outcome;
-  // The native solver holds exactly the dumped model.
-  bool native = false;
+  // The solver object holds exactly the dumped model.
+  bool object = false;
   {
     std::unique_ptr<BeersTestLp> lp = makeTestLp(false);
     LpModel back;
-    std::string nwhy;
-    native = lp->loadModel(d.model) != LpReturn::kError &&
+    std::string owhy;
+    object = lp->loadModel(d.model) != LpReturn::kError &&
              BeersObjectLp::fromHighsLp(lp->highs().getLp(), back) != LpReturn::kError &&
-             sameModel(d.model, back, nwhy);
-    if (!native && why.empty()) why = "native reload: " + nwhy;
+             sameModel(d.model, back, owhy);
+    if (!object && why.empty()) why = "solver object reload: " + owhy;
   }
-  const bool pass = bytes && fields && native;
-  std::printf("LPREPLAY_ROUNDTRIP dump=%s bytes=%d fields=%d native=%d ok=%d%s%s\n",
-              baseName(path).c_str(), bytes ? 1 : 0, fields ? 1 : 0, native ? 1 : 0,
+  const bool pass = bytes && fields && object;
+  std::printf("LPREPLAY_ROUNDTRIP dump=%s bytes=%d fields=%d solver_object=%d ok=%d%s%s\n",
+              baseName(path).c_str(), bytes ? 1 : 0, fields ? 1 : 0, object ? 1 : 0,
               pass ? 1 : 0, pass ? "" : " why=", pass ? "" : why.c_str());
   return pass;
 }
 
-// ---- Native arms -------------------------------------------------------------------
+// ---- Solver-object arms -------------------------------------------------------------------
 
-bool skippedNativeOption(const std::string& name) {
+bool skippedDumpedOption(const std::string& name) {
   static const char* const kSkip[] = {
       "output_flag", "log_to_console", "log_file", "time_limit", "threads",
       "presolve", "solver", "objective_bound", "simplex_iteration_limit",
@@ -307,15 +323,17 @@ bool skippedNativeOption(const std::string& name) {
       "write_model_to_file", "write_model_file", "read_solution_file",
       "read_basis_file", "write_basis_file", "write_presolved_model_to_file",
       "write_presolved_model_file", "write_iis_model_file", "ranging",
+      // recorded by the committed dumps; not an option of the solver
+      "icrash_strategy",
   };
   for (const char* s : kSkip)
     if (name == s) return true;
   return false;
 }
 
-void applyNativeOptions(Highs& h, const LpRequestDumpFile& d) {
+void applyDumpedOptions(Highs& h, const LpRequestDumpFile& d) {
   for (const LpRequestDumpOption& x : d.native_options) {
-    if (skippedNativeOption(x.name)) continue;
+    if (skippedDumpedOption(x.name)) continue;
     HighsStatus st = HighsStatus::kOk;
     switch (x.type) {
       case 0: st = h.setOptionValue(x.name, x.i != 0); break;
@@ -358,11 +376,12 @@ const char* lpStatusKey(LpStatus s) {
   return "Unrecognised";
 }
 
-Outcome runNative(const LpRequestDumpFile& d, const Options& o, bool presolve) {
+Outcome runSolverObject(const LpRequestDumpFile& d, const Options& o, bool presolve) {
   Outcome out;
-  out.arm = presolve ? "native-presolve" : "native";
+  out.arm = presolve ? "solver-object-presolve" : "solver-object";
   std::unique_ptr<BeersTestLp> lp = makeTestLp(false);
-  applyNativeOptions(lp->highs(), d);
+  applyDumpedOptions(lp->highs(), d);
+  out.simplex = lp->highs().getOptions().bilevel_simplex_solver;
   LpSettings s;
   s.output = LpToggle::kOff;
   s.threads = LpThreads::kSerial;
@@ -439,9 +458,9 @@ BeersConfig resolveConfig(const LpRequestDumpFile& d, BeersConfig c) {
 //        stands behind a cold answer): certified infeasibility, the
 //        standalone recoveries and the standalone entry perturbation
 //        (--beers-perturb off leaves the solve unperturbed); the engine's
-//        exact DSE update and the native tolerances, not the lane's 1e-9
-//        primal tolerance and approximate update (those serve the cleanup
-//        LPs' conditioning and per-call cost).
+//        exact DSE update and the dumped feasibility tolerances, not the
+//        lane's 1e-9 primal tolerance and approximate update (those serve
+//        the cleanup LPs' conditioning and per-call cost).
 //  node  the node route's workspace (pair-tree LPs: the artificial box as
 //        the phase-1 side; probe LPs of models without pairs: no entry
 //        perturbation; root requests: the entry perturbation also on the
@@ -455,37 +474,23 @@ void configure(beers::lp::DualSimplex& ds, const LpRequestDumpFile& d, BeersConf
   const double tolD = d.defaults.dual_feasibility_tolerance > 0
                           ? d.defaults.dual_feasibility_tolerance
                           : 1e-7;
-  ds.tolerances().primal = tolP;
-  ds.tolerances().dual = tolD;
-  beers::lp::Config& cfg = ds.config();
+  // The replay keeps the engine's fixed random choices (seed 0).
   switch (c) {
     case BeersConfig::kNode:
-      if (d.request.hints & kLpHintBilevelPairTree)
-        cfg.phase1ArtificialBox = true;
-      else
-        cfg.entryPerturb = false;
-      cfg.recoverDeclines = true;
+      ds.tolerances().primal = tolP;
+      ds.tolerances().dual = tolD;
+      lp_iface_engine_presets::applyNodeWorkspacePreset(ds.config(),
+                                                        !(d.request.hints & kLpHintBilevelPairTree));
       break;
     case BeersConfig::kLane:
-      cfg.certifiedInfeasible = true;
-      cfg.entryPerturb = false;
-      ds.tolerances().primal = std::min(tolP, 1e-9);
-      cfg.weightUpdate = 2;
-      // The lane's restarts before a decline, without the tolerance claim
-      // at its own primal tolerance (BeersLpCleanupLane::solve).
-      cfg.recoverDeclines = true;
-      cfg.toleranceClaim = false;
-      if (d.model.num_row >= 1000) {
-        cfg.entryPerturb = true;
-        cfg.perturbColdSolves = true;
-        cfg.perturbFreeAbort = 0;
-      }
+      lp_iface_engine_presets::applyCleanupLanePreset(ds, tolP, tolD, 0, d.model.num_row >= 1000);
       break;
     default:
-      cfg.certifiedInfeasible = true;
-      cfg.standalone = true;
-      cfg.entryPerturb = o.perturb;
-      cfg.perturbColdSolves = o.perturb;
+      // No restarts before a decline; --beers-perturb off leaves the solve
+      // unperturbed.
+      lp_iface_engine_presets::applyStandalonePreset(ds, tolP, tolD, 0, false);
+      ds.config().entryPerturb = o.perturb;
+      ds.config().perturbColdSolves = o.perturb;
       break;
   }
 }
@@ -721,31 +726,19 @@ Outcome runBeers(const LpRequestDumpFile& d, const Options& o, Sequence* seq) {
 
 HighsLp toHighsLp(const LpModel& m) {
   HighsLp lp;
-  lp.num_col_ = m.num_col;
-  lp.num_row_ = m.num_row;
-  lp.sense_ = m.sense == LpSense::kMaximize ? ObjSense::kMaximize : ObjSense::kMinimize;
-  lp.offset_ = m.offset;
-  lp.col_cost_ = m.col_cost;
-  lp.col_lower_ = m.col_lower;
-  lp.col_upper_ = m.col_upper;
-  lp.row_lower_ = m.row_lower;
-  lp.row_upper_ = m.row_upper;
-  lp.a_matrix_.format_ = MatrixFormat::kColwise;
-  lp.a_matrix_.num_col_ = m.num_col;
-  lp.a_matrix_.num_row_ = m.num_row;
-  lp.a_matrix_.start_.assign(m.a_start.begin(), m.a_start.end());
-  lp.a_matrix_.index_.assign(m.a_index.begin(), m.a_index.end());
-  lp.a_matrix_.value_ = m.a_value;
+  lp_iface_conversions::highsLpOf(m, lp);
   return lp;
 }
 
+// Unlike lp_iface_conversions::lpModelOf: an empty start array becomes
+// num_col + 1 zeros, and the matrix arrays are copied without truncation.
 LpModel fromHighsLp(const HighsLp& in) {
   HighsLp lp = in;
   lp.a_matrix_.ensureColwise();
   LpModel m;
   m.num_col = LpIndex(lp.num_col_);
   m.num_row = LpIndex(lp.num_row_);
-  m.sense = lp.sense_ == ObjSense::kMaximize ? LpSense::kMaximize : LpSense::kMinimize;
+  m.sense = lp_iface_conversions::lpSense(lp.sense_);
   m.offset = lp.offset_;
   m.col_cost = lp.col_cost_;
   m.col_lower = lp.col_lower_;
@@ -779,7 +772,8 @@ Outcome runPresolveBeers(const LpRequestDumpFile& d, const Options& o) {
   out.start = "slack";
   Highs h;
   h.setOptionValue("output_flag", false);
-  applyNativeOptions(h, d);
+  applyDumpedOptions(h, d);
+  out.simplex = h.getOptions().bilevel_simplex_solver;
   h.setOptionValue("threads", HighsInt(1));
   h.setOptionValue("presolve", std::string("on"));
   h.setOptionValue("time_limit", o.time_limit);
@@ -846,12 +840,7 @@ Outcome runPresolveBeers(const LpRequestDumpFile& d, const Options& o) {
     ds.getRowDuals(sol.row_dual);
     LpBasis b;
     ds.getBasis(b);
-    basis.col_status.resize(b.col_status.size());
-    basis.row_status.resize(b.row_status.size());
-    for (size_t j = 0; j < b.col_status.size(); ++j)
-      basis.col_status[j] = HighsBasisStatus(uint8_t(b.col_status[j]));
-    for (size_t i = 0; i < b.row_status.size(); ++i)
-      basis.row_status[i] = HighsBasisStatus(uint8_t(b.row_status[i]));
+    lp_iface_conversions::basisStatusesToObject(b, basis);
   } else {
     // Presolve left an LP the engine does not load (no rows or no columns):
     // postsolve from the empty solution.
@@ -889,13 +878,13 @@ Outcome runPresolveBeers(const LpRequestDumpFile& d, const Options& o) {
 
 void printOutcome(const std::string& dump, const LpRequestDumpFile& d, const Outcome& r) {
   std::printf(
-      "LPREPLAY dump=%s class=%s occurrence=%lld arm=%s status=%s objective=%.17g "
+      "LPREPLAY dump=%s class=%s occurrence=%lld arm=%s simplex=%s status=%s objective=%.17g "
       "iterations=%lld cleanup_iterations=%lld engine_iterations=%lld work=%.6g "
       "refactors=%lld decline=%s recovery=%s proof=%s refused=%s start=%s wall=%.6f load_s=%.6f "
       "presolve_s=%.6f "
       "reduced_rows=%lld reduced_cols=%lld rows=%d cols=%d nnz=%lld%s\n",
       baseName(dump).c_str(), d.class_name.c_str(), (long long)d.occurrence, r.arm.c_str(),
-      r.status.c_str(), r.objective, (long long)r.iterations, (long long)r.cleanup_iterations,
+      r.simplex.c_str(), r.status.c_str(), r.objective, (long long)r.iterations, (long long)r.cleanup_iterations,
       (long long)r.engine_iterations, r.work, (long long)r.refactors, r.decline.c_str(),
       r.recovery.c_str(), r.proof.c_str(), r.refused.c_str(), r.start.c_str(), r.wall, r.load_s, r.presolve_s, (long long)r.reduced_rows,
       (long long)r.reduced_cols, int(d.model.num_row),
@@ -933,7 +922,7 @@ bool agreement(const std::string& dump, const std::vector<Outcome>& rs, double t
   return ok;
 }
 
-// The optimal vertices of the native and the Beers LP arm: the same basis
+// The optimal vertices of the solver-object and the Beers LP arm: the same basis
 // (statuses), the largest column difference relative to max(1, |x|), and
 // the multiplier mass of each: the sum of the values of the zero-cost
 // columns, which on a KKT model are its dual block (the columns the
@@ -943,7 +932,7 @@ void vertexComparison(const std::string& dump, const LpRequestDumpFile& d,
   const Outcome* a = nullptr;
   const Outcome* b = nullptr;
   for (const Outcome& r : rs) {
-    if (r.arm == "native" && r.vertex) a = &r;
+    if (r.arm == "solver-object" && r.vertex) a = &r;
     if (r.arm == "beers-lp" && r.vertex) b = &r;
   }
   if (!a || !b || a->x.size() != size_t(d.model.num_col) ||
@@ -964,8 +953,8 @@ void vertexComparison(const std::string& dump, const LpRequestDumpFile& d,
     positive_b += b->x[j] > tiny;
   }
   std::printf(
-      "LPREPLAY_VERTEX dump=%s same_basis=%d max_dx=%.3g mass_native=%.10g "
-      "mass_beers=%.10g positive_native=%lld positive_beers=%lld\n",
+      "LPREPLAY_VERTEX dump=%s same_basis=%d max_dx=%.3g mass_solver_object=%.10g "
+      "mass_beers=%.10g positive_solver_object=%lld positive_beers=%lld\n",
       baseName(dump).c_str(), same_basis ? 1 : 0, max_dx, mass_a, mass_b,
       (long long)positive_a, (long long)positive_b);
   std::fflush(stdout);
@@ -1073,8 +1062,8 @@ int main(int argc, char** argv) {
     std::vector<Outcome> rs;
     for (const std::string& arm : o.arms) {
       Outcome r;
-      if (arm == "native") r = runNative(d, o, false);
-      else if (arm == "native-presolve") r = runNative(d, o, true);
+      if (arm == "solver-object") r = runSolverObject(d, o, false);
+      else if (arm == "solver-object-presolve") r = runSolverObject(d, o, true);
       else if (arm == "beers-lp") r = runBeers(d, o, o.sequence ? &sequence : nullptr);
       else r = runPresolveBeers(d, o);
       printOutcome(path, d, r);

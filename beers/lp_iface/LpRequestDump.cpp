@@ -1,16 +1,17 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    Solver-neutral LP interface of the bilevel solver                  */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file beers/lp_iface/LpRequestDump.cpp
  * @brief The BEERS_LP_DUMP hook and the dump file format (LpRequestDump.h).
  *
  * The hook reads the LP's solver object (model, basis, options), the
  * object LP's entry and clock, and the engine routes' counters, all through
- * side-effect-free const accessors.
+ * side-effect-free const accessors.  It names the solver object's types
+ * (check_layers.py lists this file among the adapter units that may); its
+ * header is neutral.  The LP side's diagnostics read the environment from
+ * the engine's snapshot (beers/lp/Env.h).
  */
 #include "beers/lp_iface/LpRequestDump.h"
 
@@ -27,11 +28,15 @@
 #define BEERS_HAVE_BACKTRACE 1
 #endif
 
+#include "beers/lp/Env.h"
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersLpRoutes.h"
 #include "beers/lp_iface/BeersSimplex.h"
 #include "beers/lp_iface/BeersLpCleanupLane.h"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/BeersObjectLp.h"
+#include "beers/util/env_flag.hpp"
+#include "beers/util/lp_dump_selection.h"
 
 static_assert(sizeof(double) == 8, "IEEE double required");
 
@@ -40,161 +45,30 @@ namespace lp_iface_request_dump {
 
 // ---- Selection -----------------------------------------------------------------
 
-// One selection item: occurrences [first, last] of a class, or every
-// `every`-th one (every > 0), or all (last < 0, every == 0).
-struct Selection {
-  int cls = 0;  // LpRequestClass, or kAny
-  int64_t first = 1, last = -1, every = 0;
-  bool finite() const { return every == 0 && last >= 0; }
-  bool matches(int64_t occurrence) const {
-    if (every > 0) return occurrence % every == 0;
-    if (last < 0) return true;
-    return occurrence >= first && occurrence <= last;
-  }
-};
-constexpr int kAny = kLpRequestClassCount;  // the class-less counter
-
-struct Config {
-  bool set = false;
-  bool valid = false;
-  std::string value, error, dir;
-  std::vector<Selection> selections;
-  int stop = 0;  // 0 none, 1 before the last selected solve, 2 after it
-};
-
-static bool parseCount(const std::string& s, int64_t& out) {
-  if (s.empty() || s.size() > 18) return false;
-  int64_t v = 0;
-  for (char c : s) {
-    if (c < '0' || c > '9') return false;
-    v = v * 10 + (c - '0');
-  }
-  if (v < 1) return false;
-  out = v;
-  return true;
-}
-
-static int classFromName(const std::string& name) {
-  for (int c = 1; c < kLpRequestClassCount; ++c)
-    if (name == lpRequestClassName(LpRequestClass(c))) return c;
-  if (name == "any") return kAny;
-  return -1;
-}
-
-static bool isDirectory(const std::string& path) {
-  struct stat st;
-  return stat(path.c_str(), &st) == 0 && (st.st_mode & S_IFMT) == S_IFDIR;
-}
-
-static Config parse(const char* raw) {
-  Config c;
-  if (raw == nullptr) return c;
-  c.set = true;
-  c.value = raw;
-  const std::string where = "BEERS_LP_DUMP='" + c.value + "': ";
-  std::vector<std::string> items;
-  size_t start = 0;
-  for (;;) {
-    const size_t comma = c.value.find(',', start);
-    items.push_back(c.value.substr(start, comma - start));
-    if (comma == std::string::npos) break;
-    start = comma + 1;
-  }
-  if (items.size() < 2 || items[0].empty()) {
-    c.error = where +
-              "expected <directory>,<class>:<occurrences>[,...] "
-              "(beers/docs/lp_request_dump.md)";
-    return c;
-  }
-  c.dir = items[0];
-  if (!isDirectory(c.dir)) {
-    c.error = where + "'" + c.dir + "' is not an existing directory";
-    return c;
-  }
-  for (size_t k = 1; k < items.size(); ++k) {
-    const std::string& item = items[k];
-    const size_t colon = item.find(':');
-    if (colon == std::string::npos) {
-      c.error = where + "item '" + item + "' is not <class>:<occurrences>";
-      return c;
-    }
-    const std::string name = item.substr(0, colon);
-    const std::string sel = item.substr(colon + 1);
-    if (name == "stop") {
-      if (sel != "before" && sel != "after") {
-        c.error = where + "stop takes 'before' or 'after', not '" + sel + "'";
-        return c;
-      }
-      if (c.stop != 0) {
-        c.error = where + "stop is given twice";
-        return c;
-      }
-      c.stop = sel == "before" ? 1 : 2;
-      continue;
-    }
-    Selection s;
-    s.cls = classFromName(name);
-    if (s.cls < 0) {
-      c.error = where + "unknown class '" + name +
-                "' (root, tree, probe, cleanup, face, other, any)";
-      return c;
-    }
-    bool ok = true;
-    if (sel == "all") {
-      s.last = -1;
-    } else if (!sel.empty() && sel[0] == '%') {
-      ok = parseCount(sel.substr(1), s.every);
-    } else {
-      const size_t dash = sel.find('-');
-      if (dash == std::string::npos) {
-        ok = parseCount(sel, s.first);
-        s.last = s.first;
-      } else {
-        ok = parseCount(sel.substr(0, dash), s.first) &&
-             parseCount(sel.substr(dash + 1), s.last) && s.last >= s.first;
-      }
-    }
-    if (!ok) {
-      c.error = where + "bad occurrences '" + sel +
-                "' in '" + item + "' (N, N-M with N <= M, %K, all; counts from 1)";
-      return c;
-    }
-    c.selections.push_back(s);
-  }
-  if (c.selections.empty()) {
-    c.error = where + "no class selected";
-    return c;
-  }
-  if (c.stop != 0)
-    for (const Selection& s : c.selections)
-      if (!s.finite()) {
-        c.error = where + "stop needs finite selections (N or N-M only)";
-        return c;
-      }
-  c.valid = true;
-  return c;
-}
+using Selection = beers::util::LpDumpItem;
+using Config = beers::util::LpDumpSelection;
+constexpr int kAny = beers::util::kLpDumpAnyClass;  // the class-less counter
+static_assert(kLpRequestClassCount == beers::util::kLpDumpClassCount,
+              "the request classes are the dump selection's classes");
 
 static const Config& config() {
-  static const Config c = parse(std::getenv("BEERS_LP_DUMP"));
+  static const Config c =
+      beers::util::parse_lp_dump_selection(beers::lp::envValue("BEERS_LP_DUMP"));
   return c;
 }
 
-// Process-wide counters: per class, the class-less one, the request serial.
+// Process-wide counters: per class and the class-less one.
 std::atomic<int64_t> g_count[kLpRequestClassCount + 1];
-std::atomic<int64_t> g_serial{0};
 std::mutex g_stop_mutex;
 
 thread_local LpRequestClass t_scope = LpRequestClass::kNone;
 
+// A malformed value never reaches a solve through an entry point
+// (EnvironmentCheck refuses it); a solver object driven past them dumps
+// nothing.  The selection is parsed once per process, possibly before any
+// entry call, so a malformed one here is not an internal error.
 static bool activeNow() {
-  const Config& c = config();
-  if (c.set && !c.valid) {
-    std::fprintf(stderr, "Error: %s\n", c.error.c_str());
-    std::fflush(nullptr);
-    std::_Exit(1);
-  }
-  return c.valid;
+  return config().valid;
 }
 
 static LpRequestClass classOf(const LpSolveRequest& request) {
@@ -488,7 +362,7 @@ static void decodeOutcome(In& in, LpRequestDumpOutcome& r) {
 }
 
 
-static void captureOptions(const HighsOptions& options, const bool optimize_lp,
+static void captureOptions(const BeersOptions& options, const bool optimize_lp,
                            LpRequestDumpFile& d) {
   d.has_native_options = true;
   d.native_entry = optimize_lp ? 1 : 0;
@@ -543,7 +417,7 @@ static void stopProcess(const char* when) {
 
 // Every finite selection has passed its last occurrence.
 static bool selectionDone() {
-  for (const Selection& s : config().selections)
+  for (const Selection& s : config().items)
     if (g_count[s.cls].load(std::memory_order_relaxed) < s.last) return false;
   return true;
 }
@@ -553,16 +427,7 @@ static bool selectionDone() {
 using namespace lp_iface_request_dump;
 
 const char* lpRequestClassName(LpRequestClass cls) {
-  switch (cls) {
-    case LpRequestClass::kNone: return "none";
-    case LpRequestClass::kRoot: return "root";
-    case LpRequestClass::kTree: return "tree";
-    case LpRequestClass::kProbe: return "probe";
-    case LpRequestClass::kCleanup: return "cleanup";
-    case LpRequestClass::kFace: return "face";
-    case LpRequestClass::kOther: return "other";
-  }
-  return "unknown";
+  return beers::util::lp_dump_class_name(int(cls));
 }
 
 LpRequestDumpScope::LpRequestDumpScope(LpRequestClass cls)
@@ -579,11 +444,6 @@ LpRequestDumpScope::~LpRequestDumpScope() {
 bool lpRequestDumpActive() {
   static const bool active = activeNow();
   return active;
-}
-
-std::string lpRequestDumpConfigError() {
-  const Config& c = config();
-  return c.set && !c.valid ? c.error : std::string();
 }
 
 // What the hook reads of the LP: its solver object, its entry and its
@@ -604,7 +464,7 @@ static void dumpBefore(const BeersDumpSource& src, const LpSolveRequest& request
       g_count[int(cls)].fetch_add(1, std::memory_order_relaxed) + 1;
   const int64_t serial = g_count[kAny].fetch_add(1, std::memory_order_relaxed) + 1;
   bool by_class = false, by_any = false;
-  for (const Selection& s : config().selections) {
+  for (const Selection& s : config().items) {
     if (s.cls == int(cls) && s.matches(occurrence)) by_class = true;
     if (s.cls == kAny && s.matches(serial)) by_any = true;
   }
@@ -639,7 +499,7 @@ static void dumpBefore(const BeersDumpSource& src, const LpSolveRequest& request
     // own basis carries no tag here (reading one may mark a retained state
     // as handed out).
     if (h.basisValid() &&
-        !h.getSimplexOwnBasis(kBeersSimplexOwnBasisNeutralLp, &d.basis, false)) {
+        !h.getSimplexOwnBasis(d.basis, false)) {
       const HighsInt num_col = h.getNumCol(), num_row = h.getNumRow();
       d.basis.clear();
       d.basis.valid = true;
@@ -648,10 +508,10 @@ static void dumpBefore(const BeersDumpSource& src, const LpSolveRequest& request
       d.basis.row_status.resize(size_t(num_row));
       for (HighsInt j = 0; j < num_col; ++j)
         d.basis.col_status[size_t(j)] =
-            static_cast<LpBasisStatus>(h.getBasisStatus(j));
+            lp_iface_conversions::lpBasisStatus(h.getBasisStatus(j));
       for (HighsInt i = 0; i < num_row; ++i)
         d.basis.row_status[size_t(i)] =
-            static_cast<LpBasisStatus>(h.getBasisStatus(num_col + i));
+            lp_iface_conversions::lpBasisStatus(h.getBasisStatus(num_col + i));
     }
     captureOptions(h.getOptions(), !src.lp->runEntry(), d);
   }
@@ -759,15 +619,25 @@ void lpRequestDumpAfter(const BeersObjectLp& lp, const LpSolveResult& result,
 // ---- BEERS_LP_SLOW_LOG ----------------------------------------------------------
 
 namespace {
-// BEERS_LP_SLOW_LOG=S[,bt]: S (-1: off), and whether ",bt" was given; parsed
-// once per process.
+// BEERS_LP_SLOW_LOG=S[,bt]: S seconds (-1 when unset: off), and whether ",bt"
+// ends the value; parsed once per process.
 struct SlowLogConfig {
   double seconds = -1.0;
   bool backtrace = false;
   SlowLogConfig() {
-    if (const char* e = std::getenv("BEERS_LP_SLOW_LOG")) {
-      seconds = std::atof(e);
-      backtrace = std::strstr(e, ",bt") != nullptr;
+    // "<seconds>[,bt]", seconds >= 0 (EnvironmentCheck.cpp validates it).
+    if (const char* e = beers::lp::envValue("BEERS_LP_SLOW_LOG")) {
+      std::string v(e);
+      const std::string bt = ",bt";
+      if (v.size() >= bt.size() && v.compare(v.size() - bt.size(), bt.size(), bt) == 0) {
+        v.resize(v.size() - bt.size());
+        backtrace = true;
+      }
+      double x = -1.0;
+      if (beers::util::beers_env_parse_number(v.c_str(), x) && x >= 0)
+        seconds = x;
+      else
+        backtrace = false;
     }
   }
 };
@@ -800,6 +670,10 @@ void lpSlowLogNote(const LpSolveRequest& q, const LpSolveResult& r,
     backtrace_symbols_fd(bt, nb, 2);
   }
 #endif
+}
+
+const char* lpProbeLogPath() {
+  return beers::lp::envValue("BEERS_LP_PROBE_LOG");
 }
 
 bool lpRequestDumpWrite(const std::string& path, const LpRequestDumpFile& d,

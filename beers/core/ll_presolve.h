@@ -1,10 +1,15 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Lower-level (follower) presolve for the KKT reformulation.
 ///
 ///         Model-level presolve of the bilevel instance BEFORE the KKT
 ///         reformulation (spec: beers/docs/ll_presolve_spec.md,
-///         component C1; C3 now lives in HPresolve).  Reductions are
+///         component C1; C3 is in Presolver).  Reductions are
 ///         applied by bound PINNING and pair-registration SKIPPING only --
 ///         InstanceData is never shrunk structurally, so every downstream
 ///         index formula stays valid and no bilevel postsolve is needed.
@@ -19,7 +24,7 @@
 ///         follower-independent), with leader integrality relaxed to its box
 ///         (a relaxation, so certificates stay sound in lp-lp AND mip-lp).
 ///
-///         SIGN CONVENTION (the spec's #1 trap, verified against this fork):
+///         SIGN CONVENTION (the spec's #1 trap, verified against this code):
 ///         the follower objective `data.dl` is stored in MAXIMIZE convention
 ///         (code witnesses: docs/ll_presolve_spec.md).  The stationarity rows
 ///         built by ModelBuilder::ll_stationarity_constraints()
@@ -35,8 +40,6 @@
 ///         All duality-fixing signs below are therefore the MAX-convention
 ///         mirror of the paper's min-convention Theorem 2, and the sign
 ///         convention is pinned by beers/check/TestLLPresolve.cpp.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_LL_PRESOLVE_H
@@ -55,10 +58,10 @@
 #include <string>
 #include <vector>
 
-#include <beers/core/feature_controls.h>
+#include <beers/util/feature_controls.h>
 #include <beers/data/dual_column_facts.hpp>
-#include <beers/data/env_flag.hpp>
-#include <beers/data/highs_model_ops.h>
+#include <beers/util/env_flag.hpp>
+#include <beers/data/model_ops.h>
 #include <beers/data/instance_data.h>
 #include <beers/data/ll_row_view.hpp>
 #include <beers/core/follower_unboundedness.h>
@@ -82,7 +85,7 @@ namespace beers
           std::chrono::steady_clock::time_point::max();
       /// The run's feature controls: bilevel_presolve_lower_level and the
       /// rule switches bilevel_ll_*.
-      FeatureControlFields features;
+      util::FeatureControlFields features;
     };
 
     /// C1.d counters, PER BOUND SIDE.  Kept apart on purpose: the two sides
@@ -152,7 +155,7 @@ namespace beers
      * @class LLPresolve
      * @brief Follower-only presolve (spec C1).
      *
-     * Usage (KktReformulation::build_model / derive_dual_facts):
+     * Usage (KktModel::build_model / derive_dual_facts):
      *   1. run(data)                -- BEFORE ModelBuilder::hpr.  Pins bounds
      *      in data.primal_vars and flips LL row senses in
      *      data.constraint_sense; remembers the rest for the steps below.
@@ -164,8 +167,8 @@ namespace beers
      *      vars, so add_complementarity_pairs' existing "ub <= 1e-8" guard
      *      skips the corresponding pairs.
      *   3. apply_dominated(facts)   -- C1.d, after the closed form.
-     * (C3, the stationarity interval FBBT over the dual boxes, is no longer
-     * here: HPresolve::complementarityBoundTighten commits the same finite
+     * (C3, the stationarity interval FBBT over the dual boxes, is not
+     * here: Presolver::complementarityBoundTighten commits the finite
      * member upper bounds from its scratch FBBT pass.)
      * These reductions do not mutate the main KKT model: ModelBuilder
      * creates its dual columns with the table's final boxes. The optional
@@ -261,7 +264,7 @@ namespace beers
       // Deliberately NOT done inside apply_dual_side: committing once, last,
       // when the witness bounds are final, means no decision is ever taken
       // against a witness that a later writer pins.  (The stationarity FBBT
-      // that used to run in between -- C3 -- now runs in HPresolve, on the
+      // -- C3 -- runs in Presolver, on the
       // model C1.d left, where every bound it derives holds at every point of
       // that model; it can neither invalidate nor be justified by a C1.d
       // pin.)
@@ -290,7 +293,7 @@ namespace beers
       // The one PRE-C1.d source that is only REPRESENTATIVE-valid ("SOME
       // optimal dual satisfies it") -- the one the facts table classes
       // Validity::kRepresentative -- is the closed form
-      // M_r = dl_j/a (lambda_bound_derivation.hpp), and it lands on exactly
+      // M_r = dl_j/a (lambda_bound_derivation.h), and it lands on exactly
       // the rows C1.d uses as witnesses -- both rules need r to be a
       // singleton in the follower columns, so they meet on the same (r, j).
       // For those, stationarity for column j after the shift reads
@@ -309,7 +312,7 @@ namespace beers
       // pin -- is satisfied by the shifted
       // dual too, so gating on finiteness alone refused pins for nothing.
       // (measurements + the closed form's own exposure to the same free-dual
-      //  configuration: kkt_reformulation::report_c1d_absorption,
+      //  configuration: KktModel::report_c1d_absorption,
       //  BEERS_C1D_ABSORB_STATS=1)
       //
       // THE LB SIDE DOES NOT REUSE absorption_certified(), AND MUST NOT.  That
@@ -344,7 +347,8 @@ namespace beers
       // that stays true if the closed form is ever extended to a < 0.
       //
       // WHAT MAY STILL RUN AFTER THIS.  C1.d is NOT the
-      // last dual-bound mutation, and does not need to be.  add_exact_sd_row
+      // last dual-bound mutation, and does not need to be.
+      // enable_sd_exact_mode
       // commits h_r <= M_col on LL rows of the BUILT model -- a writer the
       // facts table never sees, so its bounds carry no class there.  The invariant
       // that is actually required is narrower:
@@ -360,7 +364,7 @@ namespace beers
       // constraint removed, and any certificate proved by a PRIMAL argument
       // over that feasible set re-derives verbatim on P'.  The reachability
       // bound M_v = W(R(v)) is exactly such a certificate: its proof shrinks a
-      // primal solution's a_w on the reachable set (gated_network_structure.hpp,
+      // primal solution's a_w on the reachable set (gated_network_structure.h,
       // reachability_bounds), which is untouched by dropping a redundant
       // bound.  So "dual optimal face of P' intersect {h_v <= M_v}" is
       // non-empty -- the composition holds.  (NB the reachability bound is
@@ -377,14 +381,13 @@ namespace beers
       //
       // THE LAZY CAPACITY BOUND.  bilevel_sd_capacity_bounds is default ON and emits
       // the optimality-valid capacity bound as node cuts, and C1.d is NOT
-      // stood down there.  The composition is PROVEN (#182): the capacity
+      // stood down there.  The composition is PROVEN: the capacity
       // derivation's only dual choice (step (i)) lowers h_v and mu_lb(a_v)
       // together and never touches the pinned mu_ub(a_v); steps (ii)-(iv)
       // hold at every optimal dual.  (docs/sd_capacity_bound.md, "Joint
-      // validity of the representative dual bounds", which also closes the
-      // former "OPEN (2026-08-26)" record.)
+      // validity of the representative dual bounds".)
       //
-      // THE ABSORPTION TEST IS SUFFICIENT, NOT NECESSARY (#182).  Applying
+      // THE ABSORPTION TEST IS SUFFICIENT, NOT NECESSARY.  Applying
       // every C1.d shift first and the closed form's lowering step after it
       // gives one optimal dual meeting both, whenever the closed form's own
       // guards hold.  absorption_certified() asks for more (that the SHIFTED
@@ -425,9 +428,9 @@ namespace beers
       //
       // The consumer is greedy's dual shift (BilevelGreedy's dom_shift_),
       // which replays this same aggregation on the duals greedy read off its
-      // PRIVATE follower LP, so HiGHS cannot hand back a discarded
+      // PRIVATE follower LP, so the solver object cannot hand back a discarded
       // representative.  Both sides need it for the same reason: greedy assembles mu_lb and mu_ub from the same
-      // reduced costs (BilevelGreedy::extract_duals, max(0, +-rc)), and a
+      // reduced costs (BilevelGreedy::package_duals, max(0, +-rc)), and a
       // multiplier is nonzero exactly when its bound is tight.  The lb side
       // needs it MORE, because a follower variable sitting at its LOWER bound
       // is the common case.  Measured: with the lb pins in and no lb
@@ -444,7 +447,7 @@ namespace beers
       // (GLOBAL), or -1.  Detection, not commit -- pair with
       // dominated_ub_pinned() when the model's actual dual choice matters.
       // Read-only; exposed for the absorption audit
-      // (kkt_reformulation::report_c1d_absorption).
+      // (KktModel::report_c1d_absorption).
       Index dominated_ub_row(Index var_idx) const;
 
       // Same for the LOWER side.  Consumer: the greedy dual shift, which needs
@@ -503,19 +506,14 @@ namespace beers
       //      row_sense_flipped), so the sign argument survives -- a WEAKER
       //      mark that the absorption audit reports separately
       //
-      // Three copies of this predicate existed, disagreeing about the mark:
-      // dominated_bounds' col_free_dual_ (binary, from the cached ll_rows_),
-      // lambda_bound_derivation's col_free_dual (binary, from
-      // data.constraint_sense plus a marshalled `presolve_flipped` vector) and
-      // report_c1d_absorption's in_eq_row (tri-state).  They are equivalent --
-      // both flip sites keep ll_rows_[r].eq, data.constraint_sense and
-      // flipped_row_ in step -- but "equivalent by inspection" is what item 2
-      // of the review turned out to be about.  One source now, with the
-      // tri-state, and each consumer says which marks it treats as free.
+      // The one source of this predicate for dominated_bounds, the closed
+      // form (lambda_bound_derivation) and report_c1d_absorption: each
+      // consumer says which marks it treats as free.  Both flip sites keep
+      // ll_rows_[r].eq, data.constraint_sense and flipped_row_ in step.
       //
       // Computed on first use rather than in run(): run() returns early when
-      // the master gate is off or the follower is quadratic, and the closed
-      // form still needs the marks then.  flipped_row_ is empty in that case,
+      // the master gate is off, and the closed form still needs the marks
+      // then.  flipped_row_ is empty in that case,
       // so every '=' row correctly reads as a genuine one.
       // --------------------------------------------------------------------
       const std::vector<char>&
@@ -539,7 +537,7 @@ namespace beers
       // holds at EVERY KKT dual holds at the shifted one, which is itself a
       // KKT dual -- no absorption argument needed.
       //
-      // The ONE classifier: KktReformulation::derive_and_apply_lambda_bounds
+      // The ONE classifier: KktModel::derive_and_apply_lambda_bounds
       // runs it on every LL row right after the closed form and stamps
       // Validity::kRepresentative into the facts table where it holds.
       // apply_dominated and the audit (report_c1d_absorption) both read that
@@ -570,11 +568,11 @@ namespace beers
       // the KKT model committed has its whole candidate rejected at the
       // user-solution gate.
       //
-      // NB the PADM 2nd block no longer replays this record: 603903eb2
-      // replaced PadmReformulation::pin_dual_columns with a wholesale copy of
-      // the KKT model's dual column bounds (restrict_dual_columns), which
-      // subsumes the pins.  The accessor stays live, but its only remaining
-      // consumers are two BEERS_PADM_DEBUG diagnostics in kkt_heuristics.hpp.
+      // NB the PADM 2nd block does not replay this record: it copies the
+      // KKT model's dual column bounds wholesale (restrict_dual_columns),
+      // which subsumes the pins.  The accessor's only consumers are the
+      // BEERS_PADM_DEBUG diagnostics of padm_driver.cpp
+      // and candidate_injector.cpp.
       // --------------------------------------------------------------------
       // Replaying the record writes column bounds only -- no statistics, no
       // C1.d re-decision -- so it is safe for any number of models in any
@@ -584,9 +582,9 @@ namespace beers
       const LL_Presolve_Stats& stats() const { return stats_; }
 
       // Whether the component is live.  run() clears this when the master gate
-      // is off OR the follower is quadratic (nonzero Gl/Hl): none of the C1
-      // certificates cover a quadratic follower, so the whole component stands
-      // down and apply_dual_side no-ops.  Read-only; exposed for the unit test.
+      // is off or the follower check ends the presolve: the whole component
+      // stands down and apply_dual_side no-ops.  Read-only; exposed for the
+      // unit test.
       bool enabled() const { return enabled_; }
 
       // --------------------------------------------------------------------
@@ -656,7 +654,7 @@ namespace beers
       // shared per-row interval-activity scan: finite-part sums plus per-side
       // infinity counters.  fbbt_fixpoint needs the counters for its
       // single-inf residual trick; row_activity saturates them back to +-inf.
-      // HiGHS stores an infinite bound as +-kHighsInf (1e30), but the FBBT
+      // The model stores an infinite bound as +-kHighsInf (1e30), but the FBBT
       // machinery below detects infinity with `== +-numeric_limits::infinity()`
       // and saturates to it.  Seeds therefore have to be normalized on the way
       // in, or the infinity COUNTERS never fire: n_lo_inf/n_hi_inf stay 0, the

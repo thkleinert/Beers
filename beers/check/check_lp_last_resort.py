@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
 CTest helper: the last resorts of the recovery chain's standalone step
 (DualSimplex::recover, beers_lp_design.md section 7.2).
@@ -8,7 +13,10 @@ configuration declined in every step of the recovery chain, and the standard
 solver answered after the decline.  Replayed from the dumped basis in the node
 configuration, the engine must answer it itself in the standalone step
 (recovery=standalone:<reason of the first attempt>), with the status the
-standard solver gives and, for Optimal, its objective.
+standard solver gives and, for Optimal, its objective.  The standard solver
+is the replay's solver-object arm: the solver object's own solve by its
+selected simplex, which is Beers LP on these recordings (simplex=beers-lp:
+none of them records bilevel_simplex_solver).
 
   integer-tree-general30-20-20-20-20-6.blpd   pivot rejected: the leaving
       row's only ratio-test candidate has |alpha| = 2e-8, below the pivot
@@ -51,8 +59,9 @@ standard solver gives and, for Optimal, its objective.
       row multipliers left residues on free basic columns up to 220 times
       their rounding bound; the same vector with those multipliers kept
       passes it, and the tolerance claim after the chain answers
-      (proof=tolerance); the built-in simplex: Infeasible
-      (testFarkasUndroppedTolerance, beers_unit_lp_dual_simplex).
+      (proof=tolerance); the standard solver: Infeasible.  The exported
+      ray is checked in testFarkasUndroppedTolerance
+      (beers_unit_lp_dual_simplex).
 
 The exact rules answer the Infeasible cases (proof=exact or certified)
 except tree-neos-3754480-nidda_0_100 and the two enigma-0.500000 cases of
@@ -95,13 +104,14 @@ CASES = [
 
 
 def check(replay, path, status, reason, proof=None, config="node"):
-    p = subprocess.run([replay, path, "--arms", "native,beers-lp",
+    p = subprocess.run([replay, path, "--arms", "solver-object,beers-lp",
                         "--beers-config", config, "--agree"],
                        capture_output=True, text=True, timeout=600)
     out = p.stdout + p.stderr
     lines = out.splitlines()
     engine = [l for l in lines if l.startswith("LPREPLAY ") and " arm=beers-lp " in l]
-    native = [l for l in lines if l.startswith("LPREPLAY ") and " arm=native " in l]
+    solver_object = [l for l in lines
+                     if l.startswith("LPREPLAY ") and " arm=solver-object " in l]
     agree = re.search(r"^LPREPLAY_AGREE .*definitive=(\d+) of=(\d+) .*ok=(\d)", out, re.M)
     name = os.path.basename(path)
     errors = []
@@ -117,7 +127,7 @@ def check(replay, path, status, reason, proof=None, config="node"):
         errors.append("not answered by an exact rule")
     elif proof not in (None, "-") and f" proof={proof} " not in engine[0]:
         errors.append(f"not answered with proof={proof}")
-    if len(native) != 1 or f" status={status} " not in native[0]:
+    if len(solver_object) != 1 or f" status={status} " not in solver_object[0]:
         errors.append(f"the standard solver did not answer {status}")
     if not agree or agree.group(1) != "2" or agree.group(3) != "1":
         errors.append("the two answers do not agree")

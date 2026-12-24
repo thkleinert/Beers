@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  User-defined bilevel primal heuristics: the public C++ interface.
@@ -20,7 +25,7 @@
 ///         rows, integrality AND complementarity on the full KKT vector,
 ///         with dual re-derivation at fixed primal), so a heuristic can
 ///         never make the solver accept a point that is not bilevel
-///         feasible.  Design record: docs/internal/user_heuristics_plan.md.
+///         feasible.  Guide: docs/heuristics.md, "User-defined heuristics".
 ///
 ///         CONVENTIONS (the ones that bite; see beers/README.md):
 ///           * Variables: the instance's primal vector is [x | y], leader
@@ -36,13 +41,13 @@
 ///             you (incumbent, dual bound, candidate objectives) -- is the
 ///             LEADER objective, minimised.
 ///
-///         BUDGET.  A user heuristic has ONLY its own budget: the per-call
-///         cap (HeuristicSchedule::time_cap), at the separation rounds a
-///         cumulative pool of one cap over all rounds, and at nodes its own
-///         cumulative node pool (5 % of the B&B budget) and backoff.  It is
-///         never charged to, gated by or switched off with the built-ins'
-///         shared accounting (the root pool, the shared node pool, the node
-///         dry-streak latch).
+///         BUDGET.  The user heuristics share the user ledger: the built-in
+///         engines' rule on accounts of their own (docs/heuristics.md, "The
+///         heuristic ledger").  A call starts only if its account has 0.05
+///         left; its cap is HeuristicSchedule::time_cap when set, else the
+///         account left; at nodes it also has its backoff.  It is never
+///         charged to, gated by or switched off with the built-ins'
+///         accounting (their ledger, the node dry-streak latch).
 ///
 ///         CONCURRENCY WITH THE PADM LANES.  At -j >= 2 the root pass starts
 ///         its cold PADM lanes on their own threads BEFORE the kFirst slot;
@@ -63,14 +68,11 @@
 ///         default) the solver's own work for your heuristic --
 ///         follower_response and the certification of your submissions --
 ///         is tick-budgeted, against an account of the call's cap in effort
-///         seconds -- always the full call cap, also at the separation rounds
-///         and nodes, whose wall pools only decide whether the heuristic
-///         fires.  Your run() is measured in wall time: a run is
-///         reproducible as long as no wall cap (per-call cap, node / sepa
-///         pool, -t) binds.  For reproducible runs, bound your own work by
-///         iteration counts and treat the cap as a safety net.
-///
-/// @author  Thomas Kleinert
+///         seconds (the cap the user ledger granted at the call's start).
+///         Your run() is measured in wall time: a run is reproducible as
+///         long as no wall cap (the per-call cap, -t) binds.  For
+///         reproducible runs, bound your own work by iteration counts and
+///         treat the cap as a safety net.
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_BILEVEL_HEURISTIC_H
@@ -92,7 +94,7 @@ namespace beers
     /// slot HeuristicSchedule::root_slot names.  Once per solve.
     kRoot = 1,
     /// After a root separation round's LP re-solve, while no incumbent
-    /// exists (opt-in; skipped once the shared root pool is spent).
+    /// exists (opt-in).
     kRootSepaRound = 2,
     /// Inside the end-of-root SECOND root pass, which runs only when root
     /// separation moved the root point and no incumbent exists.
@@ -125,10 +127,11 @@ namespace beers
   {
     unsigned call_points = unsigned(HeuristicCallPoint::kRoot);  ///< bitmask
     RootSlot root_slot = RootSlot::kLast;
-    /// Wall seconds per call; 0 => 5 % of the B&B budget (the -t limit less
-    /// the preparation time).  Always clamped to the -t wall deadline.  NOT
-    /// charged to the built-ins' shared pool.  At kRootSepaRound the same
-    /// value is also the heuristic's cumulative budget over all rounds.
+    /// Seconds per call (effort seconds under BEERS_DETERMINISTIC); 0 =>
+    /// no cap of its own, the user ledger's account left decides (the user
+    /// heuristics' ledger: docs/heuristics.md, "The heuristic ledger").
+    /// Always clamped to what that account has left and to the -t wall
+    /// deadline.  Never charged to the built-in engines' ledger.
     double time_cap = 0.0;
     /// Tree-table "Src" letter of the incumbents this heuristic produces
     /// (default 'E', external).  Must be an ASCII letter or digit that no
@@ -137,23 +140,25 @@ namespace beers
     char source_letter = 'E';
     /// Node cadence.  The solver publishes node LP points every K-th
     /// evaluated open node.  When the built-in node engines are on
-    /// (padm_node_freq > 0 with PADM or node rounding on), K is theirs and
+    /// (bilevel_padm_node on), K is theirs
+    /// (the option bilevel_padm_node_frequency) and
     /// node_freq counts those publications: the heuristic fires on every
     /// node_freq-th one.  Otherwise the user heuristics own the cadence: K
     /// is the smallest node_freq over the registered kNode heuristics, and
     /// node_freq counts evaluated open nodes -- each heuristic fires once at
-    /// least node_freq nodes have passed since its last fire.  Either way,
-    /// under the parallel tree the publisher publishes only
-    /// from the main thread's dives (worker dives never publish), so there
-    /// node_freq effectively counts publications.
+    /// least node_freq nodes have passed since its last fire.  Under the
+    /// parallel tree the workers defer the node points the cadence picks
+    /// and the main thread replays them at the next sync, newest first
+    /// (UserSolutionState::deferNodeQuery); an evicted or discarded point
+    /// does not count.
     int node_freq = 1;
     int node_min_depth = 0;  ///< nodes shallower than this neither fire nor count
     /// Exponential backoff (doubling the skip cadence, up to 64) after two
     /// dry node runs in a row; an accepted point resets it.
     bool backoff = true;
     /// Seconds of search (the solver's budget clock: effort seconds under
-    /// BEERS_DETERMINISTIC) before the first node fire; < 0 => the built-in
-    /// warm-up, BEERS_NODE_HEUR_START (default 5 s).
+    /// BEERS_DETERMINISTIC) before the first node fire; <= 0 => none (the
+    /// user ledger's admission is the only gate).
     double node_start = -1.0;
   };
 
@@ -235,6 +240,8 @@ namespace beers
     virtual int first_dual_col() const = 0;
     int num_duals() const { return instance().num_ll_duals(); }
     /// Complementarity pairs on columns: (primal column, dual column).
+    /// These lists hold every pair the reformulation builds, including the
+    /// trivially satisfied ones the MIP does not branch on.
     virtual const std::vector<Pair>& column_pairs() const = 0;
     /// Complementarity pairs on rows: (KKT row, dual column).
     virtual const std::vector<Pair>& row_pairs() const = 0;
@@ -298,7 +305,9 @@ namespace beers
   {
   public:
     virtual ~BilevelCandidateSink() = default;
-    /// A full KKT vector (length num_kkt_cols()).
+    /// A full KKT vector (length num_kkt_cols()).  On a model with the
+    /// exact strong-duality rows it includes their product columns, which
+    /// the caller must fill (submit_primal / submit_leader fill them).
     virtual SubmitStatus submit_kkt(const std::vector<double>& full) = 0;
     /// Leader x and follower y; the solver completes the duals (an LP over
     /// the dual block at the fixed primal point, pairs or not) and certifies

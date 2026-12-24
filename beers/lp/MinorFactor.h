@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Sparse LU of the structural basis minor A11 and its triangular solves.
-// Available under the MIT License; see LICENSE.
 //
 // See beers_lp_design.md, sections 3-4.  P A11 Q = L (D + U) with L unit
 // lower, D = diag, U strict upper, all in pivot space t = 0..rank-1.
@@ -135,11 +139,8 @@ struct MinorWorkspace {
   // Solve scratch: DFS stack and reach list.
   StampSet visited;
   std::vector<int32_t> stackNode, stackPos, reach;
-  // Build profile, accumulated over the builds of this workspace:
-  // rdtsc cycles of 0 input files, 1 phase A (singletons), 2 compaction and
-  // bucket links, 3 Markowitz pivots, 4 dense tail, 5 views (finish).
+  // Build profile, accumulated over the builds of this workspace.
   struct BuildProfile {
-    uint64_t cycles[6] = {};
     int64_t builds = 0;
     int64_t dim = 0;       // sum of k
     int64_t inputNnz = 0;  // sum of minor entries

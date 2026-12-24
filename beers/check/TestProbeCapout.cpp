@@ -1,5 +1,10 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The complementarity probe's cap-out miss run, driven on a hand-built
-// model through HighsMipSolverData::probePass.
+// model through beers::bnb::ProbePass.
 //
 // The path (rebase mode, i.e. the probe route on the engine): forced sides
 // that stop at the probe LP's iteration cap form a cap-out run; once the run
@@ -27,22 +32,23 @@
 // With the cutoff at the LP optimum + 1 only the refute gadgets' side A is
 // refuted: the decision is h <= 0, which the LP optimum (a complementary
 // point below the cutoff) satisfies.  The refutation takes two pivots in the
-// first run.  A second run (issue #170) puts a one-pivot refute gadget at
+// first run.  A second run puts a one-pivot refute gadget at
 // the retry instead:
 //   quick refute gadget: k = 1, cz = 1.0, side A rises by 1.02 after its
 //                  single pivot: refuted at the objective bound.
 // A forced side that ends after at most one pivot on the engine is classed
 // as a no-op force and touches neither the run nor the pause, unless the LP
 // refutes it: the refutation is tested first, so the quick refute gadget
-// ends the pause like the two-pivot one.  Before #170 it was taken for a
-// no-op, the LP stayed paused and the next converged miss paused it again.
+// ends the pause like the two-pivot one.  Taken for a no-op, it would leave
+// the LP paused, and the next converged miss would pause it again.
 //
 // The effort floor of the run (kProbeCapoutSecs) is met by setting the
 // existing work-rate setting BEERS_TICKS_PER_SEC to one tick per effort
 // second; the effort gates (futility, tail) are off through
-// ProbePassConfig::effort_gates.  The probe LP census (BEERS_LP_PROBE_LOG)
-// is the observation point: one PROBELP line per solve and the PROBEPASS
-// line with the pass's capout_pauses and miss_repauses.
+// ProbePassConfig::effort_gates.  The pass's counters capout_pauses and
+// miss_repauses come from the pass (ProbePass::testHooks()); the probe LP
+// census (BEERS_LP_PROBE_LOG) gives the sequence behind them, one PROBELP
+// line per solve, and its PROBEPASS line must state the same counters.
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -55,12 +61,13 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
+#include "beers/bnb/ProbePass.h"
 #include "TestUtil.hpp"
-#include "mip/HighsDomain.h"
-#include "mip/HighsLpRelaxation.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace {
 using beers_test::check;
@@ -188,28 +195,28 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   owner.setOptionValue("output_flag", false);
   owner.setOptionValue("threads", 1);
   check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
-  HighsOptions options = owner.getOptions();
+  BeersOptions options = owner.getOptions();
   options.presolve = "off";
   HighsCallback callback(nullptr);
   HighsSolution solution;
-  HighsMipSolver mip(callback, options, model.lp, solution);
+  BranchAndBound mip(callback, options, model.lp, solution);
   HighsProfiling profiling;
   profiling.multi_threaded = false;
   profiling.initialize(mip.timer_, false);
   mip.setProfiling(&profiling);
-  mip.mipdata_.reset(new HighsMipSolverData(mip));
-  HighsMipSolverData& data = *mip.mipdata_;
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
+  BranchAndBoundData& data = *mip.mipdata_;
   data.feastol = options.mip_feasibility_tolerance;
   data.epsilon = options.small_matrix_value;
   data.setupDomainPropagation();
 
   // The root LP, then the probe LP seeded from it as the root probe does
   // (the probe's 200-iteration cap, no recovery re-solve, the probe route).
-  HighsLpRelaxation& rootlp = data.getLp();
+  LpRelaxation& rootlp = data.getLp();
   rootlp.setProfiling(&profiling);
   rootlp.loadModel();
-  const HighsLpRelaxation::Status root_st = rootlp.run();
-  check(root_st == HighsLpRelaxation::Status::kOptimal, "root LP optimal");
+  const LpRelaxation::Status root_st = rootlp.run();
+  check(root_st == LpRelaxation::Status::kOptimal, "root LP optimal");
   double opt_obj = 0.0;
   for (HighsInt j = 0; j < model.lp.num_col_; ++j)
     opt_obj += model.lp.col_cost_[j] * model.optimum[j];
@@ -221,7 +228,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
               max_dev);
   check(max_dev < 1e-9, "root LP optimum is the complementary point");
   data.complementarityProbeSeedLp(rootlp);
-  HighsLpRelaxation* lp = data.complprobelp.get();
+  LpRelaxation* lp = data.compl_probe_.lp.get();
   check(lp != nullptr, "probe LP seeded");
   if (!lp) return;
   check(lp->beersLpProbeEnabled(), "probe route on (rebase mode)");
@@ -229,29 +236,33 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   // The cutoff is also the MIP's upper limit, as for every production call
   // (the root probe passes upper_limit itself): a solve stopped at the
   // objective bound builds its dual proof against upper_limit
-  // (HighsLpRelaxation::storeDualUBProof), which must be finite (#176).
+  // (LpRelaxation::storeDualUBProof), which must be finite.
   const double cutoff = opt_obj + 1.0;
   data.upper_limit = cutoff;
   std::vector<size_t> order(num_pairs);
   for (size_t i = 0; i < num_pairs; ++i) order[i] = i;
-  HighsDomain dom(data.getDomain());
+  VariableDomain dom(data.getDomain());
   std::atomic<bool> cancel{false};
-  std::vector<HighsDomainChange> out;
-  HighsMipSolverData::ProbePassConfig config;
+  std::vector<DomainChange> out;
+  beers::bnb::ProbePassConfig config;
   config.effort_gates = false;
   std::fflush(nullptr);
   const std::streamoff census_offset = censusSize();
-  const bool proved =
-      data.probePass(dom, lp, cutoff, order, /*stall_limit=*/1000, cancel, out,
-                     config, HighsMipSolverData::ProbePassOutputs());
+  beers::bnb::ProbePass pass(data, dom, lp, cutoff, order,
+                             /*stall_limit=*/1000, cancel, out, config,
+                             beers::bnb::ProbePassOutputs());
+  const bool proved = pass.run();
   std::fflush(nullptr);
+  const long long capout_pauses = (long long)pass.testHooks().capoutPauses();
+  const long long miss_repauses =
+      (long long)pass.testHooks().capoutMissRepauses();
 
   // --- Outcome: no closure claimed (an improving point exists), the refute
   // gadget decided, every decision satisfied by that improving point.
   check(!proved, "no root closure claimed");
   bool all_valid = true;
   std::vector<bool> decided(num_pairs, false);
-  for (const HighsDomainChange& d : out) {
+  for (const DomainChange& d : out) {
     if (d.isRow || d.column < 0 || d.column >= model.lp.num_col_) {
       all_valid = false;
       continue;
@@ -273,18 +284,19 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   check(all_valid, "every decision holds at the improving point");
   check(out.size() == refute_pairs.size(), "nothing else is decided");
 
-  // --- The path: read the pass's census.
+  // --- The path: the pass's counters, and the sequence of its solves in
+  // the census, whose pass line must state the same counters.
   std::ifstream in(kCensusPath);
   check(in.good(), "census readable");
   in.seekg(census_offset);
   std::vector<Solve> sides;
-  long long capout_pauses = -1, miss_repauses = -1;
+  long long census_pauses = -1, census_repauses = -1;
   std::string line;
   while (std::getline(in, line)) {
     auto kv = parseLine(line);
     if (kv["tag"] == "PROBEPASS") {
-      capout_pauses = std::atoll(kv["capout_pauses"].c_str());
-      miss_repauses = std::atoll(kv["miss_repauses"].c_str());
+      census_pauses = std::atoll(kv["capout_pauses"].c_str());
+      census_repauses = std::atoll(kv["miss_repauses"].c_str());
     } else if (kv["tag"] == "PROBELP" && kv["kind"].rfind("col", 0) == 0 &&
                kv["ph"] == "1") {
       Solve s;
@@ -303,6 +315,8 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   for (const Solve& s : sides)
     std::printf("  ev=%zu kind=%s st=%d lpst=%d it=%lld ref=%d\n", s.ev,
                 s.kind.c_str(), s.st, s.lpst, s.it, s.ref);
+  check(census_pauses == capout_pauses && census_repauses == miss_repauses,
+        "the census pass line states the pass's counters");
   check(capout_pauses >= 1, "the cap-out run paused the LP");
   check(miss_repauses >= 1, "a converged miss paused the LP again");
 
@@ -318,7 +332,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
     if (sides[n].lpst == int(LpStatus::kIterationLimit)) ++capped_before;
   check(first_gap < sides.size() && capped_before >= 3,
         "three capped sides, then the LP pauses");
-  const int optimal = int(HighsLpRelaxation::Status::kOptimal);
+  const int optimal = int(LpRelaxation::Status::kOptimal);
   size_t repauses = 0, reset_at = sides.size();
   long long reset_it = -1;
   for (size_t n = first_gap; n < sides.size(); ++n) {
@@ -346,7 +360,7 @@ void capoutMissRun(const char* label, std::pair<int, double> retry_refute) {
   check(no_pause_after,
         "a refuting retry ends the pause: the LP solves every later eval");
   // The refuting retry needed the gadget's k pivots (one for the quick
-  // gadget: the case of issue #170).
+  // gadget).
   check(reset_it == retry_refute.first,
         "the refuting retry took the gadget's pivot count");
   owner.resetGlobalScheduler(true);

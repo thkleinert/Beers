@@ -1,4 +1,8 @@
-// Available under the MIT License; see LICENSE.
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // BasisFactor: the live row layout on top of an older epoch (rows appended
 // or deleted since the factor), its translated FTRAN / BTRAN.
 #include <algorithm>
@@ -8,9 +12,6 @@
 #include "beers/lp/BasisFactorImpl.h"
 
 namespace beers { namespace lp {
-
-using factor_impl::benchStats;
-using factor_impl::tsc;
 
 // ---------------------------------------------------------------------------
 // Live rows and positions on top of an older epoch.

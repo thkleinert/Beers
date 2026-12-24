@@ -1,6 +1,8 @@
 ---
 import Base from "../layouts/Base.astro";
 import options from "../generated/options.json";
+import settings from "../generated/settings.json";
+import builtin from "../generated/builtin.json";
 import { taps, groups } from "../data/taps.js";
 import { flags, exitCodes, tapQuickStart } from "../data/site.js";
 
@@ -13,13 +15,13 @@ const rows = options.map((o) => ({
 const used = groups.filter((g) => rows.some((r) => r.group === g));
 rows.sort((a, b) => used.indexOf(a.group) - used.indexOf(b.group));
 ---
-<Base title="Tap list: solver options, flags and exit codes" description="Every Beers feature switch with its default, and its value in the literature preset. Presets, command-line flags and exit codes.">
+<Base title="Tap list: solver options, flags and exit codes" description="Every Beers feature switch with its default, and its value in the literature preset; the other Beers options; presets, command-line flags and exit codes.">
   <section class="page">
     <div class="wrap stack">
       <div class="sec-head">
         <div class="eyebrow">Options</div>
         <h1 class="page-title">Tap list</h1>
-        <p class="lede">Every feature has a switch named <code>bilevel_&lt;feature&gt;</code>. Set it with <code>-o name=value</code>, an options file or a preset. Defaults are what we pour. This list is generated from <code>beers/docs/solver_options.md</code>, which has the full detail.</p>
+        <p class="lede">Every feature has a switch named <code>bilevel_&lt;feature&gt;</code>. Set it with <code>-o name=value</code>, an options file or a preset; a program sets it with <code>setOptionValue(name, value)</code> on <code>Solver::Options</code> (the class <code>BeersOptions</code>) or the C API's <code>beers_set_option</code> (a number with a decimal point, whatever the program's locale, written whole: <code>1e-6</code> or <code>inf</code>, not <code>12e</code>; an integer as digits). Defaults are what we pour. This list is generated from <code>beers/docs/solver_options.md</code>, which has the full detail.</p>
       </div>
 
       <div class="problem-block" id="pour-your-own">
@@ -60,7 +62,7 @@ beers -i inst --preset literature -C root</pre>
           </div>
           <div class="blend">
             <div class="name">The Classic</div>
-            <p>The setup the literature describes, for fair comparisons: PADM as the only heuristic, no probing, propagation or reduced-cost tightening, no λ-cleanup, strong duality as corner rows only, no complementarity cuts, no restarts, branching on the node LP point, and the built-in HiGHS simplex for every LP (<code>bilevel_simplex_solver=highs</code>).</p>
+            <p>The setup the literature describes, for fair comparisons: PADM as the only heuristic, no probing, propagation or reduced-cost tightening, no λ-cleanup, strong duality as corner rows only, no complementarity cuts, no restarts, branching on the node LP point, and the HiGHS simplex for every LP (<code>bilevel_simplex_solver=highs</code>).</p>
             <code>beers -i inst --preset literature</code>
           </div>
         </div>
@@ -86,6 +88,22 @@ beers -i inst --preset literature -C root</pre>
           ))}
         </div>
         <p class="empty" id="tapsEmpty" hidden>Nothing on tap matches that.</p>
+      </div>
+
+      <div id="settings">
+        <div class="sec-head"><h2>Settings with a value</h2><p class="note">Numeric limits, named strategies and the verbose log, set the same way with <code>-o name=value</code>. Generated from the same file.</p></div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Option</th><th>Type</th><th>Default</th><th>Range</th><th>Does</th></tr></thead>
+          <tbody>{settings.map((s) => <tr><td><code>{s.name}</code></td><td>{s.type}</td><td><code>{s.default}</code></td><td>{s.range && <code>{s.range}</code>}</td><td>{s.summary}</td></tr>)}</tbody>
+        </table></div>
+      </div>
+
+      <div id="general-solver-options">
+        <div class="sec-head"><h2>General solver options</h2><p class="note">The general solver options a run can set: limits, tolerances, logging and output files. Generated from the same file.</p></div>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Option</th><th>Type</th><th>Default</th><th>Range</th><th>Does</th></tr></thead>
+          <tbody>{builtin.map((s) => <tr><td><code>{s.name}</code></td><td>{s.type}</td><td><code>{s.default}</code></td><td>{s.range && <code>{s.range}</code>}</td><td>{s.summary}</td></tr>)}</tbody>
+        </table></div>
       </div>
 
       <div id="exit-codes">

@@ -1,6 +1,10 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Sparse dual simplex of Beers LP: resident engine with structure-aware warm
 // solves and copy checkpoints.
-// Available under the MIT License; see LICENSE.
 //
 // Design: beers_lp_design.md in the bilevel docs (sections 1, 6-11).
 //
@@ -20,8 +24,8 @@
 // Result).  Values, the basis, the Farkas ray (a property of the rows and
 // bounds only), the primal ray (a direction, improving in either sense),
 // infeasibility magnitudes and the tableau queries carry no sign of the
-// sense.  The internal state (state(), checkpoints, freshReducedCostRatio,
-// debugGap) stays in the minimisation sense.
+// sense.  The internal state (state(), checkpoints and
+// freshReducedCostRatio) stays in the minimisation sense.
 //
 // Entry points:
 //  - load(model): immutable data, eligible partition, factor workspace.
@@ -65,12 +69,11 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <string>
 #include <functional>
 #include <vector>
 
-#include "beers/lp_iface/LpSolverTypes.h"
+#include "beers/lp/LpTypes.h"
 #include "beers/lp/BasisFactor.h"
 #include "beers/lp/DualState.h"
 #include "beers/lp/ExactSign.h"
@@ -295,14 +298,6 @@ enum ExtraCycle : int {
   kXRefactorObjective,
   kExtraCycleCount
 };
-// Counters::updateCycles: the update block (kXUpdates) split.
-enum UpdateCycle : int {
-  kUpdDual = 0,      // dual update (verify touches, d over alphaRow, group signs)
-  kUpdPrimalWeight,  // primal / weight loop
-  kUpdMarks,         // the branch-free mark pass
-  kUpdGather,        // position-array gathers
-  kUpdateCycleCount
-};
 // Counters::primalCycles: primal phase 2.
 enum PrimalCycle : int {
   kPrimPricing = 0,
@@ -314,7 +309,7 @@ enum PrimalCycle : int {
   kPrimCostEntry,   // cost-edit entry
   kPrimalCycleCount
 };
-// Counters::passCycles / passCalls: per-solve pass anatomy.
+// Counters::passCycles: per-solve pass anatomy.
 enum PassCycle : int {
   kPassInstallRefactor = 0,  // install refactor + recompute
   kPassInstallEligible,      // install eligible partition
@@ -330,25 +325,6 @@ enum PassCycle : int {
   kPassSpare,
   kPassCycleCount
 };
-// Counters::exchangeDeclines: exchange attempts declined.
-enum ExchangeDecline : int {
-  kExchNoState = 0,  // state / factor
-  kExchTooMany,      // > exchangeMax
-  kExchBudget,       // update budget
-  kExchSmallPivot,
-  kExchRejected,  // update rejected
-  kExchangeDeclineCount
-};
-// Counters::fullVerifyReasons: why the full pass ran.
-enum FullVerifyReason : int {
-  kVerifyNoBase = 0,  // refactor, recompute, restore, failure
-  kVerifyPeriod,
-  kVerifyDirty,   // dirty work above the fraction
-  kVerifyShifts,  // shifts outstanding
-  kFullVerifyReasonCount
-};
-// Counters::driftHist / driftNetHist bins.
-constexpr int kDriftBins = 5;
 
 struct Counters {
   int64_t solves = 0;
@@ -357,13 +333,9 @@ struct Counters {
   int64_t zeroPivotSolves = 0;
   int64_t iterations = 0;
   int64_t boundFlips = 0;  // BFRT flips
+  int64_t hugeSteps = 0;   // dual steps above 1e15 (no candidate bounds them)
   int64_t refactors = 0;
   int64_t refactorReasons[kRefactorReasonCount] = {};  // by RefactorReason
-  // Fresh-from-current-factor recomputes (before Optimal),
-  // their max relative drift and how many exceeded 1 (claims) / 1e3
-  // (refactor).
-  int64_t ffcRuns = 0, ffcOver1 = 0, ffcRefactors = 0;
-  double ffcMaxDrift = 0;
   int64_t accuracyFailures = 0;
   int64_t rejectedRows = 0;
   // Recovery restarts (Config::recoverDeclines) by step and by the
@@ -373,14 +345,11 @@ struct Counters {
   int64_t recoveryAnswered[kRecoveryCount][kDeclineCount] = {};
   int64_t recoveryIterations[kRecoveryCount] = {};
   int64_t rejectRefactors = 0;  // standalone: rejected rows retried from a fresh factor
-  int64_t smallPivots = 0;      // recovery standalone step: pivots below the pivot threshold
-  int64_t unprovenRechecks = 0;  // recovery standalone step: unproven rows met again from a fresh factor
-  // The tolerance claim (DualSimplex::recover): no-candidate rows of the
-  // standalone step whose ray passed the tolerance test (candidates), and
-  // solves the chain left Unreliable that were answered Infeasible by one
-  // (Result::proof kTolerance, or kExact for a ray without an entry on an
-  // unbounded side that the certified rule had refused).
-  int64_t toleranceCandidates = 0;
+  // The tolerance claim (DualSimplex::recover): solves the chain left
+  // Unreliable that were answered Infeasible by a no-candidate row of the
+  // standalone step whose ray passed the tolerance test (Result::proof
+  // kTolerance, or kExact for a ray without an entry on an unbounded side
+  // that the certified rule had refused).
   int64_t toleranceClaims = 0;
   // Restarts of the chain from the basis that pivots in an entry below
   // the candidate tolerance only in the scaled LP (noteSmallPivotStart),
@@ -392,13 +361,12 @@ struct Counters {
   // point was proven only after the solve with tightened rows
   // (smallPivotRefutes).
   int64_t smallPivotTightened = 0;
-  // Of the candidates, those that passed only with the small multipliers
-  // of rows with a finite side kept (toleranceCandidate's second pass), and
-  // those that passed only after rows of B^{-1} moved the unbounded mass
-  // (toleranceMix; toleranceMixes counts its rounds).
+  // Of the tolerance candidates, those that passed only with the small
+  // multipliers of rows with a finite side kept (toleranceCandidate's second
+  // pass), and those that passed only after rows of B^{-1} moved the
+  // unbounded mass (toleranceMix).
   int64_t toleranceUndropped = 0;
   int64_t toleranceMixed = 0;
-  int64_t toleranceMixes = 0;
   // Answers with a proof (Result::proof) by kind: [0] Infeasible with a
   // ray, [1] Unbounded; indexed by ProofKind.
   int64_t proofs[2][kProofKindCount] = {};
@@ -406,7 +374,6 @@ struct Counters {
   // infinite-side entry was ignored by its rounding bound without being
   // exactly zero (certified or exact otherwise; farkasCheck).
   int64_t roundingSkipProofs = 0;
-  int64_t rejectClears = 0;     // standalone: rejection marks cleared with only rejected rows left
   int64_t costShifts = 0;
   int64_t shiftsEdit = 0;        // releases whose d sign wants an infinite side
   int64_t shiftsInstall = 0;     // dual infeasible at install / recompute
@@ -417,7 +384,6 @@ struct Counters {
   int64_t boxedScanHits = 0;     // scans that found an impact wrong sign
   int64_t boxedScanFlips = 0;    // flips made from those scans
   uint64_t boxedScanCycles = 0;  // scan cycles (excluding the flips)
-  int64_t cleanupHandovers = 0;   // primal cleanups handed to primal phase 2 after a zero-step run
   int64_t farkasRepairs = 0;      // ray entries cancelled through a row (farkasRepairColumn)
   int64_t unprovenRows = 0;      // rows rejected with a failing ray (certified rule only)
   // Infeasible claims by the absolute rule whose ray failed the
@@ -437,37 +403,24 @@ struct Counters {
   int64_t costEditSolves = 0;
   int64_t primalEntries = 0;
   int64_t primalColdInfeasible = 0;  // cold primal starts (kPrimal) whose installed vertex was infeasible
-  // Primal phase 1: runs, iterations (also in primalIterations), bound
-  // flips among them, full recomputes of the phase-1 duals, Infeasible
-  // claims with a verified ray, and phase-1 optima whose ray failed the
-  // verification (declined as kUnprovenInfeasible).
+  // Primal phase 1: runs, iterations (also in primalIterations), full
+  // recomputes of the phase-1 duals and Infeasible claims with a verified
+  // ray.
   int64_t primalPhase1Runs = 0;
   int64_t primalPhase1Iterations = 0;
-  int64_t primalPhase1Flips = 0;
   int64_t primalPhase1Recomputes = 0;
   int64_t primalPhase1Infeasible = 0;
-  int64_t primalPhase1Unproven = 0;
   int64_t primalRuns = 0;
   int64_t primalPhase2Iterations = 0;
   int64_t primalFlips = 0;
   int64_t primalRebuilds = 0;
   int64_t boundPerturbations = 0;
   int64_t unboundedClaims = 0;
-  // Unbounded certificates (certifyRay): refinement steps of B^{-1} a_q,
-  // rays that passed only the tolerance test, and solves the recovery
-  // chain left Unreliable that were answered Unbounded by such a ray
-  // (Result::proof kTolerance).
-  int64_t rayRefines = 0;
-  int64_t toleranceRays = 0;
-  int64_t unboundedToleranceClaims = 0;
   // Zero-cost recession rays: unblocked primal directions whose
   // cleaned ray costs nothing (the entering wrong sign is rounding noise of
   // y ~ 1e6-1e7): duals recomputed with iterative refinement (dualRefines),
   // exempted when still wrong-signed within tolD (rayExempts).
   int64_t rayExempts = 0;
-  // Unboxed wrong signs within tolD whose only pivots are below the pivot
-  // tolerance, exempted instead of a decline (exemptSmallPivot).
-  int64_t smallPivotExempts = 0;
   int64_t dualRefines = 0;
   // rdtsc cycles of primal phase 2 (PrimalCycle).
   uint64_t primalCycles[kPrimalCycleCount] = {};
@@ -479,18 +432,12 @@ struct Counters {
   int64_t dualDegenerate = 0;
   int64_t primalDegenerate = 0;
   int64_t flipIterations = 0;
-  int64_t perturbRepairFlips = 0;
   int64_t perturbRepairShifts = 0;  // wrong signs after the entry perturbation shifted
   int64_t shiftRemovals = 0;
   int64_t sideFlipsAtStart = 0;  // boxed dual-infeasible nonbasics moved
-  // Dual phase 1 by artificial bounds: bounds placed, released
-  // (entered the basis or flipped to the true side), still at the
-  // artificial bound when released at the end (moved to the true side,
-  // cost shift if wrong-signed beyond tolD), and solves that placed any.
+  // Dual phase 1 by artificial bounds: bounds placed and solves that
+  // placed any.
   int64_t artificialBounds = 0;
-  int64_t artificialReleases = 0;
-  int64_t artificialAtBound = 0;
-  int64_t artificialShifts = 0;
   int64_t artificialSolves = 0;
   // Auxiliary-problem dual phase 1 (dualPhase1 = 2): runs, iterations,
   // variables still dual infeasible at its end (shifted), and wrong signs
@@ -501,6 +448,9 @@ struct Counters {
   int64_t phase1FreeBoxRuns = 0;  // auxiliary phase-1 runs with every free column boxed
   int64_t phase1Resumes = 0;      // warm solves that resumed a phase 1 cut by the previous limit
   int64_t phase1Triggers = 0;
+  // Wrong signs after a basis repair (singular columns replaced by
+  // logicals) that were shifted instead of starting phase 1.
+  int64_t repairShifts = 0;
   int64_t phase1ShiftSamples = 0;  // adaptive: solves measured on the shift path
   int64_t phase1Samples = 0;       // ... on the phase-1 path
   int64_t stalls = 0;
@@ -510,9 +460,7 @@ struct Counters {
   int64_t tiePinnedLargeTies = 0;   // pins overruled (tiePinnedMaxFree)
   int64_t tieLadderIterations = 0;  // dual iterations with the tie ladder active
   int64_t tieLadderSolves = 0;      // solves in which the tie ladder engaged
-  int64_t positionGathers = 0;      // O(m) gathers of the position arrays
   int64_t tieLadderGated = 0;       // solves run without it (tiePerturbedMinInfeas)
-  int64_t perturbFreeAborts = 0;    // entry perturbations dropped (free column turned infeasible)
   int64_t perturbFreeSkips = 0;     // solves left unperturbed by the sticky free-column rule
   int64_t entryPerturbations = 0;   // solves perturbed at entry
   int64_t entryShifts = 0;          // ... columns shifted
@@ -528,47 +476,22 @@ struct Counters {
   int64_t cutoffScreenSkips = 0;  // ... that skipped the full check
   int64_t infeasibleChecks = 0;
   int64_t edits = 0;
-  int64_t editMoves = 0;  // nonbasic endpoint moves
   int64_t checkpoints = 0;
   int64_t activations = 0;
   int64_t activationRefactors = 0;
-  int64_t activationDiffs = 0;       // activations keeping the verification base
-  int64_t deltaColumns = 0;          // columns verified through delta updates
-  int64_t deltaRefreshes = 0;        // ... recomputed fresh (drift cap)
-  int64_t polishRounds = 0;          // primal polish rounds (polishFraction)
-  int64_t polishAborts = 0;          // ... ended by an unpivotable row
   int64_t freshChecks = 0;           // fresh x_B / d recomputations before Optimal
-  int64_t freshRepairs = 0;          // ... that found an infeasibility
-  int64_t freshObjErrors = 0;        // verifications whose objective error asked for fresh values
-  int64_t rowwiseDualPasses = 0;     // full reduced-cost passes run row-wise (sparse y)
-  int64_t columnwiseDualPasses = 0;  // ... column-wise (L(y) and verification only)
   int64_t weightSeeds = 0;
-  // Solves finished by primal phase 2 where the cleanup rounds of the
-  // Optimal exit were used up (primalFinish).
-  int64_t primalFinishes = 0;
   // Solves that switched to the exact weight update
   // (Request::exactWeightsAfter).
   int64_t exactWeightSwitches = 0;
-  int64_t priceRowsAscending = 0;  // dense-rho PRICE taken row-wise (bitwise column result)
-  int64_t priceColumnPasses = 0;   // PRICE calls in the column regime (rho >= 10% dense)
+  int64_t priceRowsAscending = 0;  // dense-rho PRICE taken row-wise (column result up to summation order)
   int64_t verifications = 0;       // Optimal verifications from fresh values
   int64_t verifyFailures = 0;      // ... that failed (refactor / Drift decline)
   int64_t verifyRefines = 0;       // solves that took refined duals after a second failure
-  int64_t fullVerifications = 0;   // ... of them the full O(nnz) pass
-  // ... by reason (FullVerifyReason).
-  int64_t fullVerifyReasons[kFullVerifyReasonCount] = {};
-  uint64_t fullVerifyCycles = 0;  // part of cycles[7] spent in full passes
   int64_t coldExchanges = 0;      // cold restores done by eta exchanges
   int64_t crashSwaps = 0;         // logicals replaced by the singleton crash at slack starts
-  int64_t exchangeSwaps = 0;      // ... exchanges appended
-  // Exchange attempts declined (ExchangeDecline).
-  int64_t exchangeDeclines[kExchangeDeclineCount] = {};
   // rdtsc cycles per kernel (KernelCycle).
   uint64_t cycles[kKernelCycleCount] = {};
-  // The update block (extraCycles[kXUpdates]) split (UpdateCycle);
-  // entries summed by updateEntries (alphaCol counts).
-  uint64_t updateCycles[kUpdateCycleCount] = {};
-  int64_t updateEntries = 0;
   // rdtsc cycles outside the kernels (ExtraCycle).
   uint64_t extraCycles[kExtraCycleCount] = {};
   // Row events: deleted
@@ -580,26 +503,12 @@ struct Counters {
   int64_t activeDeletes = 0;
   int64_t blockRefactors = 0, compactionRefactors = 0;
   int64_t reconciles = 0, reconcileAppends = 0, reconcileDrops = 0, reconcileActive = 0;
-  // Per-solve pass anatomy, rdtsc and calls (PassCycle).
+  // Per-solve pass anatomy, rdtsc (PassCycle).
   uint64_t passCycles[kPassCycleCount] = {};
-  int64_t passCalls[kPassCycleCount] = {};
   double maxDrift = 0;
   double maxDualDrift = 0;  // in units of the dual tolerance
-  // Refactor drift profile: refactors that measured the dual
-  // drift, histogram of their max drift in tolD (< 0.01, < 0.1, < 1, < 10,
-  // >= 10), maxUpdates halvings and regrowths, the max drift by the class of
-  // the variable carrying it (0 unshifted structural, 1 shifted structural,
-  // 2 logical), and the same histogram for the net drift (|d - d_fresh| less
-  // the recompute's own rounding bound (nnz_j + 64) u (|c_j| + sum |y_i a_ij|),
-  // the verification's allowance).
-  int64_t driftMeasures = 0;
-  int64_t driftHist[kDriftBins] = {};
-  int64_t driftNetHist[kDriftBins] = {};
-  double driftByClass[3] = {};
-  double maxNetDrift = 0;
 };
-static_assert(kKernelCycleCount == 10 && kExtraCycleCount == 20 && kUpdateCycleCount == 4 && kPrimalCycleCount == 7 &&
-                  kPassCycleCount == 12 && kExchangeDeclineCount == 5 && kFullVerifyReasonCount == 4,
+static_assert(kKernelCycleCount == 10 && kExtraCycleCount == 20 && kPrimalCycleCount == 7 && kPassCycleCount == 12,
               "the report lines print these widths");
 
 // Test hook: with the cross-check on, every incremental
@@ -663,8 +572,6 @@ class DualSimplex {
   // out = the full state of cp (checkpoints are lean, see DualState.h:
   // bounds and costs rebuilt against this model).
   void expandCheckpoint(const Checkpoint& cp, DualState& out) const;
-  // Tests: the eligible partition is consistent and matches the statuses.
-  bool checkEligible() const;
 
   // ---- Row events (design section 10) ----
   // Appends k rows at the end (ORIGINAL units, row-wise: entries
@@ -689,10 +596,9 @@ class DualSimplex {
   // reconciled at activation).
   uint64_t layoutVersion() const { return lp_.version(); }
   // Statuses of a checkpoint mapped onto the live rows by row id (rows
-  // appended since: basic; rows deleted since: dropped), native-style
+  // appended since: basic; rows deleted since: dropped), as LpBasisStatus
   // (kBasic, kLower, kUpper, kZero), for a cold start when activation fails.
   void checkpointBasis(const Checkpoint& cp, LpBasis& out) const;
-  const LpData& liveLp() const { return lp_; }
   // Reduced cost of v recomputed from the logical duals of s (structural
   // costs of the loaded LP, logical cost shifts ignored) in units of tolD_v,
   // in the minimisation sense:
@@ -761,10 +667,6 @@ class DualSimplex {
   // kExact) or up to residues within the rounding bound of their rows
   // (kTolerance; certifyRay).
   bool primalRay(std::vector<double>& ray) const;
-  // Diagnostic: the gap c^T x - L(y0) of the current state with its largest
-  // charges (wrong-sign duals times range, primal violations), in the
-  // minimisation sense.
-  void debugGap(FILE* out);
   // Exports of ANY state of this LP (the live one or a checkpoint's), in
   // original units and the model's sense.  Reduced costs of fixed
   // structurals are computed fresh.
@@ -832,7 +734,6 @@ class DualSimplex {
   // limit spent, so it can pass the limit by at most this much.
   double maxStepWork() const { return maxStepWork_; }
   const Counters& counters() const { return counters_; }
-  void resetCounters() { counters_ = Counters(); }
   Tolerances& tolerances() { return tol_; }
   // Changes the primal feasibility tolerance of the loaded LP in place.
   // Factor, basis, values, duals and weights stay; what was derived from
@@ -855,28 +756,94 @@ class DualSimplex {
   // before load() for the settings that load() applies.
   Config& config() { return cfg_; }
   const Config& config() const { return cfg_; }
-  int64_t fixedRowwiseExports() const { return fixedRowwiseExports_; }
-  // The dual exports multiply by 1 / scale (every scale a power of two whose
-  // inverse is a double); else they divide.
-  bool inverseScalesExact() const { return invScaleExact_; }
-  // Test hook (fault injection): when >= 0, the next primal cleanup
-  // returns "primal infeasibility appeared" after this many of its
-  // iterations, as if a numerical infeasibility had shown up (one-shot).
-  int faultPrimalCleanupAfter = -1;
-  // Test hook: when >= 0, replaces the engine's own iteration cap
-  // 50 (n + m) + 10000 (per solve in the dual loop, per run in primal
-  // phase 2).
-  int64_t testIterationCap = -1;
-  // Test hook (fault injection): the next testDeclineAttempts attempts
-  // (a solve's own attempt and each recovery restart count one) end
-  // Unreliable with testDeclineReason at the first pass of the dual loop
-  // they reach after testDeclineAfter of their iterations.
-  int testDeclineAttempts = 0;
-  Decline testDeclineReason = Decline::kPivotRejected;
-  LpCount testDeclineAfter = 0;
+
+ private:
+  // The verdict of the Farkas test (defined with farkasTest below; named
+  // here for the test hooks).
+  enum class Farkas;
+
+ public:
+  // ---- Tests ----
+  // Fault injection settings, read by the engine; the tests set them
+  // through testHooks().
+  struct TestFaults {
+    // When >= 0, the next primal cleanup returns "primal infeasibility
+    // appeared" after this many of its iterations, as if a numerical
+    // infeasibility had shown up (one-shot).
+    int primalCleanupAfter = -1;
+    // When >= 0, replaces the engine's own iteration cap 50 (n + m) + 10000
+    // (per solve in the dual loop, per run in primal phase 2).
+    int64_t iterationCap = -1;
+    // The next declineAttempts attempts (a solve's own attempt and each
+    // recovery restart count one) end Unreliable with declineReason at the
+    // first pass of the dual loop they reach after declineAfter of their
+    // iterations.
+    int declineAttempts = 0;
+    Decline declineReason = Decline::kPivotRejected;
+    LpCount declineAfter = 0;
+  };
+  // What only the tests use: the fault injection settings and the settings
+  // only the tests change (TestOverrides, Config.h), by reference, and the
+  // reads without a production caller.  A view of the engine; it holds no
+  // state of its own.
+  class TestHooks {
+   public:
+    explicit TestHooks(DualSimplex& ds)
+        : overrides(ds.overrides_),
+          faultPrimalCleanupAfter(ds.faults_.primalCleanupAfter),
+          iterationCap(ds.faults_.iterationCap),
+          declineAttempts(ds.faults_.declineAttempts),
+          declineReason(ds.faults_.declineReason),
+          declineAfter(ds.faults_.declineAfter),
+          ds_(ds) {}
+    // Applied as the corresponding Config setting would be (before load()
+    // for the ones load() reads).
+    TestOverrides& overrides;
+    int& faultPrimalCleanupAfter;
+    int64_t& iterationCap;
+    int& declineAttempts;
+    Decline& declineReason;
+    LpCount& declineAfter;
+    // The eligible partition is consistent and matches the statuses.
+    bool checkEligible() const { return ds_.checkEligible(); }
+    void resetCounters() { ds_.counters_ = Counters(); }
+    int64_t fixedRowwiseExports() const { return ds_.fixedRowwiseExports_; }
+    // The dual exports multiply by 1 / scale (every scale a power of two
+    // whose inverse is a double); else they divide.
+    bool inverseScalesExact() const { return ds_.invScaleExact_; }
+    // The Lagrangian bound L(y) of the current basis (lagrangianBound) and
+    // the full Optimal verification (verifyFullPass), called on the
+    // engine's state as it is.  Both write what they write inside a solve:
+    // the bound and verification state, the reduced costs and the
+    // counters.
+    bool lagrangianBound(double& bound) { return ds_.lagrangianBound(bound); }
+    bool verifyFullPass() { return ds_.verifyFullPass(); }
+    // The Farkas test and its check, called on the engine's state as it is
+    // (a state with a factor: hasState()).  farkasTest: the test of the
+    // basic variable at position r, leaving with direction sign (+1 above
+    // its upper bound, -1 below its lower one), on the BTRAN row e_r^T
+    // B^{-1} that the loop's prepareRow leaves in the row scratch (computed
+    // here the same way).  farkasCheck: the check of the multiplier vector
+    // ybar (original row units, one entry per row; scaled as the callers
+    // fill the ray scratch, the row scratch cleared, no refinement) with
+    // the basic variable at position r as the leaving one.  Both write
+    // what they write inside a solve: the ray (farkasRay), the check's
+    // scratch and the counters.
+    using Farkas = DualSimplex::Farkas;
+    Farkas farkasTest(int r, double sign);
+    Farkas farkasCheck(int r, double sign, const std::vector<double>& ybar);
+
+   private:
+    DualSimplex& ds_;
+  };
+  TestHooks testHooks() { return TestHooks(*this); }
 
  private:
   Config cfg_;
+  TestOverrides overrides_;
+  TestFaults faults_;
+  // The eligible partition is consistent and matches the statuses.
+  bool checkEligible() const;
   // Objective sense of the loaded model (see the header comment): the
   // engine minimises; the public boundary converts.
   bool maximize_ = false;
@@ -893,6 +860,24 @@ class DualSimplex {
   // statuses the solve started from; given: the basis a cold solve was
   // started from (null for a warm solve).
   void recover(const Request& request, Result& res, bool entry, const LpBasis* given);
+  // A recovery attempt as a standalone solve with the entry perturbation:
+  // with on, the constructor sets Config::standalone and
+  // Config::entryPerturb, and the destructor restores the caller's values
+  // on every exit.  Both drop the perturbation magnitudes, which depend on
+  // the standalone setting.  Without on it changes nothing.
+  class StandaloneAttempt {
+   public:
+    StandaloneAttempt(DualSimplex& ds, bool on);
+    ~StandaloneAttempt();
+    StandaloneAttempt(const StandaloneAttempt&) = delete;
+    StandaloneAttempt& operator=(const StandaloneAttempt&) = delete;
+
+   private:
+    DualSimplex& ds_;
+    const bool on_;
+    const bool keepStandalone_;
+    const bool keepPerturb_;
+  };
   static bool recoverable(Decline reason);
   bool primalFinish(const Request& request, Result& res, bool& done);
   // basis from a status array of n + m entries (as getBasis from the state).
@@ -927,8 +912,8 @@ class DualSimplex {
   // update column is long enough; long exact-update columns take a single
   // update + mark pass.  Inside a carried run of ordinary iterations posX_
   // is the only store of the basic values (x[head[r]] stale, written back
-  // by flushPositionX before anything else reads x), as the reference
-  // solver keeps its basic values by position.
+  // by flushPositionX before anything else reads x), as the HiGHS simplex
+  // keeps its basic values by position.
   // Setup / recompute.
   // Sizes every row-dimensioned member for the live LP (between
   // solves; scratch is reset, per-variable data of the structurals kept).
@@ -948,7 +933,7 @@ class DualSimplex {
   void buildEligibleFull();
   void setStatusFromBasis(const LpBasis& basis);
   // Exchange path: true when the live basis was turned into the basic
-  // set of basis by at most exchangeMax eta exchanges (head, pos and DSE
+  // set of basis by at most kExchangeMax eta exchanges (head, pos and DSE
   // weights updated; statuses of the leaving variables not yet placed).
   // false: nothing usable (the caller installs by refactor; head may be
   // partially exchanged and is overwritten then).
@@ -994,7 +979,7 @@ class DualSimplex {
   // artificial bound with the primal move added to g.
   void repairUnboxed(int v, double dj, int64_t* shiftSource, IndexedVector& g);
   // Mode 3: decides the solve's phase-1 choice for phase 1 when more than
-  // phase1SwitchIters large wrong signs on infinite sides wait for a repair
+  // kPhase1SwitchIters large wrong signs on infinite sides wait for a repair
   // (all nonbasics, or the candidates cand).
   void choosePhase1ByCount(const std::vector<int32_t>* cand);
   double shiftTarget(int v, uint8_t status);
@@ -1022,7 +1007,7 @@ class DualSimplex {
   }
   bool cleanupWrongSign();
   // Collects every boxed nonbasic whose reduced cost is wrong-signed with
-  // objective impact above cleanupImpact into wrongSign (O(n + m)).
+  // objective impact above kCleanupImpact into wrongSign (O(n + m)).
   bool collectBoxedWrongSign();
   // One pass over the nonbasic variables evaluating, on the same
   // state, collectBoxedWrongSign's block filter (boxed), unboxedWrongSign's
@@ -1120,7 +1105,7 @@ class DualSimplex {
   bool removeShifts();
   // Nonbasic reduced costs have the sign their status demands (tolD).
   bool dualFeasible() const;
-  // An unboxed nonbasic wrong-signed beyond unboxedCleanupTol * tolD.
+  // An unboxed nonbasic wrong-signed beyond kUnboxedCleanupTol * tolD.
   bool unboxedWrongSign() const;
   // Optimality verification from fresh values: structural
   // values within bounds, row activities A x (recomputed from x) within the
@@ -1140,29 +1125,29 @@ class DualSimplex {
   void crossCheckVerify(bool incrementalOk);
   bool badCostEdit(const Edits& edits) const;
   void invalidateVerifyBase() {
-    if (!vBaseValid_) return;
-    vBaseValid_ = false;
-    for (int32_t v : vDirtyVars_) vVarFlag_[size_t(v)] = 0;
-    for (int32_t i : vDirtyRows_) vRowFlag_[size_t(i)] = 0;
-    vDirtyVars_.clear();
-    vDirtyRows_.clear();
+    if (!verify_.baseValid) return;
+    verify_.baseValid = false;
+    for (int32_t v : verify_.dirtyVars) verify_.varFlag[size_t(v)] = 0;
+    for (int32_t i : verify_.dirtyRows) verify_.rowFlag[size_t(i)] = 0;
+    verify_.dirtyVars.clear();
+    verify_.dirtyRows.clear();
   }
   // Records a variable whose value, bounds, status or reduced cost changed.
   void touchVar(int v) {
-    if (vBaseValid_ && !vVarFlag_[size_t(v)]) {
-      vVarFlag_[size_t(v)] = 1;
-      vDirtyVars_.push_back(v);
+    if (verify_.baseValid && !verify_.varFlag[size_t(v)]) {
+      verify_.varFlag[size_t(v)] = 1;
+      verify_.dirtyVars.push_back(v);
     }
   }
   // Records a row whose dual y_i changed.
   void touchDualRow(int i) {
-    if (vBaseValid_ && !vRowFlag_[size_t(i)]) {
-      vRowFlag_[size_t(i)] = 1;
-      vDirtyRows_.push_back(i);
+    if (verify_.baseValid && !verify_.rowFlag[size_t(i)]) {
+      verify_.rowFlag[size_t(i)] = 1;
+      verify_.dirtyRows.push_back(i);
     }
   }
   void touchPositions(const IndexedVector& byPosition) {
-    if (!vBaseValid_) return;
+    if (!verify_.baseValid) return;
     const int32_t* const idx = byPosition.index();
     for (int a = 0, c = byPosition.count(); a < c; ++a) touchVar(state_.head[size_t(idx[a])]);
   }
@@ -1221,8 +1206,8 @@ class DualSimplex {
     double thetaD = 0, logThetaP = 0;
   };
   // The steps are inlined into iterate() (BEERS_LP_LOOP_STEP): as separate
-  // functions each iteration passed its state through IterLoop / Pivot in
-  // memory, +0.6-0.9 % of a run on ic97 / sento1 (2026-11-13).  Defined, and
+  // functions each iteration would pass its state through IterLoop / Pivot
+  // in memory, measured +0.6-0.9 % of a run on ic97 / sento1.  Defined, and
   // called only, in DualSimplex.cpp.
   BEERS_LP_LOOP_STEP void iterateEntry(const Request& req);
   BEERS_LP_LOOP_STEP LoopStep passChecks(IterLoop& L);
@@ -1311,7 +1296,7 @@ class DualSimplex {
   int selectLeavingRow();
   void price(const IndexedVector& rho);
   // Row-wise PRICE of a per-solve rho weighted by row lengths; false
-  // (nothing done) when its rows hold more than rowwiseDualFraction of A.
+  // (nothing done) when its rows hold more than kRowwiseDualFraction of A.
   bool priceRows(const IndexedVector& rho);
   std::vector<int32_t> rowList_;  // priceRows scratch
   bool priceRowsCheaper(const IndexedVector& rho) const;
@@ -1321,25 +1306,20 @@ class DualSimplex {
   // full check is then skipped and backs off as a failed one).
   bool cutoffPredictedBelow(double screen, double cutoff);
   static constexpr double kCutoffPredictFuzz = 0.05;
-  double lastCheckBound_ = -kLpInf;  // L(y) of the last full check (-inf: no claim)
-  double proofCharge_ = 0;           // screen less L(y) at the last finite full check
   // L(y) with fresh y (current costs) and original costs in d~; false
   // (bound = -inf) when a selected bound is infinite.  Leaves y and d~ in
-  // boundY_ / boundD_ (scaled).
+  // bound_.y / bound_.d (scaled).
   bool lagrangianBound(double& bound);
   bool lagrangianBoundFrom(bool baseCosts, double& bound);
-  // L(y) of y = boundY_ (BTRAN result for the basic costs yc, refined or
+  // L(y) of y = bound_.y (BTRAN result for the basic costs yc, refined or
   // not): logical rows, clean-up, d~ and the bound.  stopAtNoClaim: return
-  // as soon as the claim fails (boundD_ is then incomplete).
+  // as soon as the claim fails (bound_.d is then incomplete).
   bool lagrangianBoundOfY(const double* yc, bool stopAtNoClaim, double& bound);
-  double lagrangianTarget_ = kLpInf;  // cutoff of the running check (early accept)
   // Cutoff screen: c^T x with the original costs at the current point, the
   // y0 Lagrangian bound before its wrong-sign and relaxed-bound charges (an
   // upper estimate, no matrix pass).  Only a filter: claims are made by the
   // full check (design section 9.4).
   double cutoffScreen();
-  std::vector<int32_t> costNz_;  // variables with a nonzero original cost (screen)
-  bool costNzDirty_ = true;
   // The cutoff trigger (iterate): screen / full check with geometric
   // back-off; true = Cutoff proven.  atShiftRemoval: the check before the
   // shifts are removed (no cadence, one per iteration).
@@ -1363,57 +1343,72 @@ class DualSimplex {
   // basic logicals, whose multipliers are their phase-1 costs).  A
   // column that voids the vector by a residue is first cancelled through
   // one of its rows (farkasRepairColumn), and the repaired vector checked.
-  // relativeDrop false: the nonbasic logical entries below farkasDropRel *
+  // relativeDrop false: the nonbasic logical entries below kFarkasDropRel *
   // max|ybar| that pair with a finite bound are kept (the vector as given,
-  // up to the entries the check must drop); farkasRelativeDrops_ tells
+  // up to the entries the check must drop); farkas_.relativeDrops tells
   // whether the last check dropped any such entry.
   Farkas farkasCheck(int p, double sign, const int8_t* keepPos, bool relativeDrop = true);
-  bool farkasRelativeDrops_ = false;
   // Cancels z_j of a voiding column through one of its rows (see the
   // definition); at most kFarkasRepairs per check.
   bool farkasRepairColumn(int j, double zj);
   static constexpr int kFarkasRepairs = 4;
-  // Of the last finite farkasTest ray, in scaled units of the leaving
-  // variable: farkasGap_ = -M, the violation left with every column at
-  // its best true bound as computed, and farkasGapError_ = errM, the
-  // bound on the rounding of that value (the exact gap is at least
-  // farkasGap_ - farkasGapError_).
-  double farkasGap_ = 0;
-  double farkasGapError_ = 0;
-  // The tolerance test (toleranceCandidate): farkasCheck with
-  // farkasTolerant_ drops the logical entries that point at an infinite row
-  // side and sums |z_j| over the structurals on an infinite side into
-  // farkasInfMass_ instead of voiding the vector; tolRayY_ holds the
-  // standalone step's multiplier vector of the row under test (scaled rows,
-  // as farkasTest fixed it; a vector the test refuses after the relative
-  // drop of farkasCheck is tested once more without it).  tolClaim_ keeps
-  // the best candidate of the step (largest radius), claimed in recover()
-  // when the chain has no answer.
-  bool farkasTolerant_ = false;
-  double farkasInfMass_ = 0;
-  // The last farkasCheck ignored an entry on an infinite side by its
-  // rounding bound tau_j whose exact value is not zero, or charged an
-  // entry within tau_j against its finite side whose exact sign points at
-  // the infinite one (see there): a proof on that vector is a tolerance
-  // proof (Result::proof).  Decided only for a finite vector whose label
-  // a rule reads; false otherwise.
-  bool farkasRoundingSkip_ = false;
-  // proofKind_ is kTolerance by farkasRoundingSkip_ alone.
+  // What the last farkasCheck left and the scratch of the checks.
+  struct FarkasScratch {
+    // The last check dropped a nonbasic logical entry by the relative rule.
+    bool relativeDrops = false;
+    // Of the last finite farkasTest ray, in scaled units of the leaving
+    // variable: gap = -M, the violation left with every column at its best
+    // true bound as computed, and gapError = errM, the bound on the
+    // rounding of that value (the exact gap is at least gap - gapError).
+    double gap = 0;
+    double gapError = 0;
+    // The tolerance test (toleranceCandidate): farkasCheck with tolerant
+    // drops the logical entries that point at an infinite row side and sums
+    // |z_j| over the structurals on an infinite side into infMass instead
+    // of voiding the vector.
+    bool tolerant = false;
+    double infMass = 0;
+    // The last farkasCheck ignored an entry on an infinite side by its
+    // rounding bound tau_j whose exact value is not zero, or charged an
+    // entry within tau_j against its finite side whose exact sign points at
+    // the infinite one (see there): a proof on that vector is a tolerance
+    // proof (Result::proof).  Decided only for a finite vector whose label
+    // a rule reads; false otherwise.
+    bool roundingSkip = false;
+    // The structurals the last farkasCheck pass ignored on an infinite side.
+    std::vector<int32_t> ignored;
+    // The structurals it charged within tau_j against a finite side whose
+    // other side is infinite: j for z_j > 0, ~j for z_j < 0.
+    std::vector<int32_t> signUnsure;
+    ExactSum exactSum;  // farkasExactSign's expansion
+    // The nonbasic variables that carried the last tolerance test's
+    // unbounded mass (structurals on an infinite side above tau_j, logicals
+    // dropped for an infinite row side).
+    std::vector<int32_t> massVars;
+    // toleranceMix scratch.
+    std::vector<double> mixY, mixTarget, mixMatrix, mixTryY, mixTryTarget, mixBestY, mixBestTarget;
+    std::vector<uint8_t> mixEligible, mixRowDone;
+    std::vector<std::pair<int, double>> mixProposals;
+    std::vector<int> mixProposalEnd;
+    std::vector<std::pair<double, int>> mixOrder;
+    std::vector<std::pair<int, int>> mixPivots;
+  } farkas_;
+  // proofKind_ is kTolerance by farkas_.roundingSkip alone.
   bool proofSkipLabel_ = false;
-  // The structurals the last farkasCheck pass ignored on an infinite side.
-  std::vector<int32_t> farkasIgnored_;
-  // The structurals it charged within tau_j against a finite side whose
-  // other side is infinite: j for z_j > 0, ~j for z_j < 0.
-  std::vector<int32_t> farkasSignUnsure_;
-  ExactSum farkasExactSum_;  // farkasExactSign's expansion
   // The exact sign of z_j = ybar^T a_j (rayDense_): -1, 0, 1, or 2 when
   // it could not be determined (ExactSum::sign).
   int farkasExactSign(int j);
+  // tolRayY_ holds the standalone step's multiplier vector of the row
+  // under test (scaled rows, as farkasTest fixed it; a vector the
+  // tolerance test refuses after the relative drop of farkasCheck is
+  // tested once more without it).  tolClaim_ keeps the best candidate of
+  // the step (largest radius), claimed in recover() when the chain has no
+  // answer.
   std::vector<double> tolRayY_;
   struct ToleranceClaim {
     bool valid = false;
     double radius = 0;  // kLpInf: no unbounded entry (an exact proof)
-    bool roundingSkip = false;  // farkasRoundingSkip_ of its check
+    bool roundingSkip = false;  // farkas_.roundingSkip of its check
     bool extra = false;         // not the default vector (toleranceCandidate)
     std::vector<int32_t> index;
     std::vector<double> value;
@@ -1434,23 +1429,12 @@ class DualSimplex {
   bool pointWithinTolerance(const double* rowLower, const double* rowUpper);
   std::vector<double> refuteRowLower_, refuteRowUpper_;
   bool toleranceTest(int p, double sign, bool relativeDrop, double& gap, double& err, double& mu);
-  // The nonbasic variables that carried the last tolerance test's
-  // unbounded mass (structurals on an infinite side above tau_j, logicals
-  // dropped for an infinite row side).
-  std::vector<int32_t> farkasMassVars_;
   int toleranceMix(int p, double sign, std::vector<double>& y, std::vector<double>& target, double& gap,
                    double& err, double& mu);
   static constexpr int kToleranceMixVars = 8;
   static constexpr int kToleranceMixRounds = 4;
   static constexpr int kToleranceMixTrials = 8;
   static constexpr double kToleranceMixPivot = 1e-9;
-  std::vector<double> tolMixY_, tolMixTarget_, tolMixMatrix_, tolMixTryY_, tolMixTryTarget_, tolMixBestY_,
-      tolMixBestTarget_;
-  std::vector<uint8_t> tolMixEligible_, tolMixRowDone_;
-  std::vector<std::pair<int, double>> tolMixProposals_;
-  std::vector<int> tolMixProposalEnd_;
-  std::vector<std::pair<double, int>> tolMixOrder_;
-  std::vector<std::pair<int, int>> tolMixPivots_;
   // What the next Infeasible answer with a ray or Unbounded answer stands
   // on (Result::proof).
   ProofKind proofKind_ = ProofKind::kNone;
@@ -1525,36 +1509,75 @@ class DualSimplex {
   std::vector<double> baseCost_;
   std::vector<uint8_t> costEdited_;    // n: base cost may differ from the model's
   std::vector<int32_t> costEditList_;  // columns flagged in costEdited_
-  // Primal phase 2: candidate set (list + flags, n + m), Devex weights,
-  // whether the list is complete, whether the state was dual feasible
-  // before this solve's edits (an Optimal finish), whether this solve
-  // carried cost edits.
-  std::vector<int32_t> pCand_;
-  std::vector<uint8_t> pInCand_;
-  // Entering candidates whose ratio-test pivot was below 1e-7, skipped
-  // until the next basis change of the run (then the run declines only
-  // when every candidate is rejected).
-  std::vector<uint8_t> pRej_;
-  std::vector<int32_t> pRejList_;
-  std::vector<int32_t> prPos_;  // primal ratio test candidates
-  std::vector<double> prT_, prRate_;
-  std::vector<double> prTol_;    // signed primal tolerance per candidate
-  std::vector<int32_t> prPert_;  // candidates the lazy perturbation moves
-  bool prBranchFree_ = false;    // the next scan runs the branch-free form
-  uint32_t prScans_ = 0;         // scans since load (every 16th re-measures)
-  std::vector<double> pWeight_;
-  std::vector<uint32_t> pwStamp_;  // pWeight_ valid iff stamp == pwRun_
-  uint32_t pwRun_ = 0;
-  bool pCandComplete_ = false;
+  // Primal phase 2: candidate set (list + flags, n + m), the rejected
+  // candidates, the ratio test scratch, the Devex weights, whether the list
+  // is complete, and the bound perturbation of the running phase 2.
+  struct PrimalState {
+    std::vector<int32_t> cand;
+    std::vector<uint8_t> inCand;
+    // Entering candidates whose ratio-test pivot was below 1e-7, skipped
+    // until the next basis change of the run (then the run declines only
+    // when every candidate is rejected).
+    std::vector<uint8_t> rej;
+    std::vector<int32_t> rejList;
+    std::vector<int32_t> ratioPos;  // primal ratio test candidates
+    std::vector<double> ratioT, ratioRate;
+    std::vector<double> ratioTol;    // signed primal tolerance per candidate
+    std::vector<int32_t> ratioPert;  // candidates the lazy perturbation moves
+    bool branchFree = false;         // the next scan runs the branch-free form
+    uint32_t scans = 0;              // scans since load (every 16th re-measures)
+    std::vector<double> weight;
+    std::vector<uint32_t> weightStamp;  // weight valid iff stamp == weightRun
+    uint32_t weightRun = 0;
+    bool candComplete = false;
+    // Bound perturbation of the running phase 2: variable, side (1 lower,
+    // 2 upper), true bound; flags (n + m).
+    std::vector<int32_t> boundVar;
+    std::vector<uint8_t> boundSide;
+    std::vector<double> boundTrue;
+    std::vector<uint8_t> boundFlag;
+    // Sizing for nm = n + m variables (load and row events): no candidates,
+    // no rejections, unit weights under a fresh reference, no perturbation.
+    void resize(int nm) {
+      cand.clear();
+      inCand.assign(size_t(nm), 0);
+      candComplete = false;
+      rej.assign(size_t(nm), 0);
+      rejList.clear();
+      weight.assign(size_t(nm), 1.0);
+      weightStamp.assign(size_t(nm), 0u);
+      weightRun = 0;
+      boundVar.clear();
+      boundSide.clear();
+      boundTrue.clear();
+      boundFlag.assign(size_t(nm), 0);
+    }
+  } primal_;
+  // A new Devex reference framework for a primal run: the stamps of every
+  // earlier run go stale (cleared when the run counter wraps).
+  void restampDevexReference() {
+    if (++primal_.weightRun == 0) {
+      std::fill(primal_.weightStamp.begin(), primal_.weightStamp.end(), 0u);
+      primal_.weightRun = 1;
+    }
+  }
+  // The dual loop's DSE weight update is exact (Config::weightUpdate).
+  bool exactWeightUpdate() const { return cfg_.weightUpdate == 1; }
+  // Primal iterations update the DSE weights exactly
+  // (TestOverrides::primalExactWeights; -1 follows the dual loop's update).
+  bool primalExactWeightsRule() const {
+    return overrides_.primalExactWeights > 0 || (overrides_.primalExactWeights < 0 && exactWeightUpdate() && !tauOff_);
+  }
+  // The iteration cap of a dual solve or a primal run over nm = n + m
+  // variables: 50 nm + 10000, or TestFaults::iterationCap when that is set.
+  int64_t iterationCap(int nm) const {
+    return faults_.iterationCap >= 0 ? faults_.iterationCap : 50 * int64_t(nm) + 10000;
+  }
+  // Whether the state was dual feasible before this solve's edits (an
+  // Optimal finish), whether this solve carried cost edits.
   bool dualFeasibleKnown_ = false;
   bool costEditSolve_ = false;
-  bool primalPhase2Ran_ = false;  // in this solve
-  // Bound perturbation of the running phase 2: variable, side (1 lower,
-  // 2 upper), true bound; flags (n + m).
-  std::vector<int32_t> pbVar_;
-  std::vector<uint8_t> pbSide_;
-  std::vector<double> pbBound_;
-  std::vector<uint8_t> pbFlag_;
+  bool primalPhase2Ran_ = false;   // in this solve
   std::vector<double> scale_;     // n + m positionScale (power of two)
   std::vector<double> invScale_;  // 1 / scale_ (exact when invScaleExact_)
   bool invScaleExact_ = false;
@@ -1569,7 +1592,7 @@ class DualSimplex {
   // checkpoint taken under another tolerance).
   void primalToleranceMoved();
   // The basic values, bounds, primal tolerances and costs by basis
-  // position (posX_[r] == x[head[r]] etc.), as the reference solver keeps
+  // position (posX_[r] == x[head[r]] etc.), as the HiGHS simplex keeps
   // its basic arrays, so the update loop and the infeasibility marks of
   // long update columns read contiguous position arrays instead of five
   // n + m arrays through head.  Inside a carried run posX_ is the only
@@ -1607,18 +1630,53 @@ class DualSimplex {
   // Incremental verification base (valid after a successful full pass):
   // A x and sum |a_ij x_j| per row, structural values and c^T x at the last
   // verification, update counts per row since the full pass.
-  bool vBaseValid_ = false;
-  int vSinceFull_ = 0;
-  std::vector<double> vAct_, vActAbs_, vX_;
-  std::vector<int32_t> vUpd_;
-  double vObj_ = 0, vObjC_ = 0;
-  std::vector<uint8_t> vVarFlag_, vRowFlag_, vColStamp_, vActRow_;
-  std::vector<int32_t> vDirtyVars_, vDirtyRows_, vCols_, vRows_;
-  // Verified reduced costs d_j^v (structurals), the full pass's rounding
-  // allowance at their last fresh computation, the charged drift of the
-  // delta updates since, and the verified row duals y^v.
-  std::vector<double> vD_, vDAllow_, vDErr_, vY_;
-  std::vector<int32_t> vDeltaCols_;
+  struct VerifyState {
+    bool baseValid = false;
+    int sinceFull = 0;
+    std::vector<double> act, actAbs, x;
+    std::vector<int32_t> upd;
+    double obj = 0, objC = 0;
+    std::vector<uint8_t> varFlag, rowFlag, colStamp, actRow;
+    std::vector<int32_t> dirtyVars, dirtyRows, cols, rows;
+    // Verified reduced costs d_j^v (structurals), the full pass's rounding
+    // allowance at their last fresh computation, the charged drift of the
+    // delta updates since, and the verified row duals y^v.
+    std::vector<double> d, dAllow, dErr, y;
+    std::vector<int32_t> deltaCols;
+    // Sizing at load (n columns, m rows): no base, every array zero.
+    void reset(int n, int m) {
+      const size_t nm = size_t(n) + size_t(m);
+      baseValid = false;
+      sinceFull = 0;
+      dirtyVars.clear();
+      dirtyRows.clear();
+      act.assign(size_t(m), 0.0);
+      actAbs.assign(size_t(m), 0.0);
+      upd.assign(size_t(m), 0);
+      x.assign(size_t(n), 0.0);
+      varFlag.assign(nm, 0);
+      rowFlag.assign(size_t(m), 0);
+      colStamp.assign(size_t(n), 0);
+      actRow.assign(size_t(m), 0);
+      d.assign(size_t(n), 0.0);
+      dAllow.assign(size_t(n), 0.0);
+      dErr.assign(size_t(n), 0.0);
+      y.assign(size_t(m), 0.0);
+    }
+    // Sizing after a row event (the base is already invalid): the row and
+    // variable arrays for m rows; the column arrays keep their n entries.
+    void resizeRows(int n, int m) {
+      const size_t nm = size_t(n) + size_t(m);
+      sinceFull = 0;
+      act.assign(size_t(m), 0.0);
+      actAbs.assign(size_t(m), 0.0);
+      upd.assign(size_t(m), 0);
+      varFlag.assign(nm, 0);
+      rowFlag.assign(size_t(m), 0);
+      actRow.assign(size_t(m), 0);
+      y.assign(size_t(m), 0.0);
+    }
+  } verify_;
   std::vector<uint8_t> rejected_;  // m: rows rejected in this solve
   std::vector<int32_t> rejectedList_;
   std::vector<int32_t> refactorScratch_;
@@ -1649,11 +1707,15 @@ class DualSimplex {
   bool needPhase1_ = false;    // a wrong sign was left for the aux phase 1
   bool phase1Active_ = false;  // the aux phase 1 bounds are installed
   bool phase1Resume_ = false;  // phase 1 resumes at the next warm solve
-  // Effective unboxedCleanupTol of the loaded LP.
+  // The last factorization repaired a singular basis: the dual repair that
+  // follows it shifts every wrong sign (repairUnboxed).  Cleared at the
+  // start of every solve.
+  bool basisRepaired_ = false;
+  // Effective kUnboxedCleanupTol of the loaded LP.
   double unboxedTol() const {
-    return cfg_.phase1LargeRows > 0 && m_ >= cfg_.phase1LargeRows && cfg_.unboxedCleanupTolLarge > 0
-               ? cfg_.unboxedCleanupTolLarge
-               : cfg_.unboxedCleanupTol;
+    return overrides_.phase1LargeRows > 0 && m_ >= overrides_.phase1LargeRows
+               ? kUnboxedCleanupTolLarge
+               : kUnboxedCleanupTol;
   }
   std::vector<double> p1Lower_, p1Upper_;  // n + m: true bounds during it
   // Per solve.
@@ -1697,7 +1759,7 @@ class DualSimplex {
   static constexpr double kHarrisStandalone = 0.5;
   // Zero-cost ray exemptions.  A nonbasic q whose primal direction
   // (alphaCol_ = B^{-1} a_q) is unblocked, a recession direction (residual
-  // checked) and costs nothing up to 1e-9 relative / rayZeroFraction tolD_q
+  // checked) and costs nothing up to 1e-9 relative / kRayZeroFraction tolD_q
   // has its wrong-signed d_q certified as noise: for the rest of the solve
   // |d_q| <= rayExemptTol_[q] = tolD_q counts as dual
   // feasible in every predicate (dualFeasible, unboxedWrongSign, shift
@@ -1747,26 +1809,29 @@ class DualSimplex {
   // This solve runs the exact weight update (Request::exactWeightsAfter).
   bool exactWeightsSolve_ = false;
   double shiftObjective_ = 0;
-  // Entry-perturbation magnitude bounds (load; Koberstein eq. 6.39-6.40).
-  double perturbXiMin_ = 0, perturbXiMax_ = 0;
-  // Per structural, |xi_j| of the entry perturbation (perturbMagEntry; 0:
-  // not perturbable by cost); the sign is applied at use.  Rebuilt when a
-  // parameter of the formula or the matrix changes; a column entry when
-  // its base cost changes.
-  std::vector<double> perturbMag_;
-  bool perturbMagValid_ = false;
-  double perturbMagKey_[2] = {0, 0};  // xi_max, multiplier of the cache
-  bool perturbMagEvery_ = false;      // the cache holds every structural (standalone / perturbCosted)
-  uint64_t perturbMagSeed_ = 0;      // Config::seed of the cache
-  int64_t perturbMagNnz_ = -1;
+  // The entry perturbation's magnitude bounds and its per-column cache.
+  struct PerturbCache {
+    // Magnitude bounds (load; Koberstein eq. 6.39-6.40).
+    double xiMin = 0, xiMax = 0;
+    // Per structural, |xi_j| of the entry perturbation (perturbMagEntry; 0:
+    // not perturbable by cost); the sign is applied at use.  Rebuilt when a
+    // parameter of the formula or the matrix changes; a column entry when
+    // its base cost changes.
+    std::vector<double> mag;
+    bool valid = false;
+    double key = 0;          // xi_max of the cache
+    bool every = false;      // the cache holds every structural (standalone / perturbCosted)
+    uint64_t seed = 0;       // Config::seed of the cache
+    int64_t nnz = -1;
+    // The structurals with mag != 0 in ascending order (the entry
+    // perturbation visits only these; shiftOf is 0 elsewhere).
+    std::vector<int32_t> cand;
+    bool candValid = false;
+  } perturb_;
   void perturbMagEntry(int j);
-  // The structurals with perturbMag_ != 0 in ascending order (the
-  // entry perturbation visits only these; shiftOf is 0 elsewhere).
-  std::vector<int32_t> perturbCand_;
-  bool perturbCandValid_ = false;
   // Polish check: the last successful verification followed a polish
-  // check that found no basic beyond polishFraction * tolP (polishClean_),
-  // so the next check needs only the basics changed since (vDirtyVars_).
+  // check that found no basic beyond kPolishFraction * tolP (polishClean_),
+  // so the next check needs only the basics changed since (verify_.dirtyVars).
   // polishCheckClean_ hands the result of this pass's check to the
   // verification right after it (consumed there).
   bool polishClean_ = false;
@@ -1793,12 +1858,8 @@ class DualSimplex {
   void noteTauDensity();
   void resetTauSwitch();
   bool perturbFreeAborted_ = false;     // this solve's entry perturbation was dropped
-  bool perturbFreeSticky_ = false;      // a per-solve drop happened in this LP (mode 4)
-  bool perturbFreeStructural_ = false;  // free-column density rule holds (modes 4, 5)
+  bool perturbFreeStructural_ = false;  // free-column density rule holds
   int numFreeColumns_ = 0;
-  int64_t lastCutoffCheck_ = -1000000;
-  int64_t nextCutoffAt_ = 0;  // first iteration of the next screen / check
-  int cutoffBackoff_ = 1;     // ... current back-off after failed full checks (iterations)
   int64_t solveIterations_ = 0;
   // Request::workLimit as a stop on the factor's cumulative iteration work
   // (kLpInf: none), set at solve entry; a recovery restart keeps the stop
@@ -1824,15 +1885,44 @@ class DualSimplex {
   double lastObjective_ = kLpInf;
   double lastDualBound_ = -kLpInf;
   bool exportBoundDuals_ = false;
-  std::vector<double> boundY_;                       // m scaled y of the last L(y)
-  std::vector<double> boundD_;                       // n scaled d~ (original costs) of the last L(y)
-  std::vector<double> boundYRaw_;                    // the unrefined y of a cutoff check
-  std::vector<double> boundY0_, boundD0_;            // the y0 bound's vectors while the y' bound runs
+  // The Lagrangian bound and the cutoff check: the vectors of the last
+  // L(y), the memory of the last full check, the cost list of the screen
+  // and the check cadence.
+  struct BoundState {
+    std::vector<double> y;        // m scaled y of the last L(y)
+    std::vector<double> d;        // n scaled d~ (original costs) of the last L(y)
+    std::vector<double> yRaw;     // the unrefined y of a cutoff check
+    std::vector<double> y0, d0;   // the y0 bound's vectors while the y' bound runs
+    double lastCheck = -kLpInf;   // L(y) of the last full check (-inf: no claim)
+    double proofCharge = 0;       // screen less L(y) at the last finite full check
+    double target = kLpInf;       // cutoff of the running check (early accept)
+    std::vector<int32_t> costNz;  // variables with a nonzero original cost (screen)
+    bool costNzDirty = true;
+    int64_t lastCutoffCheck = -1000000;
+    int64_t nextCutoffAt = 0;  // first iteration of the next screen / check
+    int cutoffBackoff = 1;     // ... current back-off after failed full checks (iterations)
+    // Sizing at load (n columns, m rows).
+    void reset(int n, int m) {
+      costNzDirty = true;
+      y.assign(size_t(m), 0.0);
+      d.assign(size_t(n), 0.0);
+      y0.assign(size_t(m), 0.0);
+      yRaw.assign(size_t(m), 0.0);
+      d0.assign(size_t(n), 0.0);
+    }
+    // Sizing after a row event: the row vectors for m rows.
+    void resizeRows(int m) {
+      y.assign(size_t(m), 0.0);
+      y0.assign(size_t(m), 0.0);
+      yRaw.assign(size_t(m), 0.0);
+      costNzDirty = true;
+    }
+  } bound_;
   std::vector<double> dRowScratch_, magRowScratch_;  // n: row-wise reduced costs
   std::vector<long double> dlRowScratch_;            // n: row-wise L(y) sums
   std::vector<double> zeroCost_;                     // n zeros (row-wise Farkas sums)
-  bool denseA_ = false;                              // nnz(A) >= denseRatio (n + m)
-  double rowwiseFraction() const { return denseA_ ? cfg_.rowwiseDualFraction : 0.0; }
+  bool denseA_ = false;                              // nnz(A) >= kDenseRatio (n + m)
+  double rowwiseFraction() const { return denseA_ ? kRowwiseDualFraction : 0.0; }
   std::vector<int32_t> rayIndex_;
   std::vector<double> rayValue_;
   bool hasRay_ = false;

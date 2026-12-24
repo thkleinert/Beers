@@ -1,14 +1,19 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for InstanceLoader (see instance_loader.h): MPS
 ///         + .aux parsing and the assembly of InstanceData (variable/constraint
-///         index conversion maps, the C/D/H matrix splits, quadratic
-///         expressions).  The small constructors stay inline in the header.
-///
-/// @author  Thomas Kleinert
+///         index conversion maps, the C/D/H matrix splits, the refusal of a
+///         quadratic objective).  The small constructors stay inline in the
+///         header.
 // -----------------------------------------------------------------------------
 
 #include <beers/data/instance_loader.h>
+#include <beers/util/log_layout.hpp>
 
 namespace beers
 {
@@ -17,14 +22,14 @@ namespace beers
 InstanceLoader::InstanceData
 InstanceLoader::get_instance_data()
       {
-	// Per-step wall times of the load phase (BEERS_LOAD_TIMING=1), the
-	// same idiom as the deleted value-iteration timing switch: the
+	// Per-step wall times of the load phase (BEERS_LOAD_TIMING=1): the
 	// "instance load" figure hides whether a slow load is the MPS parse, the aux parse or our own
 	// post-processing.
 	load_timing_ = ::beers::util::beers_env_on("BEERS_LOAD_TIMING", false);
 
 	const auto t0 = std::chrono::steady_clock::now();
-	get_aux_data();
+	if (!in_memory_)
+	  get_aux_data();
 	stamp_load(t0, "aux parse");
 
 	get_mps_data();
@@ -46,6 +51,53 @@ InstanceLoader::get_instance_data()
 	result_.num_linking_variables = result_.linking_vars_idxs.size();
 
 	return std::move(result_);
+      }
+
+InstanceLoader::InstanceLoader(const HighsLp& lp, const IndexVector& ll_cols,
+			       const RealVector& ll_obj, IntValue ll_obj_sense,
+			       const IndexVector& ll_rows)
+	: InstanceLoader(std::string(), std::string())
+      {
+	const std::string e_where("InstanceLoader");
+	if (ll_obj.size() != ll_cols.size())
+	  throw beers::util::DefaultException(e_where, "the follower objective must have one coefficient per follower column");
+	if (ll_obj_sense != 1 && ll_obj_sense != -1)
+	  throw beers::util::DefaultException(e_where, "the follower objective sense must be 1 (minimize) or -1 (maximize)");
+	if (mps_model_.passModel(lp) != HighsStatus::kOk)
+	  throw beers::util::DefaultException(e_where, "the model given in memory is not valid");
+	in_memory_ = true;
+	ll_num_vars_ = Dimension(ll_cols.size());
+	ll_num_constrs_ = Dimension(ll_rows.size());
+	ll_obj_sense_ = ll_obj_sense;
+
+	// The follower's columns and rows, sorted and without repetition, as
+	// resolve_aux_names_to_indices() gives them.
+	std::vector<std::pair<Index, Real>> var_idx_coeff;
+	var_idx_coeff.reserve(ll_cols.size());
+	for (std::size_t pos = 0; pos < ll_cols.size(); ++pos)
+	  {
+	    if (ll_cols[pos] < 0 || ll_cols[pos] >= lp.num_col_)
+	      throw beers::util::DefaultException(e_where, "a follower column index is out of range");
+	    var_idx_coeff.emplace_back(ll_cols[pos], ll_obj[pos]);
+	  }
+	std::sort(var_idx_coeff.begin(), var_idx_coeff.end());
+	for (const auto& p : var_idx_coeff)
+	  {
+	    if (!ll_orig_vars_idxs_.empty() && ll_orig_vars_idxs_.back() == p.first)
+	      throw beers::util::DefaultException(e_where, "a follower column is given twice");
+	    ll_orig_vars_idxs_.push_back(p.first);
+	    ll_obj_coeffs_.push_back(p.second);
+	  }
+
+	ll_orig_constrs_idxs_ = ll_rows;
+	std::sort(ll_orig_constrs_idxs_.begin(), ll_orig_constrs_idxs_.end());
+	for (std::size_t pos = 0; pos < ll_orig_constrs_idxs_.size(); ++pos)
+	  {
+	    if (ll_orig_constrs_idxs_[pos] < 0 || ll_orig_constrs_idxs_[pos] >= lp.num_row_)
+	      throw beers::util::DefaultException(e_where, "a follower row index is out of range");
+	    if (pos > 0 && ll_orig_constrs_idxs_[pos] == ll_orig_constrs_idxs_[pos - 1])
+	      throw beers::util::DefaultException(e_where, "a follower row is given twice");
+	  }
       }
 
 void
@@ -103,6 +155,8 @@ InstanceLoader::resolve_aux_names_to_indices()
 	      {
 		std::string e_where("InstanceLoader");
 		std::string e_msg = std::string("Lower-level constraint name not found in instance: ") + name;
+		if (name.find_first_of(" \t") != std::string::npos)
+		  e_msg += "; names cannot contain spaces: replace the blanks (for example with \"_\") in the MPS and the .aux file";
 		throw beers::util::DefaultException(e_where, e_msg);
 	      }
 	    ll_orig_constrs_idxs_.push_back(it->second);
@@ -115,13 +169,16 @@ InstanceLoader::get_mps_data()
       {
 	auto t = std::chrono::steady_clock::now();
 
-	// 1. read mps-file
-	::beers::util::hgs_read(mps_model_, mps_filename_);
-	t = stamp_load(t, "MPS read");
+	// 1. read mps-file, and 2. resolve aux variable/constraint names to
+	// model indices (sorted); an instance given in memory has both already.
+	if (!in_memory_)
+	  {
+	    ::beers::util::hgs_read(mps_model_, mps_filename_);
+	    t = stamp_load(t, "MPS read");
 
-	// 2. resolve aux variable/constraint names to model indices (sorted)
-	resolve_aux_names_to_indices();
-	t = stamp_load(t, "name resolution");
+	    resolve_aux_names_to_indices();
+	    t = stamp_load(t, "name resolution");
+	  }
 
 	// 3. get missing basic model sizes
 	num_vars_ = ::beers::util::hgs_num_vars(mps_model_);
@@ -138,7 +195,7 @@ InstanceLoader::get_mps_data()
 	/// Fetch every row's sparsity pattern in one bulk call (not one
 	/// Highs::getRows call per row -- see hgs_all_constrs_lhs). mps_model_
 	/// is never mutated after this point (get_constraint_index_conversion_map
-	/// no longer removes rows), so a single fetch here is valid for both
+	/// does not remove rows), so a single fetch here is valid for both
 	/// that function and constraints() below.
 	const ::beers::util::HgsAllConstrsLhs all_constrs_lhs =
 	  ::beers::util::hgs_all_constrs_lhs(mps_model_);
@@ -158,15 +215,15 @@ InstanceLoader::stamp_load(std::chrono::steady_clock::time_point from, const cha
       {
 	if (!load_timing_) return from;
 	const auto now = std::chrono::steady_clock::now();
-	// Restore cout's flags/precision afterwards: left/fixed/precision are
+	// Restore the log stream's flags/precision afterwards: left/fixed/precision are
 	// sticky, and this writes to the same stream the solver reports use.
-	const std::ios_base::fmtflags flags = std::cout.flags();
-	const std::streamsize prec = std::cout.precision();
-	std::cout << "  [load] " << std::left << std::setw(24) << label
+	const std::ios_base::fmtflags flags = beers::util::log_out().flags();
+	const std::streamsize prec = beers::util::log_out().precision();
+	beers::util::log_out() << "  [load] " << std::left << std::setw(24) << label
 		  << std::fixed << std::setprecision(3)
 		  << std::chrono::duration<double>(now - from).count() << " s\n";
-	std::cout.flags(flags);
-	std::cout.precision(prec);
+	beers::util::log_out().flags(flags);
+	beers::util::log_out().precision(prec);
 	return now;
       }
 
@@ -197,7 +254,7 @@ InstanceLoader::vars()
 		// ensure that we have a reasonably scaled bound
 		if (lb < -soft_bound)
 		  {
-		    std::cout << "Warning: model is scaled poorly! "
+		    beers::util::log_out() << "Warning: model is scaled poorly! "
 			      << "Lower bound of variable " << orig_var_idx
 			      << " is " << lb << std::endl;
 		  }
@@ -209,7 +266,7 @@ InstanceLoader::vars()
 		// ensure that we have a reasonably scaled bound
 		if (ub > soft_bound)
 		  {
-		    std::cout << "Warning: model is scaled poorly! "
+		    beers::util::log_out() << "Warning: model is scaled poorly! "
 			      << "Upper bound of variable " << orig_var_idx
 			      << " is " << ub << std::endl;
 		  }
@@ -273,7 +330,7 @@ InstanceLoader::get_constraint_index_conversion_map(const ::beers::util::HgsAllC
 	// deleting rows desyncs both this function's later num_nz lookups and
 	// every ORIGINAL-index consumer downstream.  Skipping empty rows is
 	// sufficient: constraints() independently re-checks num_nz==0.
-	// (bug history: docs/internal/misc.md)
+	// (details: docs/internal/misc.md, "Loader: never remove empty rows")
 	const Index original_num_constrs = num_constrs_;
 	IndexVector orig_constraint_idxs_to_ordered_constraint_idxs(original_num_constrs);
 
@@ -307,7 +364,7 @@ InstanceLoader::get_constraint_index_conversion_map(const ::beers::util::HgsAllC
 	// start after ALL valid UL rows, and UL rows can appear both before
 	// and after a given LL row in original order, so the final UL count
 	// is unknown until the whole range is scanned once.
-	// (bug history: docs/internal/misc.md)
+	// (details: docs/internal/misc.md, "Loader: two-pass ordered-index")
 	for_each_original_index([&](Index orig_idx, bool is_ll)
 	  {
 	    if (all_constrs_lhs.num_nz(orig_idx) == 0)
@@ -338,12 +395,7 @@ InstanceLoader::get_constraint_index_conversion_map(const ::beers::util::HgsAllC
 void
 InstanceLoader::objectives()
       {
-	HuGu();
-	// The lower-level quadratic objective (Hl/Gl) used to be read from a
-	// quadratic constraint, but HiGHS does not support quadratic
-	// constraints (hgs_num_qconstrs is hardcoded 0), so Hl_/Gl_ always
-	// stay empty.
-	ensure(Hl_.num_nonzeros() == 0); // Hl should be empty!
+	refuse_quadratic_objective();
 	cu_du();
 	cl_dl();
 	ensure(cl_.num_nonzeros() == 0); // cl should be empty!
@@ -384,7 +436,7 @@ InstanceLoader::constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_l
 	    // think about deleting these constraints
 	    if (num_nz == 0)
 	      {
-		std::cout << "Warning: original constraint " << orig_constraint_idx
+		beers::util::log_out() << "Warning: original constraint " << orig_constraint_idx
 			  << " is empty."
 			  << std::endl;
 		continue;
@@ -523,37 +575,11 @@ InstanceLoader::constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_l
       }
 
 void
-InstanceLoader::HuGu()
+InstanceLoader::refuse_quadratic_objective()
       {
-	// get number of quadratic non-zeros in objective
-	Count num_qnzs = ::beers::util::hgs_num_qnzs(mps_model_);
-
-	// build vectors of appropriate size
-	IndexVector col_var_idxs(num_qnzs);
-	IndexVector row_var_idxs(num_qnzs);
-
-	// fill vectors, i.e., get coeffs
-	RealVector coeffs = ::beers::util::hgs_qobj_coeffs(mps_model_, num_qnzs, col_var_idxs, row_var_idxs);
-
-	// get optimization sense
-	int model_sense = ::beers::util::hgs_model_sense(mps_model_);
-
-	// convert original variable indices to ordered variable indices
-	Count col_pos = 0;
-	for (Index idx : col_var_idxs)
-	  {
-	    col_var_idxs[col_pos] = orig_var_idx_to_ordered_var_idx_[idx];
-	    ++col_pos;
-	  }
-	Count row_pos = 0;
-	for (Index idx : row_var_idxs)
-	  {
-	    row_var_idxs[row_pos] = orig_var_idx_to_ordered_var_idx_[idx];
-	    ++row_pos;
-	  }
-
-	quadratic_expression_to_matrices(Hu_, Gu_, col_var_idxs, row_var_idxs,
-					   coeffs, model_sense);
+	if (::beers::util::hgs_num_qnzs(mps_model_) > 0)
+	  throw beers::util::DefaultException("InstanceLoader",
+					      kQuadraticObjectiveRefusal);
       }
 
 void
@@ -562,9 +588,8 @@ InstanceLoader::cu_du()
 	IntValue ul_obj_sense = ::beers::util::hgs_model_sense(mps_model_);
 	RealVector coeffs = ::beers::util::hgs_obj_coeffs(mps_model_, num_vars_);
 	// The objective CONSTANT gets the same sense treatment as the
-	// coefficients below.  It was previously never read, so any instance
-	// whose .mps puts an RHS entry on the objective row had its optimum
-	// reported off by exactly this amount.
+	// coefficients below: an instance whose .mps puts an RHS entry on the
+	// objective row has its optimum shifted by exactly this amount.
 	ul_obj_const_ = ul_obj_sense
 	  * ::beers::util::hgs_obj_offset(mps_model_);
 	for (Index orig_var_idx = 0; orig_var_idx < num_vars_; ++orig_var_idx)
@@ -602,57 +627,6 @@ InstanceLoader::cl_dl()
 	    if (coeff != Real(0))
 	      {
 		dl_.add_entry(ordered_var_idx, coeff);
-	      }
-	  }
-      }
-
-void
-InstanceLoader::quadratic_expression_to_matrices(SparseMatrix& x_mat,
-					 SparseMatrix& y_mat,
-					 IndexVector& col_var_idxs,
-					 IndexVector& row_var_idxs,
-					 RealVector& coeffs,
-					 IntValue sense)
-      {
-
-	for (Count i = 0; i < Count(coeffs.size()); i++)
-	  {
-	    Index row_var_idx = row_var_idxs[i];
-	    Index col_var_idx = col_var_idxs[i];
-	    if (row_var_idx >= ul_num_vars_)
-	      {
-		// only y*y products are allowed
-		ensure(col_var_idx >= ul_num_vars_);
-
-		// add entries
-		// diagonal entry?
-		if (col_var_idx == row_var_idx)
-		  {
-		    y_mat.add_entry(col_var_idx, row_var_idx, 2 * sense *coeffs[i]);
-		  }
-		else
-		  {
-		    // both triangles stored so consumers can iterate all nonzeros
-		    // without symmetry-awareness
-		    y_mat.add_entry(col_var_idx, row_var_idx, sense * coeffs[i]);
-		    y_mat.add_entry(row_var_idx, col_var_idx, sense * coeffs[i]);
-		  }
-	      }
-	    // belongs to x_mat?
-	    else
-	      {
-		// only x*x products are allowed
-		ensure(row_var_idx < ul_num_vars_);
-		ensure(col_var_idx < ul_num_vars_);
-		if (col_var_idx == row_var_idx)
-		  {
-		    x_mat.add_entry(col_var_idx, row_var_idx, 2 * sense * coeffs[i]);
-		  }
-		else
-		  {
-		    x_mat.add_entry(col_var_idx, row_var_idx, sense * coeffs[i]);
-		    x_mat.add_entry(row_var_idx, col_var_idx, sense * coeffs[i]);
-		  }
 	      }
 	  }
       }

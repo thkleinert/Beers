@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private part of BeersLpRoutes: the node-engine (Beers LP) route.
-// MIT License.
 //
 // It names the engine and the conventions the engine is mapped to (the
 // host's basis statuses and logical columns, as the neutral interface
@@ -52,7 +56,7 @@ struct BeersLpNodeStats {
   int64_t loads = 0;          // workspace builds (model load)
   // ... on the table another LP of the model built (BeersLpSharedTable)
   int64_t shared_loads = 0;
-  int64_t native_starts = 0;  // cold start from the native basis (no engine state)
+  int64_t native_starts = 0;  // cold start from the solver object's basis (no engine state)
   int64_t slack_starts = 0;   // cold start from the slack basis (no basis at all)
   int64_t status[beers::lp::kStatusCount] = {};      // by beers::lp::Status
   int64_t unreliable[beers::lp::kDeclineCount] = {};  // by beers::lp::Decline
@@ -87,8 +91,9 @@ struct BeersLpNodeStats {
   int64_t post_decline = 0, post_decline_cold = 0, post_decline_refactors = 0;
   double post_decline_seconds = 0;
   // Infeasible claims by the absolute rule whose ray fails the
-  // tolP-relaxed Farkas test (declined before 2026-11-15), and failing rays the
-  // absolute rule refused as well (engine counters, all workspaces).
+  // tolP-relaxed Farkas test (the relaxed rule would decline them), and
+  // failing rays the absolute rule refused as well (engine counters, all
+  // workspaces).
   int64_t strict_failed = 0, absolute_refused = 0;
   // Infeasible answers of the recovery chain's tolerance claim (engine
   // counters, all workspaces; beers_lp.md, section 4.7).
@@ -98,7 +103,7 @@ struct BeersLpNodeStats {
   // indexed by beers::lp::ProofKind.
   int64_t proofs[2][beers::lp::kProofKindCount] = {};
   int64_t rounding_skip_proofs = 0;  // of the tolerance ones: by an ignored entry alone
-  int64_t refactors = 0, bound_flips = 0, shifts = 0;
+  int64_t refactors = 0, bound_flips = 0, shifts = 0, huge_steps = 0;
   int64_t primal_cleanups = 0, stalls = 0, accuracy = 0, weight_seeds = 0;
   int64_t rejected_rows = 0;
   // The engine's recovery restarts (engine counters, all workspaces) by
@@ -155,8 +160,8 @@ struct BeersLpNodeStats {
   int64_t row_compaction_refactors = 0;
   // The probe route: solves marked kLpHintComplProbe: all,
   // engine-shaped, accepted, declined; engine pivots of the accepted ones;
-  // native starts among them; wall of the accepted ones and of the native
-  // ones (declined or not shaped: the whole call); accepted solves by
+  // native starts among them; wall of the accepted ones and of the others
+  // (declined or not shaped: the whole call); accepted solves by
   // engine status (0 optimal, 1 cutoff, 2 infeasible, 3 iteration / time
   // limit, 4 other).
   int64_t probe_solves = 0, probe_shaped = 0, probe_accepted = 0,
@@ -183,8 +188,9 @@ struct BeersLpNodeStats {
   // engine-shaped, accepted, declined; engine pivots of the accepted ones;
   // native starts among them; the declines by engine reason; the unshaped
   // ones by the first shape rule they fail (as for the root route); wall of
-  // the accepted ones and of the native ones (declined or not shaped: the
-  // whole call).  The strong-branching trials among them (kLpHintTrial):
+  // the accepted ones and of the solver object's own solves of the
+  // requests the route did not take (declined requests are not booked
+  // there).  The strong-branching trials among them (kLpHintTrial):
   // all, accepted, declined, engine pivots of the accepted ones.
   int64_t mip_solves = 0, mip_shaped = 0, mip_accepted = 0, mip_declined = 0;
   int64_t mip_iterations = 0, mip_native_starts = 0;
@@ -198,11 +204,11 @@ struct BeersLpNodeStats {
   // pivots of the accepted ones; native starts among them; the declines by
   // engine reason; the unshaped ones by the first shape rule they fail (as
   // for the root route; a work limit is no shape failure here); wall of
-  // the accepted ones and of the native ones.  Requests with a work limit
+  // the accepted ones and of the others.  Requests with a work limit
   // or deadline among the shaped ones, the ones the work stop ended, and
   // the ones that arrived with no work left (answered as a work stop
   // without a solve); the work the limited solves were allowed and the
-  // work they were charged (native effort units).
+  // work they were charged (synthetic ticks of the HiGHS simplex).
   int64_t dive_solves = 0, dive_shaped = 0, dive_accepted = 0,
           dive_declined = 0;
   int64_t dive_iterations = 0, dive_native_starts = 0;
@@ -214,27 +220,7 @@ struct BeersLpNodeStats {
   // Auxiliary LP answers whose basic primal values were refined
   // (DualSimplex::refinePrimal).
   int64_t aux_refines = 0;
-  // The cold route: solves marked kLpHintColdStart (first solves without a
-  // basis): all, engine-shaped, accepted, declined, answered without a
-  // basis (a limit or the interrupt ended the reduced LP's solve or the
-  // reduction).  Reductions run, the ones whose reduced LP the engine
-  // solved to an optimal basis, and the ones skipped (nothing removed, the
-  // LP decided by the reduction, a reduced LP the engine does not load).
-  // Engine pivots on reduced LPs, of the clean-up solves from the
-  // postsolved basis and of the solves of the original LP from the slack
-  // basis; the walls of the reduction, the reduced solves, the postsolve
-  // and the original-space solves.  Declines and failed stages by stage
-  // (LpColdStage) and engine reason.
-  int64_t cold_solves = 0, cold_shaped = 0, cold_accepted = 0,
-          cold_declined = 0, cold_no_basis = 0;
-  int64_t cold_reductions = 0, cold_reduced_optimal = 0,
-          cold_reduction_skips = 0;
-  int64_t cold_reduced_infeasible = 0;  // answered kInfeasible from the reduced LP
-  int64_t cold_reduced_iterations = 0, cold_cleanup_iterations = 0,
-          cold_direct_iterations = 0;
-  double cold_reduce_seconds = 0, cold_reduced_seconds = 0,
-         cold_expand_seconds = 0, cold_original_seconds = 0;
-  int64_t cold_unreliable[kLpColdStageCount][beers::lp::kDeclineCount] = {};
+  // The cold route's own counters: BeersLpColdStats (BeersLpColdRoute.h).
 };
 
 // The engine's LP table of one model, offered to every LP that holds
@@ -253,7 +239,8 @@ struct BeersLpSharedTable {
 };
 
 // The routes' environment setting (BEERS_LP_NODE_LP_REPORT), read once
-// per process (thread-safe static initialisation) and copied into each LP
+// per process from the engine's snapshot of the environment (beers/lp/Env.h;
+// thread-safe static initialisation) and copied into each LP
 // at construction: a later setenv reaches no LP.  The routes' switch is
 // the simplex solver selection, applied by the creator.
 struct BeersLpAdapterConfig {
@@ -261,10 +248,12 @@ struct BeersLpAdapterConfig {
   static const BeersLpAdapterConfig& get();
 };
 
+class BeersLpColdRoute;
+
 class BeersLpRoutes::BeersLpRoute {
  public:
-  explicit BeersLpRoute(BeersLpRoutes& routes)
-      : b(routes), store(live, saved, ws) {}
+  explicit BeersLpRoute(BeersLpRoutes& routes);
+  ~BeersLpRoute();
   BeersLpRoute(const BeersLpRoute&) = delete;
   BeersLpRoute& operator=(const BeersLpRoute&) = delete;
 
@@ -301,9 +290,9 @@ class BeersLpRoutes::BeersLpRoute {
   void makeUnique();
 
   // ---- Solves ----
-  // One solveNative request on the route: whether it was engine-shaped and a
-  // probe re-solve, whether the engine declined it (and its pivots), and
-  // whether an accepted probe solve answered.
+  // One BeersLpRoutes::solve request on the route: whether it was
+  // engine-shaped and a probe re-solve, whether the engine declined it (and
+  // its pivots), and whether an accepted probe solve answered.
   struct Attempt {
     bool shape = false, probe = false, declined = false, probe_accepted = false;
     bool root = false, mip = false, trial = false, dive = false;
@@ -324,35 +313,21 @@ class BeersLpRoutes::BeersLpRoute {
            : attempt.mip  ? LpRouteClass::kMipTree
                           : LpRouteClass::kTree;
   }
-  // Before the native path of solveNative: true if the engine answered
-  // `result` (route kSpecialised).  Otherwise the live engine is abandoned
-  // (its basis goes to the solver object) and `attempt` says what the standard solve
-  // follows.  `work_stop` is the request's work limit and deadline as a
-  // stop on the LP's effort (kLpInf: none).
+  // Before the solver object's own solve in BeersLpRoutes::solve: true if
+  // the engine answered `result` (route kSpecialised).  Otherwise the live
+  // engine is abandoned (its basis goes to the solver object) and `attempt`
+  // says whether the engine declined (the request is returned unanswered)
+  // or did not take it (the solver object's own solve follows).
+  // `work_stop` is the request's work limit and
+  // deadline as a stop on the LP's effort (kLpInf: none).
   bool trySolve(const LpSolveRequest& request, LpCount iteration_limit,
                 double work_stop,
                 std::chrono::steady_clock::time_point whole_start,
                 LpSolveResult& result, Attempt& attempt);
   // The cold route: a first solve of the LP without a basis
-  // (kLpHintColdStart).  With LP presolve on and a solver object that
-  // reduces models: the reduction, an engine of its own on the reduced LP
-  // from the slack basis (the standalone configuration), the postsolved
-  // basis installed in the solver object, and the clean-up solve of the
-  // original LP from that basis on the workspace.  Without a reduction (or
-  // when the reduced LP gives no optimal basis): the original LP from the
-  // slack basis on the workspace, and once more with the primal simplex
-  // when the dual one declines.  true: the engine answered `result` (the
-  // live state holds the answer; a limit that ended the reduced solve is
-  // answered without a basis, see cold_current).  false: not the route's
-  // shape, or declined (`attempt`); the object's own solve then answers the
-  // request from the postsolved basis, when the clean-up declined, or as
-  // it stands.
-  // The first solve of a heuristic's auxiliary LP (kLpHintAuxiliary on an
-  // LP without a basis) takes the same path under its owner's tally class,
-  // also with a work limit or deadline (`work_stop`, as for trySolve): the
-  // reduced LP's solve and the original LP's solve then stop at what the
-  // request may still be charged, and a stop inside the reduced LP is
-  // answered kWorkLimit without a basis.
+  // (kLpHintColdStart), or the first solve of a heuristic's auxiliary LP
+  // without a basis; BeersLpColdRoute::solve answers it (true) or not
+  // (false; `attempt.declined` when it declined).
   bool coldSolve(const LpSolveRequest& request, LpCount iteration_limit,
                  double work_stop,
                  std::chrono::steady_clock::time_point whole_start,
@@ -375,15 +350,46 @@ class BeersLpRoutes::BeersLpRoute {
   // After a declined attempt, returned unanswered: the edit log restarts
   // and the next engine solve is counted as the one after a decline.
   void afterDecline();
+  // How one engine solve runs, beyond its request.  A default value is a
+  // plain request of the pair tree, a probe or the integer tree.
+  struct SolveMode {
+    // The cold route's solve: a verified unbounded answer is taken, and on
+    // a workspace with the MIP settings (mip_lp) a start from the slack
+    // basis takes the entry perturbation of the solve (see solveOnce).
+    // With cold_primal: the primal simplex from a cold start.
+    bool cold_solve = false;
+    bool cold_primal = false;
+    // A heuristic's auxiliary LP: a verified unbounded answer of the primal
+    // simplex after cost edits is its answer, an optimum gets one step of
+    // primal refinement, and with cold_solve a start from the slack basis
+    // perturbs the costed columns as well (see solveOnce).
+    bool aux_solve = false;
+    // An auxiliary LP's warm request for the primal simplex: the engine's
+    // primal simplex runs it.
+    bool primal_request = false;
+    // The work the request may still be charged (synthetic ticks of the
+    // HiGHS simplex; kLpInf: no work limit).  The engine gets it as a
+    // limit on its iteration work, at the rate chargeEffort books that work
+    // (kBeersLpTickScale effort units per work unit), so the charge of the
+    // solve exceeds it by at most the last iteration's work.
+    double work_left = kLpInf;
+  };
   // Engine solve of a shaped request: true if the engine answered `result`;
-  // false with `attempted` = the declined pivots (the native solver
-  // continues from the engine's basis).
-  bool solve(const LpSolveRequest& request, LpCount iteration_limit,
+  // false with `attempted` = the declined pivots (the request is returned
+  // unanswered; the solver object holds the basis the engine reached).
+  bool solve(const LpSolveRequest& request, const SolveMode& mode,
+             LpCount iteration_limit,
              std::chrono::steady_clock::time_point whole_start,
              LpSolveResult& result, LpCount& attempted);
   // See BeersLpRoutes::saveIterateForHints: true when the live engine
   // holds the current state (the probe pass base the engine solved).
   bool probeStateHeld() const;
+  // Test hook: the answer fillResult gives the engine result `res` on the
+  // live state and the loaded workspace (both required).
+  void answerForTesting(const beers::lp::Result& res,
+                        LpSolveResult& result) const {
+    fillResult(res, result);
+  }
 
   // setBasis on the node route (a workspace is loaded and the basis fits
   // it): the live state when the tag names it, a cached checkpoint by tag,
@@ -403,7 +409,7 @@ class BeersLpRoutes::BeersLpRoute {
   // the workspace's edit history; otherwise the history restarts.
   void clearEditLog(bool keepHistory = false);
 
-  // ---- Starts (Highs::keepSimplexStart and friends) ----
+  // ---- Starts (the host's kept starts: keep, release, prefer) ----
   // The serial a start tag names, when it is this workspace generation's
   // (the store's kept states follow the generation).
   bool startSerial(const LpStartTag& tag, uint64_t& serial);
@@ -452,11 +458,113 @@ class BeersLpRoutes::BeersLpRoute {
     if (ws) ++(stats.*counter);
   }
 
+  // ---- The routes facade's side (BeersLpRoutes) ----
+  // Configuration: the node route's switch (on at construction;
+  // BeersLpRoutes::enableNodeLp), BEERS_LP_NODE_LP_REPORT, the owning
+  // MIP's sub-MIP level of the report lines and the tally class of the
+  // auxiliary requests.  copySwitchesTo hands the switch, the level and the
+  // class to a copy of the LP and lets it join this route's table slot.
+  bool nodeLpEnabled() const { return enabled; }
+  void enableNodeLp(bool on) { enabled = on; }
+  bool reporting() const { return report; }
+  void setReportLevel(int level) { report_level = level; }
+  void setAuxiliaryClass(LpRouteClass cls);
+  LpRouteClass auxiliaryClass() const { return aux_class; }
+  void copySwitchesTo(BeersLpRoute& copy);
+  // The solver object's primal feasibility tolerance changed: the next
+  // engine solve sets it on the workspace in place.
+  void notePrimalToleranceMoved() { primal_tolerance_moved = true; }
+
+  // Answer views: the live state the answer and the basis services read
+  // (null: none), whether the last engine solve's answer holds, whether
+  // the last solve was a cold-route answer without a basis.
+  const BeersLpNodeState* liveState() const { return live.get(); }
+  bool hasLive() const { return live != nullptr; }
+  bool resultCurrent() const { return current; }
+  bool coldAnswerHeld() const { return cold_current; }
+  void clearColdAnswer() { cold_current = false; }
+  // The answer's objective: false without a live state; +inf while the
+  // live state's answer does not hold.
+  bool objectiveValue(double& value) const;
+  // The live state's column values (0) or column duals (1) to be edited in
+  // place (copy before mutate); null without a live state.
+  std::vector<double>* mutableAnswerVector(int which);
+  // The last engine solve answered Infeasible and its answer holds (the
+  // live engine has its verified Farkas multipliers).
+  bool answeredInfeasible() const {
+    return current && last_result.status == LpStatus::kInfeasible;
+  }
+
+  // Basis services: the live state's basis (getBasis remembers its
+  // checkpoint in the start store, exportBasis does not), its tag, and a
+  // basis set on the LP: true when the route holds it (a restored state,
+  // or the live state already has it); false when the host's basis store
+  // takes it (the live state's basis goes to the host first).
+  void getBasis(LpBasis& basis, BeersLpSource payload_kind);
+  void exportBasis(LpBasis& basis, BeersLpSource payload_kind) const;
+  void basisTag(int64_t tags[2]);
+  bool setBasis(const LpBasis& basis);
+
+  // Iterates: the live state saved for restoreIterate (false: none held,
+  // nothing saved), whether one is saved, and its restore (false: none
+  // saved; the live state is abandoned).
+  bool saveIterate();
+  bool savedIterateHeld() const { return saved != nullptr; }
+  bool restoreIterate();
+
+  // The start store: the host's kept starts (keep, release, prefer) and
+  // the bytes the retained states hold.
+  void keepStart(LpStartTag& tag);
+  void releaseStart(const LpStartTag& tag);
+  void preferStart(const LpStartTag& tag);
+  size_t retainedBytes() const { return store.retainedBytes(); }
+
+  // The workspace's engine (null: none loaded) and the snapshots shared
+  // across the LP's states (dropped workspaces and the loaded one).
+  beers::lp::DualSimplex* nodeEngine();
+  int64_t sharedSnapshots() const;
+
+  // Structural events the facade hands on after the solver object applied
+  // them: true when the loaded workspace followed (the rows appended or
+  // deleted in place); false when it did not, counted as an event drop
+  // (the facade then drops the engine state).  The column and coefficient
+  // events install the carried basis and count the event.
+  void prepareRowDelete(const std::vector<uint8_t>& del);
+  bool takeRowAdd(bool ok, LpIndex num, const double* lower,
+                  const double* upper, LpIndex num_nz, const LpIndex* start,
+                  const LpIndex* index, const double* value);
+  bool takeRowDelete(bool ok);
+  void takeCoefficientEvent(LpBasis& carried);
+  // The appended columns join the carried basis nonbasic at the finite
+  // lower bound, else at the finite upper bound, else (free) at zero.
+  void takeColumnAdd(LpBasis& carried, LpIndex num, const double* lower,
+                     const double* upper);
+  void takeColumnDelete(LpBasis& carried, LpIndex deleted);
+
+  // Per request: the largest iteration work of the request's engine solves
+  // restarts at zero, and maxStepWork gives it in the effort units the
+  // engine's work is charged at (chargeWork).  A probe request's wall goes
+  // to the engine's or the native column of the probe counters.
+  void beginNodeRequest() { step_max = 0; }
+  double maxStepWork() const;
+  void noteProbeWall(bool accepted, double seconds);
+
+  // The node counters and the node route's report lines
+  // (BEERS_LP_NODE_*; BeersLpRoutesReport.cpp): written when the route is
+  // on, BEERS_LP_NODE_LP_REPORT is set and the route was used.
+  const BeersLpNodeStats& nodeStats() const { return stats; }
+  void reportNodeLines();
+
+  // The cold route (its counters, BeersLpColdRoute::stats).
+  BeersLpColdRoute& cold() { return *cold_route_; }
+  const BeersLpColdRoute& cold() const { return *cold_route_; }
+
+ private:
   BeersLpRoutes& b;
-  // The node route (on by the LP's class; enableNodeLp overrides);
-  // BEERS_LP_NODE_LP_REPORT; the owning MIP's sub-MIP level of the report
-  // lines (-1: not set).
-  bool enabled = false;
+  // The node route (on from construction; enableNodeLp overrides);
+  // BEERS_LP_NODE_LP_REPORT (set by the constructor); the owning MIP's
+  // sub-MIP level of the report lines (-1: not set).
+  bool enabled = true;
   // The largest iteration work of the engine solves of the current request
   // (BasisFactor::iterationWork units; reset by the LP per request).
   double step_max = 0;
@@ -476,22 +584,9 @@ class BeersLpRoutes::BeersLpRoute {
   // The last solve was a cold-route answer without a basis (a limit ended
   // the reduced LP's solve): last_result holds it, no engine state does.
   bool cold_current = false;
-  // The cold route's solve in progress asks for the primal simplex from
-  // the slack basis, and takes a verified unbounded answer.
-  bool cold_primal = false, cold_solve = false;
-  // The solve in progress is a heuristic's auxiliary LP: a verified
-  // unbounded answer of the primal simplex after cost edits is its answer.
-  bool aux_solve = false;
-  // The solve in progress is an auxiliary LP's warm request for the primal
-  // simplex: the engine's primal simplex runs it.
-  bool primal_request = false;
   // The tally class of this LP's auxiliary requests (the heuristic
   // that owns the LP; BeersLpRoutes::setAuxiliaryClass).
   LpRouteClass aux_class = LpRouteClass::kDvs;
-  // Test hook (fault injection): the cold-route stages (bit 1 <<
-  // LpColdStage) whose solve is discarded as a rejected-pivot decline,
-  // whatever it answered.
-  int test_cold_fail = 0;
   // The resident workspace; refused for this model (shape, infinite_bound
   // or the engine's load).
   std::shared_ptr<beers::lp::Workspace> ws;
@@ -520,13 +615,13 @@ class BeersLpRoutes::BeersLpRoute {
   BeersLpStartStore store;
   BeersLpNodeStats stats;
   std::vector<uint8_t> row_del;  // row-deletion mask scratch
-  // The engine's deterministic effort charged for its solves, in native
-  // synthetic ticks.  Without it the deterministic work clock (synthetic
-  // ticks: heuristic warm-up and pools, tick budgets) would stand still
-  // while the engine serves the tree.  Ticks = the engine's iteration solve
-  // work (BasisFactor::iterationWork) since the last charge, scaled by
-  // kBeersLpTickScale (BeersLpEditLog.h) so that a charged tick costs about
-  // the wall of a native tick (2026-11-15).
+  // The engine's deterministic effort charged for its solves, in synthetic
+  // ticks of the HiGHS simplex.  Without it the deterministic work clock
+  // (synthetic ticks: heuristic warm-up and pools, tick budgets) would
+  // stand still while the engine serves the tree.  Ticks = the engine's
+  // iteration solve work (BasisFactor::iterationWork) since the last
+  // charge, scaled by kBeersLpTickScale (BeersLpEditLog.h) so that a
+  // charged tick costs about the wall of a tick of the HiGHS simplex.
   WorkMeter work;
   // The solver object's primal feasibility tolerance changed since the
   // workspace last took it (BeersLpRoutes::noteTolerances): the next engine
@@ -537,24 +632,21 @@ class BeersLpRoutes::BeersLpRoute {
   // costEpoch differs is solved with the current costs (Edits::colCost).
   uint64_t cost_epoch = 0;
   // The solver object holds a basis carried across a column or
-  // coefficient event and no solve ran since: a further event carries it
-  // on (carryBasis), and the next engine solve starts from it with
-  // Method::kPrimalIfFeasible.
+  // coefficient event, or the cold route's postsolved basis, and no solve
+  // ran since: a further event carries it on (carryBasis), and the next
+  // engine solve starts from it with Method::kPrimalIfFeasible.
   bool carried = false;
-  // The work the request being solved may still be charged (native effort
-  // units; kLpInf: no work limit), set by trySolve for a work-limited dive
-  // request.  The engine gets it as a limit on its iteration work, at the
-  // rate chargeEffort books that work (kBeersLpTickScale effort units per
-  // work unit), so the charge of the
-  // solve exceeds it by at most the last iteration's work.
-  double work_left = kLpInf;
   bool post_decline = false;  // the last pair-tree solve was a decline
 
- private:
+  // The cold route reads and writes the states above, solves on the
+  // workspace (solve) and charges its work (chargeWork).
+  friend class BeersLpColdRoute;
+  std::unique_ptr<BeersLpColdRoute> cold_route_;
   // The common part of drop and handOverFromRoot; `model_kept`: the
   // standard model is unchanged (the table slot stays).
   void release(bool model_kept = false);
-  bool solveOnce(const LpSolveRequest& request, LpCount iteration_limit,
+  bool solveOnce(const LpSolveRequest& request, const SolveMode& mode,
+                 LpCount iteration_limit,
                  std::chrono::steady_clock::time_point whole_start,
                  LpSolveResult& result, LpCount& attempted);
   void fillResult(const beers::lp::Result& res, LpSolveResult& result) const;
@@ -575,6 +667,20 @@ class BeersLpRoutes::BeersLpRoute {
   void integerTreeStart(uint64_t parent,
                         const std::shared_ptr<BeersLpNodeState>& parentState);
   void switchStart(const std::shared_ptr<BeersLpNodeState>& state);
+  // trySolve's primal retry of a heuristic's auxiliary LP.  Start basis:
+  // the basis the declined solve reached (the live state's statuses);
+  // when it left none of the model's size, the route's start without a
+  // live state (the host's basis, else the slack basis).  Condition: an
+  // auxiliary request whose engine solve declined on a loaded workspace,
+  // with iterations left (`attempt.attempted` below the iteration limit).
+  // Runs the primal simplex from a cold start; true: it answered `result`
+  // (its iterations include the declined solve's).  `unreliable_before` is
+  // reset to the counters before the retry.
+  bool auxPrimalRetryFromReached(
+      const LpSolveRequest& request, LpCount iteration_limit, double work_stop,
+      bool work_limited, std::chrono::steady_clock::time_point whole_start,
+      LpRouteClass route_class, LpSolveResult& result, Attempt& attempt,
+      int64_t* unreliable_before);
 
   DirtySet dirty{2};  // 0 columns, 1 rows
   uint64_t log_epoch = 1;

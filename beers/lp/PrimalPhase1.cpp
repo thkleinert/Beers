@@ -1,6 +1,10 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Primal phase 1 of Beers LP: a primal feasible basis from any factored
 // basis, or a verified proof that none exists.
-// Available under the MIT License; see LICENSE.
 //
 // Design: beers_lp_design.md, section 7.1.
 //
@@ -125,32 +129,32 @@ void DualSimplex::phase1Ratio(int q, double dir, double slope0, bool perturb, in
   const int32_t* const ai = alphaCol_.index();
   const int ac = alphaCol_.count();
   // Phase 2's ratio-test scratch (it sizes the four arrays together).
-  if (prPos_.size() < size_t(ac)) {
-    prPos_.resize(size_t(ac));
-    prT_.resize(size_t(ac));
-    prRate_.resize(size_t(ac));
-    prTol_.resize(size_t(ac));
+  if (primal_.ratioPos.size() < size_t(ac)) {
+    primal_.ratioPos.resize(size_t(ac));
+    primal_.ratioT.resize(size_t(ac));
+    primal_.ratioRate.resize(size_t(ac));
+    primal_.ratioTol.resize(size_t(ac));
   }
-  int32_t* const cPos = prPos_.data();
-  double* const cT = prT_.data();
-  double* const cRate = prRate_.data();  // signed rate
+  int32_t* const cPos = primal_.ratioPos.data();
+  double* const cT = primal_.ratioT.data();
+  double* const cRate = primal_.ratioRate.data();  // signed rate
   int nc = 0;
   p1Breaks_.clear();
   double thetaMax = s.upper[size_t(q)] - s.lower[size_t(q)];  // bound flip
   auto perturbBound = [&](int v, bool lowerSide) {
     const double tol = tolP_[size_t(v)];
     const double u = drawUniform(v, 2);
-    pbFlag_[size_t(v)] = 1;
-    pbVar_.push_back(v);
+    primal_.boundFlag[size_t(v)] = 1;
+    primal_.boundVar.push_back(v);
     noteBoundCost(v);
     if (lowerSide) {
-      pbSide_.push_back(1);
-      pbBound_.push_back(s.lower[size_t(v)]);
-      s.lower[size_t(v)] -= (1 + u) * cfg_.primalPerturbScale * tol;
+      primal_.boundSide.push_back(1);
+      primal_.boundTrue.push_back(s.lower[size_t(v)]);
+      s.lower[size_t(v)] -= (1 + u) * kPrimalPerturbScale * tol;
     } else {
-      pbSide_.push_back(2);
-      pbBound_.push_back(s.upper[size_t(v)]);
-      s.upper[size_t(v)] += (1 + u) * cfg_.primalPerturbScale * tol;
+      primal_.boundSide.push_back(2);
+      primal_.boundTrue.push_back(s.upper[size_t(v)]);
+      s.upper[size_t(v)] += (1 + u) * kPrimalPerturbScale * tol;
     }
     touchVar(v);
     ++counters_.boundPerturbations;
@@ -169,7 +173,7 @@ void DualSimplex::phase1Ratio(int q, double dir, double slope0, bool perturb, in
       if (sg > 0) {
         const double up = s.upper[size_t(v)];
         p1Breaks_.push_back({(x - up) / rate, rate, (x - up + tol) / rate, i});
-      } else if (perturb && !pbFlag_[size_t(v)] && s.lower[size_t(v)] > -kLpInf && x - s.lower[size_t(v)] <= tol) {
+      } else if (perturb && !primal_.boundFlag[size_t(v)] && s.lower[size_t(v)] > -kLpInf && x - s.lower[size_t(v)] <= tol) {
         perturbBound(v, true);
       }
       const double lo = s.lower[size_t(v)];
@@ -182,7 +186,7 @@ void DualSimplex::phase1Ratio(int q, double dir, double slope0, bool perturb, in
       if (sg < 0) {
         const double lo = s.lower[size_t(v)];
         p1Breaks_.push_back({(x - lo) / rate, -rate, (x - lo - tol) / rate, i});
-      } else if (perturb && !pbFlag_[size_t(v)] && s.upper[size_t(v)] < kLpInf && s.upper[size_t(v)] - x <= tol) {
+      } else if (perturb && !primal_.boundFlag[size_t(v)] && s.upper[size_t(v)] < kLpInf && s.upper[size_t(v)] - x <= tol) {
         perturbBound(v, false);
       }
       const double up = s.upper[size_t(v)];
@@ -258,11 +262,9 @@ bool DualSimplex::phase1Certify() {
   const double* const y = rho_.values();
   for (int i = 0; i < m_; ++i) yb[size_t(i)] = y[i];
   rho_.clear();
-  if (cfg_.farkasRefineSteps > 0) {
-    p1Target_.resize(size_t(m_));
-    for (int r = 0; r < m_; ++r) p1Target_[size_t(r)] = double(p1Sign_[size_t(r)]);
-    refineRowSolution(yb.data(), p1Target_.data(), cfg_.farkasRefineSteps);
-  }
+  p1Target_.resize(size_t(m_));
+  for (int r = 0; r < m_; ++r) p1Target_[size_t(r)] = double(p1Sign_[size_t(r)]);
+  refineRowSolution(yb.data(), p1Target_.data(), kFarkasRefineSteps);
   if (farkasCheck(-1, 1.0, p1Sign_.data()) == Farkas::kProven) {
     ++counters_.primalPhase1Infeasible;
     return true;
@@ -270,7 +272,6 @@ bool DualSimplex::phase1Certify() {
   rayIndex_.clear();
   rayValue_.clear();
   hasRay_ = false;
-  ++counters_.primalPhase1Unproven;
   return false;
 }
 
@@ -280,9 +281,9 @@ int DualSimplex::phase1Exit(int code) {
   alphaRow_.clear();
   alphaCol_.clear();
   tau_.clear();
-  for (int32_t v : pRejList_) pRej_[size_t(v)] = 0;
-  pRejList_.clear();
-  if (!pbVar_.empty()) removeBoundPerturbation();
+  for (int32_t v : primal_.rejList) primal_.rej[size_t(v)] = 0;
+  primal_.rejList.clear();
+  if (!primal_.boundVar.empty()) removeBoundPerturbation();
   if (code == 1) return code;  // the solve declines (the state is dropped)
   // The LP's reduced costs (phase 1 left them stale), the objective and the
   // infeasibility marks of the true bounds.
@@ -311,14 +312,14 @@ int DualSimplex::phase1Exit(int code) {
 int DualSimplex::primalPhase1(const Request& req) {
   DualState& s = state_;
   // Devex reference weights of this run (stamped, as in phase 2).
-  auto weight = [&](int v) { return pwStamp_[size_t(v)] == pwRun_ ? pWeight_[size_t(v)] : 1.0; };
+  auto weight = [&](int v) { return primal_.weightStamp[size_t(v)] == primal_.weightRun ? primal_.weight[size_t(v)] : 1.0; };
   auto setWeight = [&](int v, double w) {
-    pWeight_[size_t(v)] = w;
-    pwStamp_[size_t(v)] = pwRun_;
+    primal_.weight[size_t(v)] = w;
+    primal_.weightStamp[size_t(v)] = primal_.weightRun;
   };
   auto clearRejected = [&]() {
-    for (int32_t v : pRejList_) pRej_[size_t(v)] = 0;
-    pRejList_.clear();
+    for (int32_t v : primal_.rejList) primal_.rej[size_t(v)] = 0;
+    primal_.rejList.clear();
   };
   flushPositionX();
   posValid_ = false;
@@ -328,19 +329,13 @@ int DualSimplex::primalPhase1(const Request& req) {
   const int nm = n_ + m_;
   p1D_.assign(size_t(nm), 0.0);
   const double* const colNorm2 = lp_.colNorm2();
-  const bool exactWeights = cfg_.primalExactWeights > 0 ||
-                            (cfg_.primalExactWeights < 0 &&
-                             (cfg_.weightUpdate == 1 || (cfg_.weightUpdate == 0 && m_ <= cfg_.approxWeightRows)) &&
-                             !tauOff_);
+  const bool exactWeights = primalExactWeightsRule();
   clearRejected();
-  if (++pwRun_ == 0) {
-    std::fill(pwStamp_.begin(), pwStamp_.end(), 0u);
-    pwRun_ = 1;
-  }
-  const int64_t maxIter = testIterationCap >= 0 ? testIterationCap : 50 * int64_t(nm) + 10000;
+  restampDevexReference();
+  const int64_t maxIter = iterationCap(nm);
   int64_t runIt = 0;
   int zeroSteps = 0;
-  bool perturbOff = !cfg_.primalPerturb;
+  bool perturbOff = !overrides_.primalPerturb;
   bool freshRetried = false;
   int infeas = phase1Signs();
   if (infeas > 0) phase1Duals();
@@ -366,7 +361,7 @@ int DualSimplex::primalPhase1(const Request& req) {
     if (infeas == 0) {
       // Feasible; a violation the bound perturbation hid continues the run
       // unperturbed.
-      if (!pbVar_.empty()) {
+      if (!primal_.boundVar.empty()) {
         removeBoundPerturbation();
         perturbOff = true;
         infeas = phase1Signs();
@@ -395,7 +390,7 @@ int DualSimplex::primalPhase1(const Request& req) {
         if (!((sv == kVarLower && dj < -tol) || (sv == kVarUpper && dj > tol) ||
               (sv == kVarFree && std::fabs(dj) > tol)))
           continue;
-        if (pRej_[size_t(v)]) continue;
+        if (primal_.rej[size_t(v)]) continue;
         const double score = dj * dj / weight(v);
         if (score > best) {
           best = score;
@@ -404,13 +399,13 @@ int DualSimplex::primalPhase1(const Request& req) {
       }
     }
     if (q < 0) {
-      if (!pRejList_.empty()) {
+      if (!primal_.rejList.empty()) {
         primalFailReason_ = Decline::kPivotRejected;
         return phase1Exit(1);
       }
       // A phase-1 optimum with violations left: without perturbation, on
       // a fresh factor, then the certificate.
-      if (!pbVar_.empty()) {
+      if (!primal_.boundVar.empty()) {
         removeBoundPerturbation();
         perturbOff = true;
         infeas = phase1Signs();
@@ -430,7 +425,7 @@ int DualSimplex::primalPhase1(const Request& req) {
     }
     const double dir = p1D_[size_t(q)] < 0 ? 1.0 : -1.0;
     factor_.solveVariable(q, alphaCol_, SolveClass::kColumn);
-    const bool perturb = !perturbOff && zeroSteps >= cfg_.primalPerturbAfter;
+    const bool perturb = !perturbOff && zeroSteps >= overrides_.primalPerturbAfter;
     int r = -1;
     double theta = 0;
     bool leaveUpper = false;
@@ -442,9 +437,9 @@ int DualSimplex::primalPhase1(const Request& req) {
     if (r < 0 && !(range < kLpInf)) {
       // No block: d1_q is rounding (the slope cannot stay negative).
       alphaCol_.clear();
-      if (pRejList_.size() < 8) {
-        pRej_[size_t(q)] = 1;
-        pRejList_.push_back(q);
+      if (primal_.rejList.size() < 8) {
+        primal_.rej[size_t(q)] = 1;
+        primal_.rejList.push_back(q);
         continue;
       }
       primalFailReason_ = Decline::kPivotRejected;
@@ -476,15 +471,14 @@ int DualSimplex::primalPhase1(const Request& req) {
       ++runIt;
       ++counters_.primalIterations;
       ++counters_.primalPhase1Iterations;
-      ++counters_.primalPhase1Flips;
       continue;
     }
     const double acr = av[r];
     if (std::fabs(acr) < 1e-7) {
       alphaCol_.clear();
-      if (pRejList_.size() < 8) {
-        pRej_[size_t(q)] = 1;
-        pRejList_.push_back(q);
+      if (primal_.rejList.size() < 8) {
+        primal_.rej[size_t(q)] = 1;
+        primal_.rejList.push_back(q);
         continue;
       }
       primalFailReason_ = Decline::kPivotRejected;
@@ -604,7 +598,7 @@ Result DualSimplex::primalFromInfeasible(const Request& request, Result res) {
     endPrimal(c1, res);
     return res;
   }
-  pCandComplete_ = false;
+  primal_.candComplete = false;
   ++counters_.primalEntries;
   const int pc = primalPhase2(request);
   primalIters0_ = counters_.primalIterations;

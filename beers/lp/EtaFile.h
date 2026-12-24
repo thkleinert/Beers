@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Append-only product-form eta file with O(1) truncation.
-// Available under the MIT License; see LICENSE.
 //
 // B_t = B0 E_1 ... E_t, E_j = I + (eta_j - e_{p_j}) e_{p_j}^T.  Slots are
 // numbered 1..t; slot j stores its pivot position and value separately and

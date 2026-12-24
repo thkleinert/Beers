@@ -1,18 +1,25 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private to BeersLpRoutes: one node-engine (Beers LP) state.
 // It names the engine and the interface conventions it is mapped to.
 // Included by the routes' own translation units and by tests of the
-// route only.  MIT License.
+// route only.
 #ifndef LP_IFACE_BEERS_LP_NODE_STATE_H_
 #define LP_IFACE_BEERS_LP_NODE_STATE_H_
 
 #include <memory>
 
+#include "beers/lp_iface/LpEngineConventions.h"
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "beers/lp/Engine.h"
 
-// FNV-1a over native basis statuses, columns then rows: the checkpoint
-// cache's basis key.  The one definition for an LpBasis and for an engine
-// state (BeersLpNodeState::basisHash), so both sides hash alike.
+// FNV-1a over interface basis statuses (LpBasisStatus), columns then rows:
+// the checkpoint cache's basis key.  The one definition for an LpBasis and
+// for an engine state (BeersLpNodeState::basisHash), so both sides hash
+// alike.
 struct LpStatusHash {
   uint64_t value = 1469598103934665603ULL;
   void add(LpBasisStatus status) {
@@ -29,13 +36,13 @@ inline uint64_t lpBasisStatusHash(const LpBasis& basis) {
 
 // One engine state as the routes hold it (live, saved, cached, kept).
 // The LP drives the engine through engine() (solve, derive, tags);
-// the generic accessors below forward to it.  Its status mapping matches
-// the solver object's (a fixed nonbasic reports kLower/kUpper by the sign
-// of its dual, rows with the flipped row-dual sign, as a dual simplex that
-// reports row duals with the interface's sign does), so bases from either
-// side hash alike.  Basis-matrix exports use the native logical
-// column +e_i: rows and entries of logical positions are negated relative
-// to Beers LP's -e_i.
+// the generic accessors below forward to it.  Its status mapping is the
+// interface's (LpEngineConventions.h: a fixed nonbasic reports kLower/kUpper
+// by the sign of its dual, rows with the flipped row-dual sign, as a dual
+// simplex that reports row duals with the interface's sign does), so bases
+// from either side hash alike.  Basis-matrix exports use the interface's
+// logical column +e_i: rows and entries of logical positions are negated
+// relative to Beers LP's -e_i (LpEngineConventions.h).
 class BeersLpNodeState {
  public:
   explicit BeersLpNodeState(std::unique_ptr<beers::lp::Engine> engine)
@@ -136,7 +143,7 @@ class BeersLpNodeState {
     }
     return engine_->state()->status[size_t(v)] == beers::lp::kVarBasic;
   }
-  // Native status of variable v (v >= numCols(): row v - numCols()).
+  // Interface status of variable v (v >= numCols(): row v - numCols()).
   LpBasisStatus statusOf(int v) const {
     const int n = numCols();
     if (engine_->kind() == beers::lp::Engine::kPending) {
@@ -148,24 +155,12 @@ class BeersLpNodeState {
                                                  : LpBasisStatus::kBasic;
     }
     const beers::lp::DualState& s = *engine_->state();
-    switch (s.status[size_t(v)]) {
-      case beers::lp::kVarBasic:
-        return LpBasisStatus::kBasic;
-      case beers::lp::kVarUpper:
-        return LpBasisStatus::kUpper;
-      case beers::lp::kVarFree:
-        return LpBasisStatus::kZero;
-      case beers::lp::kVarFixed:
-        // The standard convention: dual >= 0 -> kLower, with the row
-        // dual reported negated for rows.
-        if (v < n)
-          return engine_->colDual(v) >= 0 ? LpBasisStatus::kLower
-                                          : LpBasisStatus::kUpper;
-        return engine_->rowDual(v - n) <= 0 ? LpBasisStatus::kLower
-                                            : LpBasisStatus::kUpper;
-      default:
-        return LpBasisStatus::kLower;
-    }
+    const uint8_t status = s.status[size_t(v)];
+    if (status != beers::lp::kVarFixed)
+      return lp_engine_conventions::statusNotFixed(status);
+    if (v < n)
+      return lp_engine_conventions::statusFixedCol(engine_->colDual(v));
+    return lp_engine_conventions::statusFixedRow(engine_->rowDual(v - n));
   }
   void fillBasis(LpBasis& basis, BeersLpSource payload_kind) const {
     basis.clear();
@@ -183,10 +178,8 @@ class BeersLpNodeState {
       static const struct StatusTable {
         LpBasisStatus t[256];
         StatusTable() {
-          for (int k = 0; k < 256; ++k) t[k] = LpBasisStatus::kLower;
-          t[beers::lp::kVarBasic] = LpBasisStatus::kBasic;
-          t[beers::lp::kVarUpper] = LpBasisStatus::kUpper;
-          t[beers::lp::kVarFree] = LpBasisStatus::kZero;
+          for (int k = 0; k < 256; ++k)
+            t[k] = lp_engine_conventions::statusNotFixed(uint8_t(k));
         }
       } table;
       // An owed dual export (lp::Engine::deferDualExport) is filled
@@ -203,12 +196,10 @@ class BeersLpNodeState {
         const uint8_t k = st[size_t(v)];
         if (k != beers::lp::kVarFixed) return table.t[k];
         if (v < n)
-          return (cd ? cd[v] : engine_->colDual(v)) >= 0
-                     ? LpBasisStatus::kLower
-                     : LpBasisStatus::kUpper;
-        return (rd ? rd[v - n] : engine_->rowDual(v - n)) <= 0
-                   ? LpBasisStatus::kLower
-                   : LpBasisStatus::kUpper;
+          return lp_engine_conventions::statusFixedCol(
+              cd ? cd[v] : engine_->colDual(v));
+        return lp_engine_conventions::statusFixedRow(
+            rd ? rd[v - n] : engine_->rowDual(v - n));
       };
       LpBasisStatus* const cs = basis.col_status.data();
       LpBasisStatus* const rs = basis.row_status.data();
@@ -239,13 +230,12 @@ class BeersLpNodeState {
     if (!ok) return false;
     const std::vector<int32_t>& head = ds.basicHeader();
     if (kind < 2) {
-      if (head[size_t(index)] >= n) {
+      if (lp_engine_conventions::logicalAt(head.data(), index, n)) {
         const int len = kind == 0 ? m : n;
         for (int k = 0; k < len; ++k) out[k] = -out[k];
       }
     } else {
-      for (int r = 0; r < m; ++r)
-        if (head[size_t(r)] >= n) out[r] = -out[r];
+      lp_engine_conventions::negateAtLogicals(head.data(), m, n, out);
     }
     return true;
   }

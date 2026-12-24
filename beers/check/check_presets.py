@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
 CTest helper: every option a preset sets (beers/app/presets.cpp) must be a
 documented feature control: it needs a row in the feature-control table of
@@ -58,9 +63,10 @@ def main():
         return 1
     failed = False
     preset = dict(options)
-    # This is a HiGHS option, not a registered Beers feature control. Keep
-    # paper 1's branching point fixed even when the global default changes.
-    extra = {"mip_complementarity_branching_point": "node"}
+    # An option of the MIP layer, not a registered Beers feature control.
+    # The literature preset keeps the node LP vertex as branching point
+    # even when the global default changes.
+    extra = {"bilevel_complementarity_branching_point": "node"}
     for name, value in options:
         if name in extra:
             if value != extra[name]:

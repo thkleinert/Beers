@@ -1,15 +1,18 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line body for the closed-form lambda-bound derivation (see
 ///         lambda_bound_derivation.h): derive().  The Result struct stays in
 ///         the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/lambda_bound_derivation.h>
 
-#include "beers/mip/HighsCutSafety.h"
+#include "beers/bnb/CutSafety.h"
 
 namespace beers
 {
@@ -155,7 +158,7 @@ derive(const InstanceData& data,
 
             // Rounded up: the bound is a column bound and a McCormick
             // corner of the strong-duality links, valid at or above dl/a.
-            res.bound[r] = highsRoundQuotient(dl[j], a, HighsCutSense::kLe);
+            res.bound[r] = roundQuotient(dl[j], a, CutSense::kLe);
             ++res.derived;
           }
         return res;

@@ -1,15 +1,23 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Direct cleanup update stream: mixed-row probe, bound release, cold solve,
 // and structure-generation rebuild, without depending on a tree's pivots.
 #include <cmath>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "beers/lp_iface/BeersObjectLp.h"
-#include "mip/HighsDomain.h"
-#include "beers/mip/HighsLambdaCleanup.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/VariableDomain.h"
+#include "beers/bnb/LambdaCleanup.h"
+#include "beers/bnb/PairModelView.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/presolve/PostsolveStack.h"
+
+using namespace beers::bnb;
 
 namespace {
 HighsLp model() {
@@ -36,7 +44,7 @@ HighsLp model() {
 
 int main() {
   using beers_test::check;
-  using Result = HighsLambdaCleanup::Result;
+  using Result = LambdaCleanup::Result;
   HighsProfiling profiling;
   Highs owner;
   owner.setOptionValue("output_flag", false);
@@ -45,22 +53,33 @@ int main() {
         "initialize the auxiliary scheduler");
   owner.initializeSingleThreadedProfiling(&profiling);
   HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   HighsLp lp = model();
   HighsSolution solution;
-  HighsMipSolver solver(callback, options, lp, solution);
+  BranchAndBound solver(callback, options, lp, solution);
   solver.setProfiling(&profiling);
-  HighsMipSolverData data(solver);
-  data.feastol = options.mip_feasibility_tolerance;
-  // build() reads the MIP's original row matrix; no presolve/tree needed.
-  data.ARstart_ = {0, 2, 4};
-  data.ARindex_ = {1, 2, 0, 1};
-  data.ARvalue_ = {1, 1, 1, 1};
-  HighsDomain domain(solver);
-  HighsLambdaCleanup cleanup;
-  cleanup.build(data);
+  // The cleanup reads the model through a view built here directly: the
+  // row-wise copy of the model's matrix, no presolve, no MIP solver data.
+  const std::vector<HighsInt> ar_start = {0, 2, 4};
+  const std::vector<HighsInt> ar_index = {1, 2, 0, 1};
+  const std::vector<double> ar_value = {1, 1, 1, 1};
+  const std::vector<double> no_row_scale;
+  presolve::PostsolveStack postsolve;
+  const PairModelView view{
+      &lp,
+      PairValuation(lp, RowwiseMatrixView{ar_start, ar_index, ar_value}),
+      options.mip_feasibility_tolerance,
+      &no_row_scale,
+      &postsolve,
+      &options,
+      &solver.timer_,
+      &profiling};
+  // The node domain the cleanup reads its local bounds from.
+  VariableDomain domain(solver);
+  LambdaCleanup cleanup;
+  cleanup.build(view);
   check(cleanup.built && !cleanup.rows_self_contained,
         "fixture has a mixed cleanup row and a pure dual row");
   if (!cleanup.built || cleanup.float_cols.size() != 2) return 1;
@@ -72,10 +91,10 @@ int main() {
   check(mixed >= 0, "mixed row is present");
   if (mixed < 0) return 1;
 
-  HighsLambdaCleanupWorker worker;
+  LambdaCleanupWorker worker;
   std::vector<double> cleaned, floating;
   auto run = [&](double p) {
-    return cleanup.run(data, domain, {p, 0.5, 0.5}, worker, cleaned, &floating);
+    return cleanup.run(view, domain, {p, 0.5, 0.5}, worker, cleaned, &floating);
   };
   auto expectPoint = [&](double p, double expected_d0) {
     const Result result = run(p);
@@ -87,8 +106,8 @@ int main() {
           "the LP's full solve validates the final LP status");
     check(worker.lp->runEntry(),
           "the cleanup LP is solved through Highs::run");
-    check(std::fabs(floating[d0] - expected_d0) <= 4 * data.feastol &&
-              std::fabs(floating[d1] - (1 - expected_d0)) <= 4 * data.feastol,
+    check(std::fabs(floating[d0] - expected_d0) <= 4 * view.feastol &&
+              std::fabs(floating[d1] - (1 - expected_d0)) <= 4 * view.feastol,
           "cleanup point satisfies the expected mixed and pure system");
   };
   expectPoint(0.5, 0.5);

@@ -1,10 +1,15 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Auxiliary LP solves inside a multi-threaded outer solve.
 //
 // Highs::run() refuses an instance whose `threads` option is neither 0 nor
-// the size of the scheduler the calling thread belongs to.  A threads=1
-// auxiliary LP therefore ran at -j 1 and failed silently on every call at
-// -j >= 2 (the lambda-cleanup LP and the SD root aggregation probe).
-// Every auxiliary LP now runs on the solver-neutral LP interface with
+// the size of the scheduler the calling thread belongs to.  A hard-coded
+// threads=1 auxiliary LP would run at -j 1 and fail silently on every call
+// at -j >= 2 (the lambda-cleanup LP and the SD root aggregation probe).
+// Every auxiliary LP runs on the solver-neutral LP interface with
 // LpSettings::threads = LpThreads::kSerial, which the solver object applies
 // at each solve as threads = auxiliarySolveThreads(), parallel = off.  It
 // must succeed on every kind of thread an auxiliary solve can run on: the
@@ -17,11 +22,10 @@
 #include <string>
 #include <thread>
 
-#include "HCheckConfig.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 #include "beers/check/BeersTestLp.h"
-#include "beers/mip/HighsAuxiliarySolve.h"
+#include "beers/lp_iface/AuxiliarySolve.h"
 #include "parallel/HighsParallel.h"
 
 const bool dev_run = false;
@@ -99,7 +103,7 @@ TEST_CASE("AuxiliarySolveThreads", "[parallel]") {
   REQUIRE(outer.passModel(tinyLp()) == HighsStatus::kOk);
   REQUIRE(outer.run() == HighsStatus::kOk);
   REQUIRE(highs::parallel::attached_num_threads() == kThreads);
-  REQUIRE(auxiliarySolveThreads() == kThreads);
+  REQUIRE(beers::bnb::auxiliarySolveThreads() == kThreads);
 
   // The trap itself: a raw threads=1 instance is refused on this thread.
   {
@@ -133,7 +137,7 @@ TEST_CASE("AuxiliarySolveThreads", "[parallel]") {
   }
 
   // A fresh thread, which belongs to no scheduler: threads=1 gives it a
-  // private one-thread executor, as before the fix.
+  // private one-thread executor.
   {
     AuxOutcome out;
     std::thread t([&]() { out = solveSerialAux(); });

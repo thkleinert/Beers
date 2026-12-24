@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The convention helpers of BilevelHeuristicContext (see
@@ -6,9 +11,7 @@
 ///         computed from the instance AS STORED (dl in maximize convention,
 ///         follower rows `<=`), so a user heuristic never has to know either
 ///         convention.  Everything else in the context is answered by the
-///         solver-side implementation (kkt_heuristics.cpp).
-///
-/// @author  Thomas Kleinert
+///         solver-side implementation (user_heuristic_call.h).
 // -----------------------------------------------------------------------------
 
 #include <beers/core/bilevel_heuristic.h>

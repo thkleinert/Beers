@@ -1,0 +1,130 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+// -----------------------------------------------------------------------------
+/// @file
+/// @brief  HeuristicReport: what the KKT heuristics print -- the root
+///         heuristics table, the per-engine attribution lines, the display
+///         names and tree-table source letters of the engine rows, the
+///         heuristics report of the solving report (-V).  It reads the
+///         results table and the tallies (heuristic_results.h) and, for
+///         the report's ledger
+///         lines and letters, the heuristic ledgers and the registered
+///         user heuristics.
+// -----------------------------------------------------------------------------
+
+#ifndef BEERS_HEURISTIC_REPORT_H
+#define BEERS_HEURISTIC_REPORT_H 1
+
+#include <cstddef>
+#include <deque>
+#include <string>
+
+#include "beers/lp_data/Highs.h"
+#include "beers/bnb/MipHeuristicHook.h"
+
+#include <beers/core/heuristic_budget.h>
+#include <beers/core/heuristic_engine_state.h>
+#include <beers/core/heuristic_results.h>
+#include <beers/core/kkt_model.h>
+
+namespace beers
+{
+  namespace core
+  {
+    class HeuristicReport
+    {
+    public:
+      using Real      = KktModel::Real;
+      using Dimension = KktModel::Dimension;
+      using UserHeuristic = UserHeuristicState::UserHeuristic;
+
+      // `budget`: the ledgers' accounts; `user_heuristics`: the registered user heuristics (their table
+      // letters).
+      HeuristicReport(const KktView& v, HeuristicResults& results,
+                      const HeuristicBudget& budget,
+                      const std::deque<UserHeuristic>& user_heuristics)
+        : v_(v), results_(results), budget_(budget),
+          user_heuristics_(user_heuristics)
+      {}
+
+      // ---- per-engine attribution (BEERS_HEUR_ATTR) -------------------------
+      //
+      // BEERS_HEUR_INJECT_DEBUG answers "who won the injection".  That is one
+      // line per PASS, and it cannot say what the engines that did NOT win
+      // were worth -- which is exactly the question a diminishing-returns
+      // rule has to answer before it can be written.  This is the same
+      // channel widened to one line per ENGINE, so the two turn on together
+      // (BEERS_HEUR_INJECT_DEBUG implies this) rather than becoming two knobs
+      // for one measurement.
+      //
+      // Latched once per process: the chain re-reads nothing per fire.
+      static bool
+      attr_on();
+
+      // One line per engine per instance, stderr, FIXED field order and a
+      // fixed field count so a 400-instance sweep aggregates with one awk.
+      // Never interleaves with the B&B table, which goes to cout.
+      //
+      //   [heur-attr] phase=P engine=E secs=S found=0|1 obj=O
+      //               verdict=V entry=X best_before=B d_entry=DE d_best=DB
+      //
+      // Two reference points, because they answer different questions:
+      //   entry       the incumbent as the PASS started -- "did this engine
+      //               beat what the solver already had", the verdict's
+      //               CREATED / IMPROVED split.
+      //   best_before the best objective in hand when THIS engine started
+      //               (entry, plus every earlier engine's find).  This is
+      //               what makes `this engine re-derived an earlier one's
+      //               answer` legible: d_best = 0 where d_entry says
+      //               CREATED.  Without it every engine on tbfp-network
+      //               reports CREATED 67.9797 and the waste is invisible.
+      //
+      // verdict is taken against ENTRY:
+      //   NONE       produced no point
+      //   CREATED    produced a point and no incumbent existed at entry
+      //   IMPROVED   strictly better than the entry incumbent
+      //   DOMINATED  produced a point that does not beat the entry incumbent
+      //
+      // Undefined objectives print `inf`, never a sentinel magnitude.
+      void
+      emit_attribution(const char* phase, Real entry_bound, size_t from) const;
+
+      void
+      print_heuristics_table();
+
+      /// Mechanism name for a heuristic's internal tag, for the log only
+      /// (heuristic_report.cpp).  The tags themselves are an interface:
+      /// knobs, docs and benchmark scripts key on them.
+      static std::string display_heur_name(const std::string& tag);
+
+      /// MipSolutionSource for a candidate's tag, so an accepted point shows
+      /// its lane's letter in the tree table
+      /// (heuristic_report.cpp).
+      static int source_for_tag(const std::string& tag);
+
+      // The heuristics report (-V), printed inside the solving report
+      // (MipHeuristicHook::reportHeuristics): one row per engine of the
+      // solve, the bilevel engines' tallies (HeuristicResults) and the MIP
+      // solver's own engines (`mip`), with calls, effort booked, wall,
+      // points, accepted points, the stop reasons and the runs that started
+      // with a point in hand; then the solve's own work W, the final
+      // incumbent's engine, the incumbents by source and one line per
+      // heuristic ledger: its accounts and the check that the rows add up
+      // to what it was charged.  Quiet
+      // when nothing ran.  (docs/heuristics.md, "Heuristics report")
+      void
+      print_heuristics_report(const MipHeuristicReport& mip) const;
+
+    private:
+      const KktView v_;
+      HeuristicResults& results_;
+      const HeuristicBudget& budget_;
+      const std::deque<UserHeuristic>& user_heuristics_;
+    }; // class HeuristicReport
+  } // namespace core
+} // namespace beers
+
+#endif // BEERS_HEURISTIC_REPORT_H

@@ -1,10 +1,15 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  Cut-validity acceptance test (review backlog §8's top item).
+/// @brief  Cut-validity acceptance test.
 ///
-///         Every separator in the fork claims its cuts hold at all
+///         Every separator of Beers claims its cuts hold at all
 ///         BILEVEL-FEASIBLE points (complementarity-feasible points of the
-///         KKT model) -- a claim no test exercised before this one.  The
+///         KKT model).  The
 ///         test constructs a set of provably bilevel-feasible points and
 ///         asserts that a full solver run, with the per-cut checker
 ///         (BEERS_COMPL_CUT_CHECK_SOL) armed on each point, generates at
@@ -46,9 +51,7 @@
 ///            too.  Domain exclusions are NOT asserted on even here: once
 ///            the incumbent equals the optimum, cutoff reductions may
 ///            legitimately exclude THIS optimal point while keeping
-///            another (the HighsDebugSol caveat).
-///
-/// @author  Thomas Kleinert
+///            another (the DebugSolution caveat).
 // -----------------------------------------------------------------------------
 
 #include <cmath>
@@ -62,8 +65,9 @@
 #include <vector>
 
 #include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/data/file_handling.hpp>
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 #include <beers/data/model_builder.h>
 
 #include "TestUtil.hpp"
@@ -101,13 +105,13 @@ namespace
   // The pair's primal-side residual at `sol` (column pairs: distance of
   // `first`'s value from the pair's reference bound; row pairs: distance
   // of the row activity from the pair's reference row bound).
-  double col_pair_residual(const HighsLp::HighsComplementarityPair& p,
+  double col_pair_residual(const HighsLp::ComplementarityPair& p,
                            const std::vector<double>& sol)
   {
     return p.at_upper ? p.bound_val - sol[p.first]
                       : sol[p.first] - p.bound_val;
   }
-  double row_pair_residual(const HighsLp::HighsComplementarityRowPair& p,
+  double row_pair_residual(const HighsLp::ComplementarityRowPair& p,
                            const std::vector<double>& act)
   {
     return p.at_upper ? p.bound_val - act[p.first]
@@ -155,9 +159,9 @@ namespace
     m.setOptionValue("output_flag", false);
     m.setOptionValue("time_limit", 60.0);
     // A run() error fails outright; anything short of a proven Optimal
-    // fails too.  (The old compound `run() != kOk && status != kOptimal`
-    // was vacuous: the second test subsumed it, and an errored run with a
-    // stale-Optimal status would have slipped through -- review finding.)
+    // fails too.  (A compound `run() != kOk && status != kOptimal` would be
+    // vacuous: the second test subsumes it, and an errored run with a
+    // stale-Optimal status would slip through.)
     if (m.run() == HighsStatus::kError) return false;
     if (m.getModelStatus() != HighsModelStatus::kOptimal) return false;
     sol = m.getSolution().col_value;
@@ -193,9 +197,10 @@ main(int argc, char** argv)
       {
         if (line.empty() || line[0] == '#') continue;
         std::istringstream ls(line);
-        std::string name;
+        std::string name, relaxation;
         double val;
-        if ((ls >> name >> val) && name == base) { ref_opt = val; break; }
+        if ((ls >> name >> relaxation >> val) && name == base &&
+            relaxation == "lp-lp") { ref_opt = val; break; }
       }
   }
   check(std::isfinite(ref_opt),
@@ -206,26 +211,26 @@ main(int argc, char** argv)
   const std::string aux = FileHandling::get_aux_filename(stem);
 
   // Build the SAME KKT model the solver will solve (LL/UL presolve
-  // included; HiGHS presolve stays off in both this build and the solver
+  // included; presolve stays off in both this build and the solver
   // runs below, so the column spaces match).
   Problem problem(mps, aux);
-  problem.build_model();   // registers the complementarity pairs too
-  problem.configure(/*threads=*/1, /*output=*/false, /*presolve=*/"off");
+  problem.model().build_model();   // registers the complementarity pairs too
+  problem.model().configure(/*output=*/false, {{"threads", "1"}, {"presolve", "off"}});
 
   // Local copy with a guaranteed COLUMN-WISE matrix: activities() below
   // walks a_matrix_ column by column, and the built model may be row-wise.
-  HighsLp lp = problem.kkt_model().getLp();
+  HighsLp lp = problem.model().kkt_model().getLp();
   lp.a_matrix_.ensureColwise();
   const InstanceData& data = problem.instance_data();
   const HighsInt npv = data.num_primal_vars;
 
-  check(!lp.bilevel_.pairs.empty() || !lp.bilevel_.row_pairs.empty(),
+  check(lp.bilevel_.hasComplementarityPairs(),
         "KKT model carries complementarity pairs");
 
   // The bare KKT LP (no pair annotations): the sampler, the dual-completion
   // LP and the verifier all work on this.
   HighsLp bare = lp;
-  bare.bilevel_ = HighsLp::HighsBilevelAnnotations();
+  bare.bilevel_ = HighsLp::BilevelAnnotations();
   bare.integrality_.assign(bare.num_col_, HighsVarType::kContinuous);
 
   int points_used = 0;
@@ -282,7 +287,7 @@ main(int argc, char** argv)
         // Exclusions at the optimum are NOT asserted on: once the incumbent
         // matches the optimum, cutoff-driven reductions may legitimately
         // exclude THIS optimal point while keeping another (the documented
-        // HighsDebugSol caveat).  Corruption that moves the optimum is
+        // DebugSolution caveat).  Corruption that moves the optimum is
         // caught by the reference-optimum assertion above instead.
         if (nexcl > 0)
           std::printf("note: optimum lane -C %s: %zu cut(s) reported "

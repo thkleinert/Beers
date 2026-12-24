@@ -2,14 +2,14 @@
 
 `BEERS_LP_DUMP` writes selected LP solve requests to self-contained files;
 `beers-lp-replay` (built from `beers/check/BeersLpReplay.cpp`) solves them
-again with the native solver and with Beers LP. Together they let one LP the
+again with the solver object and with Beers LP. Together they let one LP the
 solver met be studied outside the solver: the cold root LP after MIP presolve
 and complementarity presolve, a pair-tree node LP, a lambda-cleanup LP, a
 face LP.
 
 Code: `beers/lp_iface/LpRequestDump.{h,cpp}` (hook and format),
 `beers/lp_iface/BeersObjectLp.cpp` (the call site), the root marker in
-`HighsLpRelaxation::run`, the replay driver in `beers/check`. Test:
+`LpRelaxation::run`, the replay driver in `beers/check`. Test:
 `beers_lp_request_dump_replay` (`beers/check/check_lp_replay.py`).
 
 ## 1. The diagnostic
@@ -50,9 +50,12 @@ solve); `BEERS_LP_DUMP=/tmp/d,tree:1000-1010,cleanup:%500`.
 
 The value is parsed strictly: an empty value, a missing directory, an unknown
 class, a malformed or zero count, `N-M` with `M < N`, or `stop` with an
-infinite selection is a usage error. The solver binary checks it at startup
-(exit status 1, before the banner); any other process stops at its first LP
-solve with the same message and exit status 1.
+infinite selection is refused with the other malformed environment values
+([solver_options.md](solver_options.md#kinds-of-the-environment-variables)):
+the solver binary stops at startup (exit status 1, before the banner), and
+`Solver::solve` and a `Highs` solve of a model with complementarity pairs
+fail with the message (an exception, a solve error) before any LP. A
+solver object driven past those checks dumps nothing.
 
 Each dump prints one stderr line `BEERS_LP_DUMP: wrote <path> class=
 occurrence= serial= cols= rows= nnz= basis=`.
@@ -64,10 +67,7 @@ occurrence= serial= cols= rows= nnz= basis=`.
 it, [simplex_interface.md](simplex_interface.md#lps-on-their-solver-objects)):
 an LP with the engine's routes is one too (the routes sit behind its
 solver object and see every request, routed or not, inside the object's
-`resolve`), so a request is dumped once. (Until 2026-11-25 a composite LP
-backend held the routes and only the outermost LP dumped; until
-2026-11-26 the LPs other than the relaxation went through the LP
-interface's HiGHS adapter, whose `solve()` called the hook.) The hook
+`resolve`), so a request is dumped once. The hook
 (`lpRequestDumpBefore` / `lpRequestDumpAfter` taking the `BeersObjectLp`)
 reads the solver object (model, basis, options), the object LP's entry
 and its clock. It reads the basis without changing what the object or its
@@ -77,18 +77,14 @@ as handed out), so a dumping run solves as a plain one; the object's own
 basis is dumped without its tag. Before the solve the hook writes the
 request part; after it, it appends the outcome.
 
-**Since 2026-11-26** this holds for every LP, not only the relaxation.
-Until then the dump of an LP behind the adapter read its basis through the
-adapter's `getBasis`, which read the basis tag and with it could mark a
-retained state as handed out, so turning the dump on could change a later
-basis install of that LP; and its basis block was the adapter's view. Now
-every dump is written by the same entry: the basis block holds the
-statuses as the object or its simplex solver holds them, without a payload
-or tag (the block never stored one), and a dump-on run solves exactly as a
-dump-off run. The file format (version 1) is unchanged: `beers-lp-replay`
-reads dumps written before and after the change alike. Only the free-text
-provenance string names its field `source=` (was `backend=`), and the
-replay's `LPREPLAY_DUMP` line prints `source=` likewise.
+This holds for every LP: every dump is written by the same entry, the
+basis block holds the statuses as the object or its simplex solver holds
+them, without a payload or tag, and a dump-on run solves exactly as a
+dump-off run. Reading the basis through `getBasis` would read the basis
+tag, could mark a retained state as handed out and so change a later basis
+install of that LP; the hook does not read it that way. The file
+format is version 1; its free-text provenance string names the field
+`source=`, and the replay's `LPREPLAY_DUMP` line prints `source=` likewise.
 
 Unset, the hook costs one load and branch per solve (a function-local
 static); the root marker costs the same per `run()`. Nothing else changes:
@@ -97,7 +93,7 @@ through the solver object's `getOptions()`, a const view). The test checks that 
 status, bounds, nodes, LP iterations and synthetic ticks.
 
 What the hook does not see: solves that do not go through an object LP
-(the PADM blocks with integer columns or a quadratic objective and the KKT
+(the PADM blocks with integer columns and the KKT
 model on their own `Highs` objects, plain solver objects of the
 heuristics).
 
@@ -121,7 +117,7 @@ heuristics).
   backend payload (edge weights, engine tags) is not dumped. For an LP
   with the engine's routes this is the object's view: while the node route's engine holds
   the LP it is the engine's basis, after a cleanup-lane or face-lane answer it
-  is that lane's, otherwise the native one. A warm node-route solve
+  is that lane's, otherwise the solver object's own. A warm node-route solve
   continues from the engine's own live state, which can differ.
 - **Native options**: every option of the LP's solver object that
   differs from its default, typed, and its solve entry point (full run or the
@@ -168,16 +164,10 @@ The hook writes blocks 1-4 before the solve and appends 5 and 255 after it. A
 dump without them (the process stopped, `stop:before`, or a crash in the
 solve) still reads: `outcome=no complete=0` in the replay's dump line.
 
-The predecessor format, the node-LP workload stream (`.pinwl`,
-`beers/check/lp_workload.h`, with its `.pinopt` options sidecar), records a
-whole trace of one LP (model blocks, then per solve bound edits and bases)
-and needs the trace to be meaningful; a request dump is one request, carries
-its own options and outcome, and needs nothing else.
-
 ## 4. Replay: `beers-lp-replay`
 
 ```
-beers-lp-replay DUMP... [--arms native,native-presolve,beers-lp,presolve-beers-lp]
+beers-lp-replay DUMP... [--arms solver-object,solver-object-presolve,beers-lp,presolve-beers-lp]
                 [--time-limit S] [--agree] [--tolerance T]
                 [--beers-config auto|cold|node|lane] [--beers-perturb on|off]
                 [--request-limits on|off] [--method dual|dumped]
@@ -185,14 +175,16 @@ beers-lp-replay DUMP... [--arms native,native-presolve,beers-lp,presolve-beers-l
                 [--roundtrip] [--expect-captured]
 ```
 
-One solve per arm and dump, on the calling thread. Arms:
+One solve per arm and dump, on the calling thread. Arms (`--arms` takes a
+comma-separated list of them; an unknown name is a usage error that lists
+the arms):
 
 | arm | what runs |
 |---|---|
-| `native` | a fresh LP on its own solver object (no route class, full-run entry) with the dumped native options (output, threads, time limit, presolve, solver, cutoff and iteration-limit options excepted: the arm sets those), the dumped feasibility tolerances, LP presolve off, dual simplex, warm from the dumped basis when there is one and the request was warm, else from slack. |
-| `native-presolve` | the same with LP presolve on, always cold (presolve ignores a basis). Its iteration count includes the postsolve clean-up. |
+| `solver-object` | the solver object's own solve: a fresh LP on its own solver object (no route class, full-run entry), solved by that object's simplex solver: the engine as the object's simplex under the default `bilevel_simplex_solver=beers-lp`, the HiGHS simplex only for a dump captured under `highs` (the dump records only options that differ from their default; none of the committed dumps records `bilevel_simplex_solver`). It runs with the dumped native options (block 4; output, threads, time limit, presolve, solver, cutoff and iteration-limit options excepted: the arm sets those), the dumped feasibility tolerances, LP presolve off, dual simplex, warm from the dumped basis when there is one and the request was warm, else from slack. |
+| `solver-object-presolve` | the same with the solver object's LP presolve on, always cold (presolve ignores a basis). Its iteration count includes the postsolve clean-up. |
 | `beers-lp` | a fresh `beers::lp::DualSimplex`, configured (below), loaded with the dumped model, `solveFromBasis` from the dumped basis or from slack, with the bounds as a full diff (what the node route's pending engine passes). |
-| `presolve-beers-lp` | a native `Highs` with the dumped options: `presolve()`; Beers LP (cold configuration) from slack on the reduced LP; `postsolve()` with the engine's primal and dual values and basis, which runs the native clean-up simplex from the postsolved basis. `engine_iterations` are the engine's, `cleanup_iterations` the native clean-up's: what Beers LP would have to take over to do without the native solver. If presolve decides the LP, or the reduced LP has no rows or columns, the arm reports that and runs no engine. If the engine does not end Optimal the arm stops before postsolve and reports the engine's ending. |
+| `presolve-beers-lp` | a fresh solver object (`Highs`) with the dumped options: its `presolve()`; Beers LP (cold configuration) from slack on the reduced LP; `postsolve()` with the engine's primal and dual values and basis, which runs the object's clean-up simplex solve from the postsolved basis (by the object's simplex solver: the engine under the default, the HiGHS simplex for a dump captured under `highs`). `engine_iterations` are the engine's, `cleanup_iterations` the clean-up's. If presolve decides the LP, or the reduced LP has no rows or columns, the arm reports that and runs no engine. If the engine does not end Optimal the arm stops before postsolve and reports the engine's ending. |
 
 Beers LP configurations (`--beers-config`, default `auto`: `node` for tree
 and probe dumps, `lane` for cleanup and face dumps, `cold` otherwise):
@@ -203,7 +195,7 @@ and probe dumps, `lane` for cleanup and face dumps, `cold` otherwise):
   certified infeasibility (an Infeasible answer is proven with the
   tolerance-relaxed Farkas test), the standalone recoveries and the
   standalone entry perturbation (`--beers-perturb off` leaves the solve
-  unperturbed); the engine's exact DSE update and the native tolerances
+  unperturbed); the engine's exact DSE update and the dumped feasibility tolerances
   rather than the lane's approximate update and 1e-9 primal tolerance, which
   the lane chose for the cleanup LPs' conditioning and per-call cost.
 - `node`: the node route's workspace (pair-tree hint: the artificial box as
@@ -217,7 +209,7 @@ and probe dumps, `lane` for cleanup and face dumps, `cold` otherwise):
 Limits: `--time-limit` (default 600 s) bounds each solve; with
 `--request-limits on` (default) the dumped cutoff and iteration limit apply
 too (the backend default when the request set none). `--method dumped` runs
-the dumped method on the native arms instead of dual simplex (a zero-cost
+the dumped method on the solver-object arms instead of dual simplex (a zero-cost
 root LP is solved with primal simplex in the solver). `--start slack`
 ignores the dumped basis. `--cold-entry` sets the entry perturbation of the
 Beers LP arm's cold entry from a basis: `route` (default) as the node
@@ -228,14 +220,19 @@ a decline, which a single dump does not tell apart.
 Output, one line per solve:
 
 ```
-LPREPLAY dump= class= occurrence= arm= status= objective= iterations=
+LPREPLAY dump= class= occurrence= arm= simplex= status= objective= iterations=
          cleanup_iterations= engine_iterations= work= refactors= decline=
          recovery= refused= start= wall= load_s= presolve_s= reduced_rows= reduced_cols=
          rows= cols= nnz= [k_refactor= k_chuzr= k_btran= k_price= k_ratio=
          k_ftran= k_tau= k_verify= k_eta= k_weightseed= k_primal=]
 ```
 
-- `status`: the interface status names for the native arms (`Optimal`,
+- `simplex`: the simplex solver the arm's solver object selects
+  (`bilevel_simplex_solver`, read from its options after the dumped ones
+  are applied): `beers-lp` (the default) or `highs`; for
+  `presolve-beers-lp` the simplex of its clean-up; `-` for `beers-lp`,
+  which runs the engine without a solver object.
+- `status`: the interface status names for the solver-object arms (`Optimal`,
   `Infeasible`, `Cutoff`, `IterationLimit`, `TimeLimit`, ...); the engine's
   for `beers-lp` (`Optimal`, `Cutoff`, `Infeasible`, `IterationLimit`,
   `TimeLimit`, `Unbounded`, `Unreliable` with `decline=<reason>`), and
@@ -244,10 +241,10 @@ LPREPLAY dump= class= occurrence= arm= status= objective= iterations=
 - `recovery`: `<step>:<reason>` when a restart of the engine's recovery
   chain answered after the solve's first attempt declined with `<reason>`
   (`fresh_basis`, `entry_basis`, `standalone`; the `node` configuration only), else `-`.
-- `work`: native effort units (synthetic ticks) for the native arms, the
+- `work`: the solver object's effort units (synthetic ticks) for the solver-object arms, the
   engine's iteration work units (`BasisFactor::iterationWork`) for the
   engine; the two are different clocks.
-- `refactors`: engine refactorizations; -1 where the native solver does not
+- `refactors`: engine refactorizations; -1 where the solver object does not
   report them.
 - `wall`: the solve, including the engine's load (`load_s` alone); for
   `presolve-beers-lp` presolve, engine and postsolve (`presolve_s` alone).
@@ -267,13 +264,13 @@ outcome and seconds, and `presolve`: the LP presolve the request runs with,
 from its toggle or the solver object's default; -1 when neither tells), with several arms or `--agree` `LPREPLAY_AGREE` (definitive
 statuses Optimal / Infeasible / Unbounded must be equal, Optimal objectives
 within `--tolerance`, default 1e-6 relative; `--agree` makes a disagreement
-exit status 2), when the `native` and the `beers-lp` arm both end Optimal
+exit status 2), when the `solver-object` and the `beers-lp` arm both end Optimal
 `LPREPLAY_VERTEX` (`same_basis`, `max_dx` the largest column difference
-relative to max(1, |x|), `mass_native` / `mass_beers` the multiplier mass:
+relative to max(1, |x|), `mass_solver_object` / `mass_beers` the multiplier mass:
 the sum of the values of the zero-cost columns, on a KKT model its dual
-block, and `positive_native` / `positive_beers` how many of them exceed
+block, and `positive_solver_object` / `positive_beers` how many of them exceed
 1e-9), with `--roundtrip` `LPREPLAY_ROUNDTRIP` (the file reloads and
-rewrites byte for byte, and the native backend loaded with the model returns
+rewrites byte for byte, and the solver object loaded with the model returns
 it bit for bit) and with `--expect-captured` `LPREPLAY_CAPTURED`.
 
 ### What a replay reproduces
@@ -289,7 +286,7 @@ node-route solve continues from engine state that is not part of a request
 kept state of another node; `--sequence` replays a run's dumps of one LP in
 order and continues the previous replayed state wherever the in-solver
 answer was a warm engine solve, which reproduces the continuations but not
-the restores (measured on three check instances, 2026-11-20: 150 of 367,
+the restores (measured on three check instances: 150 of 367,
 19 of 28 and 224 of 680 warm tree solves exact). Other dumps report
 `comparable=0` with the reason.
 

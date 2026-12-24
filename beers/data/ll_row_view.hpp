@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Shared per-LL-row view of the follower block: per-row leader (C)
@@ -7,14 +12,11 @@
 ///         One assembly for the four consumers (ll_presolve,
 ///         gated_network_structure, bilevel_greedy, lambda_bound_derivation).
 ///         Entries whose remapped row index falls outside [0, n_ll) are
-///         SKIPPED -- the guarded variant of the former hand copies, a pure
-///         robustness upgrade.  Within a row, entries keep the matrix scan
-///         order (the loader's matrices are row-sorted, so this preserves the
-///         exact per-row order the copies produced).  The rhs scatter
+///         SKIPPED.  Within a row, entries keep the matrix scan
+///         order (the loader's matrices are row-sorted, so each row's
+///         entries come in column order).  The rhs scatter
 ///         accumulates (identical to assignment for the duplicate-free rhs
 ///         the loader produces).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_LL_ROW_VIEW_CCT

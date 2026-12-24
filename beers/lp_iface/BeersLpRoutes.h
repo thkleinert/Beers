@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    Solver-neutral LP interface of the bilevel solver                  */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file lp_iface/BeersLpRoutes.h
  * @brief The engine's routes for one LP: which hinted solves the engine
  * answers with which of its states, over the LP's owner (the host).
@@ -51,9 +49,11 @@
 
 class BeersLpCleanupLane;
 struct BeersLpCleanupStats;
+struct BeersLpColdStats;
 struct BeersLpNodeStats;
 namespace beers { namespace lp {
 class DualSimplex;
+struct Result;
 }}
 
 // What the routes read from and write to the LP's owner.  The views are
@@ -136,20 +136,15 @@ class BeersLpRoutes {
   // the heuristic or model-build step that owns the LP (LpRouteClass::kDvs
   // .. kRounding; any other class is ignored).
   void setAuxiliaryClass(LpRouteClass cls);
-  LpRouteClass auxiliaryClass() const;
   // Label of the BEERS_LP_NODE_* report lines: the owning MIP's sub-MIP
   // level (0 = main MIP), -1 when not set.
   void setReportLevel(int level);
-  int reportLevel() const;
   // Whether a request with these hints is one the routes take when its
   // shape fits.
   bool routesHints(uint32_t hints) const;
   // The copy of this LP (a clone of the host) takes the switches and joins
   // the engine's table slot of this LP.
   void copySwitchesTo(BeersLpRoutes& copy);
-  // Whether the copy's basis store should start from this LP's current
-  // basis (the routes hold the state the last answer came from).
-  bool ownsState() const;
 
   // ---- Settings and drops ----
   // The host's feasibility tolerances change from old to new (configure):
@@ -242,7 +237,7 @@ class BeersLpRoutes {
   void restampHanded(LpBasis& basis) const;
   // A basis set from outside: true when the node route takes it (a held
   // state by tag or statuses, or a pending engine); false: the host
-  // installs it (beforeHostSetBasis was called; the engine kept its
+  // installs it (the route abandoned its live engine, which kept its
   // checkpoint and handed its state over).
   bool setBasis(const LpBasis& basis);
   bool basisValid() const;  // the routes' state, or the host's store
@@ -268,30 +263,19 @@ class BeersLpRoutes {
   void rememberHanded(const LpBasis& basis);
 
   // ---- The answer ----
-  // Whether the routes answer the reads of the last solve (the lane's or
-  // the node route's answer, a declined request, a cold-route answer
-  // without a basis): otherwise the host's own answer is the answer.
-  bool answersSolveState() const;
-  // The routes' answer is no longer current (the node route's live state
-  // after an edit, a basis change or a restored iterate): its solve state
-  // reads kWarning.
-  bool solveStateStale() const;
-  // currentSolveState of that answer (kWarning: the node route's state is
-  // no longer its last answer); only when answersSolveState().
-  LpReturn currentSolveState(LpSolveResult& state) const;
-  // Value validity and the vectors: true when the routes answer them
-  // (`valid` / `v` set), false when the host's own ones are the answer.
-  bool primalValuesValid(bool& valid) const;
-  bool dualValuesValid(bool& valid) const;
+  // The routes answer the reads of the last solve when they hold it (the
+  // lane's or the node route's answer, a declined request, a cold-route
+  // answer without a basis); otherwise the host's own answer is the
+  // answer.
   // Which vector: 0 column values, 1 column duals, 2 row values, 3 row
-  // duals.
+  // duals; nullptr when the host's own vector is the answer.
   const std::vector<double>* vector(int which) const;
-  // Whether vector(which) has an answer, without exporting it (the engine
-  // forms its duals and row values only when they are read).
-  bool holdsVector(int which) const;
-  // holdsVector of each vector, primalValuesValid, dualValuesValid and
-  // solveStateStale in one read (the solver object's bookkeeping after
-  // every answer and edit)
+  // In one read (the solver object's bookkeeping after every answer and
+  // edit): whether each vector(which) has an answer, without exporting it
+  // (the engine forms its duals and row values only when they are read);
+  // whether the routes answer the primal and the dual values and whether
+  // those are valid; whether the routes' answer is stale (the node route's
+  // live state after an edit, a basis change or a restored iterate).
   struct AnswerFlags {
     bool holds_vector[4] = {false, false, false, false};
     bool primal_answered = false, primal_valid = false;
@@ -315,8 +299,6 @@ class BeersLpRoutes {
   const LpIndex* basicHeader() const;  // nullptr: not the routes'
   bool basisInverseRow(LpIndex position, LpSparseVector& row, LpReturn& status);
   bool basisInverseRowDense(LpIndex position, double* row, LpReturn& status);
-  bool tableauRow(LpIndex position, LpSparseVector& row,
-                  const LpSparseVector* binv_row, LpReturn& status);
   bool tableauRowDense(LpIndex position, double* row, const double* binv_row,
                        LpReturn& status);
   // The dense column (num_row entries, every one written).
@@ -344,6 +326,8 @@ class BeersLpRoutes {
 
   // ---- Diagnostics ----
   const BeersLpNodeStats& nodeStats() const;
+  // The node route's cold route (BeersLpColdRoute.h).
+  const BeersLpColdStats& coldStats() const;
   // The node route's resident engine, null before its first workspace
   // (tests arm its fault hooks and read its counters).
   beers::lp::DualSimplex* nodeEngine();
@@ -354,6 +338,14 @@ class BeersLpRoutes {
   // Test hook (fault injection): the cold route discards the solves of
   // these stages (bit 1 << LpColdStage) as declines.
   void failColdStagesForTesting(int stages);
+  // Test hooks: the answer the node route (false: no live state or no
+  // workspace) and the cleanup lane (false: no lane engine; else whether
+  // the lane answers) give an engine result `res` of a request.
+  bool nodeAnswerForTesting(const beers::lp::Result& res,
+                            LpSolveResult& result) const;
+  bool cleanupAnswerForTesting(const LpSolveRequest& request,
+                               const beers::lp::Result& res,
+                               LpSolveResult& result);
   // Test hook: `hook` is called by solve after it has taken its start
   // time, before any route sees the request, so a test can make the
   // routes spend wall time before they leave or answer it (nullptr, the
@@ -368,6 +360,8 @@ class BeersLpRoutes {
  private:
   class BeersLpRoute;
   friend class BeersLpRoute;
+  // The node route's cold route (BeersLpColdRoute.h).
+  friend class BeersLpColdRoute;
   // The payload kind the routes stamp on engine bases (kBeersLp).
   BeersLpSource payloadKind() const { return BeersLpSource::kBeersLp; }
   // Payload kinds whose tags they read as their own: kBeersLp, and the

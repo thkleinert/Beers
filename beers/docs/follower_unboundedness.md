@@ -8,17 +8,21 @@ beers -i INSTANCE
 
 Disable it with `--no-check-follower-unboundedness`. The explicit
 `--check-follower-unboundedness` flag remains available; when both flags
-are given, the last one wins. The C++ solver API also enables it by default;
-`Options::check_follower_unboundedness(false)` disables it.
+are given, the last one wins. The C++ library also enables it by default;
+`options.setOptionValue("bilevel_follower_unboundedness_check", false)`
+disables it.
 
 The rule is part of lower-level presolve, enabled by default, and supports
-both `lp-lp` and the internal `mip-lp` (`BEERS_ALLOW_MIP_LP=1`): the follower
-is continuous in either mode. `--follower-unboundedness-time-limit SECONDS`
-sets its budget, default 1 second; with 0 the check runs without a
+both `lp-lp` and `mip-lp`: the follower
+is continuous in either mode. The option
+`bilevel_follower_unboundedness_time_limit` (shorthand
+`--follower-unboundedness-time-limit SECONDS`) sets its budget, default 1
+second; with 0 the check runs without a
 budget and reports "inconclusive" (the switch that skips it is
 `bilevel_follower_unboundedness_check=off`). The budget covers scanning,
 model construction, solving and certificate validation, and is limited by
-the remaining overall `-t` budget, including instance loading. These are
+the remaining overall time limit (`-t`, the option `time_limit`), including
+instance loading. These are
 cooperative deadlines, as in the underlying LP solver. The actual elapsed
 check time is charged to preparation and deducted from the subsequent solve.
 An unlimited or very large overall time limit supplied through the C++ API
@@ -60,7 +64,6 @@ original follower bounds and follower row senses. It excludes upper-level
 rows, leader directions, follower RHS and artificial/shared bounds. Thus an
 upper row bounding the shared feasible set does not hide follower
 unboundedness. Leader-dependent RHS does not change this recession cone.
-Nonlinear follower objectives make the check inconclusive.
 
 Zero is always feasible. A feasible direction with `dl'r > 0` implies that
 every feasible follower problem is unbounded, so no bilevel-feasible point
@@ -81,7 +84,7 @@ Before assembling `D` or creating an auxiliary solver, the routine checks:
 
 The auxiliary LP uses silent simplex with presolve **on**, independently of
 the main `--presolve` setting. Its thread setting matches the effective main
-setting, including the last `--highs-option threads=...` override, so it does
+setting, including the last `-o threads=...` override, so it does
 not initialize the global scheduler with a conflicting count. Overrides are
 validated even when the check exits before building the main model.
 Continuation also uses that effective setting for strategy-value root LPs

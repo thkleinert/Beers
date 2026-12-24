@@ -1,17 +1,23 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for the strategy-value cut family (see
-///         strategy_cuts.h): separate(), family_cut_violation(),
-///         build_cyclic_candidates() and add_root_cuts().
-///
-/// @author  Thomas Kleinert
+///         strategy_cuts.h): separate(), family_cut_violation() and its
+///         diagnostic, build_cyclic_candidates() and add_root_cuts().
 // -----------------------------------------------------------------------------
 
 #include <beers/core/strategy_cuts.h>
-#include <beers/core/det_effort.hpp>
+#include <beers/util/det_effort.hpp>
+
+#include <string>
 
 #include <beers/data/aux_lp.h>
-#include <beers/data/log_layout.hpp>
+#include <beers/util/env_flag.hpp>
+#include <beers/util/log_layout.hpp>
 
 namespace beers
 {
@@ -33,10 +39,10 @@ separate(const Consensus& S, const std::vector<double>& yhat)
         auto knap_combine = [B](std::vector<Cell>& cur,
                                 const std::vector<Cell>& add)
         {
-          // Argmin first on the VALUES (same scan order and strict 1e-12
-          // improvement as before, so ties break identically), then build
-          // each region list once -- the old form deep-copied the
-          // vector-of-vectors on every improving (j, jc) pair.
+          // Argmin first on the VALUES (one scan order and a strict 1e-12
+          // improvement, so ties break deterministically), then build
+          // each region list once, instead of copying the vector-of-vectors
+          // on every improving (j, jc) pair.
           std::vector<Cell> nxt(B + 1);
           std::vector<int> best_jc(B + 1, -1);   // -1: keep the empty cell
           for (int j = 0; j <= B; ++j)
@@ -149,7 +155,7 @@ separate(const Consensus& S, const std::vector<double>& yhat)
       }
 
 double
-family_cut_violation(Highs& model,
+family_cut_violation(const Highs& model,
                            const InstanceData& data,
                            const std::vector<double>& sol,
                            bool& structured)
@@ -172,6 +178,38 @@ family_cut_violation(Highs& model,
           }
         const auto sep = separate(S, yhat);
         return sep.first - cur;
+      }
+
+void
+FamilyCutDiagnostic::report(const char* where, const Highs& model,
+                            const InstanceData& data,
+                            const HighsCallbackOutput* data_out)
+      {
+        using Real = double;
+        using Dimension = int;
+        if (!::beers::util::beers_env_on("BEERS_STRATCUT_DIAG", false))
+          return;
+        if (Dimension(data_out->mip_solution.size()) < data.num_primal_vars)
+          return;
+        if (std::string(where) == "node" && nodes_ >= 20)
+          return;
+        bool structured = false;
+        const Real viol = family_cut_violation(
+          model, data, data_out->mip_solution, structured);
+        if (!structured)
+          {
+            if (nodes_ == 0)
+              beers::util::log_out() << "[stratcut-diag] family not present on this "
+                           "instance\n";
+            nodes_ = 21;   // suppress further prints
+            return;
+          }
+        beers::util::log_out() << "[stratcut-diag] " << where
+                  << " LP obj=" << data_out->objective_function_value
+                  << " family-cut violation=" << viol
+                  << (viol > Real(1e-6) ? "  (UNDER-SEPARATED)"
+                                        : "  (at closure)") << "\n";
+        if (std::string(where) == "node") ++nodes_;
       }
 
 std::vector<std::vector<int>>
@@ -250,7 +288,7 @@ build_cyclic_candidates(const Consensus& S)
 int
 add_root_cuts(Highs& target, Highs& hpr,
                     const InstanceData& data,
-                    const FeatureControlFields& controls,
+                    const util::FeatureControlFields& controls,
                     double time_cap, int threads, double wall_cap)
       {
         using Real  = double;
@@ -261,16 +299,6 @@ add_root_cuts(Highs& target, Highs& hpr,
         const auto t0 = std::chrono::steady_clock::now();
         auto S = detect(hpr, data);
         if (!S.ok) return Count(0);
-        // The closure is an LP.  A quadratic leader objective would make
-        // the HPR a QP, which the LP interface does not take (the family's
-        // minorants are linear anyway): no closure then.
-        if (::beers::util::hgs_num_qnzs(hpr) > 0)
-          {
-            if (::beers::util::beers_verbose())
-              std::cout << "[strat-cuts] quadratic leader objective: "
-                           "no LP closure\n";
-            return Count(0);
-          }
         // rows are appended between solves: keep the basis warm (presolve
         // off).  With the node-LP engine and its control on, the engine
         // answers the first solve from the slack basis and every re-solve
@@ -284,7 +312,7 @@ add_root_cuts(Highs& target, Highs& hpr,
                       != LpReturn::kOk)
           {
             if (::beers::util::beers_verbose())
-              std::cout << "[strat-cuts] kelley LP not built; stop\n";
+              beers::util::log_out() << "[strat-cuts] kelley LP not built; stop\n";
             return Count(0);
           }
         const int n = int(S.node_col.size());
@@ -292,7 +320,7 @@ add_root_cuts(Highs& target, Highs& hpr,
         for (int c = 0; c < S.num_comps; ++c)
           if (S.comp_is_tree[c]) ++n_tree;
         if (::beers::util::beers_verbose())
-          std::cout << "[strat-cuts] consensus structure: " << n << " nodes, "
+          beers::util::log_out() << "[strat-cuts] consensus structure: " << n << " nodes, "
                   << S.edges.size() << " edges, " << S.num_comps
                   << " components (" << n_tree << " trees), gate budget "
                   << S.budget << "\n";
@@ -304,8 +332,8 @@ add_root_cuts(Highs& target, Highs& hpr,
 
         Count n_cuts = 0;
         Real bound0 = Real(0), bound = Real(0);
-        const bool det = det_effort();
-        const double stop_work = kel->effort() + time_cap * det_ticks_per_sec();
+        const bool det = util::det_effort();
+        const double stop_work = kel->effort() + time_cap * util::det_ticks_per_sec();
         const int max_iter = 400;
         for (int it = 0; it < max_iter; ++it)
           {
@@ -326,7 +354,7 @@ add_root_cuts(Highs& target, Highs& hpr,
                   != MIPSolverExitCode::OPTIMAL)
               {
                 if (::beers::util::beers_verbose())
-                  std::cout << "[strat-cuts] kelley LP not optimal; stop\n";
+                  beers::util::log_out() << "[strat-cuts] kelley LP not optimal; stop\n";
                 break;
               }
             bound = kel->objectiveValue();
@@ -391,7 +419,7 @@ add_root_cuts(Highs& target, Highs& hpr,
             if (!det && elapsed > time_cap)
               {
                 if (::beers::util::beers_verbose())
-                  std::cout << "[strat-cuts] time cap hit\n";
+                  beers::util::log_out() << "[strat-cuts] time cap hit\n";
                 break;
               }
           }
@@ -399,7 +427,7 @@ add_root_cuts(Highs& target, Highs& hpr,
         const Real elapsed = std::chrono::duration<Real>(
           std::chrono::steady_clock::now() - t0).count();
         if (::beers::util::beers_verbose())
-          std::cout << "[strat-cuts] root bound " << bound0 << " -> " << bound
+          beers::util::log_out() << "[strat-cuts] root bound " << bound0 << " -> " << bound
                   << " with " << n_cuts << " cuts (" << elapsed << "s)\n";
         return n_cuts;
       }

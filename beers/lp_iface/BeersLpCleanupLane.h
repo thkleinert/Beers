@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private to BeersLpRoutes: the cleanup lane.
-// MIT License.
 //
 // Solves carrying kLpHintBilevelCleanup (the lambda-cleanup auxiliary LP)
 // are answered by a resident Beers LP instance of the lane's own (a
@@ -28,6 +32,7 @@
 #ifndef LP_IFACE_BEERS_LP_CLEANUP_LANE_H_
 #define LP_IFACE_BEERS_LP_CLEANUP_LANE_H_
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <vector>
@@ -61,7 +66,7 @@ struct BeersLpCleanupStats {
   // left at entry).
   int64_t work_limited = 0, work_stops = 0, no_work = 0;
   double work_allowed = 0, work_charged = 0;
-  // Cold solves that start from the slack basis (no native basis to
+  // Cold solves that start from the slack basis (no solver-object basis to
   // seed them), their iterations and seconds.
   int64_t cold_slack = 0, cold_slack_iterations = 0;
   double cold_slack_seconds = 0;
@@ -126,16 +131,28 @@ class BeersLpCleanupLane {
   // not, `rule` is the first rule it fails.
   bool shaped(const LpSolveRequest& request, LpCount iteration_limit,
               LpMethod method, bool object_ok, LpRouteRefusal& rule) const;
-  // true: `result` is the engine's answer.  false: solve natively (the
-  // native basis is then the engine's, when it has one).  The engine's work
-  // is added to `effort` (native synthetic ticks).
+  // true: `result` is the engine's answer.  false: declined, and the
+  // request is returned unanswered (the solver object's basis is then the
+  // engine's, when it has one).  The engine's work is added to `effort`
+  // (synthetic ticks of the HiGHS simplex).  The request's time limit
+  // counts from `whole_start`, the start of the call the lane serves.
   bool solve(const LpSolveRequest& request, double native_work_stop,
-             LpCount iteration_limit, LpMethod method, LpSolveResult& result,
-             double& effort);
+             LpCount iteration_limit, LpMethod method,
+             std::chrono::steady_clock::time_point whole_start,
+             LpSolveResult& result, double& effort);
   // BEERS_LP_CLEANUP and BEERS_LP_CLEANUP_KERNEL report lines.
   void report() const;
+  // Test hook: answerOf on the lane's engine (required).
+  bool answerForTesting(const LpSolveRequest& request,
+                        const beers::lp::Result& res, LpSolveResult& result) {
+    return answerOf(request, res, result);
+  }
 
  private:
+  // The answer of the engine's result `res` to `request` (false: the lane
+  // leaves the request unanswered).
+  bool answerOf(const LpSolveRequest& request, const beers::lp::Result& res,
+                LpSolveResult& result);
   void accumulateKernel();
 
   BeersLpRouteHost& lp_;

@@ -1,9 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Termination criterion of MIQP-QP bilevel heuristics.
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef PADM_HEURISTIC_DEFAULT_TERMINATOR_CCT
@@ -26,8 +28,8 @@ namespace beers
 {
   namespace padm_heuristic
   {
-    class PadmHeuristic;   // definition: padm_heuristic.hpp
-    class Options;         // definition: options.hpp
+    class PadmHeuristic;   // definition: padm_heuristic.h
+    class Parameters;      // definition: parameters.hpp
 
     struct DefaultTerminator
     {
@@ -39,13 +41,13 @@ namespace beers
       /**
        * @brief  Checking the termination criterion.
        */
-      // Concrete since the de-templatization: PadmHeuristic is incomplete
+      // Concrete: PadmHeuristic is incomplete
       // where this header is included, so the definition lives at the bottom
-      // of padm_heuristic.hpp.
+      // of padm_heuristic.h.
       bool
       terminate(StatusCode& status_code,
 		const PadmHeuristic& heuristic,
-		const Options& options);
+		const Parameters& parameters);
 
     }; // class DefaultTerminator
 

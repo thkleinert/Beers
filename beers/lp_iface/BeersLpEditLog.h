@@ -1,6 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private to BeersLpRoutes: the edit bookkeeping both engine lanes
 // share -- the node route (cols, rows) and the cleanup lane (cols, rows,
-// costs).  MIT License.
+// costs) -- and the engine implementation's own engine (BeersSimplex:
+// cols, rows, costs) uses.
 #ifndef LP_IFACE_BEERS_LP_EDIT_LOG_H_
 #define LP_IFACE_BEERS_LP_EDIT_LOG_H_
 
@@ -10,6 +16,10 @@
 #include <vector>
 
 #include "beers/lp_iface/LpSolverTypes.h"
+
+namespace beers { namespace lp {
+struct Edits;
+}}
 
 // Width of the routes' counters indexed by LpStatus.
 constexpr int kLpStatusCount = int(LpStatus::kError) + 1;
@@ -86,25 +96,34 @@ class DirtySet {
   std::vector<uint8_t> mark_[kMaxKinds];
 };
 
-// Wall calibration of an engine tick (2026-11-15 tick rescale report):
-// the engine's work units match the native solver's ticks per iteration
+// Wall calibration of an engine tick:
+// the engine's work units match the HiGHS simplex's ticks per iteration
 // (0.5-1.2x), but the engine runs those iterations 1.3-2.1x faster, so the
-// clamped node-route charge ran 1.03-2.41x native's ticks per wall second on
-// the lambda-probe cells (seed 0, same binary engine on / off; median 1.70,
-// geomean 1.58; OR / general30 1.55-1.80, sento1 1.18, pb6 1.05,
-// interKP-500-100-4-1 1.03, lseu-0.9 2.41).  Every charge is multiplied by
-// 1 / 1.70, so one engine tick costs about the wall of one native tick on
-// the median tree (OR / general30 0.95-1.06x after the scale).  The
-// residual spread is the native clock's own: no deterministic engine
-// counter predicts native's per-tree rate (best leave-one-out 6.1x over 28
+// clamped node-route charge ran 1.03-2.41x the HiGHS simplex's ticks per
+// wall second on the lambda-probe cells (seed 0, same binary engine on /
+// off; median 1.70, geomean 1.58; OR / general30 1.55-1.80, sento1 1.18,
+// pb6 1.05, interKP-500-100-4-1 1.03, lseu-0.9 2.41).  Every charge is
+// multiplied by 1 / 1.70, so one engine tick costs about the wall of one
+// tick of the HiGHS simplex on the median tree (OR / general30
+// 0.95-1.06x after the scale).  The residual spread is that of the clock
+// of the HiGHS simplex: no deterministic engine counter predicts the
+// per-tree rate of the HiGHS simplex (best leave-one-out 6.1x over 28
 // cells), hence one constant.  The node route applies it; the cleanup lane
-// (BeersLpCleanupLane) does not: its unscaled charge already runs 0.72-1.01x
-// native's ticks per wall second on the lane's OR30x100 / sento1 / OR30x250
-// / nursesched trees and 1.27-1.70x on cmflsp50 / air05-0.5 / co-100
-// (geomean 1.03 over 10 cells, 2026-11-15 lane census), because its work
-// units cover only 0.26-0.52 of native's ticks per iteration on the small
-// cleanup LPs, cancelling its 2.8-3.4x per-iteration speed.
+// (BeersLpCleanupLane) does not: its unscaled charge already runs
+// 0.72-1.01x the HiGHS simplex's ticks per wall second on the lane's
+// OR30x100 / sento1 / OR30x250 / nursesched trees and 1.27-1.70x on
+// cmflsp50 / air05-0.5 / co-100 (geomean 1.03 over 10 cells), because its
+// work units cover only 0.26-0.52 of the HiGHS simplex's ticks per
+// iteration on the small cleanup LPs, cancelling its 2.8-3.4x
+// per-iteration speed.
 constexpr double kBeersLpTickScale = 0.59;
+
+// The engine edits of the entries the log lists, appended in its order:
+// the bounds of the columns (kind 0) and rows (kind 1), read from the
+// edits' own bound arrays (colLower .. rowUpper, set by the caller), and
+// with with_costs the costs of the columns of kind 2, read from col_cost.
+void editsFromLog(const DirtySet& dirty, bool with_costs,
+                  const double* col_cost, beers::lp::Edits& edits);
 
 // An engine's iteration solve work (BasisFactor::iterationWork, cumulative
 // per workspace) charged since the last charge; a smaller figure than the

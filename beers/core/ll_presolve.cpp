@@ -1,18 +1,21 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for LLPresolve (see ll_presolve.h): the
 ///         lower-level presolve (spec C1) -- dual-side zeroing, dominated
 ///         bounds, duality fixing, FBBT and the elastic chain.  Small
 ///         predicates/accessors stay inline in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/ll_presolve.h>
-#include <beers/core/det_effort.hpp>
+#include <beers/util/det_effort.hpp>
 
-#include <beers/data/env_flag.hpp>
-#include <beers/data/log_layout.hpp>
+#include <beers/util/env_flag.hpp>
+#include <beers/util/log_layout.hpp>
 
 namespace beers
 {
@@ -27,7 +30,7 @@ LLPresolve::run(InstanceData& data, const LLPresolveOptions& options)
         stats_.recession_checked = false;
         stats_.recession_secs = 0;
         stats_.recession = FollowerUnboundednessResult{};
-        const FeatureControlFields& features = options.features;
+        const util::FeatureControlFields& features = options.features;
         presolve_on_ = features.bilevel_presolve_lower_level;
         enabled_ = presolve_on_;
         // The recession check reads only the original follower data and
@@ -61,7 +64,7 @@ LLPresolve::run(InstanceData& data, const LLPresolveOptions& options)
                 stats_.recession = check_follower_unboundedness(
                     data, options.threads, check_deadline,
                     options.deterministic_recession
-                      ? options.follower_unboundedness_time_limit * det_ticks_per_sec()
+                      ? options.follower_unboundedness_time_limit * util::det_ticks_per_sec()
                       : kLpInf,
                     features);
               }
@@ -97,19 +100,6 @@ LLPresolve::run(InstanceData& data, const LLPresolveOptions& options)
         eq_marks_computed_ = false;
         pinned_dual_ids_.clear();
         if (!enabled_) return outcome_;
-
-        // Quadratic follower data (Gl) changes both the duality-fixing rule
-        // and the stationarity system (Gl*y terms); none of the certificates
-        // below cover it.  The fork's KKT path requires an LP follower
-        // anyway (loader ensures Hl empty; LL vars relaxed), but be
-        // defensive: a nonzero Gl silently disables the whole component.
-        if (data.Gl.num_nonzeros() > 0 || data.Hl.num_nonzeros() > 0)
-          {
-            enabled_ = false;
-            stats_.secs += std::chrono::duration<double>(
-                std::chrono::steady_clock::now() - t0).count();
-            return outcome_;
-          }
 
         // C1.e's detection rides inside build_ll_structure (it is the one
         // place that already holds the per-row D lists), so its gate has to
@@ -261,14 +251,13 @@ LLPresolve::apply_dominated(DualColumnFacts& facts, const InstanceData& data)
                 continue;
               }
             // Anything left is a witness ub that is +inf or GLOBALLY valid
-            // (apply_dual_side's zero pins; the stationarity FBBT that used
-            // to commit interval bounds here now runs in HPresolve, after
-            // C1.d, where it is valid at every point of the model C1.d left
-            // bounds).  Neither needs an argument: the shifted dual is itself a
+            // (apply_dual_side's zero pins; the stationarity FBBT runs in
+            // Presolver, after C1.d, where it is valid at every point of the
+            // model C1.d left).  Neither needs an argument: the shifted dual is itself a
             // KKT dual, so a bound holding at every KKT dual holds at it too.
             // gv_witness is deliberately NOT counted here -- on the ub side it
-            // measures the pins the old finiteness test used to refuse, which
-            // is a ub-side artefact with no lb counterpart.
+            // measures the pins a witness-finiteness test would refuse, a
+            // ub-side quantity with no lb counterpart.
             facts.pin_ub_zero(k, Source::kDominated);
             record_pin(k);
             if (var_idx < (Index)dom_lb_pinned_.size())
@@ -309,8 +298,8 @@ LLPresolve::apply_dominated(DualColumnFacts& facts, const InstanceData& data)
               {
                 // Kept: the guards fail, but the ub they would protect is
                 // globally valid and needs no absorption argument.  Counted
-                // because this is exactly the set the old finiteness test
-                // refused.
+                // because this is exactly the set a witness-finiteness test
+                // would refuse.
                 ++stats_.dominated_ub.gv_witness;
               }
             facts.pin_ub_zero(k, Source::kDominated);
@@ -459,24 +448,24 @@ LLPresolve::print_report() const
       {
         // The "Lower level" part of the Bilevel Presolve block; the caller
         // owns the block title and its wall time (shape:
-        // beers/data/log_layout.hpp).
+        // beers/util/log_layout.hpp).
         namespace lg = ::beers::util;
         auto row = [](const std::string& label, const std::string& value) {
-          std::cout << ::beers::util::log_subrow(label, value);
+          beers::util::log_out() << ::beers::util::log_subrow(label, value);
         };
         if (!presolve_on_ && !stats_.recession_checked)
           {
-            std::cout << lg::log_row(
+            beers::util::log_out() << lg::log_row(
               "Lower level",
               std::string("off (bilevel_presolve_lower_level)"));
             return;
           }
         if (!stats_.fired() && !stats_.recession_checked)
           {
-            std::cout << lg::log_row("Lower level", "no reductions");
+            beers::util::log_out() << lg::log_row("Lower level", "no reductions");
             return;
           }
-        std::cout << lg::log_row("Lower level");
+        beers::util::log_out() << lg::log_row("Lower level");
         if (stats_.recession_checked)
           {
             row("Unboundedness", stats_.recession.reason +
@@ -757,8 +746,8 @@ LLPresolve::build_ll_structure(const InstanceData& data)
 void
 LLPresolve::duality_fixing(InstanceData& data)
       {
-        // MUST be the HiGHS infinity (1e30), not numeric_limits::infinity():
-        // data.primal_vars holds bounds verbatim from HiGHS, so a FREE
+        // MUST be kHighsInf (1e30), not numeric_limits::infinity():
+        // data.primal_vars holds bounds verbatim from the model, so a FREE
         // variable reads -+1e30 and `lb > -numeric_limits::infinity()` is
         // true for it.  The variable would then be "fixed" at lb = -1e30 and
         // fixed_side_ set, driving apply_dual_side's mu zeroing and pair
@@ -843,7 +832,7 @@ LLPresolve::fbbt_rows_and_bounds(InstanceData& data)
                 // when act_lo >= b: the '<=' and '=' feasible sets must
                 // coincide, otherwise the free-dual argument certifies
                 // optimality over a strict subset.  Hence the tighter,
-                // fp-dust-only margin here (review finding 1).
+                // fp-dust-only margin here.
                 data.constraint_sense[ul_rows + r] =
                   ::beers::util::hgs_equal();
                 ll_rows_[r].eq = true;  // keep the cached system in sync
@@ -928,7 +917,7 @@ LLPresolve::dominated_bounds(const InstanceData& data)
             //  * DIRECTION.  The absorption argument above needs the witness
             //    row TIGHT whenever the multiplier is positive, and it is
             //    tight only because y_j <= t(x)/a <= t_hi/a <= bound
-            //    collapses to equality.  A permissive margin (the historic
+            //    collapses to equality.  A permissive margin (such as
             //    `t_hi/a <= ub + kCertEps`) breaks that chain: the witness
             //    row may then carry a slack of up to a*kCertEps, its lambda
             //    is forced to 0 by complementarity, and the multiplier this
@@ -1071,8 +1060,8 @@ LLPresolve::elastic_chain(InstanceData& data)
               {
                 // C1.b already killed this row primally, so its lambda is
                 // COMMITTED to [0,0] -- trivially pinned at 0 in the
-                // stationarity system.  Counted as a pin (value 0) to match
-                // the certificate-ceiling sweep's lam_pinned accounting; the
+                // stationarity system.  Counted as a pin (value 0), as the
+                // verified pins above are; the
                 // pair removal was already booked by the dead-row record.
                 pin_values_.push_back(0.0);
                 ++stats_.lambda_pinned;

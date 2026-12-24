@@ -1,0 +1,455 @@
+--- a/highs/mip/HighsPrimalHeuristics.cpp
++++ b/highs/mip/HighsPrimalHeuristics.cpp
+@@ -7,6 +7,7 @@
+ /* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+ #include "mip/HighsPrimalHeuristics.h"
+ 
++#include <limits>
+ #include <numeric>
+ #include <unordered_set>
+ 
+@@ -75,18 +76,21 @@
+ }
+ 
+ bool HighsPrimalHeuristics::solveSubMip(
+-    TreeWorker& worker, const HighsLp& lp, const HighsBasis& basis,
++    TreeWorker& worker, HighsLp lp, const HighsBasis& basis,
+     double fixingRate, std::vector<double> colLower,
+     std::vector<double> colUpper, HighsInt maxleaves, HighsInt maxnodes,
+     HighsInt stallnodes) {
+   BeersOptions submipoptions = *mipsolver.options_mip_;
+-  HighsLp submip = lp;
++  HighsLp submip = std::move(lp);
+ 
+   // set bounds and restore integrality of the lp relaxation copy
+   submip.col_lower_ = std::move(colLower);
+   submip.col_upper_ = std::move(colUpper);
+   submip.integrality_ = mipsolver.model_->integrality_;
+   submip.offset_ = 0;
++  // The exact-rows signal is read from a solve's original model, and for
++  // the sub-MIP that is this copy of the presolved model.
++  submip.bilevel_.sd_exact_rows = mipsolver.orig_model_->bilevel_.sd_exact_rows;
+ 
+   // set limits
+   submipoptions.mip_max_leaves = maxleaves;
+@@ -109,7 +113,8 @@
+   submipoptions.objective_bound = worker.upper_limit;
+ 
+   if (!mipsolver.submip) {
+-    double curr_abs_gap = worker.upper_limit - mipsolver.mipdata_->lower_bound;
++    double curr_abs_gap =
++        submipoptions.objective_bound - mipsolver.mipdata_->lower_bound;
+ 
+     if (curr_abs_gap == kHighsInf) {
+       curr_abs_gap = fabs(mipsolver.mipdata_->lower_bound);
+@@ -140,10 +145,28 @@
+   // Create BranchAndBound instance for sub-MIP
+   BranchAndBound submipsolver(*mipsolver.callback_, submipoptions, submip,
+                               solution, true, mipsolver.submip_level + 1);
++  submipsolver.pair_lineage =
++      submipsolver.pair_lineage || mipsolver.pair_lineage;
+   // Initialise termination_status_ and propagate any terminator to
+   // the sub-MIP
+   submipsolver.initialiseTerminator(mipsolver);
+   submipsolver.rootbasis = &basis;
++  // A sub-MIP inside a budgeted sub-MIP gets what its parent has left.
++  int64_t lp_iteration_limit = std::numeric_limits<int64_t>::max();
++  if (mipsolver.submip &&
++      mipsolver.submip_lp_iteration_limit !=
++          std::numeric_limits<int64_t>::max())
++    lp_iteration_limit = std::min(
++        lp_iteration_limit,
++        std::max(int64_t{0}, mipsolver.submip_lp_iteration_limit -
++                                 int64_t(mipsolver.mipdata_->total_lp_iterations)));
++  // A stock heuristic call's ledger cap bounds each of its sub-MIPs at
++  // what the call has left (beers::bnb::StockHeuristicScope).
++  const double submip_nnz = double(submipsolver.model_->a_matrix_.numNz());
++  lp_iteration_limit = worker.heurCallIterationLimit(lp_iteration_limit,
++                                                     submip_nnz);
++  submipsolver.submip_lp_iteration_limit = lp_iteration_limit;
++  submipsolver.separation_diagnostics_ = mipsolver.separation_diagnostics_;
+   HighsPseudocostInitialization pscostinit(worker.getPseudocost(), 1);
+   submipsolver.pscostinit = &pscostinit;
+   submipsolver.clqtableinit = &mipsolver.mipdata_->cliquetable;
+@@ -180,6 +203,14 @@
+   // sub-MIP
+   mipsolver.profiling_->setSubMip(mipsolver.submip);
+   if (!mipsolver.submip) mipsolver.profiling_->stop(kSubSolverSubMip);
++  // The sub-MIP's price on the heuristic ledger, for the stock call that
++  // runs it (beers::bnb::StockHeuristicScope).
++  if (submipsolver.mipdata_)
++    worker.bookHeurCallSubMip(
++        submipsolver.mipdata_->getLp().effort(),
++        double(submipsolver.mipdata_->total_lp_iterations +
++               submipsolver.mipdata_->total_repair_lp_iterations),
++        submip_nnz);
+   worker.updateHeurStatsMaxSubMipLevel(submipsolver.max_submip_level + 1);
+   if (!mipsolver.submip && !mipsolver.mipdata_->parallelLockActive()) {
+     // Only stop timing the submip if the calling MIP isn't a sub-MIP
+@@ -216,6 +247,7 @@
+     // (double)mipsolver.orig_model_->a_matrix_.value_.size();
+     int64_t adjusted_lp_iterations =
+         (size_t)(adjustmentfactor * submipsolver.mipdata_->total_lp_iterations);
++    worker.heur_call_submip_iters += adjusted_lp_iterations;
+     worker.updateHeurStatsLpIters(
+         adjusted_lp_iterations, submipsolver.mipdata_->total_repair_lp,
+         submipsolver.mipdata_->total_repair_lp_feasible,
+@@ -254,16 +286,27 @@
+   HighsRandom& randgen =
+       mipsolver.mipdata_->parallelLockActive() ? worker.randgen : this->randgen;
+ 
+-  if (getNumInfeasObservations(worker) != 0) {
+-    double infeasRate =
+-        getInfeasObservations(worker) / getNumInfeasObservations(worker);
++  // One consistent snapshot of the merged observations (sum and count of
++  // the same flush), plus this worker's own since its last flush.
++  double infeasSum, successSum;
++  HighsInt numInfeas, numSuccess;
++  {
++    std::lock_guard<std::mutex> lock(observationsMutex);
++    infeasSum = infeasObservations + worker.getHeurInfeasObservations();
++    numInfeas = numInfeasObservations + worker.getHeurNumInfeasObservations();
++    successSum = successObservations + worker.getHeurSuccessObservations();
++    numSuccess =
++        numSuccessObservations + worker.getHeurNumSuccessObservations();
++  }
++
++  if (numInfeas != 0) {
++    double infeasRate = infeasSum / numInfeas;
+     highFixingRate = 0.9 * infeasRate;
+     lowFixingRate = std::min(lowFixingRate, highFixingRate);
+   }
+ 
+-  if (getNumSuccessObservations(worker) != 0) {
+-    double successFixingRate =
+-        getSuccessObservations(worker) / getNumSuccessObservations(worker);
++  if (numSuccess != 0) {
++    double successFixingRate = successSum / numSuccess;
+     lowFixingRate = std::min(lowFixingRate, 0.9 * successFixingRate);
+     highFixingRate = std::max(successFixingRate * 1.1, highFixingRate);
+   }
+@@ -295,6 +338,13 @@
+ 
+   double getFixingRate() {
+     while (nCheckedChanges < localdom.getDomainChangeStack().size()) {
++      // Row-bound entries (complementarity propagation / row-active
++      // branching) store a ROW index in .column; skip them rather than
++      // reading variableType/isFixed out of bounds.
++      if (localdom.getDomainChangeStack()[nCheckedChanges].isRow) {
++        ++nCheckedChanges;
++        continue;
++      }
+       HighsInt col = localdom.getDomainChangeStack()[nCheckedChanges++].column;
+       if (localdom.variableType(col) == HighsVarType::kContinuous) continue;
+       if (localdom.isFixed(col)) fixedCols.insert(col);
+@@ -312,6 +362,10 @@
+ };
+ 
+ void HighsPrimalHeuristics::rootReducedCost(TreeWorker& worker) {
++  // An incumbent found since the last root LP evaluation (the CLNS ladder,
++  // say) can leave the global domain infeasible; localdom's backtrack would
++  // clear that inherited infeasibility and leave stale activities (#459)
++  if (worker.getGlobalDomain().infeasible()) return;
+   std::vector<std::pair<double, DomainChange>> lurkingBounds =
+       mipsolver.mipdata_->redcostfixing.getLurkingBounds(
+           mipsolver, worker.getGlobalDomain());
+@@ -423,9 +477,9 @@
+   heurlp.setAdjustSymmetricBranchingCol(false);
+   heur.setLpRelaxation(&heurlp);
+ 
+-  heurlp.getLpSolver().changeColsBounds(0, mipsolver.numCol() - 1,
+-                                        localdom.col_lower_.data(),
+-                                        localdom.col_upper_.data());
++  heurlp.changeColBoundsRange(0, mipsolver.numCol() - 1,
++                              localdom.col_lower_.data(),
++                              localdom.col_upper_.data());
+   localdom.clearChangedCols();
+   heur.createNewNode();
+ 
+@@ -436,7 +490,7 @@
+   bool stop = false;
+   // heurlp.setIterationLimit(2 * mipsolver.mipdata_->maxrootlpiters);
+   // printf("iterlimit: %" HIGHSINT_FORMAT "\n",
+-  //       heurlp.getLpSolver().getOptions().simplex_iteration_limit);
++  //       heurlp simplex_iteration_limit);
+   HighsInt targetdepth = 1;
+   HighsInt nbacktracks = -1;
+   HeuristicNeighbourhood neighbourhood(mipsolver, localdom);
+@@ -617,15 +671,26 @@
+     return;
+   }
+ 
+-  heurlp.removeObsoleteRows(false);
++  // The aging re-solve on the search's LP copy takes the dive route of the
++  // search's node LPs.
++  {
++    LpRelaxation::PurposeScope dive_scope(
++        &heurlp, &beers::bnb::LpSolvePurpose::dive);
++    heurlp.removeObsoleteRows(false);
++  }
+   HighsInt node_reduction_factor =
+       mipsolver.mipdata_->parallelLockActive()
+           ? std::max(
+                 HighsInt{1},
+                 static_cast<HighsInt>(mipsolver.mipdata_->workers.size()) / 4)
+           : 1;
++  // The sub-MIP starts from this LP (with its cuts) and its basis.
++  HighsLp submip_lp;
++  heurlp.exportLp(submip_lp);
++  HighsBasis submip_basis;
++  heurlp.getBasis(submip_basis);
+   const bool solve_sub_mip_return = solveSubMip(
+-      worker, heurlp.getLp(), heurlp.getLpSolver().getBasis(), fixingrate,
++      worker, std::move(submip_lp), submip_basis, fixingrate,
+       localdom.col_lower_, localdom.col_upper_,
+       500,  // std::max(50, int(0.05 *
+       // (mipsolver.mipdata_->num_leaves))),
+@@ -644,8 +709,10 @@
+     }
+ 
+     targetdepth = heur.getCurrentDepth() / 2;
+-    if (targetdepth <= 1 || (!mipsolver.mipdata_->parallelLockActive() &&
+-                             mipsolver.mipdata_->checkLimits())) {
++    // no retry once the call's ledger cap is used up
++    if (targetdepth <= 1 || worker.heurCallCapUsed() ||
++        (!mipsolver.mipdata_->parallelLockActive() &&
++         mipsolver.mipdata_->checkLimits())) {
+       worker.getHeurLpIterations() = new_lp_iterations;
+       return;
+     }
+@@ -692,9 +759,9 @@
+   heurlp.setAdjustSymmetricBranchingCol(false);
+   heur.setLpRelaxation(&heurlp);
+ 
+-  heurlp.getLpSolver().changeColsBounds(0, mipsolver.numCol() - 1,
+-                                        localdom.col_lower_.data(),
+-                                        localdom.col_upper_.data());
++  heurlp.changeColBoundsRange(0, mipsolver.numCol() - 1,
++                              localdom.col_lower_.data(),
++                              localdom.col_upper_.data());
+   localdom.clearChangedCols();
+   heur.createNewNode();
+ 
+@@ -928,15 +995,26 @@
+     return;
+   }
+ 
+-  heurlp.removeObsoleteRows(false);
++  // The aging re-solve on the search's LP copy takes the dive route of the
++  // search's node LPs.
++  {
++    LpRelaxation::PurposeScope dive_scope(
++        &heurlp, &beers::bnb::LpSolvePurpose::dive);
++    heurlp.removeObsoleteRows(false);
++  }
+   HighsInt node_reduction_factor =
+       mipsolver.mipdata_->parallelLockActive()
+           ? std::max(
+                 HighsInt{1},
+                 static_cast<HighsInt>(mipsolver.mipdata_->workers.size()) / 4)
+           : 1;
++  // The sub-MIP starts from this LP (with its cuts) and its basis.
++  HighsLp submip_lp;
++  heurlp.exportLp(submip_lp);
++  HighsBasis submip_basis;
++  heurlp.getBasis(submip_basis);
+   const bool solve_sub_mip_return = solveSubMip(
+-      worker, heurlp.getLp(), heurlp.getLpSolver().getBasis(), fixingrate,
++      worker, std::move(submip_lp), submip_basis, fixingrate,
+       localdom.col_lower_, localdom.col_upper_,
+       500,  // std::max(50, int(0.05 *
+       // (mipsolver.mipdata_->num_leaves))),
+@@ -955,8 +1033,10 @@
+     }
+ 
+     targetdepth = heur.getCurrentDepth() / 2;
+-    if (targetdepth <= 1 || (!mipsolver.mipdata_->parallelLockActive() &&
+-                             mipsolver.mipdata_->checkLimits())) {
++    // no retry once the call's ledger cap is used up
++    if (targetdepth <= 1 || worker.heurCallCapUsed() ||
++        (!mipsolver.mipdata_->parallelLockActive() &&
++         mipsolver.mipdata_->checkLimits())) {
+       worker.getHeurLpIterations() = new_lp_iterations;
+       return;
+     }
+@@ -1011,24 +1091,27 @@
+     LpRelaxation lprelax(mipsolver);
+     lprelax.setMipWorker(worker);
+     lprelax.setProfiling(mipsolver.profiling_);
++    lprelax.setBeersLpHeuristicLp();
+     lprelax.loadModel();
+     lprelax.setIterationLimit(
+         std::max(int64_t{10000}, 2 * mipsolver.mipdata_->firstrootlpiters));
+-    lprelax.getLpSolver().changeColsBounds(0, mipsolver.numCol() - 1,
+-                                           localdom.col_lower_.data(),
+-                                           localdom.col_upper_.data());
++    lprelax.changeColBoundsRange(0, mipsolver.numCol() - 1,
++                                 localdom.col_lower_.data(),
++                                 localdom.col_upper_.data());
+ 
+     // check if only root presolve is allowed
+     if (mipsolver.options_mip_->mip_root_presolve_only)
+-      lprelax.getLpSolver().setOptionValue("presolve", kHighsOffString);
++      lprelax.setPresolve(false);
+     if (!mipsolver.options_mip_->mip_root_presolve_only &&
+         (5 * numintcols) / mipsolver.numCol() >= 1)
+-      lprelax.getLpSolver().setOptionValue("presolve", kHighsOnString);
++      lprelax.setPresolve(true);
+     else
+-      lprelax.getLpSolver().setBasis(mipsolver.mipdata_->firstrootbasis,
+-                                     "HighsPrimalHeuristics::tryRoundedPoint");
++      lprelax.setBasis(mipsolver.mipdata_->firstrootbasis);
+ 
+     LpRelaxation::Status st = lprelax.resolveLp();
++    // Its LP iterations are part of the calling stock heuristic's price
++    // (they do not enter the worker's heuristic count).
++    worker.heur_call_lp_iters += lprelax.getNumLpIterations();
+ 
+     if (st == LpRelaxation::Status::kInfeasible) {
+       std::vector<HighsInt> inds;
+@@ -1042,7 +1125,7 @@
+       }
+       return false;
+     } else if (lprelax.unscaledPrimalFeasible(st)) {
+-      const auto& lpsol = lprelax.getLpSolver().getSolution().col_value;
++      const auto& lpsol = lprelax.colValues();
+       if (!integerFeasible) {
+         // there may be fractional integer variables -> try ziRound heuristic
+         ziRound(worker, lpsol);
+@@ -1156,29 +1239,31 @@
+     LpRelaxation lprelax(mipsolver);
+     lprelax.setMipWorker(worker);
+     lprelax.setProfiling(mipsolver.profiling_);
++    lprelax.setBeersLpHeuristicLp();
+     lprelax.loadModel();
+     lprelax.setIterationLimit(
+         std::max(int64_t{10000}, 2 * mipsolver.mipdata_->firstrootlpiters));
+-    lprelax.getLpSolver().changeColsBounds(0, mipsolver.numCol() - 1,
+-                                           localdom.col_lower_.data(),
+-                                           localdom.col_upper_.data());
++    lprelax.changeColBoundsRange(0, mipsolver.numCol() - 1,
++                                 localdom.col_lower_.data(),
++                                 localdom.col_upper_.data());
+ 
+     // check if only root presolve is allowed
+     if (mipsolver.options_mip_->mip_root_presolve_only)
+-      lprelax.getLpSolver().setOptionValue("presolve", kHighsOffString);
++      lprelax.setPresolve(false);
+ 
+     if (!mipsolver.options_mip_->mip_root_presolve_only &&
+         (5 * intcols.size()) / mipsolver.numCol() >= 1) {
+       // LP to solve is very much smaller, so use presolve rather than
+       // the root basis
+-      lprelax.getLpSolver().setOptionValue("presolve", kHighsOnString);
++      lprelax.setPresolve(true);
+     } else {
+-      lprelax.getLpSolver().setBasis(
+-          mipsolver.mipdata_->firstrootbasis,
+-          "HighsPrimalHeuristics::randomizedRounding");
++      lprelax.setBasis(mipsolver.mipdata_->firstrootbasis);
+     }
+ 
+     LpRelaxation::Status st = lprelax.resolveLp();
++    // Its LP iterations are part of the calling stock heuristic's price
++    // (they do not enter the worker's heuristic count).
++    worker.heur_call_lp_iters += lprelax.getNumLpIterations();
+ 
+     if (st == LpRelaxation::Status::kInfeasible) {
+       std::vector<HighsInt> inds;
+@@ -1192,7 +1277,7 @@
+       }
+ 
+     } else if (LpRelaxation::unscaledPrimalFeasible(st)) {
+-      addIncumbent(lprelax.getLpSolver().getSolution().col_value,
++      addIncumbent(lprelax.colValues(),
+                    lprelax.getObjective(), kSolutionSourceRandomizedRounding,
+                    worker);
+     }
+@@ -1592,20 +1677,17 @@
+   std::vector<double> fracintcost;
+   std::vector<HighsInt> fracintset;
+ 
+-  std::vector<HighsInt> mask(mipsolver.numCol(), 1);
+   std::vector<double> cost(mipsolver.numCol(), 0.0);
+ 
+-  lprelax.getLpSolver().setOptionValue("simplex_strategy",
+-                                       kSimplexStrategyPrimal);
++  lprelax.setSimplexMethod(LpMethod::kPrimalSimplex);
+   lprelax.setObjectiveLimit();
+-  lprelax.getLpSolver().setOptionValue(
+-      "primal_simplex_bound_perturbation_multiplier", 0.0);
++  lprelax.disablePrimalBoundPerturbation();
+ 
+   lprelax.setIterationLimit(5 * mipsolver.mipdata_->avgrootlpiters);
+ 
+   while (!lprelax.getFractionalIntegers().empty()) {
+-    const auto& lpsol = lprelax.getLpSolver().getSolution().col_value;
+-    roundedsol = lprelax.getLpSolver().getSolution().col_value;
++    const auto& lpsol = lprelax.colValues();
++    roundedsol = lprelax.colValues();
+ 
+     std::vector<HighsInt> referencepoint;
+     referencepoint.reserve(mipsolver.mipdata_->integer_cols.size());
+@@ -1678,7 +1760,8 @@
+         cost[i] = 1.0 + randgen.real(-1e-4, 1e-4);
+     }
+ 
+-    lprelax.getLpSolver().changeColsCost(mask.data(), cost.data());
++    // Every column (HiGHS's mask form over an all-ones mask before).
++    lprelax.changeColCostsRange(0, mipsolver.numCol() - 1, cost.data());
+     int64_t niters = -lprelax.getNumLpIterations();
+     status = lprelax.resolveLp();
+     niters += lprelax.getNumLpIterations();
+@@ -1688,7 +1771,7 @@
+ 
+   if (lprelax.getFractionalIntegers().empty() &&
+       LpRelaxation::unscaledPrimalFeasible(status)) {
+-    addIncumbent(lprelax.getLpSolver().getSolution().col_value,
++    addIncumbent(lprelax.colValues(),
+                  lprelax.getObjective(), kSolutionSourceFeasibilityPump,
+                  worker);
+   }
+@@ -1802,26 +1885,6 @@
+   } else {
+     return mipsolver.mipdata_->trySolution(solution, solution_source);
+   }
+-}
+-
+-HighsInt HighsPrimalHeuristics::getNumSuccessObservations(
+-    TreeWorker& worker) const {
+-  return numSuccessObservations + worker.getHeurNumSuccessObservations();
+-}
+-
+-HighsInt HighsPrimalHeuristics::getNumInfeasObservations(
+-    TreeWorker& worker) const {
+-  return numInfeasObservations + worker.getHeurNumInfeasObservations();
+-}
+-
+-double HighsPrimalHeuristics::getSuccessObservations(
+-    TreeWorker& worker) const {
+-  return successObservations + worker.getHeurSuccessObservations();
+-}
+-
+-double HighsPrimalHeuristics::getInfeasObservations(
+-    TreeWorker& worker) const {
+-  return infeasObservations + worker.getHeurInfeasObservations();
+ }
+ 
+ void HighsPrimalHeuristics::flushStatistics(BranchAndBound& mipsolver,
+@@ -1853,9 +1916,12 @@
+       mipsolver.termination_status_ == HighsModelStatus::kNotset) {
+     mipsolver.termination_status_ = termination_status;
+   }
+-  this->successObservations += successObservations;
+-  this->numSuccessObservations += numSuccessObservations;
+-  this->infeasObservations += infeasObservations;
+-  this->numInfeasObservations += numInfeasObservations;
++  {
++    std::lock_guard<std::mutex> lock(observationsMutex);
++    this->successObservations += successObservations;
++    this->numSuccessObservations += numSuccessObservations;
++    this->infeasObservations += infeasObservations;
++    this->numInfeasObservations += numInfeasObservations;
++  }
+   worker.resetHeurStats();
+ }

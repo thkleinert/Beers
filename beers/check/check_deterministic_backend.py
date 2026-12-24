@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """Backend-self repeatability controls, bounded by nodes/work, never wall ratios."""
 import os
 import pathlib
 import re
 import subprocess
 import sys
+
+from beers_check_lib import solving_report_values
 
 solver, instances = sys.argv[1:3]
 root = pathlib.Path(instances)
@@ -13,18 +20,18 @@ root = pathlib.Path(instances)
 # change a one-thread run. Work budgets remain available at every thread count.
 def execute(instance, mode, threads, active_budget=False, sequential_lanes=False):
     env = dict(os.environ, BEERS_DETERMINISTIC='1')
-    if mode == 'mip-lp':
-        env['BEERS_ALLOW_MIP_LP'] = '1'  # internal relaxation (solver_options.md)
     if sequential_lanes:
         env['BEERS_TEST_PADM_LANES_SEQUENTIAL'] = '1'
     if active_budget:
-        env.update(BEERS_TICKS_PER_SEC='1', BEERS_PADM_DEBUG='1',
-                   BEERS_HEUR_POOL_FRAC='0.0001')
+        env.update(BEERS_TICKS_PER_SEC='1', BEERS_PADM_DEBUG='1')
     args = [solver, '-i', str(root / instance), '-r', mode, '-t', '60',
             '-j', str(threads),
-            '--highs-option', f'threads={threads}',
-            '--highs-option', 'parallel=on',
-            '--highs-option', f'mip_max_nodes={25 if active_budget else 50}', '-V']
+            '-o', f'threads={threads}',
+            '-o', 'parallel=on',
+            '-o', f'mip_max_nodes={25 if active_budget else 50}', '-V']
+    if mode == 'mip-lp':
+        # the pair tree is under test, not the exact strong-duality formulation
+        args += ['-o', 'bilevel_sd_exact_row=off']
     run = subprocess.run(args, env=env, text=True, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, timeout=90)
     # Node-limited solves use the driver's limit exit code.
@@ -37,13 +44,9 @@ def execute(instance, mode, threads, active_budget=False, sequential_lanes=False
         # The raw parallel=on requests the parallel tree on every model.
         assert re.search(r'^\[parallel\] threads=' + str(threads) + r' +tree-search=on',
                          run.stdout, re.M), run.stdout
-    report = run.stdout.rsplit('Solving report', 1)[-1]
-    signature = []
-    for name in ('Status', 'Primal bound', 'Dual bound', 'Nodes', 'LP iterations',
-                 'Synthetic ticks', 'Repair LPs', 'Cuts'):
-        match = re.search(r'^  ' + re.escape(name) + r' +(.*)$', report, re.M)
-        assert match, (name, run.stdout)
-        signature.append(match.group(1))
+    signature = solving_report_values(
+        run.stdout, ('Status', 'Primal bound', 'Dual bound', 'Nodes',
+                     'LP iterations', 'Synthetic ticks', 'Repair LPs', 'Cuts'))
     assert signature[0] != 'Time limit reached', run.stdout
     assert signature[3] == str(25 if active_budget else 50), run.stdout
     if active_budget:
@@ -53,7 +56,10 @@ def execute(instance, mode, threads, active_budget=False, sequential_lanes=False
     return tuple(signature)
 
 for instance, mode, binding in (
-    ('benchmark-interdiction/hp1.dat-100', 'mip-lp', False),
+    # mip-lp with integer leader columns runs the bilevel heuristics, PADM's
+    # MIP first block among them; hp1.dat-100 closes at
+    # the root, before the node limit
+    ('benchmark-interdiction/general20-20-10-20-20-4', 'mip-lp', False),
     ('benchmark-interdiction/general20-20-10-20-20-4', 'lp-lp', True),
 ):
     reference = execute(instance, mode, 1, binding)
@@ -104,14 +110,15 @@ print('Parallel requests retain work budgets without claiming determinism')
 # sequential lanes at -j 2.
 def answer(instance, mode, threads, active_budget=False, sequential_lanes=False):
     env = dict(os.environ, BEERS_DETERMINISTIC='1')
-    if mode == 'mip-lp':
-        env['BEERS_ALLOW_MIP_LP'] = '1'  # internal relaxation (solver_options.md)
     if sequential_lanes:
         env['BEERS_TEST_PADM_LANES_SEQUENTIAL'] = '1'
     if active_budget:
-        env.update(BEERS_TICKS_PER_SEC='1', BEERS_HEUR_POOL_FRAC='0.0001')
+        env.update(BEERS_TICKS_PER_SEC='1')
     run = subprocess.run([solver, '-i', str(root / instance), '-r', mode,
-                          '-t', '120', '-j', str(threads), '-V'], env=env, text=True,
+                          '-t', '120', '-j', str(threads), '-V',
+                          # as in execute(): the pair tree under mip-lp
+                          *(['-o', 'bilevel_sd_exact_row=off']
+                            if mode == 'mip-lp' else [])], env=env, text=True,
                          stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
     assert run.returncode == 0, run.stdout
     assert 'LP work budgets' in run.stdout, run.stdout

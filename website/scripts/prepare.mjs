@@ -2,10 +2,14 @@
 //
 //   1. Parses the feature-control table of beers/docs/solver_options.md into
 //      src/generated/options.json and checks that every curated note in
-//      src/data/taps.js still names an existing option.
+//      src/data/taps.js still names an existing option; parses its tables of
+//      the Beers settings with a value ("Beers options")
+//      and of the general solver options ("General solver options") into src/generated/settings.json
+//      and src/generated/builtin.json.
 //   2. Checks the hand-written exit codes and flags of src/data/site.js against
-//      beers/app/RunBeers.cpp: the live exit codes of its BeersExitCode enum, and
-//      each flag and its default in the --help text.
+//      the executable's sources: the live exit codes of the BeersExitCode enum
+//      (beers/app/run_steps.h), and each flag and its default in the --help text
+//      (beers/app/command_line.cpp).
 //   3. Parses the released sections of CHANGELOG.md into src/generated/releases.json,
 //      the release notes of Brewing history. The Unreleased section is skipped.
 //   4. If data/runs/ holds no benchmark results yet, writes clearly flagged
@@ -43,8 +47,18 @@ const plain = (md) =>
 const firstSentence = (text) => {
   // drop history lead-ins such as "Added 2026-10 (issue #3)." or "(The lane had ...)"
   text = text.replace(/^(Added [\d-]+[^.]*\.\s*)/, "").replace(/^\([^)]*\)\s*/, "");
-  const m = text.match(/^(.{30,}?[.;])\s/);
-  let s = m ? m[1] : text;
+  // The first full stop outside brackets, at least 30 characters in: a stop
+  // inside "(...)" or "[...]" does not end the sentence.
+  let s = text, depth = 0;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (c === "(" || c === "[") depth++;
+    else if ((c === ")" || c === "]") && depth > 0) depth--;
+    else if (c === "." && depth === 0 && i >= 29 && (i + 1 === text.length || /\s/.test(text[i + 1]))) {
+      s = text.slice(0, i + 1);
+      break;
+    }
+  }
   if (s.length > 240) s = s.slice(0, 237).replace(/\s+\S*$/, "") + "…";
   return s;
 };
@@ -67,8 +81,9 @@ function splitRow(line) {
 const options = [];
 for (const line of section.split("\n")) {
   if (!line.startsWith("| `bilevel_")) continue;
+  // Option | Type | Default | literature | Gate | Verdict | Meaning
   const cells = splitRow(line);
-  if (cells.length < 9) throw new Error(`solver_options.md: short row: ${line.slice(0, 80)}`);
+  if (cells.length < 7) throw new Error(`solver_options.md: short row: ${line.slice(0, 80)}`);
   const [name, type, def, literature] = cells.map(plain);
   const meaning = plain(cells[cells.length - 1]);
   options.push({
@@ -91,6 +106,13 @@ if (stale.length) {
 // The doc's literature column must match the preset itself, or the tap list misstates it.
 const presets = readFileSync(join(repo, "beers", "app", "presets.cpp"), "utf8");
 const preset = Object.fromEntries([...presets.matchAll(/\{"(bilevel_\w+)",\s*"([^"]*)"\}/g)].map((m) => [m[1], m[2]]));
+// The preset's one option outside the feature-control table (as in
+// beers/check/check_presets.py): checked on its own, not against the column.
+const extra = { bilevel_complementarity_branching_point: "node" };
+for (const [n, v] of Object.entries(extra)) {
+  if (preset[n] !== v) throw new Error(`literature preset must set ${n}=${v} (presets.cpp ${preset[n] ?? "unset"})`);
+  delete preset[n];
+}
 const column = Object.fromEntries(options.filter((o) => o.literature).map((o) => [o.name, o.literature]));
 const drift = [...new Set([...Object.keys(preset), ...Object.keys(column)])]
   .filter((n) => preset[n] !== column[n])
@@ -98,32 +120,67 @@ const drift = [...new Set([...Object.keys(preset), ...Object.keys(column)])]
 if (drift.length) throw new Error(`literature preset and solver_options.md disagree: ${drift.join("; ")}`);
 writeFileSync(join(gen, "options.json"), JSON.stringify(options, null, 1));
 
+// The options with a value: the tables "Beers options"
+// (the Beers settings: numeric limits, named strategies, the verbose log)
+// and "General solver options", which TestFeatureControls checks against
+// the option records.
+function valueTable(section, prefix, file, minimum) {
+  const head = `\n## ${section}`;
+  const at = doc.indexOf(head);
+  if (at < 0) throw new Error(`solver_options.md: no '## ${section}' section`);
+  const stop = doc.indexOf("\n## ", at + 5);
+  const table = doc.slice(at, stop < 0 ? undefined : stop);
+  const rows = [];
+  for (const line of table.split("\n")) {
+    if (!/^\| `[A-Za-z0-9_]+` \|/.test(line) || line.startsWith("| `bilevel_") !== (prefix === "bilevel_")) continue;
+    const cells = splitRow(line);
+    if (cells.length < 5) throw new Error(`solver_options.md: short row: ${line.slice(0, 80)}`);
+    const [name, type, def, range] = cells.map(plain);
+    rows.push({
+      name,
+      type,
+      default: def,
+      range: /^[–-]+$/.test(range) ? null : range,
+      summary: firstSentence(plain(cells[cells.length - 1])),
+    });
+  }
+  if (rows.length < minimum) throw new Error(`solver_options.md: parsed only ${rows.length} rows of '${section}'`);
+  writeFileSync(join(gen, file), JSON.stringify(rows, null, 1));
+  return rows;
+}
+const settings = valueTable("Beers options", "bilevel_", "settings.json", 5);
+const builtin = valueTable("General solver options", "", "builtin.json", 40);
+
 /* ---------- 2. exit codes and flags ---------- */
-// The Tap list's flag and exit-code tables are hand-written; the solver's source is the truth.
-const runBeers = readFileSync(join(repo, "beers", "app", "RunBeers.cpp"), "utf8");
+// The Tap list's flag and exit-code tables are hand-written; the solver's source is the truth:
+// the exit codes are the BeersExitCode enum of beers/app/run_steps.h, the --help text is the
+// usage_string initializer of RunSettings's constructor in beers/app/command_line.cpp.
+const runSteps = readFileSync(join(repo, "beers", "app", "run_steps.h"), "utf8");
+const commandLine = readFileSync(join(repo, "beers", "app", "command_line.cpp"), "utf8");
 {
   const problems = [];
   // Live exit codes: every BeersExitCode value whose comment does not say it is never produced.
   // Each entry runs from its name to the next one, so a wrapped comment stays with it;
   // commented-out lines are dropped first.
-  const enumBody = runBeers.match(/enum BeersExitCode[^{]*\{([\s\S]*?)\};/)?.[1];
-  if (!enumBody) throw new Error("RunBeers.cpp: no BeersExitCode enum");
+  const enumBody = runSteps.match(/enum BeersExitCode[^{]*\{([\s\S]*?)\};/)?.[1];
+  if (!enumBody) throw new Error("run_steps.h: no BeersExitCode enum");
   const code = enumBody.replace(/^\s*\/\/.*$/gm, "");
   const entries = [...enumBody.matchAll(/(kExit\w+)\s*=\s*(\d+)[\s\S]*?(?=\bkExit\w+\s*=|$)/g)];
   const live = entries
     .filter((m) => new RegExp(`\\b${m[1]}\\s*=`).test(code))
     .filter((m) => !/not\s+(?:\/\/\s*)?currently\s+(?:\/\/\s*)?produced/.test(m[0]))
     .map((m) => Number(m[2]));
-  if (!live.includes(0) || live.length < 5) throw new Error(`RunBeers.cpp: parsed only ${live.length} live exit codes`);
+  if (!live.includes(0) || live.length < 5) throw new Error(`run_steps.h: parsed only ${live.length} live exit codes`);
   const listed = exitCodes.map(([c]) => c);
   const missing = live.filter((c) => !listed.includes(c));
   const extra = listed.filter((c) => !live.includes(c));
   if (missing.length) problems.push(`exit codes the solver returns but the site omits: ${missing.join(", ")}`);
   if (extra.length) problems.push(`exit codes the site lists but the solver never returns: ${extra.join(", ")}`);
 
-  // Flags: the --help text is the usage_string initializer, up to its terminating ';'.
-  const init = runBeers.match(/\busage_string\s*=([\s\S]*?);\s*$/m)?.[1];
-  if (!init) throw new Error("RunBeers.cpp: no usage_string initializer");
+  // Flags: the --help text is the usage_string member initializer of the RunSettings
+  // constructor, up to the ')' that closes it before the constructor's body.
+  const init = commandLine.match(/^RunSettings::RunSettings\([^)]*\)\s*:\s*usage_string\(([\s\S]*?)\)\s*\{/m)?.[1];
+  if (!init) throw new Error("command_line.cpp: no usage_string initializer in the RunSettings constructor");
   const unescape = (t) => t.replace(/\\(.)/g, (_, c) => ({ n: "\n", t: "    " })[c] ?? c);
   const usage = [...init.matchAll(/"((?:[^"\\]|\\.)*)"/g)].map((m) => unescape(m[1])).join("").replace(/\t/g, "    ").split("\n");
   // A flag line is "  -x, --long <arg>  text" or "      --long  text" (indent under 8);
@@ -140,7 +197,7 @@ const runBeers = readFileSync(join(repo, "beers", "app", "RunBeers.cpp"), "utf8"
     else cur = null;
   }
   if (!help.has("--help") || !help.has("--instance") || new Set(help.values()).size < 10) {
-    throw new Error(`RunBeers.cpp: parsed only ${new Set(help.values()).size} flags from the --help text`);
+    throw new Error(`command_line.cpp: parsed only ${new Set(help.values()).size} flags from the --help text`);
   }
   const esc = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   for (const [flag, dflt] of flags) {
@@ -158,7 +215,7 @@ const runBeers = readFileSync(join(repo, "beers", "app", "RunBeers.cpp"), "utf8"
       problems.push(`flag ${name}: the site says default ${dflt}, beers --help says: ${entry.text.trim()}`);
     }
   }
-  if (problems.length) throw new Error(`src/data/site.js disagrees with beers/app/RunBeers.cpp:\n  ${problems.join("\n  ")}`);
+  if (problems.length) throw new Error(`src/data/site.js disagrees with beers/app/run_steps.h and command_line.cpp:\n  ${problems.join("\n  ")}`);
 }
 
 /* ---------- 3. release notes ---------- */
@@ -225,7 +282,7 @@ rmSync(synthDir, { recursive: true, force: true });
 if (realRuns.length === 0) writeSynthetic(synthDir);
 
 console.log(
-  `prepare: ${options.length} options, ${Object.keys(taps).length} curated; ${releases.length} releases in CHANGELOG.md; ` +
+  `prepare: ${options.length} options, ${settings.length} settings, ${builtin.length} built-in, ${Object.keys(taps).length} curated; ${releases.length} releases in CHANGELOG.md; ` +
     (realRuns.length ? `${realRuns.length} benchmark run files` : "no benchmark runs yet, synthetic data written"),
 );
 

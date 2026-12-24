@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Negative acceptance tests for leader_binarization_certified():
@@ -19,11 +24,11 @@
 ///                                 rhs (laminarity leg; refusal is
 ///                                 conservative and pinned; optimum 1).
 ///
-///         Each variant produced a wrong proven-"Optimal" or a false
-///         "Infeasible" before the guards.  Positive twin:
-///         TestSdBruteForce.cpp.  (review history: docs/sd_capacity_bound.md)
-///
-/// @author  Thomas Kleinert
+///         Without the guards each variant gives a wrong proven-"Optimal"
+///         or a false "Infeasible".  Positive twin:
+///         TestSdBruteForce.cpp.  (details: docs/sd_capacity_bound.md,
+///         "Binarization certificate: the guards and their
+///         counterexamples")
 // -----------------------------------------------------------------------------
 
 #include <cmath>

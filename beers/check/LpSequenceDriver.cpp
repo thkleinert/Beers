@@ -1,8 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Deterministic LP solve sequence on a raw Highs object, printing one line
 // per solve: status, objective (17 digits), simplex iterations, and hashes
 // of the basis statuses and of the primal and dual values (bitwise).
 //
-// The same source is compiled against the fork's in-tree HiGHS (target
+// The same source is compiled against the in-tree HiGHS code (target
 // beers-lp-sequence-driver) and against pristine HiGHS 1.15.1 in the
 // reference sub-build (beers_pristine_sequence_driver,
 // beers/cmake/pristine-lp-reference.cmake).  The two outputs must be identical:
@@ -10,12 +15,11 @@
 // and bilevel code (beers/check/check_untuned_agreement.py).
 //
 // The in-tree build (compiled with BEERS_LP_SEQUENCE_IN_TREE) selects the
-// built-in simplex with bilevel_simplex_solver = highs: the option's
+// HiGHS simplex with bilevel_simplex_solver = highs: the option's
 // default is the Beers LP engine, which is not the solver under check.
-// Pristine HiGHS has no such option and only the built-in simplex.
+// Pristine HiGHS has no such option and only the HiGHS simplex.
 //
 // Usage: driver run|optimizelp <model.mps>...
-// Available under the MIT License.
 #include <algorithm>
 #include <cinttypes>
 #include <cmath>
@@ -101,7 +105,7 @@ void sequence(const char* path) {
 #ifdef BEERS_LP_SEQUENCE_IN_TREE
   if (h.setOptionValue("bilevel_simplex_solver", "highs") !=
       HighsStatus::kOk) {
-    std::printf("%s: cannot select the built-in simplex\n", path);
+    std::printf("%s: cannot select the HiGHS simplex\n", path);
     std::exit(1);
   }
 #endif

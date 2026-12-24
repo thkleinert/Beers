@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """The default search policies fire where they were measured to fire.
 
 Each mode runs one short deterministic solve (-j 1) and asserts that a
@@ -22,22 +27,18 @@ that silently disables one fails here instead of in a campaign:
 
 usage: check_policy_gates.py <mode> <beers> <instance-root>
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
-FIELDS = ("Status", "Primal bound", "Dual bound", "Nodes", "LP iterations",
-          "Synthetic ticks")
+from beers_check_lib import SOLVE_FIELDS, environ_without, last_values
 
 
 def solve(instance, env=None, args=(), time_limit=60):
     # Only the arms' own variables: none of the caller's solver variables
-    # (diagnostic knobs, old names that would stop the run) reaches a run.
-    full_env = {k: v for k, v in os.environ.items()
-                if not k.startswith(("BEERS_", "HIGHS_", "PADM_",
-                                     "HBS_"))}  # rename-to-beers: keep
+    # (diagnostic knobs) reaches a run.
+    full_env = environ_without(("BEERS_", "HIGHS_"))
     full_env.update(env or {})
     proc = subprocess.run([solver, "-i", str(instance), "-r", "lp-lp", "-j", "1",
                            "-t", str(time_limit), "-V", *args],
@@ -49,12 +50,7 @@ def solve(instance, env=None, args=(), time_limit=60):
 
 
 def outcome(text):
-    out = {}
-    for name in FIELDS:
-        found = re.findall(rf"^\s*{name}\s+(\S.*?)\s*$", text, re.M)
-        assert found, (name, text)
-        out[name] = found[-1]
-    return out
+    return last_values(text, SOLVE_FIELDS)
 
 
 def counter(text, pattern):
@@ -65,7 +61,7 @@ def counter(text, pattern):
 
 def dense_mode():
     inst = root / "benchmark-mixed-integer" / "bmilplib_410_8"
-    text = solve(inst, args=["--highs-option", "mip_max_nodes=200"])
+    text = solve(inst, args=["-o", "mip_max_nodes=200"])
     refused = counter(text, r"^\s*(\d+) intersection \(dense, refused\)")
     assert refused > 0, text
     print(f"dense: {refused} root intersection cuts refused")
@@ -75,7 +71,7 @@ def anchor_mode():
     # nexp-150-20-8-5_0_100 has model rows of 1024 entries or more whose
     # scanned sides each have one infinite contribution
     inst = root / "benchmark-mixed-integer" / "nexp-150-20-8-5_0_100"
-    args = ["--highs-option", "mip_max_nodes=300"]
+    args = ["-o", "mip_max_nodes=300"]
     plain = solve(inst, args=args)
     shadow = solve(inst, {"BEERS_PROP_ROW_ANCHOR_SHADOW": "1"}, args)
     assert outcome(shadow) == outcome(plain), (outcome(shadow), outcome(plain))
@@ -91,7 +87,7 @@ def survivor_mode():
     # probe sits below kSurvivorMinDeepWork there.
     inst = root / "benchmark-interdiction" / "OR10x100-0.50_10.dat-50"
     text = solve(inst, {"BEERS_LAMBDA_PROBE_STATS": "1"},
-                 ["--highs-option", "mip_max_nodes=2000"])
+                 ["-o", "mip_max_nodes=2000"])
     skips = counter(text, r"^\[lambda-probe-stats\] .*survivor-skips (\d+)")
     assert skips > 0, text
     print(f"survivor: {skips} candidates skipped")
@@ -102,7 +98,7 @@ def gated_cap_mode():
     # binds from the first one (5 gated evaluations in 300 nodes)
     inst = root / "benchmark-mixed-integer" / "h80x6320d_0_100"
     text = solve(inst, {"BEERS_LAMBDA_PROBE_STATS": "1"},
-                 ["--highs-option", "mip_max_nodes=300"])
+                 ["-o", "mip_max_nodes=300"])
     stats = r"^\[lambda-probe-stats\] .*"
     gated = counter(text, stats + r"\bgated (\d+)")
     capped = counter(text, stats + r"\bgated-capped (\d+)")
@@ -129,7 +125,7 @@ def root_padm_mode():
     # The run keeps the cold route off (the case was measured from the
     # standard solver's root vertex); from the cold route's root vertex root
     # PADM ends at 1091 on seeds 0 to 3 (the root does not depend on the seed).
-    text = solve(inst, args=["--seed", "0", "--highs-option", "mip_max_nodes=1",
+    text = solve(inst, args=["--seed", "0", "-o", "mip_max_nodes=1",
                              "-o", "bilevel_node_lp_cold_solves=off"],
                  time_limit=300)
     found = re.search(r"^\s*\*?\s*PADM\s+(\S+)\s+\S+\s*$", text, re.M)

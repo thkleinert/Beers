@@ -1,12 +1,15 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for PadmHeuristic (see padm_heuristic.h): the
 ///         penalty-ADM alternation driver (reset/solve/resume, penalty update,
-///         improvement rounds, HPR bound, strong-duality/feasibility
+///         improvement rounds, strong-duality/feasibility
 ///         evaluation, exit-code mapping).  One-line accessors stay inline in
 ///         the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/padm/padm_heuristic.h>
@@ -50,38 +53,30 @@ PadmHeuristic::reset()
 	improvement_rounds_       = Count(0);
 	incumbent_solution_.clear();
 	incumbent_solution_2nd_.clear();
-	compute_hpr_bound_enabled_ = true;
 	lower_bound_              = Real(-4.2 * 1e42);
 	has_lower_bound_          = false;
 	last_cut_rhs_             = Real(-4.2 * 1e42);
 	stalled_penalty_updates_  = Count(0);
 	stalled_out_              = false;
 	solution_at_penalty_update_.clear();
+	confirmations_skipped_    = Count(0);
       }
 
 void
-PadmHeuristic::solve(const Options& options)
+PadmHeuristic::solve(const Parameters& parameters)
       {
 	time_start_ = std::chrono::steady_clock::now();
-	configure(options);
-
-	// the objective cut requires a linear upper-level objective
-	if (objective_cut_enabled_ && !problem_.ul_objective_is_linear())
-	  {
-	    out() << "WARNING: The objective cut requires a linear upper-level "
-		      << "objective. Objective cut disabled." << std::endl;
-	    objective_cut_enabled_ = false;
-	  }
+	configure(parameters);
 
 	problem_.build_models();
 	// Note: at this point the objective functions are empty
 
-	resume(options);
+	resume(parameters);
 
       }
 
 void
-PadmHeuristic::resume(const Options& options)
+PadmHeuristic::resume(const Parameters& parameters)
       {
 	time_resume_ = std::chrono::steady_clock::now();
 	// Deterministic counterpart of time_resume_: the work already done by
@@ -96,7 +91,7 @@ PadmHeuristic::resume(const Options& options)
 	    // i.e. compute exact lower-level duals for the seeded x first
 	    problem_.seed_1st_solution(warmstart_1st_);
 	    problem_.update_2nd();
-	    MIPSolverExitCode initial_exit_code = problem_.solve_2nd(remaining_time(options), solve_tick_clamp(options));
+	    MIPSolverExitCode initial_exit_code = problem_.solve_2nd(remaining_time(parameters), solve_tick_clamp(parameters));
 	    status_code_ = padm_2nd_exit_code_to_status_code(initial_exit_code);
 	  }
 	else if (!warmstart_2nd_.empty())
@@ -109,17 +104,10 @@ PadmHeuristic::resume(const Options& options)
 	  }
 	else
 	  {
-	    MIPSolverExitCode initial_exit_code = problem_.solve_2nd(remaining_time(options), solve_tick_clamp(options));
+	    MIPSolverExitCode initial_exit_code = problem_.solve_2nd(remaining_time(parameters), solve_tick_clamp(parameters));
 	    status_code_ = padm_2nd_exit_code_to_status_code(initial_exit_code);
 	  }
 	initial_solution_time_ = std::chrono::steady_clock::now() - time_resume_;
-
-	// HPR lower bound: solve the 1st model once with the pure upper-level
-	// objective (penalty parameter 0); every later solve warm-starts off it
-	if (status_code_ == StatusCode::INPROGRESS && compute_hpr_bound_enabled_)
-	  {
-	    compute_hpr_bound_(options);
-	  }
 
 	// from here on only objective coefficients change between solves, so
 	// the primal simplex re-optimizes from the warm basis without a dual
@@ -127,12 +115,12 @@ PadmHeuristic::resume(const Options& options)
 	problem_.use_primal_simplex();
 
 
-	while (!terminator_.terminate(status_code_, *this, options))
+	while (!terminator_.terminate(status_code_, *this, parameters))
 	  {
 	    // update and solve 1st PADM problem
 	    problem_.update_1st(penalty_parameter_);
 	    TimePoint solver_time_start = std::chrono::steady_clock::now();
-	    MIPSolverExitCode exit_code_1st = problem_.solve_1st(remaining_time(options), solve_tick_clamp(options));
+	    MIPSolverExitCode exit_code_1st = problem_.solve_1st(remaining_time(parameters), solve_tick_clamp(parameters));
 	    status_code_ = padm_1st_exit_code_to_status_code(exit_code_1st);
 	    // the eps-optimality certificate below reasons about the 1ST model
 	    // only, so remember which solve produced an infeasible status
@@ -142,7 +130,7 @@ PadmHeuristic::resume(const Options& options)
 	    subsolver_time_ += std::chrono::steady_clock::now() - solver_time_start;
 
 	    // break, if 1st model is not solved
-	    if (terminator_.terminate(status_code_, *this, options))
+	    if (terminator_.terminate(status_code_, *this, parameters))
 	      {
 		break;
 	      }
@@ -150,7 +138,7 @@ PadmHeuristic::resume(const Options& options)
 	    // update and solve 2nd PADM problem
 	    problem_.update_2nd();
 	    solver_time_start = std::chrono::steady_clock::now();
-	    MIPSolverExitCode exit_code_2nd = problem_.solve_2nd(remaining_time(options), solve_tick_clamp(options));
+	    MIPSolverExitCode exit_code_2nd = problem_.solve_2nd(remaining_time(parameters), solve_tick_clamp(parameters));
 	    status_code_ = padm_2nd_exit_code_to_status_code(exit_code_2nd);
 	    if (status_code_ == StatusCode::INFEASIBILITY_DETECTED
 		|| status_code_ == StatusCode::SECOND_PADM_UNBOUNDED)
@@ -158,7 +146,7 @@ PadmHeuristic::resume(const Options& options)
 	    subsolver_time_ += std::chrono::steady_clock::now() - solver_time_start;
 
 	    // break, if 2nd model is not solved
-	    if (terminator_.terminate(status_code_, *this, options))
+	    if (terminator_.terminate(status_code_, *this, parameters))
 	      {
 		break;
 	      }
@@ -173,54 +161,32 @@ PadmHeuristic::resume(const Options& options)
 	    // increase iteration counter
 	    ++iteration_;
 	    ++inner_iteration_;
-	    if (options.record_warm_state() && iteration_ == Count(1))
+	    if (parameters.record_warm_state() && iteration_ == Count(1))
 	      problem_.save_warm_state();
 
 	    // log this iteration
 	    solution_time_ = std::chrono::steady_clock::now() - time_resume_;
 
-	    // feasible point found that is also partial minimum
-	    // or first feasible point is found and option to terminate with this one is set
-	    if (is_bilevel_feasible_
-		&& (terminate_first_feasible_ || is_partial_minimum_))
+	    if (!act_on_iterate(parameters) && first_model_unchanged())
 	      {
-		if (objective_cut_enabled_)
-		  {
-		    begin_improvement_round();
-		  }
-		else
-		  {
-		    if (!is_partial_minimum_)
-		      {
-			out() << "\nTerminate with first bilevel feasible point."  << std::endl;
-		      }
-		    status_code_ = StatusCode::FEASIBLE_POINT_FOUND;
-		  }
-	      }
-	    // feasible point found and objective function is stable long enough
-	    else if (is_bilevel_feasible_
-		     && unimproved_obj_iteration_ >= options.min_unimproved_obj_iteration())
-	      {
-		if (objective_cut_enabled_)
-		  {
-		    begin_improvement_round();
-		  }
-		else
-		  {
-		    out() << "\nObjective does not improve. Terminate." << std::endl;
-		    status_code_ = StatusCode::FEASIBLE_POINT_FOUND;
-		  }
-	      }
-	    // otherwise no feasible point is found that satisfies termination criteria
-	    // thus, update penalty parameter if necessary
-	    else
-	      {
-		if (is_partial_minimum_
-		    || inner_iteration_ >= options.max_inner_iteration())
-		  {
-		    update_penalty_parameter(options);
-		    inner_iteration_ = Count(0);
-		  }
+		// The 1st block's next costs are its last ones, so the next 1st
+		// model is this one (nothing else edits a block or the penalty
+		// inside a run, except where the loop acts): the next alternation
+		// would solve both blocks on the models they were just solved on,
+		// return the same points and see the partial minimum.  Count it as made, after the checks the
+		// loop runs before an alternation, with the evaluation it would
+		// have produced (the same objective: one more unimproved
+		// iteration), and act on the partial minimum now.
+		if (terminator_.terminate(status_code_, *this, parameters))
+		  break;
+		++unimproved_obj_iteration_;
+		is_partial_minimum_ = true;
+		iterates_dist_ = Real(0);
+		iterates_dist_valid_ = true;
+		++iteration_;
+		++inner_iteration_;
+		++confirmations_skipped_;
+		act_on_iterate(parameters);
 	      }
 	  }
 
@@ -236,8 +202,8 @@ PadmHeuristic::resume(const Options& options)
 	  {
 	    if (stop_requested())
 	      stop_limit_ = StopLimit::STOP_FLAG;
-	    else if (options.tick_limit() > 0.0
-		     && ticks_used() < options.tick_limit())
+	    else if (parameters.tick_limit() > 0.0
+		     && ticks_used() < tick_budget(parameters))
 	      stop_limit_ = (last_exit_code_ == MIPSolverExitCode::TIME_LIMIT
 			     || last_exit_code_ == MIPSolverExitCode::OPTIMAL
 			     || last_exit_code_ == MIPSolverExitCode::SUBOPTIMAL)
@@ -261,7 +227,7 @@ PadmHeuristic::resume(const Options& options)
 		// stop being an incumbent because a later solve went numeric.
 		// Without it the tail is skipped and ul_objective_value_ is
 		// never restored to best_upper_bound_, so the run reports the
-		// failed iterate's objective. (backlog 3.6)
+		// failed iterate's objective.
 		|| status_code_ == StatusCode::NUMERIC))
 	  {
 	    // eps-optimality certificate: an infeasible 1ST model proves that no
@@ -274,7 +240,8 @@ PadmHeuristic::resume(const Options& options)
 	    //    (a node bound fixing, a heuristic-only cut) silently invalidates
 	    //    this bound;
 	    // 3. a cut is actually in force (improvement_rounds_ > 0).
-	    // (full argument + fire-rate measurement: docs/heuristics.md)
+	    // (full argument: docs/heuristics.md, "PADM improvement rounds do
+	    // not localize")
 	    if (status_code_ == StatusCode::INFEASIBILITY_DETECTED
 	    	&& infeasible_from_1st_
 	    	&& improvement_rounds_ > Count(0))
@@ -282,13 +249,13 @@ PadmHeuristic::resume(const Options& options)
 		lower_bound_ = has_lower_bound_
 		  ? std::max(lower_bound_, last_cut_rhs_) : last_cut_rhs_;
 		has_lower_bound_ = true;
-		out() << "\nObjective cut renders the HPR infeasible: "
+		out() << "[padm] Objective cut renders the HPR infeasible: "
 			  << "incumbent is eps-optimal (lower bound "
 			  << lower_bound_ << ")." << std::endl;
 	      }
 	    else
 	      {
-		out() << "\nImprovement phase ended (" << exit_msg(status_code_)
+		out() << "[padm] Improvement phase ended (" << exit_msg(status_code_)
 			  << "). Returning incumbent." << std::endl;
 	      }
 	    status_code_ = StatusCode::FEASIBLE_POINT_FOUND;
@@ -349,26 +316,13 @@ PadmHeuristic::exit_msg(StatusCode exit_code)
 	  }
       }
 
-std::string
-PadmHeuristic::copyright()
-      {
-	return "(c) Martin Schmidt, Thomas Kleinert";
-      }
-
 void
-PadmHeuristic::configure(const Options& options)
+PadmHeuristic::configure(const Parameters& parameters)
       {
-	initial_penalty_parameter_ = options.penalty_param();
+	initial_penalty_parameter_ = parameters.penalty_param();
 	penalty_parameter_ = initial_penalty_parameter_;
-	penalty_param_update_factor_ = options.penalty_param_update_factor();
-	partial_minimum_tol_ = options.partial_minimum_tol();
-	terminate_first_feasible_ = options.terminate_first_feasible();
-	strong_duality_error_tol_ = options.strong_duality_error_tol();
-	rel_objective_tolerance_ = options.rel_objective_tolerance();
-	objective_cut_enabled_ = options.objective_cut();
-	objective_cut_rel_eps_ = options.objective_cut_rel_eps();
-	compute_hpr_bound_enabled_ = options.compute_hpr_bound();
-	quiet_ = options.quiet();
+	objective_cut_enabled_ = parameters.objective_cut();
+	debug_ = ::beers::util::beers_env_on("BEERS_PADM_DEBUG", false);
       }
 
 StatusCode
@@ -393,8 +347,8 @@ PadmHeuristic::padm_1st_exit_code_to_status_code(MIPSolverExitCode exit_code)
 	  case MIPSolverExitCode::NUMERIC:
 	    return StatusCode::NUMERIC;
 	  case MIPSolverExitCode::SUBOPTIMAL: // suboptimal termination, this is not too much of a problem
-	    out() << "WARNING: 1st PADM only solved to suboptimality!" << std::endl;
-	    // HiGHS did not certify this point: eval_bilevel_feasible must
+	    out() << "[padm] WARNING: 1st PADM only solved to suboptimality!" << std::endl;
+	    // The solver object did not certify this point: eval_bilevel_feasible must
 	    // verify primal feasibility before believing the gap (3.4)
 	    last_solve_uncertified_ = true;
 	    return StatusCode::INPROGRESS;
@@ -441,7 +395,7 @@ PadmHeuristic::padm_2nd_exit_code_to_status_code(MIPSolverExitCode exit_code)
 	  case MIPSolverExitCode::NUMERIC:
 	    return StatusCode::NUMERIC;
 	  case MIPSolverExitCode::SUBOPTIMAL: // suboptimal termination, this may be not to much of a problem
-	    out() << "WARNING: 2nd PADM only solved to suboptimality!" << std::endl;
+	    out() << "[padm] WARNING: 2nd PADM only solved to suboptimality!" << std::endl;
 	    // the DUAL block is uncertified here; the gap is then untrustworthy
 	    // for the same reason, so re-check the primal side too (3.4)
 	    last_solve_uncertified_ = true;
@@ -476,17 +430,21 @@ PadmHeuristic::eval_objective_values()
 
 	// the gap should at best be positive since we want an improvement
 	Real abs_objective_gap = std::fabs(ul_objective_value_last - ul_objective_value_);
+	// The relative test's magnitude leaves the objective constant out
+	// (objective_magnitude), so the stall rule does not move when a
+	// constant is added to the objective.
+	const Real last_magnitude = objective_magnitude(ul_objective_value_last);
 
 	// handle case when objective is zero -> absolute gap
-	if ((std::fabs(ul_objective_value_last) <= 1e-6)
-	    && (abs_objective_gap <= rel_objective_tolerance_))
+	if ((last_magnitude <= 1e-6)
+	    && (abs_objective_gap <= kRelObjectiveTolerance))
 	  {
 	    unimproved_obj_iteration_ += 1;
 	  }
 	// and the case when objective is non-zero -> relative gap
-	else if ((std::fabs(ul_objective_value_last) > 1e-6)
-		 && ((abs_objective_gap / std::fabs(ul_objective_value_last))
-		     <= rel_objective_tolerance_))
+	else if ((last_magnitude > 1e-6)
+		 && ((abs_objective_gap / last_magnitude)
+		     <= kRelObjectiveTolerance))
 	  {
 	    unimproved_obj_iteration_ += 1;
 	  }
@@ -513,21 +471,20 @@ PadmHeuristic::eval_relative_strong_duality_error()
 void
 PadmHeuristic::eval_bilevel_feasible()
       {
-	is_bilevel_feasible_ = (std::fabs(rel_strong_duality_error_) <= strong_duality_error_tol_);
+	is_bilevel_feasible_ = (std::fabs(rel_strong_duality_error_) <= kStrongDualityErrorTol);
 	// The gap alone is a certificate only because the 1st block is the
 	// high-point relaxation with every UL and LL primal row HARD: that is
 	// what makes each lambda_i * slack_i term non-negative, so a zero gap
 	// forces every term to zero rather than letting a positive and a
-	// negative one cancel.  A sub-solve that returned SUBOPTIMAL (HiGHS
-	// kUnknown) hands back a point HiGHS did not certify, which is exactly
-	// where that premise can fail -- so check it there instead of assuming
+	// negative one cancel.  A sub-solve that returned SUBOPTIMAL
+	// (kUnknown) hands back a point the solver object did not certify, which is
+	// exactly where that premise can fail -- so check it there instead of assuming
 	// it.  Only on the SUBOPTIMAL path: this costs a getInfo() read and
 	// must not become a per-iteration tax on the healthy loop.
-	// (backlog 3.4)
 	if (is_bilevel_feasible_ && last_solve_uncertified_
 	    && problem_.first_model_primal_infeasibility() > Real(1e-6))
 	  {
-	    out() << "WARNING: discarding an uncertified iterate whose "
+	    out() << "[padm] WARNING: discarding an uncertified iterate whose "
 			 "strong-duality gap looks feasible but whose 1st "
 			 "model is primal infeasible by "
 		      << problem_.first_model_primal_infeasibility()
@@ -542,6 +499,12 @@ PadmHeuristic::eval_best_upper_bound()
 	if (is_bilevel_feasible_ && (ul_objective_value_ < best_upper_bound_))
 	  {
 	    best_upper_bound_ = ul_objective_value_;
+	    if (ticks_at_point_ < 0.0)
+	      {
+		ticks_at_point_ = ticks_used();
+		secs_at_point_ = std::chrono::duration<double>(
+		  std::chrono::steady_clock::now() - time_resume_).count();
+	      }
 	    // keep the (primal, dual) pair of the best feasible iterate: the
 	    // improvement phase moves past it, and an embedding caller needs
 	    // the matching duals to assemble a KKT-space point
@@ -551,68 +514,21 @@ PadmHeuristic::eval_best_upper_bound()
       }
 
 void
-PadmHeuristic::compute_hpr_bound_(const Options& options)
-      {
-	// The bound is only valid while the 1st model IS the high-point
-	// relaxation.  An upper-level objective cut (a persistent instance
-	// carrying a greedy-first cut, or a re-solve after an improvement
-	// round) and imposed integrality both RESTRICT its feasible set, so
-	// the optimum at penalty 0 moves UP and can exceed the bilevel value
-	// -- an invalid lower bound, and an invalid "HPR infeasible ->
-	// bilevel infeasible" verdict with it.  Every in-tree call site
-	// passes compute_hpr_bound(false), so this guard is what keeps the
-	// standalone path honest.
-	if (!problem_.first_model_is_plain_hpr())
-	  {
-	    out() << "HPR lower bound skipped: the 1st model is "
-			 "restricted (objective cut and/or imposed "
-			 "integrality), so its optimum is not a bound."
-		      << std::endl << std::endl;
-	    return;
-	  }
-	problem_.update_1st(Real(0));
-	TimePoint solver_time_start = std::chrono::steady_clock::now();
-	MIPSolverExitCode exit_code = problem_.solve_1st(remaining_time(options), solve_tick_clamp(options));
-	subsolver_time_ += std::chrono::steady_clock::now() - solver_time_start;
-
-	switch (exit_code)
-	  {
-	  case MIPSolverExitCode::OPTIMAL:
-	    problem_.eval_upper_level_objective_value();
-	    lower_bound_ = problem_.ul_objective_value();
-	    has_lower_bound_ = true;
-	    out() << "HPR lower bound: " << lower_bound_ << std::endl << std::endl;
-	    break;
-	  case MIPSolverExitCode::INFEASIBLE:
-	    // HPR infeasible -> bilevel problem infeasible
-	    status_code_ = StatusCode::INFEASIBILITY_DETECTED;
-	    break;
-	  case MIPSolverExitCode::TIME_LIMIT:
-	    status_code_ = StatusCode::TIME_LIMIT_REACHED;
-	    break;
-	  default:
-	    // unbounded HPR objective, suboptimal termination, numerical
-	    // trouble, ...: no valid bound, continue without one
-	    out() << "HPR relaxation provides no lower bound (solver status "
-		      << IntValue(exit_code) << ")." << std::endl << std::endl;
-	    break;
-	  }
-      }
-
-void
 PadmHeuristic::begin_improvement_round()
       {
 	// Cut against the best incumbent known, this run's own or an external
-	// one (set_external_incumbent).  The former localization layers
-	// (relative x box / fixed complementarity pattern) were removed
-	// 2026-08-10 as measured no-op-or-loss, which also makes the
-	// eps-optimality certificate unconditional.
-	// (measurements + rationale: docs/heuristics.md)
+	// one (set_external_incumbent).  No localization layer (relative x
+	// box / fixed complementarity pattern): measured no-op-or-loss, and
+	// without one the eps-optimality certificate is unconditional.
+	// (rationale: docs/heuristics.md, "PADM improvement"; measurements:
+	// docs/measured_negatives.md, "Root heuristics: variants not kept")
 	Real cut_base = best_upper_bound_;
 	if (external_incumbent_ < cut_base)
 	  cut_base = external_incumbent_;
+	// The step's magnitude leaves the objective constant out
+	// (objective_magnitude): adding a constant does not change it.
 	const Real cut_rhs = cut_base
-	  - objective_cut_rel_eps_ * std::max(Real(1), std::fabs(cut_base));
+	  - kObjectiveCutRelEps * std::max(Real(1), objective_magnitude(cut_base));
 	problem_.add_or_update_objective_cut(cut_rhs);
 	last_cut_rhs_ = cut_rhs;
 	penalty_parameter_ = initial_penalty_parameter_;
@@ -622,9 +538,93 @@ PadmHeuristic::begin_improvement_round()
 	stalled_penalty_updates_ = Count(0);
 	solution_at_penalty_update_.clear();
 	++improvement_rounds_;
-	out() << "\nImprovement round " << improvement_rounds_
+	out() << "[padm] Improvement round " << improvement_rounds_
 		  << ": cutting off incumbent " << cut_base
 		  << " (objective cut <= " << cut_rhs << ")." << std::endl;
+      }
+
+bool
+PadmHeuristic::gap_closed(const Parameters& parameters)
+      {
+	// The base the next improvement round would cut below: this run's
+	// best or the external incumbent (begin_improvement_round).
+	const Real cut_base = std::min(best_upper_bound_, external_incumbent_);
+	if (!parameters.gap_closed(cut_base))
+	  return false;
+	// Soundness.  The caller's test is against the GLOBAL dual bound (the
+	// root LP bound or the tree's lower bound, never a node's own bound):
+	// no bilevel feasible point has an objective below it.  The round would
+	// cut below cut_base, the best point in hand (this run's or one the
+	// caller holds), so any point it could find is within the gap the
+	// solver accepts as optimal against that bound; with the default gaps
+	// and a small objective constant c the cut, kObjectiveCutRelEps *
+	// max(1, |cut_base - c|) below cut_base, even lies below the bound and
+	// the round could only end infeasible.  So ending here loses no point the
+	// tree would need.  The run's own point is reported as on every other
+	// exit.
+	out() << "[padm] Incumbent " << cut_base
+	      << " is optimal within the gap tolerances: no improvement round."
+	      << std::endl;
+	status_code_ = StatusCode::FEASIBLE_POINT_FOUND;
+	if (!incumbent_solution_.empty())
+	  {
+	    ul_objective_value_ = best_upper_bound_;
+	    ul_objective_str_ = std::to_string(ul_objective_value_);
+	  }
+	return true;
+      }
+
+bool
+PadmHeuristic::act_on_iterate(const Parameters& parameters)
+      {
+	// feasible point found that is also partial minimum
+	if (is_bilevel_feasible_ && is_partial_minimum_)
+	  {
+	    if (!objective_cut_enabled_)
+	      {
+		status_code_ = StatusCode::FEASIBLE_POINT_FOUND;
+	      }
+	    else if (!gap_closed(parameters))
+	      {
+		begin_improvement_round();
+	      }
+	    return true;
+	  }
+	// feasible point found and objective function is stable long enough
+	if (is_bilevel_feasible_
+	    && unimproved_obj_iteration_ >= parameters.max_iteration())
+	  {
+	    if (!objective_cut_enabled_)
+	      {
+		out() << "[padm] Objective does not improve. Terminate." << std::endl;
+		status_code_ = StatusCode::FEASIBLE_POINT_FOUND;
+	      }
+	    else if (!gap_closed(parameters))
+	      {
+		begin_improvement_round();
+	      }
+	    return true;
+	  }
+	// otherwise no feasible point is found that satisfies termination criteria
+	// thus, update penalty parameter if necessary
+	if (is_partial_minimum_
+	    || inner_iteration_ >= kMaxInnerIteration)
+	  {
+	    update_penalty_parameter();
+	    inner_iteration_ = Count(0);
+	    return true;
+	  }
+	return false;
+      }
+
+bool
+PadmHeuristic::first_model_unchanged() const
+      {
+	// The 1st block's next model is its last one when its next costs,
+	// built from the 2nd block's point now, are exactly its last costs;
+	// both last answers must be certified solves.
+	return !last_solve_uncertified_
+	  && problem_.first_costs_repeat(penalty_parameter_);
       }
 
 void
@@ -658,7 +658,7 @@ PadmHeuristic::eval_partial_minimum()
 		iterates_dist_ = std::max(fabs(solution_2nd[pos] - solution_2nd_prev_[pos]),
 					   iterates_dist_);
 	      }
-	    is_partial_minimum_ = (iterates_dist_ <= partial_minimum_tol_);
+	    is_partial_minimum_ = (iterates_dist_ <= kPartialMinimumTol);
 	    iterates_dist_valid_ = true;
 	  }
 	// store solution
@@ -667,12 +667,11 @@ PadmHeuristic::eval_partial_minimum()
       }
 
 void
-PadmHeuristic::update_penalty_parameter(const Options& options)
+PadmHeuristic::update_penalty_parameter()
       {
 	// stall detection: compare the settled iterate with the one at the
 	// previous penalty update
-	if (options.stalled_penalty_stop() > Count(0)
-	    && penalty_parameter_ < options.max_penalty_parameter())
+	if (penalty_parameter_ < kMaxPenaltyParameter)
 	  {
 	    const RealVector& solution_1st = problem_.solution_1st();
 	    bool stalled = !solution_at_penalty_update_.empty()
@@ -682,7 +681,7 @@ PadmHeuristic::update_penalty_parameter(const Options& options)
 		for (Index pos = 0; pos < Index(solution_1st.size()); ++pos)
 		  {
 		    if (std::fabs(solution_1st[pos] - solution_at_penalty_update_[pos])
-			> partial_minimum_tol_)
+			> kPartialMinimumTol)
 		      {
 			stalled = false;
 			break;
@@ -694,18 +693,18 @@ PadmHeuristic::update_penalty_parameter(const Options& options)
 
 	    // The run stops here.  Its iterate ignored the last updates: a
 	    // larger penalty only rescales an objective whose minimiser
-	    // already stands.  The run used to jump to the maximum penalty and
-	    // run a confirmation phase there; in the root census (326 cells,
-	    // seeds 0-2) that phase followed 1234 stalls and found a point
-	    // after none of them.  Without a point it could also run away: on
+	    // already stands.  A confirmation phase at the maximum penalty
+	    // measured useless: in the root census (326 cells, seeds 0-2) it
+	    // followed 1234 stalls and found a point after none of them.
+	    // Without a point it could also run away: on
 	    // neos-1337307_0_100 the 1st-block re-solve at the maximum penalty
 	    // (costs 1.6e10, 17 orders above the absolute dual tolerance)
 	    // refactored every 2.3 pivots on dual sign errors for the whole
 	    // budget.  With a point it cost nw04-0.100000 8.6 s of root PADM.
 	    // (docs/heuristics.md, "PADM penalty stall")
-	    if (stalled_penalty_updates_ >= options.stalled_penalty_stop())
+	    if (stalled_penalty_updates_ >= kStalledPenaltyStop)
 	      {
-		out() << "\nIterate ignored " << stalled_penalty_updates_
+		out() << "[padm] Iterate ignored " << stalled_penalty_updates_
 			  << " consecutive penalty updates. Stop." << std::endl;
 		stalled_out_ = true;
 		++penalty_updates_;
@@ -713,15 +712,15 @@ PadmHeuristic::update_penalty_parameter(const Options& options)
 	      }
 	  }
 
-	penalty_parameter_ = penalty_param_update_factor_ * penalty_parameter_;
+	penalty_parameter_ = kPenaltyParamUpdateFactor * penalty_parameter_;
 	++penalty_updates_;
       }
 
 PadmHeuristic::Real
-PadmHeuristic::remaining_time(const Options& options)
+PadmHeuristic::remaining_time(const Parameters& parameters)
       {
 	TimeDuration elapsed_time = std::chrono::steady_clock::now() - time_resume_;
-	TimeDuration remaining_time = options.time_limit() - elapsed_time;
+	TimeDuration remaining_time = parameters.time_limit() - elapsed_time;
 	Real secs = std::max(0.0, remaining_time.count());
 	// While the progress probe is armed, no SINGLE sub-solve may outlive
 	// it.  The terminator can only judge progress between solves, so an
@@ -738,32 +737,30 @@ PadmHeuristic::remaining_time(const Options& options)
 	// point a race against machine speed, and on xuLarge1000-1 that race
 	// alone flipped the whole B&B tree between 119 and 557 nodes
 	// depending on binary layout / machine load.
-	if (!beers::core::det_effort()
-	    && options.probe_tick_limit() > 0.0 && iteration_ == Count(0))
+	if (!beers::util::det_effort()
+	    && parameters.probe_tick_limit() > 0.0 && iteration_ == Count(0))
 	  {
 	    const Real probe_left =
-	      (options.probe_tick_limit() - ticks_used())
-	      / beers::core::det_ticks_per_sec();
+	      (parameters.probe_tick_limit() - ticks_used())
+	      / beers::util::det_ticks_per_sec();
 	    secs = std::min(secs, std::max(Real(0), probe_left));
 	  }
 	return secs;
       }
 
 double
-PadmHeuristic::solve_tick_clamp(const Options& options) const
+PadmHeuristic::solve_tick_clamp(const Parameters& parameters) const
       {
-	if (!beers::core::det_effort()) return 0.0;
+	if (!beers::util::det_effort()) return 0.0;
 	double clamp = 0.0;
-	if (options.probe_tick_limit() > 0.0 && iteration_ == Count(0))
-	  clamp = std::max(1.0, options.probe_tick_limit() - ticks_used());
-	// Every block solve, the run's remaining tick budget (times
-	// clamp_factor): a solve already over it is interrupted at once (floor
-	// 1 tick) and the terminator's tick check then ends the run, exactly as
-	// on tick_limit today.
-	if (options.clamp_every_solve() && options.tick_limit() > 0.0)
+	if (parameters.probe_tick_limit() > 0.0 && iteration_ == Count(0))
+	  clamp = std::max(1.0, parameters.probe_tick_limit() - ticks_used());
+	// Every block solve, the run's remaining tick budget: a solve already
+	// over it is interrupted at once (floor 1 tick) and the terminator's
+	// tick check then ends the run, as on tick_limit.
+	if (parameters.clamp_every_solve() && parameters.tick_limit() > 0.0)
 	  {
-	    const double left = std::max(1.0, options.clamp_factor()
-					 * (options.tick_limit() - ticks_used()));
+	    const double left = std::max(1.0, tick_budget(parameters) - ticks_used());
 	    clamp = clamp > 0.0 ? std::min(clamp, left) : left;
 	  }
 	return clamp;

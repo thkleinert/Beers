@@ -1,0 +1,28 @@
+--- a/highs/ipm/ipx/lu_update.h
++++ b/highs/ipm/ipx/lu_update.h
+@@ -100,9 +100,15 @@
+     // Gets/sets the tolerance for partial threshold pivoting in Factorize().
+     double pivottol() const;
+     void pivottol(double new_pivottol);
++    void timeStart(double new_time_start);
++    void timeLimit(double new_time_limit);
+ 
+     // Returns the number of updates since the last factorization.
+     Int updates() const;
++
++    // Returns the operations counted in all factorizations and solves so far
++    // (a deterministic work measure).
++    double work() const;
+ 
+ private:
+     virtual Int _Factorize(const Int* Bbegin, const Int* Bend, const Int* Bi,
+@@ -120,6 +126,9 @@
+     virtual double _fill_factor() const = 0;
+     virtual double _pivottol() const = 0;
+     virtual void _pivottol(double new_pivottol) = 0;
++    virtual void _timeStart(double new_time_start) = 0;
++    virtual void _timeLimit(double new_time_limit) = 0;
++    virtual double _work() const = 0;
+ 
+     Int updates_{0};            // counts updates since factorization
+ };

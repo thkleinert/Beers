@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    Node-relaxation interface of the Beers solver                      */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 #include "beers/node/cut_handover.h"
 
 #include <cstdint>
@@ -12,8 +10,10 @@
 
 #include "beers/node/node_relaxation.h"
 #include "mip/HighsCutPool.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
+
+using namespace beers::bnb;
 
 namespace beers {
 
@@ -22,7 +22,7 @@ namespace beers {
 // presolve can transform columns. Until there is a complete classification
 // for the current model, every column must be treated as possibly dual.
 std::vector<uint8_t> nodeCutDualMask(const HighsLp& model,
-                                     const HighsLambdaCleanup&) {
+                                     const LambdaCleanup&) {
   return std::vector<uint8_t>(model.num_col_, 1);
 }
 
@@ -74,14 +74,14 @@ HighsInt dropRowsOnColumns(HighsCutSet& cuts, const std::vector<uint8_t>& mask,
 
 }  // namespace
 
-void separateCutsForRelaxation(HighsMipWorker& worker, HighsDomain& localdom,
+void separateCutsForRelaxation(TreeWorker& worker, VariableDomain& localdom,
                                NodeRelaxation& relaxation) {
-  HighsMipSolverData& mipdata = *worker.getMipSolver().mipdata_;
+  BranchAndBoundData& mipdata = *worker.getMipSolver().mipdata_;
   const NodeSolveOutcome& outcome = relaxation.lastOutcome();
   const CutRowSupport support = relaxation.cutRowSupport();
   if (support != CutRowSupport::kNone && solved(outcome.status) &&
       outcome.point != nullptr) {
-    ++mipdata.node_pool_separations_;
+    ++mipdata.counters_.node_pool_separations_;
     HighsCutSet cuts;
     worker.getCutPool().separate(*outcome.point, localdom, cuts,
                                  mipdata.feastol, mipdata.cutpools);
@@ -89,10 +89,10 @@ void separateCutsForRelaxation(HighsMipWorker& worker, HighsDomain& localdom,
       mipdata.getCutPool().separate(*outcome.point, localdom, cuts,
                                     mipdata.feastol, mipdata.cutpools, true);
     if (support == CutRowSupport::kWithoutDualColumns && !cuts.empty())
-      mipdata.node_refused_cut_rows_ +=
+      mipdata.counters_.node_refused_cut_rows_ +=
           dropRowsOnColumns(cuts,
                             nodeCutDualMask(*mipdata.mipsolver.model_,
-                                            mipdata.lambda_cleanup_),
+                                            *mipdata.lambda_cleanup_),
                             mipdata.cutpools,
                             mipdata.parallelLockActive());
     if (!cuts.empty()) relaxation.acceptCuts(cuts);

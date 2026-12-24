@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The preset tables for `beers --preset <name>` (presets.h).
@@ -6,8 +11,6 @@
 ///         documented in the feature-control table of
 ///         beers/docs/solver_options.md, whose `literature` column
 ///         must match the literature preset (ctest beers_presets_documented).
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include "presets.h"
@@ -38,6 +41,7 @@ namespace beers::app
           // includes the probe's own fixing, and at nodes).
           {"bilevel_presolve_compl_probing",  "off"},
           {"bilevel_root_probing",            "off"},
+          {"bilevel_root_dual_bounds",        "off"},
           {"bilevel_compl_propagation",       "0"},
           {"bilevel_reduced_cost_tightening", "0"},
           // Lambda machinery in the tree.
@@ -54,19 +58,18 @@ namespace beers::app
           // Restarts.
           {"bilevel_pair_restarts",           "off"},
           {"bilevel_mixed_pair_restarts",     "off"},
-          {"bilevel_guessed_cutoff_submip",   "off"},
-          // Primal heuristics added after paper 1.
+          // Primal heuristics beyond the literature baseline.
           {"bilevel_candidate_one_opt",       "off"},
-          // Paper 1 uses the node LP vertex, not the Beers face selector.
-          {"mip_complementarity_branching_point", "node"},
+          // The node LP vertex as branching point, not the Beers face selector.
+          {"bilevel_complementarity_branching_point", "node"},
           // Complementarity intersection cuts off, as -C none (measured
           // faster than root cuts in this setup: litbase-cnone-300 vs
           // litbase-300).
           {"bilevel_compl_root_cuts",         "off"},
           {"bilevel_compl_node_cuts",         "off"},
-          // The built-in HiGHS simplex: every interface LP is solved by the
-          // in-tree HiGHS LP solver alone, so the literature arm measures
-          // none of the fork's Beers LP work.
+          // The HiGHS simplex: every interface LP is solved by the
+          // HiGHS simplex alone, so the literature arm measures none of
+          // the Beers LP engine's work.
           {"bilevel_simplex_solver",          "highs"},
         },
       },

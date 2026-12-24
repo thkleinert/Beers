@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    Node-relaxation interface of the Beers solver                      */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file node/node_relaxation_registry.h
  * @brief The registered node relaxations and the one the options select.
  *
@@ -43,7 +41,7 @@ std::vector<std::string> registeredNodeRelaxations();
 // The instance the options select for the worker of `setup`: the default
 // for a sub-MIP, for a model without complementarity pairs, and (with one
 // warning per process) for a name nobody registered.  The tree driver calls
-// it at a new root (HighsMipWorker::resetSearch(kNewRoot)).
+// it at a new root (TreeWorker::resetSearch(kNewRoot)).
 std::unique_ptr<NodeRelaxation> createNodeRelaxation(
     const NodeRelaxationSetup& setup);
 

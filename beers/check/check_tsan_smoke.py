@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
-CTest helper: the ThreadSanitizer smoke test (issue #154;
-parallel_tree_search.md, "Checking for data races").
+CTest helper: the ThreadSanitizer smoke test (parallel_tree_search.md,
+"Checking for data races").
 
   run       K5050W12.KNP under -r mip-lp at -j 4 with the parallel tree and
             a node limit (mip_max_nodes=8000).  The run passes only if all
@@ -15,10 +20,10 @@ parallel_tree_search.md, "Checking for data races").
             a hang still leaves a log, the script stops the run itself after
             570 s, below the test's TIMEOUT of 600 s, and fails it with the
             tails of both streams; killed by CTest, it would print nothing.
-            Until issue #154 the test was judged by a PASS_REGULAR_EXPRESSION,
-            which makes CTest ignore the exit code: a run that printed the
-            status line and then crashed or aborted passed.
-            The environment (BEERS_ALLOW_MIP_LP, TSAN_OPTIONS) comes from
+            A PASS_REGULAR_EXPRESSION would make CTest ignore the exit
+            code: a run that printed the status line and then crashed or
+            aborted would pass.
+            The environment (TSAN_OPTIONS) comes from
             the test's ENVIRONMENT property.
   selftest  The same judge on stand-in commands that print a canned log
             (no solver run): a clean log with exit 0 and with exit 8 must
@@ -88,6 +93,10 @@ def run(beers, root, solver):
     cmd = [solver or beers,
            "-i", str(Path(root) / "benchmark-interdiction/K5050W12.KNP"),
            "-r", "mip-lp", "-j", "4", "--parallel-tree",
+           # the parallel pair tree is under test: with the exact
+           # strong-duality rows of the declared-binary leader the run
+           # ends at the root
+           "-o", "bilevel_sd_exact_row=off",
            "-o", "mip_max_nodes=8000"]
     failed, p, _ = judge(cmd)
     if failed:

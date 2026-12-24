@@ -1,11 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for the gated-network structure detection (see
 ///         gated_network_structure.h): detect(), reachability_bounds() and the
 ///         two find_leader_budget_row() overloads.  The Consensus/Edge/EdgeRow
 ///         structs stay in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/gated_network_structure.h>
@@ -17,7 +20,7 @@ namespace beers
     namespace gated_network
     {
 Consensus
-detect(Highs& model, const InstanceData& data)
+detect(const Highs& model, const InstanceData& data)
       {
         using Real  = double;
         using Index = int;
@@ -193,7 +196,7 @@ detect(Highs& model, const InstanceData& data)
             // lb > 0, a positive weight or a further LL row (one that can
             // force it up, e.g. through a leader column) can take budget
             // units away from the gates at a follower optimum, and the cut
-            // then removes bilevel-feasible points (issue #181; ctests
+            // then removes bilevel-feasible points (ctests
             // beers_synth_gatebud_*).  Under the three conditions, setting
             // c = 0 in any follower point keeps it feasible (c sits in no
             // other LL row, and lowering it only frees budget) and does

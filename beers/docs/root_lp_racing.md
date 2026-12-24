@@ -1,4 +1,4 @@
-# Root LP racing (branch `root-lp-racing`, 2026-09-23/24)
+# Root LP racing
 
 ## Why
 
@@ -6,8 +6,8 @@ Root LP time is 13.8 % of the curated 434's wall (3672 of 26,612 s at
 TL 300) and concentrated: nine instances spend the whole limit in the root
 LP, about twenty more 20-140 s.  No single algorithm wins even half of the
 heaviest ten, and the winner is not predictable from size or structure, so
-a race picks it per instance without a rule.  The block-split / reorder
-alternative (`root_relaxation_first.md`) does not replace this: under IPM
+a race picks it per instance without a rule.  Splitting the relaxation into
+its primal and dual blocks, or reordering them, does not replace this: under IPM
 the dual block costs nothing, and the MIP-presolved primal block is a much
 stronger and harder LP than the raw HPR, so the root LP the MIP actually
 faces is the one to race.
@@ -20,17 +20,17 @@ without -- 12,626 crossover pushes against 55,254.  Dump timings taken with
 
 ## Where and how
 
-Three LPs are raced, through one routine (`HighsLpRelaxation::raceLp`),
+Three LPs are raced, through one routine (`LpRelaxation::raceLp`),
 in this order and never overlapping (each race joins its lanes before it
 returns):
 
 1. the strong-duality root block's first LP (the presolved model with the
-   corner rows, solved on its own LP object in `HighsSdRootAggregate.cpp`),
+   corner rows, solved on its own LP object in `SdRootAggregate.cpp`),
    the only root LP solved from scratch;
 2. the block's extended formulation (EF), solved cold on its own LP object
    with its own presolve, when the test at the first LP's optimum calls
    for it;
-3. the main MIP's first root solve (`HighsLpRelaxation::run`).  The root
+3. the main MIP's first root solve (`LpRelaxation::run`).  The root
    check sits ahead of the node-resolve fast lane, because the root's
    first solve also arrives through `resolveLp` with that flag armed.
 
@@ -59,31 +59,29 @@ The steps of a race:
    the first LP itself (0 iterations), whose race already ran: it is not
    raced again ("root is the first LP").  The first LP and the EF
    (`blockLpRaceEligible`) use the shared gate as it is.  j = 1 and plain
-   MIPs never enter any of the races.  (j = 1 is still not byte-identical to the pre-branch solver: the
-   two root changes below apply at every thread count.)  `-V` prints the reason
+   MIPs never enter any of the races (the two root details below apply at
+   every thread count, j = 1 included).  `-V` prints the reason
    when the race is skipped, and `racing ...` when it arms.
 2. **Grace**: dual simplex runs on the caller's LP object (the
    relaxation's `lpsolver`, or the first LP's or the EF's own object)
    exactly once,
    start to finish; a launcher thread starts the lanes after a
-   grace of 1.0 s (static; wall clock, hence nondeterministic -- to become
-   ticks) if it is still running.  Roughly 400 of the 434 curated roots
+   grace of 1.0 s (`kRootRaceGraceSecs`; static wall clock, hence
+   nondeterministic) if it is still running.  Roughly 400 of the 434 curated roots
    finish inside it and pay only the LP copy the lanes would have used.
-   The dual is never stopped and re-entered: that was the first design,
-   and a re-entered dual can be crippled -- supportcase19_50_50 ran ~93
+   The dual is never stopped and re-entered at the grace point: a
+   re-entered dual can be crippled -- supportcase19_50_50 ran ~93
    iterations/s after the restart against ~5,400/s uninterrupted, and hit
    the time limit on an LP that plain dual solves in 73 s.
-3. **Lanes**: one `LpSolverInterface` of the relaxation's backend per lane,
-   from the factory, each on its own thread, configured with the
+3. **Lanes**: one LP on its own solver object (`BeersObjectLp`) per lane,
+   each on its own thread, configured with the
    relaxation's own `LpSettings` (LP presolve above all: hand-picked lane
-   options silently measure a different solver) and, on HiGHS, the same
+   options silently measure a different solver) and the same
    `applyRelaxationTuning`; a lane overrides only its method, threads,
-   output and the remaining wall clock.  HiGHS lanes: ipx, hipo (the
-   barrier solver is chosen with `HighsLpBackend::setBarrierSolver`); HiPO
-   takes the spare threads and `parallel=on` (under `choose` it goes serial
-   on these models), so j = 2 is dual+IPX, j = 3 dual+IPX+HiPO (1 thread),
-   j >= 4 gives HiPO the rest.  The LP is copied (`getModel`) before the
-   dual starts -- during a simplex solve HiGHS moves the incumbent LP into
+   output and the remaining wall clock.  The one lane is IPX (the barrier
+   solver is chosen with `setBarrierSolver`) on one thread, so every
+   j >= 2 races dual simplex against IPX.  The LP is copied
+   (`BeersObjectLp::fromHighsLp`) before the dual starts -- during a simplex solve HiGHS moves the incumbent LP into
    the solver, so it cannot be copied from another thread -- and each lane
    loads it on its own thread after the grace.
 4. **Finish**: first lane at Optimal with a valid basis wins (CAS); dual
@@ -99,74 +97,79 @@ The steps of a race:
    Losers stop through the request's
    interrupt flag, which the launcher thread also raises when the MIP's own
    deadline passes.  A lane stops only where it polls, though: HiGHS LP
-   presolve and HiPO's analyse / factorisation steps never do, so the
-   joining thread can wait for one such step past a lane win, a dual
-   finish or the deadline.  A lane that has not reached them yet checks the
-   stop flag first and skips them.  All lanes are joined before shared
+   presolve never does, so the joining thread can wait for it past a lane
+   win, a dual finish or the deadline.  A lane that has not reached it yet checks the
+   stop flag first and skips it.  All lanes are joined before shared
    state is touched.
 5. **Install**: the winner's basis goes into `lpsolver` (for the first LP:
-   into the first LP's own object) and is re-solved warm (0 iterations in
-   every observed case), the iteration-limit IPM fallback's pattern, so
+   into the first LP's own object) and is re-solved warm (378 iterations
+   in the run of the Log section below), the iteration-limit IPM fallback's pattern, so
    the LP's state is consistent and the usual status handling applies.
    For the first LP the dual's discarded iterations, the winner's pivots
    and the warm re-solve are credited to the root with its basis.  The
    first LP's `-V` race lines read `[root-race] first LP: ...`.  A lane that is not Optimal is never
-   trusted; an unavailable HiPO (no extras library) or a failing one just
-   drops out.
+   trusted; a failing lane just drops out.
 
 Switch: `bilevel_root_lp_race` (default on at j >= 2).  Constants: the grace
-(1.0 s), the lanes (`ipx,hipo`; the primal-simplex lane was removed, see
+(1.0 s), the lane (`ipx`; a primal-simplex lane does not pay, see
 below) and the size limit (50e6 nonzeros, so no copies of a 1.4M-row
 model on a 16 GB box).
 
 ## Log
 
-Default output, two places:
+The output below is one run: `beers -i s100_0_100 -r lp-lp -j 4 -t 150 -V`
+(the curated instance, 4 threads), where the IPX lane wins.  Default
+output, two places:
 
 ```
 Configuration
-  Root LP            Dual simplex, IPX, HiPO        # j = 1: Dual simplex
+  Root LP            Dual simplex, IPX
 ...
-6.80s / 7.73s total
+12.00s / 14.38s total
 
 Root
-  Relaxation         -0.171097 (41 HiPO iterations, 47.55s, thereof IPM 44.04s, crossover 0.87s)
+  Relaxation         -0.171097 (66 IPX iterations) (52.53s)
 ```
 
-The Configuration row lists the methods that race at this `-j` (one lane
-per spare thread, HiPO only when it is available in the build).  The Root
-block opens before the root LP, so its time is charged to Root and not to
-Single-level Reformulation.  The Relaxation row names the method whose
-answer was used; an IPM winner reports its IPM iterations and splits its
-wall time into IPM and crossover in the same row.  The split comes from the
-lane's IPM interrupt callback: IPX and HiPO pass the iteration number only
-from IPM iterations (crossover and IPX's inner linear solves pass -1), so
-the last numbered callback marks the end of IPM.  Exact for HiPO (it makes
-a numbered call as it hands over to crossover); for IPX the final IPM
-iteration runs after its last numbered call and is counted as crossover
-(the interrupted ipx lane above: "0 crossover iterations (0.45s)").
-
-On an interactive terminal the Relaxation row is live while the root LP
-runs, redrawn in place every 100 ms after 0.5 s:
+The Configuration row lists the methods that race at this `-j` (at
+`-j 1`: Dual simplex).  The Root block opens before the root LP, so its
+time is charged to Root and not to Single-level Reformulation.  The
+Relaxation row names the method whose answer was used and, for an IPM
+winner, its IPM iterations.  `-V` adds the split of the winner's wall time
+into IPM and crossover:
 
 ```
-  Relaxation         ⠴ Concurrent Dual Simplex, IPX, and HiPO  48s
+  LP timing          IPM 48.25s, crossover 0.48s
 ```
 
-(`Dual Simplex  12s` without a race.)  It is erased as soon as the
-simplex solve returns, before `run()` can log a status warning, and the
-final row takes its place.  Piped or redirected output -- every benchmark
-log -- never gets it (`log_styled()`), nor does `-V`, whose per-lane trace
-prints between the title and the row:
+The split comes from the lane's IPM interrupt callback: IPX passes the
+iteration number only from IPM iterations (crossover and its inner linear
+solves pass -1), so the last numbered callback marks the end of IPM.  The
+final IPM iteration runs after the last numbered call and is counted as
+crossover.
+
+On an interactive terminal the status line at the bottom shows the root
+LP while it runs, redrawn in place every 100 ms after 0.5 s.  The same
+command on a terminal 160 columns wide (with `-t 70`) shows:
 
 ```
-[root-race] lane dual: Interrupted by user, 49442 iterations, 44.30s (lanes from 1.00s)
-[root-race] lane ipx (1 thread): Interrupted by user, 53 IPM (42.86s) + 0 crossover iterations (0.45s), 43.31s
-[root-race] lane hipo (2 threads): Optimal, 41 IPM (42.44s) + 2936 crossover iterations (0.84s), 43.28s  <- winner
-[root-race] winner hipo installed: warm re-solve Optimal, 0 iterations; race total 45.07s
+•  6s in Root · total 18s / 70s  › Relaxation · Concurrent Dual Simplex and IPX
 ```
 
-The same live row (`util::LiveRow`, `beers/data/log_layout.hpp`) covers
+(`Dual Simplex` without a race.)  It is erased as soon as the simplex
+solve returns, before `run()` can log a status warning, and the final row
+takes its place.  Piped or redirected output -- every benchmark log --
+never gets it (`log_styled()`), nor does `-V`, whose per-lane trace prints
+between the title and the row:
+
+```
+[root-race] racing the root LP (cold, 4 threads)
+[root-race] lane dual: Interrupted, 29839 iterations, 49.91s (lanes from 1.00s)
+[root-race] lane ipx (1 thread): Optimal, 66 IPM (48.25s) + 3486 crossover iterations (0.48s), 48.73s  <- winner
+[root-race] winner ipx installed: warm re-solve Optimal, 378 iterations; race total 52.26s
+```
+
+The same live row (`util::LiveRow`, `beers/util/log_layout.hpp`) covers
 the other long silent stretches of the Root block, each with the row's own
 label; one row draws at a time, a nested one stays silent:
 
@@ -176,26 +179,24 @@ label; one row draws at a time, a nested one stays silent:
   Compl. probe       ⠴ probing 342151 complementarity pairs  9s
 ```
 
-The heuristics row reads a locked progress record in `HeurManager`
-(engines mark themselves running for their scope; `record_heur_result` is
+The heuristics row reads a locked progress record in `HeuristicResults`
+(`beers/core/heuristic_results.h`; engines mark themselves running for their scope; `record_heur_result` is
 the only way into `heur_results_`) and stops before the injection, whose
 incumbent can start a probe.  The table itself still prints once, after
 every engine is back: its star is decided last.
 
-## Two small root changes on the same branch
+## Root details at every thread count
 
-Both apply at **every** thread count, j = 1 included, so j = 1 runs on
-SD-gated pair models are not byte-identical to earlier baselines: the probe
-solves differently (tolerances, scaling, pricing, seed), which can move the
-vacuity margin and the probe vertex, and a vacuous gate turns the first root
-LP into a warm solve.  Kept on purpose (review 2026-09-25); j = 1 is to be
-re-measured rather than compared against pre-branch runs.
+These apply at **every** thread count, j = 1 included.  The first two
+change how the root LP of an SD-gated pair model is solved: the probe's
+settings (tolerances, scaling, pricing, seed) can move the vacuity margin
+and the probe vertex, and a vacuous gate turns the first root LP into a
+warm solve.  The j = 1 table under Measurements shows the outcome.
 
 * **Probe with the relaxation's settings.**  The SD root aggregate gate's
-  plain-LP probe ran in a default `Highs`.  The relaxation's option block is
-  now shared with the probe: `HighsLpRelaxation::relaxationSettings` (log,
-  seed, tolerances; any backend) plus `applyRelaxationTuning` (HiGHS
-  simplex tuning), on the probe's own solver object
+  plain-LP probe shares the relaxation's option block, not a default
+  `Highs`: `LpRelaxation::relaxationSettings` (log,
+  seed, tolerances) plus `applyRelaxationTuning` (simplex tuning), on the probe's own solver object
   ([simplex_interface.md](simplex_interface.md#lps-on-their-solver-objects)).
 * **Seed the root LP from the strong-duality block's first LP.**  The
   block solves its first LP with the corner rows, and its basis seeds the
@@ -203,36 +204,39 @@ re-measured rather than compared against pre-branch runs.
   [sd_architecture.md](sd_architecture.md#the-order-at-the-root)).  Where
   the block appends an aggregated row, that row enters basic and the root
   is a warm dual simplex re-solve across it.
-* **Root LP timing row.**  It subtracted the *total* probe and redcost
-  times from `root_lp_time_`, but `complementarityRootProbe` also runs from
-  `addIncumbent`, outside that clock.  On neos-848589_0_100 the row printed
-  0.00 while the root LP took minutes.  Only the passes that ran inside
-  `evaluateRootLp` are subtracted now (`*_in_lp_` counters).
+* **Root LP timing row.**  Only the probe and redcost passes that ran
+  inside `evaluateRootLp` are subtracted from `root_lp_time_` (`*_in_lp_`
+  counters), not their total times: `complementarityRootProbe` also runs
+  from `addIncumbent`, outside that clock, and subtracting the totals
+  printed 0.00 on neos-848589_0_100 while the root LP took minutes.
 
 ## Measurements
 
 4-core dev box under other load; TL 300 s (n3seq24 250 s, opm2 200 s);
-`-j N`; baseline = origin/bilevel.
+`-j N`; baseline = the solver without the race and without the root
+details above.
 
-**j = 1 outcome** -- objective, dual bound and node count equal on every
-instance measured here (the same outcome, not a byte-identical run; see
-"Two small root changes" below):
+**j = 1 outcome** -- objective and dual bound equal on every instance
+measured here; node count equal on all but opm2-z10-s4_0_100, which runs to
+its limit from a different root vertex (the same outcome, not a byte-identical run; see
+"Root details at every thread count" above):
 
-| instance | nodes base / new | total base / new | note |
+| instance | nodes without / with | total without / with | note |
 |---|---|---|---|
 | interKP-500-100-4-3 | 9796 / 9796 | 9.16 / 7.98 | EF gate |
 | xuLarge800-2 | 151 / 151 | 9.33 / 7.89 | vacuous, seeded |
 | 2AP05-1 | 21937 / 21937 | 1.94 / 1.85 | EF gate |
 | interdiction40-7 | 1 / 1 | 0.01 / 0.01 | EF gate |
 | n3seq24_0_100 | 1 / 1 | 168.25 / 162.14 | LP-free template |
-| opm2-z10-s4_0_100 | 91 / 122 | 201.6 / 202.7 | vacuous, seeded: root LP **12.50 -> 0.09 s** |
+| opm2-z10-s4_0_100 | 91 / 122 | 201.6 / 202.7 | vacuous, seeded: root LP **12.50 s without, 0.09 s with** |
 
 opm2 is the seeding case: the root LP cost collapses, the run then explores
 a different root vertex and more nodes inside the same limit.
 
-**The race** -- root LP seconds, winner in brackets:
+**The race** -- root LP seconds, winner in brackets.  These runs had a
+HiPO lane beside IPX at j >= 3; HiPO is not part of this repository:
 
-| instance | base j1 | j2 | j3 | j4 |
+| instance | j1 (no race) | j2 | j3 | j4 |
 |---|---|---|---|---|
 | ex10_0_100 | 85.4 | **54.5** (ipx) | 66.4 (ipx) | 69.0 (ipx) |
 | n3seq24_0_100 | 137.4 | **57.5** (ipx) | 64.9 (ipx) | 67.3 (ipx) |
@@ -243,39 +247,35 @@ a different root vertex and more nodes inside the same limit.
 Two of these change the outcome, not just the clock: at j = 1 s100 and
 neos-848589 spend the whole limit in the root LP and report no primal bound
 (0 nodes); with the race they reach 9-17 and 430-585 nodes and a finite
-incumbent.  n3seq24 solves to optimality 2.4x faster end to end (143.9 s ->
-63.8 s at j = 2).
+incumbent.  n3seq24 solves to optimality 2.4x faster end to end (143.9 s at
+j = 1, 63.8 s at j = 2).
 
 **More lanes are not better.**  IPX wins ex10, n3seq24, netdiversion and
-neos-848589 at every j, and adding the HiPO lane costs 15-25 % there
-(ex10 54.5 -> 66.4 -> 69.0) because the lanes contend for memory bandwidth
-on these LPs.  Only s100 is won by HiPO, and only at j = 4.  On this
-hardware j = 2 (dual + IPX) is the best setting on four of the five; the
-HiPO lane pays for itself on one.
+neos-848589 at every j, and a second barrier lane costs 15-25 % there
+(ex10 54.5 s at j = 2, 66.4 s at j = 3, 69.0 s at j = 4) because the lanes contend for memory bandwidth
+on these LPs.  On this hardware j = 2 (dual + IPX) is the best setting on
+four of the five.
 
 **Cancellation latency** (from the `-V` trace): dual and IPX stop
-within 0.02 s of a win; HiPO within ~0.9 s, one factorisation step.  The
-winner's warm re-solve was 0 iterations in every run.
+within 0.02 s of a win.  The winner's warm re-solve is 0 iterations in
+every run of this table.
 
-## What did not work / open
+## Measured negatives and limits
 
 * **Primal simplex is out as a lane.**  On the dumped root LPs it stalls in
   phase 1 (ex10: 70k phase-1 infeasibilities at the start, still 11.6k
-  after 400 s; neos-631710_50_50 385 s against dual's 120 s).  It was
-  never in the default set and was removed in the 2026-09 cleanup.
-* **HiPO fails outright on some instances**: netdiversion returns "Solve
-  error" after 45 s.  It drops out and IPX wins, which is the intended
-  behaviour, but a HiPO-only lane set would be unsafe.
-* **Root separation still overruns the time limit** (pre-existing; see
-  `measured_negatives.md`), and the race makes it *more* visible:
-  with the root LP no longer eating the whole budget, separation now gets
-  to run and the totals land at 305-362 s against a 300 s limit.  The root
-  LP itself always finished inside the limit.
+  after 400 s; neos-631710_50_50 385 s against dual's 120 s).  The lane
+  set is IPX only (`rootRaceLaneNames`).
+* **Root separation can overrun the time limit** (independent of the race;
+  see `measured_negatives.md`), and the race makes it *more* visible:
+  when the root LP does not eat the whole budget, separation gets to run
+  and the totals of the race table's runs land at 305-362 s against a
+  300 s limit.  The root LP itself always finished inside the limit.
 * **One outlier not reproduced**: a netdiversion j = 2 run reported both
   lanes hitting their own time limits only after 477 s and finished at
   483 s.  It coincided with a machine-wide memory-pressure episode; the
-  re-run takes 148.1 s.  The deadline watchdog now bounds the race by the
-  MIP clock regardless, but it was not exercised in any clean run.
+  re-run takes 148.1 s.  The launcher bounds the race by the MIP clock
+  (it raises the lanes' interrupt flag at the MIP's deadline), but no
+  clean run has exercised that.
 * **The grace period is wall-clock**, so racing runs are not reproducible
-  in the way `-j 1` runs are.  Ticks would fix this and are the natural
-  next step before any default-on decision.
+  in the way `-j 1` runs are.  A grace in ticks would make them so.

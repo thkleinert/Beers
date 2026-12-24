@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // A test's LP on its own solver object: BeersObjectLp (silent, run() as
 // entry, the infinite bound enforced, the tick clock) with the call forms
 // the LP tests were written in -- edits, views and state queries that
@@ -10,7 +15,8 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
+#include "beers/lp_iface/BeersHighsConversions.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 #include "beers/lp_iface/LpSolverTypes.h"
 
@@ -44,55 +50,61 @@ class BeersTestLp : public BeersObjectLp {
   }
   // ---- Edits -------------------------------------------------------------
   LpReturn changeObjectiveSense(LpSense sense) {
-    return lpReturn(highs().changeObjectiveSense(
+    return lp_iface_conversions::lpReturnOf(highs().changeObjectiveSense(
         sense == LpSense::kMaximize ? ObjSense::kMaximize : ObjSense::kMinimize));
   }
   LpReturn changeObjectiveOffset(double offset) {
-    return lpReturn(highs().changeObjectiveOffset(offset));
+    return lp_iface_conversions::lpReturnOf(highs().changeObjectiveOffset(offset));
   }
   LpReturn changeColCosts(LpIndex num, const LpIndex* cols, const double* cost) {
-    return lpReturn(highs().changeColsCost(num, cols, cost));
+    return lp_iface_conversions::lpReturnOf(highs().changeColsCost(num, cols, cost));
   }
   LpReturn changeColCostsRange(LpIndex from, LpIndex to, const double* cost) {
-    return lpReturn(highs().changeColsCost(from, to, cost));
+    return lp_iface_conversions::lpReturnOf(highs().changeColsCost(from, to, cost));
   }
   LpReturn changeColBounds(LpIndex num, const LpIndex* cols,
                            const double* lower, const double* upper) {
-    return lpReturn(highs().changeColsBounds(num, cols, lower, upper));
+    return lp_iface_conversions::lpReturnOf(
+        highs().changeColsBounds(num, cols, lower, upper));
   }
   LpReturn changeColBoundsRange(LpIndex from, LpIndex to, const double* lower,
                                 const double* upper) {
-    return lpReturn(highs().changeColsBounds(from, to, lower, upper));
+    return lp_iface_conversions::lpReturnOf(
+        highs().changeColsBounds(from, to, lower, upper));
   }
   LpReturn changeRowBounds(LpIndex num, const LpIndex* rows,
                            const double* lower, const double* upper) {
-    return lpReturn(highs().changeRowsBounds(num, rows, lower, upper));
+    return lp_iface_conversions::lpReturnOf(
+        highs().changeRowsBounds(num, rows, lower, upper));
   }
   LpReturn changeRowBoundsRange(LpIndex from, LpIndex to, const double* lower,
                                 const double* upper) {
-    return lpReturn(highs().changeRowsBounds(from, to, lower, upper));
+    return lp_iface_conversions::lpReturnOf(
+        highs().changeRowsBounds(from, to, lower, upper));
   }
   LpReturn changeCoefficient(LpIndex row, LpIndex col, double value) {
-    return lpReturn(highs().changeCoeff(row, col, value));
+    return lp_iface_conversions::lpReturnOf(highs().changeCoeff(row, col, value));
   }
   LpReturn deleteRowsRange(LpIndex from, LpIndex to) {
-    return lpReturn(highs().deleteRows(from, to));
+    return lp_iface_conversions::lpReturnOf(highs().deleteRows(from, to));
   }
   LpReturn deleteRowsMask(LpIndex* mask) {
-    return lpReturn(highs().deleteRows(mask));
+    return lp_iface_conversions::lpReturnOf(highs().deleteRows(mask));
   }
   LpReturn deleteColsRange(LpIndex from, LpIndex to) {
-    return lpReturn(highs().deleteCols(from, to));
+    return lp_iface_conversions::lpReturnOf(highs().deleteCols(from, to));
   }
   LpReturn deleteColsMask(LpIndex* mask) {
-    return lpReturn(highs().deleteCols(mask));
+    return lp_iface_conversions::lpReturnOf(highs().deleteCols(mask));
   }
 
   // ---- Basis, state and answers --------------------------------------------
   bool basisValid() const { return highs().basisValid(); }
   bool primalValuesValid() const { return highs().primalValuesValid(); }
   bool dualValuesValid() const { return highs().dualValuesValid(); }
-  LpReturn clearSolverState() { return lpReturn(highs().clearSolver()); }
+  LpReturn clearSolverState() {
+    return lp_iface_conversions::lpReturnOf(highs().clearSolver());
+  }
   LpReturn currentSolveState(LpSolveResult& state) const {
     return solveState(state);
   }
@@ -110,8 +122,12 @@ class BeersTestLp : public BeersObjectLp {
   }
   bool hasFactorization() const { return highs().hasInvert(); }
   const double* dualEdgeWeights() const { return highs().getDualEdgeWeights(); }
-  LpReturn saveIterate() { return lpReturn(highs().putIterate()); }
-  LpReturn restoreIterate() { return lpReturn(highs().getIterate()); }
+  LpReturn saveIterate() {
+    return lp_iface_conversions::lpReturnOf(highs().putIterate());
+  }
+  LpReturn restoreIterate() {
+    return lp_iface_conversions::lpReturnOf(highs().getIterate());
+  }
   LpReturn saveIterateForHints(uint32_t hints) {
     return highs().putRetainedIterate(hints) == HighsStatus::kOk
                ? LpReturn::kOk
@@ -162,7 +178,7 @@ inline std::unique_ptr<BeersTestLp> makeTestLp(bool engine_routes) {
 
 // A new test LP set up as the MIP sets up its routed LPs
 // (BeersObjectLp::setUpRouted with the host's options).
-inline std::unique_ptr<BeersTestLp> makeRoutedTestLp(const HighsOptions& host) {
+inline std::unique_ptr<BeersTestLp> makeRoutedTestLp(const BeersOptions& host) {
   std::unique_ptr<BeersTestLp> lp(new BeersTestLp());
   lp->setUpRouted(host);
   return lp;

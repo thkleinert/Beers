@@ -1,12 +1,16 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  An unbounded relaxation (complementarity and integrality relaxed)
 ///         is reported as "Unbounded relaxation", exit 10, dual bound -inf,
 ///         with a Reason row saying the bilevel problem is not decided --
-///         through the Solver API and the command line (issue #156).  main
-///         reported HiGHS's "infeasible or unbounded" verdict as Infeasible,
-///         exit 2, so an unbounded bilevel problem and one with a finite
-///         optimum were both called infeasible.  A model that solves as a
+///         through the Solver API and the command line, not
+///         as Infeasible, exit 2, which would call an unbounded bilevel
+///         problem and one with a finite optimum both infeasible.  A model that solves as a
 ///         plain LP is the exception: that LP is the whole problem, so its
 ///         ray proves the problem unbounded, "Unbounded", exit 11.
 ///
@@ -43,7 +47,7 @@
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
-#include <beers/data/log_layout.hpp>
+#include <beers/util/log_layout.hpp>
 
 #include "TestUtil.hpp"
 
@@ -126,7 +130,7 @@ void cliCase(const std::string& stem, const std::string& extra, Expect expect,
   const std::string what = "CLI, " + stem + (extra.empty() ? "" : " " + extra) +
                            (mip_lp ? " (mip-lp)" : "");
   const std::string out = beers_test::run_capture(
-      std::string(mip_lp ? "BEERS_ALLOW_MIP_LP=1 " : "") + "\"" + g_beers +
+      std::string("\"") + g_beers +
       "\" -i \"" + g_dir + "/" + stem + "\" -r " +
       (mip_lp ? "mip-lp" : "lp-lp") + " -j 1 -t 60 " + extra +
       " 2>&1; echo \"EXIT=$?\"");
@@ -180,10 +184,10 @@ void apiCase(const std::string& stem, const std::string& presolve,
       mip_lp ? beers::core::RelaxationMode::MIP_LP
              : beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(60);
-  options.threads(1);
-  options.add_highs_option("presolve", presolve);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", 60.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
+  beers_test::set_option(options, "presolve", presolve);
   solver.solve(options);
   const StatusCode want = expect == Expect::kUnboundedRelaxation
                               ? StatusCode::UNBOUNDED_RELAXATION
@@ -233,9 +237,7 @@ int main(int argc, char** argv) {
           /*mip_lp=*/true);
   apiCase("synth_unbrel_unbounded", "on", kUnb);
   apiCase("synth_unbrel_unbounded", "off", kUnb, 0.0);
-  setenv("BEERS_ALLOW_MIP_LP", "1", 1);
   apiCase("synth_unbrel_unbounded", "on", kUnb, NAN, /*mip_lp=*/true);
-  unsetenv("BEERS_ALLOW_MIP_LP");
 
   // Finite bilevel optimum -2 behind an unbounded relaxation.  Presolve
   // closes the ray (control); without it the root LP is unbounded before an
@@ -259,8 +261,8 @@ int main(int argc, char** argv) {
   cliCase("synth_unbrel_infctrl", "", Expect::kInfeasible, none);
   cliCase("synth_unbrel_infctrl", off, Expect::kInfeasible, none);
 
-  // The plain-LP path (lower level resolved by presolve): HiGHS decides the
-  // LP itself, unbounded (main: numerical trouble, exit 4).  That LP is the
+  // The plain-LP path (lower level resolved by presolve): the solver object
+  // decides the LP itself, unbounded.  That LP is the
   // whole problem, so "Unbounded", exit 11, no incumbent, dual bound -inf,
   // with presolve on and off and under both relaxation modes.  An iteration
   // limit stops it as a solution limit, exit 8, with no bound claimed: the
@@ -285,9 +287,7 @@ int main(int argc, char** argv) {
   cliCase("synth_unbrel_plainmip", "", kUnb, "unbounded", NAN,
           /*mip_lp=*/true);
   cliCase("synth_unbrel_plainmip", off, kUnb, none, -1.0, /*mip_lp=*/true);
-  setenv("BEERS_ALLOW_MIP_LP", "1", 1);
   apiCase("synth_unbrel_plainmip", "on", kUnb, NAN, /*mip_lp=*/true);
-  unsetenv("BEERS_ALLOW_MIP_LP");
 
   return beers_test::failures == 0 ? 0 : 1;
 }

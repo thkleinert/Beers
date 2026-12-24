@@ -1,21 +1,31 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """Node PADM stops on its WORK budget under BEERS_DETERMINISTIC.
 
+usage: check_node_padm_budget.py <mode> <beers> <instance-root>
+
+The runs that need node PADM from the first open node set it at every
+evaluated open node (-o bilevel_padm_node_frequency=1), and their banner
+must say so (assert_padm_node_freq).
+
 Mode `budget`: the work budget binds inside an LP block solve, not only
-between solves: at 1x the remaining budget once the search holds an
-incumbent, and only as a safety clamp at kNodePadmSafetyClampFactor (5) x
-before that.  A tiny policy rate (BEERS_TICKS_PER_SEC) makes every node-PADM
+between solves: at 1x the remaining budget, with or without an incumbent
+(the heuristic ledger's grant, with no safety factor for a run without
+one).  A tiny policy rate (BEERS_TICKS_PER_SEC) makes every node-PADM
 budget far smaller than the first block solve on neos-1337307_0_100:
 unclamped, that solve overshoots it 17-40x; the clamp stops it within one
 simplex iteration or refactorization of the cap.
 
 Mode `load`: at the default policy rate a node-PADM 1st block on
 neos-1337307_0_100 refactorizes every few iterations, so its update ticks
-alone stay far below its budget and the per-call wall cap used to end it:
-how much work it did depended on machine speed and load.  Counting the
+alone stay far below its budget, and a per-call wall cap would end it, with
+the work done depending on machine speed and load.  Counting the
 INVERT work makes the tick budget end it.  Two runs, one with every core
-busy, must agree on every node-PADM run's work (budget digits excepted:
-the node pools are sized from -t minus the wall preparation time,
+busy, must agree on every node-PADM run's work (budget digits excepted,
 docs/determinism.md) and on the final tree.
 
 Mode `measure`: every PADM LP block solve (root and node, BEERS_PADM_SUBSOLVE_TRACE)
@@ -34,29 +44,26 @@ occur and be charged.  The control arm then sets the policy rate so that
 the root PADM's first-alternation probe clamp falls between that 1st block
 solve's factor work and its full work: the factor-only measure would let
 it finish, the scan term must stop it, within one iteration of the clamp.
-(This replaced a per-iteration pricing floor, measured and dropped:
+(A per-iteration pricing floor instead measured worse:
 docs/measured_negatives.md.)
 
 Mode `root`: the serial root PADM (padm-root, padm-alt) tick-clamps every
 LP block solve at 1x the remaining budget under BEERS_DETERMINISTIC, and a
-stalled run stops at the penalty stall (until 2026-11-16 it jumped to
-the maximum penalty; the stop now also covers runs holding a point, which
-this instance's root runs do not).  On neos-1337307_0_100 seed 1 (Linux
-x86-64) the 1st block re-solve after that jump stalled in a possibly-singular-basis
-refactorization loop; unclamped it ran to the -t deadline (12x its 15 s
-pool in work), clamped it spent the whole budget for no point.  At the
+stalled run stops at the penalty stall (also a run holding a point, which
+this instance's root runs do not).  A jump to the maximum penalty instead
+would put the 1st block re-solve on neos-1337307_0_100 seed 1 (Linux
+x86-64) into a possibly-singular-basis refactorization loop; unclamped it
+would run to the -t deadline (12x its 15 s pool in work), clamped it would
+spend the whole budget for no point.  At the
 default rate every root run must end within one block-solve step of its
-tick limit, the attempt without a point must stop on the stall far below
-it, and the alternate-seed run must start from the main run's warm-state
-record ([padm-alt-warm] installed=1) and find its point.  The alternate seed
-is the first root LP's optimum, and it exists only where an aggregated
-strong-duality row moves the root vertex away from it; on
-neos-1337307_0_100 none is appended, so these runs use
-OR10x100-0.50_10.dat-50 at seed 3: there the main root PADM run with the
-standard backend ends on the penalty stall (at seed 1 it finds a point and
-never stalls), and the alternate-seed run then finds its point from the
-warm-state record.  The
-clamp arm stays on neos-1337307_0_100.  The clamp arm sets a
+tick limit, the stalled attempt must stop on the stall well below it
+(neos-1337307_0_100 seed 1, standard backend), and the alternate-seed
+run must start from the main run's warm-state record ([padm-alt-warm]
+installed=1) and find its point.  The alternate seed is the plain LP's
+optimum, and it exists only where an aggregated strong-duality row is
+appended; on neos-1337307_0_100 none is, so the alternate-seed runs use
+OR10x100-0.50_10.dat-50 at seed 3, with the standard backend and with the
+defaults.  The clamp arm stays on neos-1337307_0_100.  The clamp arm sets a
 policy rate so low that the budget is smaller than the first block solve
 (progress probe disarmed): the clamp must stop a run on its ticks.  A run
 over its limit must be over by exactly its interrupted last block solve's
@@ -66,11 +73,38 @@ the largest step of any solve): its mean iteration, or its largest reading
 largest one-iteration charge, engine_max_step).
 (docs/heuristics.md, "PADM penalty stall")
 
-Mode `wall`: wall mode (BEERS_DETERMINISTIC=0) node PADM with and without an
-incumbent: no tick clamp, the same charged measure, and every block solve's
-wall limit is relative to its own start on the persistent model (Highs
-reads time_limit against its cumulative run clock): no solve stops on its
-time limit before that limit has elapsed in its own wall time.
+Mode `wall`: wall mode (BEERS_DETERMINISTIC=0) PADM block solves: no tick
+clamp, the same charged measure, and every block solve's wall limit is
+relative to its own start on the persistent model (Highs reads time_limit
+against its cumulative run clock): the limit set on the solver object
+(time_limit_set) is run_time0 + time_limit less the call's time before the
+set-up (time_limit_set_ok), and no solve stops on its time limit before
+that limit has elapsed in its own wall time.  The runs pass STANDARD_CLOCK
+(bilevel_simplex_solver=highs), so every LP block solve is the host solve
+on the solver object, the path that needs the offset; a solve the engine
+answers by its own path reads the request's relative limit, needs no
+offset and prints time_limit_set=inf.  The checks read the [padm-sub]
+lines, LP block solves only; a MIP block's bare limit (the MIP solver's
+clock starts at zero in every solve) is TestPadmBlock's mipTimeLimit.
+Three cases:
+  * root: root PADM and its stall rescue run their block solves in wall
+    mode (no tick limit or clamp on the run or on any solve, repeated
+    solves on its persistent model); node runs are not needed and not
+    judged here.  The rounding polish is off and so is PADM's progress
+    probe (see WALL_ROOT_ARGS).
+  * incumbent: node PADM with the completion's incumbent (the point
+    account).
+  * no incumbent: node PADM before any point (the no-point account).
+Whether a node run is admitted must not depend on the machine.  What the
+point account has left in the tree is q W - max(0, root spend - O) less its
+tree spend; the root spend is in wall seconds in wall mode, and W, although
+in ticks, includes the root's complementarity probe, whose stop is
+wall-gated in wall mode (a slower machine probes fewer ticks).  The
+incumbent case therefore lets only the completion run at the root (it finds
+the incumbent and charges the no-point account), so the point account's
+root spend is 0, and sets a policy rate at which W without the probe already
+admits node PADM at the first node (see WALL_RATE).  The no-incumbent case
+runs no root heuristics: its account keeps at least O = 5 in the tree.
 """
 import multiprocessing
 import os
@@ -79,7 +113,8 @@ import re
 import subprocess
 import sys
 
-SAFETY_FACTOR = 5.0
+from beers_check_lib import assert_padm_node_freq
+
 SLACK = 1.05
 # policy ticks per scan entry (kPolicyTicksPerScanEntry, BeersObjectLp.h)
 SCAN_WEIGHT = 0.25
@@ -90,14 +125,16 @@ POSTSOLVE_WEIGHT = 0.73
 
 solver = instance = None
 
-# No incumbent before node PADM: root heuristics, HiGHS heuristics and the
+# Node PADM at every evaluated open node.
+EVERY_NODE = 1
+
+# No incumbent before node PADM: root heuristics, stock heuristics and the
 # lambda overlay off, and node PADM at every published node from the start
-# (no warm-up), so it runs before the tree's first feasible leaf (Linux CI
-# found an incumbent first at the default cadence).
-NO_INC_ENV = {'BEERS_TEST_PADM_NODE_FREQ': '1', 'BEERS_NODE_HEUR_START': '0'}
+# (no warm-up, run with freq=EVERY_NODE), so it runs before the tree's first
+# feasible leaf (Linux CI found an incumbent first at the default cadence).
 NO_INC_ARGS = ['--no-builtin-root-heur', '-o', 'bilevel_dual_cleanup=off',
-               '--highs-option', 'mip_heuristic_effort=0',
-               '--highs-option', 'mip_heuristic_run_feasibility_jump=false']
+               '-o', 'mip_heuristic_effort=0',
+               '-o', 'mip_heuristic_run_feasibility_jump=false']
 
 SUB_RE = re.compile(r'^\[padm-sub\] (\w+) (.*)$', re.M)
 K_TIME_LIMIT = 13
@@ -108,16 +145,23 @@ RUN_RE = re.compile(r'^\[padm-node-dbg\] run=(\d+) incumbent=(\d) clamp=(\S+)x '
                     r'iters=(\d+) limit=(\w+) ', re.M)
 
 
-def solve(extra_env, extra_args, nodes, time_limit=120, inst=None, need_runs=True):
+def solve(extra_env, extra_args, nodes, time_limit=120, inst=None, need_runs=True,
+          freq=None):
+    # freq: node PADM at every freq-th evaluated open node
+    # (bilevel_padm_node_frequency); None: the default 50
     env = dict(os.environ, BEERS_DETERMINISTIC='1', BEERS_PADM_DEBUG='1')
     env.update(extra_env)
+    freq_args = ([] if freq is None
+                 else ['-o', f'bilevel_padm_node_frequency={freq}'])
     run = subprocess.run([solver, '-i', str(inst or instance), '-r', 'lp-lp',
                           '-t', str(time_limit), '-j', '1',
-                          '--highs-option', f'mip_max_nodes={nodes}', '-V']
-                         + extra_args, env=env, text=True, stdout=subprocess.PIPE,
+                          '-o', f'mip_max_nodes={nodes}', '-V']
+                         + freq_args + extra_args, env=env, text=True, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, timeout=600)
     # 0 optimal, 3 time limit, 8 the node limit.
     assert run.returncode in (0, 3, 8), run.stdout
+    if freq is not None:
+        assert_padm_node_freq(run.stdout, freq)
     if env['BEERS_DETERMINISTIC'] == '1':
         assert 'LP work budgets, serial scheduling' in run.stdout, run.stdout
     runs = [dict(run=int(n), inc=inc == '1', factor=float(c), hits=int(h),
@@ -142,9 +186,8 @@ def clamp_step(s):
     # full PRICE of computeDual (every entry and column) and computePrimal,
     # twice for the rebuild after the interrupt.  The iteration is the
     # larger of the solve's mean and the largest step the interrupt
-    # callback saw: the untuned simplex's per-iteration work is lumpier
-    # than the former tuned kernels', so the last step before the
-    # interrupt can exceed the mean.  An engine-answered solve stops at the
+    # callback saw: the simplex's per-iteration work is lumpy, so the last
+    # step before the interrupt can exceed the mean.  An engine-answered solve stops at the
     # first iteration that starts with its limit spent (Request::workLimit),
     # so its last iteration can pass the clamp by its own charge: the
     # largest one-iteration charge the engine measured (engine_max_step).
@@ -168,9 +211,9 @@ def close(a, b, rel=1e-9, abs_=1e-6):
     return abs(a - b) <= max(abs_, rel * max(abs(a), abs(b)))
 
 
-# The cases that read the built-in simplex's own counters (INVERT- and
+# The cases that read the HiGHS simplex's own counters (INVERT- and
 # pricing-dominated solves, its run clock) pin the block LPs to the
-# standard backend over the built-in simplex (with beers-lp the standard
+# standard backend over the HiGHS simplex (with beers-lp the standard
 # backend's solver object answers by the engine, whose work enters the
 # update term alone); the budget, root and load cases run with the default
 # options, the block LPs on the node-LP engine.
@@ -232,10 +275,10 @@ def check_measure(subs, label, per_solve_iterations=False, standard_clock=False)
         (label, 'iteration counts look cumulative', per_inst_its)
 
 
-# Node PADM at every published node from the start, so that 300 nodes see
-# enough node runs (the default cadence first fires after ~400 nodes here).
-EVERY_NODE_ENV = {'BEERS_TEST_PADM_NODE_FREQ': '1', 'BEERS_NODE_HEUR_START': '0',
-                  'BEERS_PADM_SUBSOLVE_TRACE': '1'}
+# Node PADM at every published node from the start (freq=EVERY_NODE), so
+# that 300 nodes see enough node runs (the default cadence first fires after
+# ~400 nodes here).
+TRACE_ENV = {'BEERS_PADM_SUBSOLVE_TRACE': '1'}
 
 
 def measure_mode():
@@ -243,7 +286,11 @@ def measure_mode():
     # INVERT-dominated block solves (on neos-1337307_0_100 the only one was
     # in the alternate-seed pass, which needs an appended aggregated row).
     inst = instance.parent.parent / 'benchmark-interdiction' / 'OR10x500-0.50_6.dat-0'
-    _, log = solve(EVERY_NODE_ENV, STANDARD_CLOCK, 300, 60, inst=inst)
+    # a policy rate 10x below the default: the ledger's tree account (q W
+    # plus the root's spend up to O, in effort seconds) then admits node
+    # runs within the 300 nodes; the measure itself is in ticks
+    _, log = solve(dict(TRACE_ENV, BEERS_TICKS_PER_SEC='2.1e7'),
+                   STANDARD_CLOCK, 300, 60, inst=inst, freq=EVERY_NODE)
     subs = subsolves(log)
     check_measure(subs, 'default', per_solve_iterations=True, standard_clock=True)
     inv = [s for s in subs if s['build'] > s['update']]
@@ -261,8 +308,10 @@ def factor(s):
 def scan_mode():
     wide = instance.parent / 'mod010-0.500000'
     rate = 1e8
-    trace = dict(EVERY_NODE_ENV, BEERS_TICKS_PER_SEC=str(int(rate)))
-    _, log = solve(trace, STANDARD_CLOCK, 300, 60, inst=wide)
+    trace = dict(TRACE_ENV, BEERS_TICKS_PER_SEC=str(int(rate)))
+    # the root PADM's solves are the case; node runs are not needed
+    _, log = solve(trace, STANDARD_CLOCK, 300, 60, inst=wide, need_runs=False,
+                   freq=EVERY_NODE)
     subs = subsolves(log)
     check_measure(subs, 'scan', standard_clock=True)
     priced = [s for s in subs if s['it'] > 0 and SCAN_WEIGHT * s['scan'] > factor(s)]
@@ -273,13 +322,29 @@ def scan_mode():
     assert r2['block'] == '2nd' and r1['block'] == '1st', subs[:2]
     assert r2['status'] != K_INTERRUPT and r1['status'] != K_INTERRUPT, subs[:2]
     assert r1['clamp'] > 0 and r1['scan'] > 0, r1
-    probe = r1['clamp'] + r2['work']  # proportional to the rate
+    probe = r1['clamp'] + r2['work']
+    # The probe is linear in the rate, not proportional to it: PADM's cap
+    # is what the heuristic ledger's account has left, O + q W less the
+    # engines' spend before it, in effort seconds, so its tick count is
+    # O x rate plus a rate-independent part (the work before it is
+    # rate-independent in ticks).  Fit the line on a second rate.
+    rate2 = rate / 2
+    _, log = solve(dict(trace, BEERS_TICKS_PER_SEC=str(int(rate2))),
+                   STANDARD_CLOCK, 1, 60, inst=wide, need_runs=False,
+                   freq=EVERY_NODE)
+    cal = subsolves(log)
+    assert len(cal) >= 2 and close(cal[0]['work'], r2['work']) \
+        and cal[0]['status'] != K_INTERRUPT, (cal[:2], r2)
+    probe2 = cal[1]['clamp'] + cal[0]['work']
+    slope = (probe - probe2) / (rate - rate2)
+    assert slope > 0, (probe, probe2)
     # Control: put the 1st block's clamp midway between its factor work and
-    # its full work.  Everything before that solve is rate-independent.
+    # its full work.
     target = r2['work'] + 0.5 * (factor(r1) + r1['work'])
-    ctl_rate = rate * target / probe
+    ctl_rate = rate2 + (target - probe2) / slope
     _, log = solve(dict(trace, BEERS_TICKS_PER_SEC=str(int(ctl_rate))),
-                   STANDARD_CLOCK, 1, 60, inst=wide, need_runs=False)
+                   STANDARD_CLOCK, 1, 60, inst=wide, need_runs=False,
+                   freq=EVERY_NODE)
     ctl = subsolves(log)
     check_measure(ctl, 'scan control', standard_clock=True)
     c2, c1 = ctl[0], ctl[1]
@@ -297,28 +362,129 @@ def scan_mode():
           c1['it'], r1['it'], c1['work'], c1['clamp'], factor(r1)))
 
 
+# Wall mode, incumbent case.  The completion finds the incumbent (on the
+# no-point account); the root engines that would charge the point account
+# in wall seconds -- root PADM, the rounding polish and CLNS -- are off, so
+# that account's root spend is exactly 0 and its tree allowance is q W.
+WALL_INC_ARGS = ['-o', 'bilevel_padm_root=off', '-o', 'bilevel_rounding=off',
+                 '-o', 'bilevel_clns=off']
+# The policy rate of the incumbent case.  The root's work outside the
+# complementarity probe on neos-1337307_0_100 is 3.64e8 ticks in every run
+# (root LP, lambda clean-up, SD root block; measured idle and with 3, 6 and
+# 12 busy loops on three CPUs), and the probe only
+# adds to W.  At 1e7 ticks per effort-second q W at the first node is
+# therefore at least 0.05 x 36.4 = 1.82 effort-s, above PADM's floor of 1
+# however little the probe did.  At the default 2.1e8 it was 0.09 plus the
+# probe's share: node PADM was admitted only once the tree's work and an
+# idle machine's probe added up to W = 20 effort-s, which a loaded or slower
+# machine missed within 200 nodes (a CI run whose tree reaches that W
+# later).  The rate is what carries the case: with these options at
+# the default rate only one node run is admitted, on an idle machine.
+# What else the rate changes, which no assertion depends on: the root
+# lambda overlay fires at the first root LP (its gate, an LP of >= 4
+# effort-s, RootPrimal.cpp), and the node runs' wall budgets, a share of W,
+# grow with it (the first node block solve's limit 9.2 s instead of 1.0 s
+# on an idle machine), so they never bind.
+WALL_RATE = '1e7'
+# Wall mode, root case: the default options but the rounding polish, and
+# PADM's progress probe off.  The polish runs before root PADM and charges
+# the point account in wall seconds: under 12 busy loops on three CPUs it
+# spent 1.26 s, which left root PADM a cap of 1.5 s, and its first 1st-block
+# solve stopped on that limit with no repeated solve.  Without it root PADM
+# starts with what that account has at the root, O + q W >= 5 effort-s (the
+# completion charges the no-point account).  The progress probe would give
+# the first alternation 0.4 of that cap in wall seconds; without it the
+# first alternation (0.4 s idle, 1.8 s under 12 busy loops) has the whole
+# cap.
+WALL_ROOT_ARGS = ['-o', 'bilevel_rounding=off']
+WALL_ROOT_ENV = {'BEERS_PADM_PROBE': '0'}
+# the heuristics report's ledger line: nothing spent on the point account
+# at the end of the root
+P_ROOT_SPENT_RE = re.compile(r'ledger at the end of the root: P \S+ / spent 0\.000000,')
+# ... and nothing on the no-point account (the no-incumbent case has no root
+# heuristics: its tree allowance is then at least O = 5 at every node)
+N_ROOT_SPENT_RE = re.compile(r'ledger at the end of the root: P \S+ / spent \S+, '
+                             r'N \S+ / spent 0\.000000;')
+
+
+def time_limit_set_ok(s):
+    """An LP block's host solve (STANDARD_CLOCK): its time limit as set on its
+    persistent solver object (time_limit_set) is its own limit offset by the
+    run clock its earlier solves accumulated (run_time0), less the call's time
+    before the set-up, which is part of the solve's wall: run_time0 +
+    time_limit - wall <= time_limit_set <= run_time0 + time_limit.  The fields
+    print with %.17g (exact doubles), so the tolerance covers only the sum's
+    rounding.  A bare limit (no offset) falls below the lower bound wherever
+    run_time0 > wall."""
+    expect = s['run_time0'] + s['time_limit']
+    if expect == float('inf'):
+        # no limit: none is set on the solver object
+        return s['time_limit_set'] == float('inf')
+    tol = 1e-9 * max(1.0, abs(expect))
+    return expect - s['wall'] - tol <= s['time_limit_set'] <= expect + tol
+
+
 def wall_mode():
     env = {'BEERS_DETERMINISTIC': '0', 'BEERS_PADM_SUBSOLVE_TRACE': '1'}
-    for label, extra_env, args in (('incumbent', {}, []),
-                                   ('no incumbent', NO_INC_ENV, NO_INC_ARGS)):
-        runs, log = solve(dict(env, **extra_env), args + STANDARD_CLOCK, 200, 60)
+    for label, freq, args, rate in (
+            ('root', None, WALL_ROOT_ARGS, None),
+            ('incumbent', EVERY_NODE, WALL_INC_ARGS, WALL_RATE),
+            ('no incumbent', EVERY_NODE, NO_INC_ARGS, None)):
+        run_env = dict(env, BEERS_TICKS_PER_SEC=rate) if rate else dict(env)
+        if label == 'root':
+            run_env.update(WALL_ROOT_ENV)
+        runs, log = solve(run_env, args + STANDARD_CLOCK, 200, 60, freq=freq,
+                          need_runs=label != 'root')
         subs = subsolves(log)
         check_measure(subs, 'wall ' + label, standard_clock=True)
         for r in runs:
             assert r['factor'] == 0.0 and r['budget'] == 0.0, (label, r)
+        if label == 'root':
+            # root PADM ran in wall mode: no tick limit, no clamp, and its
+            # block solves (those traced before its last summary line) are
+            # there to be judged below
+            roots = ROOT_RE.findall(log)
+            assert roots, (label, 'no root PADM run', log)
+            for *_, tick_limit, clamp in roots:
+                assert float(tick_limit) == 0.0 and float(clamp) == 0.0, (label, roots)
+            root_subs = subsolves(log[:log.rindex('[padm-root-dbg]')])
+            assert any(s['run_time0'] > 0 for s in root_subs), \
+                (label, 'no repeated root PADM block solve', root_subs)
+        elif rate:
+            # the point account with the completion's incumbent
+            assert all(r['inc'] for r in runs), (label, runs)
+            assert P_ROOT_SPENT_RE.search(log), (label, 'point account spent at the root', log)
+        else:
+            # the no-point account (its tree floor O = 5, the root spending
+            # none of it) before any point
+            assert not runs[0]['inc'], (label, runs)
+            assert N_ROOT_SPENT_RE.search(log), (label, 'no-point account spent at the root', log)
         for s in subs:
+            assert s['clamp'] == 0, (label, 'tick clamp in wall mode', s)
             assert s['time_limit'] > 0, (label, s)
+            assert time_limit_set_ok(s), \
+                (label, 'LP block time limit is not run_time0 + time_limit: '
+                 'set %.17g, run_time0 %.17g, time_limit %.17g, wall %.17g'
+                 % (s['time_limit_set'], s['run_time0'], s['time_limit'],
+                    s['wall']), s)
             if s['status'] == K_TIME_LIMIT:
                 assert s['wall'] >= 0.9 * s['time_limit'], \
                     (label, 'stopped before its own wall limit', s)
         assert any(s['run_time0'] > 0 for s in subs), (label, 'no repeated solve')
-        print('PADM wall mode (%s): %d runs, %d block solves' % (label, len(runs), len(subs)))
+        # a solve whose run clock exceeds its wall tells the offset apart
+        assert any(s['run_time0'] > s['wall'] for s in subs), \
+            (label, 'no solve with run_time0 > wall to check the offset on')
+        print('PADM wall mode (%s): %d node runs, %d block solves%s'
+              % (label, len(runs), len(subs),
+                 ', %d of root PADM' % len(root_subs) if label == 'root' else ''))
 
 
 ROOT_RE = re.compile(r'^\[padm-root-dbg\] iters=(\d+) .*? exit=(.+?) limit=(\w+) '
                      r'ticks_used=(\S+) tick_limit=(\S+) clamp=(\S+)x ', re.M)
 ALT_WARM_RE = re.compile(r'^\[padm-alt-warm\] installed=(\d)$', re.M)
-ALT_ROW_RE = re.compile(r'^\s+\*?\s*PADM \(alt\)\s+(-?[0-9][0-9.e+-]*)\s', re.M)
+# a heuristics-table row with an objective (the count table below it lists
+# the same row with an integer count)
+ALT_ROW_RE = re.compile(r'^\s+\*?\s*PADM \(alt\)\s+(-?[0-9]+\.[0-9]+(?:e[+-]?[0-9]+)?)\s', re.M)
 
 
 def root_runs(env, args=(), standard_clock=None, inst=None, seed='1'):
@@ -370,19 +536,23 @@ def root_overshoot_ok(r, subs):
 
 def root_mode():
     trace = {'BEERS_PADM_SUBSOLVE_TRACE': '1'}
-    # The stall that ends the main run early is a property of the
-    # alternation's trajectory on this instance with the standard backend's
+    # The stall that ends a root run early is a property of the
+    # alternation's trajectory on the instance with the standard backend's
     # vertices (with the engine's the same run stalls at a different
     # alternation): that case pins the block LPs to the standard backend.
-    # The alternate seed needs an appended aggregated row (see the module
-    # docstring): an instance where one is derived.  Seed 3 is a seed on
-    # which its main run stalls, which the first checks need.
-    alt = instance.parent.parent / 'benchmark-interdiction' / 'OR10x100-0.50_10.dat-50'
-    runs, log = root_runs(trace, STANDARD_CLOCK, inst=alt, seed='3')
+    # On neos-1337307_0_100 seed 1 the root run without a point stalls.
+    runs, log = root_runs(trace, STANDARD_CLOCK)
     stalled = [r for r in runs if r['exit'] == 'Max penalty param reached']
     assert stalled, ('no stalled root PADM run', runs)
+    # the stall ends it, not its budget (the ledger's point account left,
+    # 3.7 effort-s here: 22 % of it used)
     for r in stalled:
-        assert r['used'] < 0.2 * r['budget'], ('stall did not stop the run early', r)
+        assert r['limit'] == 'none' and r['used'] < 0.5 * r['budget'], \
+            ('stall did not stop the run early', r)
+    # The alternate seed needs an appended aggregated row (see the module
+    # docstring): an instance where one is derived.
+    alt = instance.parent.parent / 'benchmark-interdiction' / 'OR10x100-0.50_10.dat-50'
+    runs, log = root_runs(trace, STANDARD_CLOCK, inst=alt, seed='3')
     assert ALT_ROW_RE.search(log), ('alternate-seed PADM found no point', log)
     assert ALT_WARM_RE.findall(log) == ['1'], log
     # Default options (the block LPs on the node-LP engine): within budget,
@@ -425,9 +595,9 @@ def budget_mode():
         assert r['inc'] and r['budget'] > 0, with_inc
         assert r['used'] <= SLACK * r['budget'] + pre, ('incumbent run over budget', r, pre)
         assert r['factor'] == 1.0, with_inc
-    # Without one: only the 5x safety clamp.
-    no_inc, log = solve(dict(NO_INC_ENV, BEERS_TICKS_PER_SEC='1000000', **trace),
-                        NO_INC_ARGS, 200)
+    # Without one: 1x too (the ledger's no-point account).
+    no_inc, log = solve(dict(BEERS_TICKS_PER_SEC='1000000', **trace),
+                        NO_INC_ARGS, 200, freq=EVERY_NODE)
     subs = subsolves(log)
     check_measure(subs, 'budget, no incumbent')
     pre = presolve_step(subs)
@@ -435,9 +605,9 @@ def budget_mode():
     assert first, ('no node-PADM run without an incumbent', no_inc)
     for r in first:
         assert r['budget'] > 0, no_inc
-        assert r['used'] <= SLACK * SAFETY_FACTOR * r['budget'] + pre, \
-            ('no-incumbent run over the safety clamp', r, pre)
-        assert r['factor'] == SAFETY_FACTOR, no_inc
+        assert r['used'] <= SLACK * r['budget'] + pre, \
+            ('no-incumbent run over budget', r, pre)
+        assert r['factor'] == 1.0, no_inc
     print('node PADM within budget: incumbent', with_inc, 'no incumbent', first)
 
 
@@ -473,15 +643,24 @@ def work_agrees(a, b):
         abs(a['used'] / a['budget'] - b['used'] / b['budget']) <= 1e-3
 
 
+def allowed_cpus():
+    # the CPUs this process may run on (taskset, a cpuset), not every CPU of
+    # the machine; macOS has no affinity call
+    try:
+        return len(os.sched_getaffinity(0))
+    except AttributeError:
+        return os.cpu_count() or 2
+
+
 def load_mode():
-    idle_runs, idle_log = solve(NO_INC_ENV, NO_INC_ARGS, 100, 60)
+    idle_runs, idle_log = solve({}, NO_INC_ARGS, 100, 60, freq=EVERY_NODE)
     stop = multiprocessing.Event()
     burners = [multiprocessing.Process(target=burn, args=(stop,), daemon=True)
-               for _ in range(max(2, os.cpu_count() or 2))]
+               for _ in range(max(2, allowed_cpus()))]
     for b in burners:
         b.start()
     try:
-        busy_runs, busy_log = solve(NO_INC_ENV, NO_INC_ARGS, 100, 60)
+        busy_runs, busy_log = solve({}, NO_INC_ARGS, 100, 60, freq=EVERY_NODE)
     finally:
         stop.set()
         for b in burners:

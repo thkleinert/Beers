@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Search mechanisms on small constructed pair models, through the
@@ -12,16 +17,16 @@
 ///          - candidate-one-opt: a user point (kCallbackMipUserSolution at
 ///            the query after setup, before any incumbent) holds a costed
 ///            relaxing integer column at 1 that its row does not need.  The
-///            one-opt (HighsMipSolverData::candidateOneOpt) offers the point
+///            one-opt (BranchAndBoundData::candidateOneOpt) offers the point
 ///            with it at 0 first, so the incumbent at the next query is the
 ///            moved point; with bilevel_candidate_one_opt off it is the
 ///            point as given.
 ///          - singleton-compl-equation: the row of a row pair is an integer
 ///            equation with one column, which the singleton-row rule keeps
 ///            for the pair.  It reaches the gcd substitution of all-integer
-///            equations in rowPresolve (HPresolve.cpp) with no other integer
-///            entry (gcd 0); without the skip there the run stops on SIGFPE
-///            (issue #279).
+///            equations in rowPresolve (PresolveRowColReductions.cpp) with no
+///            other integer entry (gcd 0); without the skip there the run
+///            stops on SIGFPE.
 // -----------------------------------------------------------------------------
 
 #define CATCH_CONFIG_MAIN
@@ -30,7 +35,7 @@
 #include <vector>
 
 #include "ComplTestModels.hpp"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "catch.hpp"
 
 using namespace compl_test_models;

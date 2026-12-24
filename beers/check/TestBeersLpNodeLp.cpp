@@ -1,8 +1,19 @@
-// Tests of the node-LP engine composite (BeersLpKernel over the HiGHS LP
-// LP): the composite's routes and fallbacks, the neutral route surface (hints, kept
-// starts, retained bytes), the checkpoint cache and the cleanup lane, each
-// compared with the native solver on the same LPs.
-// Available under the MIT License; see LICENSE.
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+// Tests of the node-LP engine composite (BeersLpKernel over the solver object's
+// LP): the composite's routes and fallbacks, the neutral route surface (hints,
+// kept starts, retained bytes), the checkpoint cache and the cleanup lane.
+// The check "the solver-object path agrees with the routes": each answer is
+// compared on the same LP with the solver object's own solve on an object
+// without routes (named `reference` or `native` in the cases), whose simplex
+// solver is the engine (beers-lp, set by BeersLpKernel), the path the solver
+// runs for a request no route takes; both sides are the engine.  Answers are
+// also checked against certificates (KKT, Farkas rays) and, on fixed LPs,
+// against known statuses and optima (smallModel, the tightened-tolerance LP,
+// the check LPs of lp_known_optima.txt).
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -15,6 +26,8 @@
 #include <vector>
 
 #include "beers/check/BeersLpTestKernel.h"
+#include "beers/check/LpKnownOptima.hpp"
+#include "beers/check/TestUtil.hpp"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/BeersLpCleanupLane.h"
 #include "beers/lp_iface/BeersLpStartStore.h"
@@ -22,14 +35,17 @@
 #include "beers/lp/DualSimplex.h"
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
-#include "Highs.h"
-#include "mip/HighsLpRelaxation.h"
+#include "beers/lp_data/Highs.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "parallel/HighsParallel.h"
 
 namespace {
-void check(bool condition,const std::string& message) {
-  if (!condition) throw std::runtime_error(message);
-}
+using beers_test::throwing::check;
+// The known optimum of smallModel: x + y >= 3 and x - y <= 2 give
+// 2 y >= (x + y) - (x - y) >= 1, so x + 2 y = (x + y) + y >= 3.5, attained
+// at x = 2.5, y = 0.5; with the offset 7 the minimum is 10.5.  The
+// maximize model negates the costs: max 7 - 3.5 = 3.5.
+const double kSmallModelMin=10.5, kSmallModelMax=3.5;
 LpModel smallModel(LpSense sense=LpSense::kMinimize) {
   // min x+2y, x+y>=3, x-y<=2, with a free third variable fixed by a
   // nonzero equality. A redundant ranged row exercises both logical bounds.
@@ -95,6 +111,7 @@ void scenarios() {
     BeersLpKernel kernel, reference;
     setup(kernel,model,true); setup(reference,model,false);
     compare(kernel,reference,"bootstrap");
+    check(std::abs(kernel.objectiveValue()-kSmallModelMin)<=1e-9*kSmallModelMin,"bootstrap: known optimum 10.5");
     compare(kernel,reference,"zero pivot");
     check(kernel.nodeStats().accepted>0,"kernel gate actually fired");
     const auto starts_before_reconfigure=(kernel.nodeStats().native_starts+kernel.nodeStats().slack_starts);
@@ -185,7 +202,7 @@ void scenarios() {
     compare(kernel,reference,"recover from sticky time limit");
   }
 }
-// ---- engine `sparse` (Beers LP, M3) --------------------------------------
+// ---- engine `sparse` (Beers LP) ------------------------------------------
 // Outcomes that prune the same node: Cutoff, Infeasible, Optimal above cutoff.
 bool pruned(const LpSolveResult& r,double cutoff) {
   return r.status==LpStatus::kObjectiveCutoff || r.status==LpStatus::kInfeasible ||
@@ -201,7 +218,7 @@ LpSolveResult solveWith(BeersLpKernel& b,double cutoff,LpCount iterations=kLpCou
   check(b.solve(r,result)!=LpReturn::kError || result.route==LpSolveRoute::kUnanswered,"solve call");
   return result;
 }
-// The tree's Farkas consumer (HighsLpRelaxation::storeDualInfProof): w > 0
+// The tree's Farkas consumer (LpRelaxation::storeDualInfProof): w > 0
 // pairs with row upper, w < 0 with row lower; the proof w^T A x <= rhs must
 // be violated by every x in the column box.
 void checkFarkas(BeersLpKernel& b,const char* label,bool strict=true) {
@@ -226,9 +243,9 @@ void checkFarkas(BeersLpKernel& b,const char* label,bool strict=true) {
     }
   double minimum=0;
   for (int j=0;j<model.num_col;++j) {
-    // An entry on an infinite side within the rounding of its sum,
-    // 2 (nnz_j + 1) 2^-53 sum_i |w_i a_ij|, is zero (the engine's Farkas
-    // rule; free columns meet it); native's rays within 1e-9 of it, as the
+    // An entry on an infinite side within the rounding of its sum, 2 (nnz_j +
+    // 1) 2^-53 sum_i |w_i a_ij|, is zero (the engine's Farkas rule; free
+    // columns meet it); the reference object's rays within 1e-9 of it, as the
     // tree's consumer skips their small multipliers.
     double round=2.0*(model.a_start[j+1]-model.a_start[j]+1)*1.1102230246251565e-16*mag[j];
     if (!strict) round=std::max(round,1e-9*mag[j]);
@@ -292,7 +309,8 @@ void compareSparse(BeersLpKernel& kernel,BeersLpKernel& reference,const char* la
   check(std::abs(obj-a.objective)<1e-7*(1+std::abs(obj)),l+": objective of exported point");
   LpBasis basis; kernel.getBasis(basis); check(basis.valid && basis.exact,l+": valid basis");
 }
-// Basis-matrix exports of the sparse engine equal native's on the same basis.
+// Basis-matrix exports of the sparse engine equal the reference object's on the
+// same basis.
 void compareExports(BeersLpKernel& kernel,BeersLpKernel& reference,const char* label) {
   LpBasis basis; kernel.getBasis(basis);
   LpBasis plain=basis; plain.payload_source=BeersLpSource::kNone;
@@ -381,7 +399,7 @@ void sparseScenarios() {
     check(kernel.nodeStats().hit_tag==tags+1,"tagged checkpoint hit");
     compareSparse(kernel,reference,"sparse restored parent");
     check(std::abs(kernel.objectiveValue()-parent)<1e-9*(1+std::abs(parent)),"restored parent objective");
-    // M4e: the restore replays the edits since the parent's epoch from the
+    // The restore replays the edits since the parent's epoch from the
     // edit history instead of a full diff.
     // (a parent whose state is a shared base after zero-pivot solves has no
     // epoch: full diff).
@@ -454,13 +472,14 @@ void sparseScenarios() {
     compareSparse(kernel,reference,"sparse after structural edit");
     check(kernel.nodeStats().loads==loads+1,"workspace reloaded after structural edit");
   }
-  // Maximize: answered by the engine in the model's sense (objective,
-  // duals and reduced costs as native's), and an infeasible node with its
+  // Maximize: answered by the engine in the model's sense (objective, duals and
+  // reduced costs as the reference object's), and an infeasible node with its
   // ray.
   {
     BeersLpKernel kmax,rmax;
     setup(kmax,smallModel(LpSense::kMaximize),true); setup(rmax,smallModel(LpSense::kMaximize),false);
     compareSparse(kmax,rmax,"maximize bootstrap"); compareSparse(kmax,rmax,"maximize second");
+    check(std::abs(kmax.objectiveValue()-kSmallModelMax)<=1e-9*kSmallModelMax,"maximize: known optimum 3.5");
     const int col=0; const double lo=0, up=9;
     kmax.changeColBounds(1,&col,&lo,&up); rmax.changeColBounds(1,&col,&lo,&up);
     compareSparse(kmax,rmax,"maximize engine solve");
@@ -479,14 +498,14 @@ void sparseScenarios() {
   }
 }
 
-// Random bounded LPs with many pin/release/restore steps: every engine
-// answer (Optimal, Cutoff, Infeasible) is checked against native.
-// The absolute infeasibility rule at the adapter: a node LP infeasible by
-// more than tolP on one row but feasible once every bound is loosened by
-// tolP (enigma's shape: the ray (1, -1e6) charges 1e6 tolP = 0.1 against a
-// violation of 1e-2) is answered Infeasible by the engine, not declined,
-// with a ray the tree's proof builder accepts and the native solver's
-// agreement; a node violated by less than tolP is not claimed.
+// Random bounded LPs with many pin/release/restore steps: every engine answer
+// (Optimal, Cutoff, Infeasible) is checked against the reference object. The
+// absolute infeasibility rule at the adapter: a node LP infeasible by more than
+// tolP on one row but feasible once every bound is loosened by tolP (enigma's
+// shape: the ray (1, -1e6) charges 1e6 tolP = 0.1 against a violation of 1e-2)
+// is answered Infeasible by the engine, not declined, with a ray the tree's
+// proof builder accepts and the reference object's agreement; a node violated
+// by less than tolP is not claimed.
 void sparseScaledInfeasible() {
   // min -y, y - 1e6 x = 0, y + z <= 3, y in [1, 2], x in [0, 1e-5], z in [0, 1].
   LpModel m;
@@ -562,7 +581,7 @@ void sparseRandomSequences() {
   }
 }
 
-// Shared checkpoints (M4): states reached by zero-pivot solves share their
+// Shared checkpoints: states reached by zero-pivot solves share their
 // base checkpoint instead of copying it; restoring such a state (its tag)
 // diffs the requested bounds against the base.  Chains of small bound
 // edits with a getBasis after every solve and restores of random earlier
@@ -609,13 +628,13 @@ void sparseSharedSnapshots() {
   check(shared>0,"zero-pivot states shared their base checkpoint");
 }
 
-// Deterministic work clock (M4f): engine solves charge the engine's own
-// iteration solve work (BasisFactor::iterationWork, in native tick units),
-// so effort() grows with every pivoting engine solve and stays comparable
-// to native's ticks on the same sequence (the M4 per-iteration native rate
-// charged neos-1337307 ~35x less).  The band is loose on purpose: a small
-// LP does not calibrate anything, it only catches a clock that stands still
-// or is off by orders of magnitude.  Also checks the M4 rate mode knob.
+// Deterministic work clock: engine solves charge the engine's own iteration
+// solve work (BasisFactor::iterationWork, in native tick units), so effort()
+// grows with every pivoting engine solve and stays comparable to the solver
+// object's own ticks on the same sequence (a flat per-iteration native rate
+// charged neos-1337307 ~35x less).  The band is loose on purpose: a small LP
+// does not calibrate anything, it only catches a clock that stands still or is
+// off by orders of magnitude.
 void sparseWorkCharge() {
   std::mt19937 rng(20261019);
   const int rows=40, cols=120;
@@ -663,7 +682,7 @@ void sparseWorkCharge() {
         "sparse_ticks reports the charged engine work, part of the clock");
 }
 
-// Checkpoint cache policy (M4d): the root checkpoint (first of its
+// Checkpoint cache policy: the root checkpoint (first of its
 // generation) and a checkpoint requested twice survive hundreds of younger
 // records nobody requests (the lambda-probe pattern that evicted the root
 // on OR5x500).  Every answer is checked against native.
@@ -704,7 +723,7 @@ void sparseCacheTiers() {
   check(s.hit_tag==tag+2 && s.cold_restores==cold,"root and hot checkpoints protected");
 }
 
-// Plunge tier (M4d): the first record after a far restore (a checkpoint
+// Plunge tier: the first record after a far restore (a checkpoint
 // more than 64 records old, or a cold start) is the plunge start the tree
 // reinstalls when the plunge ends; it survives a 200-record dive.
 // Answers checked against native.
@@ -1078,9 +1097,9 @@ void denseSequence(int rows,int repetitions,bool benchmark) {
   reference.setRunEntry(false);
   candidate.initializeSingleThreadedProfiling(&candidate_profile);
   reference.initializeSingleThreadedProfiling(&reference_profile);
-  HighsOptions options;
-  HighsLpRelaxation::applyRelaxationTuning(candidate.native().highs(),options);
-  HighsLpRelaxation::applyRelaxationTuning(reference.native().highs(),options);
+  BeersOptions options;
+  LpRelaxation::applyRelaxationTuning(candidate.native().highs(),options);
+  LpRelaxation::applyRelaxationTuning(reference.native().highs(),options);
   setup(candidate,model,true); setup(reference,model,false);
   compare(candidate,reference,"dense bootstrap");
   compare(candidate,reference,"dense seed");
@@ -1112,8 +1131,7 @@ void denseSequence(int rows,int repetitions,bool benchmark) {
 // l1 + l2 - l3 = 1, l2 - l4 = 0 (feastol-widened, as the cleanup builds
 // them), l >= 0, l3 <= 5.  The start basis (l2, l4 basic) is min-gap optimal
 // at the lambda-heavy vertex (0, 1, 0, 1) of the face l1 + l2 = 1, l3 = 0;
-// the lane answers it and keeps that vertex (the minimum-mass second
-// stage that moved it to (1, 0, 0, 0) is in Removed options).
+// the lane answers it and keeps that vertex.
 void cleanupStartVertex() {
   BeersLpKernel b;
   b.enableNodeLp(true);
@@ -1145,9 +1163,9 @@ void cleanupStartVertex() {
   check(std::fabs(x[1]-1)<=2e-6 && std::fabs(x[3]-1)<=3e-6,"cleanup: start vertex kept");
 }
 // Cleanup lane on a maximize model: the lane answers in the model's sense
-// (objective as native's, and the objective of its exported point; the
-// lane exports column values only), also after cost edits in that sense,
-// warm.
+// (objective as the reference object's, and the objective of its exported
+// point; the lane exports column values only), also after cost edits in that
+// sense, warm.
 void cleanupMaximize() {
   BeersLpKernel lane, native;
   lane.enableCleanup(true);
@@ -1458,8 +1476,8 @@ LpModel boxedModel(std::mt19937& rng,int rows,int cols) {
 }
 
 // The integer-tree route (kLpHintMipTree): branching bound edits on boxed
-// columns, cut rows appended and deleted in place, every solve compared
-// with the native solver; the tally's mip row counts them, the pair-tree
+// columns, cut rows appended and deleted in place, every solve compared with
+// the solver object's own solve; the tally's mip row counts them, the pair-tree
 // row none.
 void mipTreeRoute() {
   std::mt19937 rng(20261121);
@@ -1558,10 +1576,10 @@ void integerTreeParentStart() {
   }
 }
 
-// Strong-branching trials on the integer-tree route: the node's engine
-// state is saved, each trial (a child's bounds, kLpHintTrial) agrees with
-// the native solver, and the re-solve after the session restores the
-// node's point, duals and objective exactly.
+// Strong-branching trials on the integer-tree route: the node's engine state is
+// saved, each trial (a child's bounds, kLpHintTrial) agrees with the solver
+// object's own solve, and the re-solve after the session restores the node's
+// point, duals and objective exactly.
 void mipTrials() {
   std::mt19937 rng(11);
   for (int instance=0;instance<6;++instance) {
@@ -1672,16 +1690,16 @@ void neutralRoutes() {
   }
 }
 
-// Cost, column and coefficient edits on a node-route LP: cost edits keep
-// the loaded workspace and its states (a restored state from before a cost
-// edit solves at the current costs); appended and deleted columns and
-// changed coefficients carry the live basis across a reload (deleted basic
-// columns replaced by logicals), and the next solve is the engine's again.
-// Random LPs, every other one degenerate (most costs zero, equality rows,
-// duplicated columns), sequences of mixed edits with bound edits, basis
-// restores and cutoffs.  Every answer is compared with the built-in solver
-// through the neutral interface (compareSparse) and, when the engine
-// answered, with a cold engine solve of the edited model.
+// Cost, column and coefficient edits on a node-route LP: cost edits keep the
+// loaded workspace and its states (a restored state from before a cost edit
+// solves at the current costs); appended and deleted columns and changed
+// coefficients carry the live basis across a reload (deleted basic columns
+// replaced by logicals), and the next solve is the engine's again. Random LPs,
+// every other one degenerate (most costs zero, equality rows, duplicated
+// columns), sequences of mixed edits with bound edits, basis restores and
+// cutoffs.  Every answer is compared with the solver object's own solve through
+// the neutral interface (compareSparse) and, when the engine answered, with a
+// cold engine solve of the edited model.
 void freshCompare(BeersLpKernel& kernel,const std::string& label) {
   const LpSolveResult& a=kernel.lastResult();
   if (a.route!=LpSolveRoute::kSpecialised) return;
@@ -1879,7 +1897,7 @@ bool readCheckLp(const std::string& name,LpModel& m) {
   m.a_value=lp.a_matrix_.value_;
   return true;
 }
-// Same outcome as the native solver: status, and at Optimal the objective
+// Same outcome as the reference solve: status, and at Optimal the objective
 // within 1e-6 relative and the reported residuals within the tolerances.
 void checkAgainst(const LpSolveResult& a,const LpSolveResult& b,const std::string& l) {
   check(a.status==b.status,l+": status");
@@ -1895,7 +1913,9 @@ void firstSolveWithoutBasis() {
       "klein1","perold","scrs8","shell","stair","standata","standmps","sctest",
       "refinery","forest6","greenbea","80bau3b","woodinfe","lseu","p0548","egout",
       "bell5","flugpl","gesa2","dcmulti","qap04"};
-  int answered=0, declined=0;
+  int answered=0, declined=0, known_checked=0;
+  const std::vector<beers_test::KnownLp> known=beers_test::readKnownOptima(BEERS_CHECK_KNOWN_OPTIMA);
+  check(!known.empty(),"first solves without a basis: known optima read");
   for (const char* name:names) {
     LpModel m;
     check(readCheckLp(name,m),std::string(name)+": read");
@@ -1905,6 +1925,21 @@ void firstSolveWithoutBasis() {
     const auto a=solveWith(kernel,kLpInf), b=solveWith(reference,kLpInf);
     const BeersLpNodeStats& s=kernel.nodeStats();
     check(s.slack_starts==1 && s.native_starts==0,std::string(name)+": slack start");
+    if (const beers_test::KnownLp* k=beers_test::findKnownLp(known,name)) {
+      // The known status and optimum (lp_known_optima.txt) of both answers.
+      for (const LpSolveResult* x:{&b,&a}) {
+        if (x==&a && a.route!=LpSolveRoute::kSpecialised) continue;
+        const std::string l=std::string("first solve ")+name+(x==&a ? " [routes]" : " [solver object]");
+        if (k->status=="optimal")
+          check(x->status==LpStatus::kOptimal &&
+                    std::abs(x->objective-k->objective)<=1e-8*std::max(1.0,std::abs(k->objective)),
+                l+": known optimum");
+        else
+          check(x->status==(k->status=="infeasible" ? LpStatus::kInfeasible : LpStatus::kUnbounded),
+                l+": known status");
+        ++known_checked;
+      }
+    }
     if (a.route==LpSolveRoute::kSpecialised) {
       checkAgainst(a,b,std::string("first solve ")+name);
       ++answered;
@@ -1919,7 +1954,8 @@ void firstSolveWithoutBasis() {
     }
   }
   std::cout<<"first solves without a basis: "<<answered<<" answered by the engine, "
-           <<declined<<" declined"<<std::endl;
+           <<declined<<" declined, "<<known_checked<<" answers at a known optimum or status"<<std::endl;
+  check(known_checked>=20,"first solves without a basis: the known optima were compared");
   check(answered>=24,"first solves without a basis: the engine answers almost all");
 }
 // A basis the engine's state produced reaches the solver object
@@ -2040,11 +2076,11 @@ void reseedAfterDecline() {
 }
 
 // The engine's recovery chain on the node route: a node solve whose first
-// attempt declines (forced through the engine's decline hook) is answered
-// by the engine's restart from the basis it reached, or from the basis it
-// started from, or by its standalone solve from that basis, with the native
-// solver's outcome and without a decline or a native solve; only when all
-// three decline does the route decline (the request is returned
+// attempt declines (forced through the engine's decline hook) is answered by
+// the engine's restart from the basis it reached, or from the basis it started
+// from, or by its standalone solve from that basis, with the outcome of the
+// solver object's own solve and without a decline or a native solve; only when
+// all three decline does the route decline (the request is returned
 // unanswered), and the next solve is the engine's again.
 void recoveryChain() {
   LpModel m;
@@ -2071,11 +2107,11 @@ void recoveryChain() {
     const beers::lp::Counters before=ds->counters();
     LpRouteCounts tally0; lpRouteTallyRead(tally0);
     const int64_t declined=s.declined, accepted=s.accepted;
-    ds->testDeclineReason=beers::lp::Decline::kPivotRejected;
-    ds->testDeclineAttempts=attempts;
+    ds->testHooks().declineReason=beers::lp::Decline::kPivotRejected;
+    ds->testHooks().declineAttempts=attempts;
     const auto a=solveWith(kernel,kLpInf), b=solveWith(reference,kLpInf);
-    const int left=ds->testDeclineAttempts;
-    ds->testDeclineAttempts=0;
+    const int left=ds->testHooks().declineAttempts;
+    ds->testHooks().declineAttempts=0;
     const std::string l="recovery: column "+std::to_string(j)+" attempts "+std::to_string(attempts);
     if (a.route!=LpSolveRoute::kUnanswered) checkAgainst(a,b,l);
     if (left==attempts) continue;  // answered without a pivot
@@ -2189,15 +2225,23 @@ void tightenedSolve() {
     m.col_cost={1,2}; m.col_lower={0,0}; m.col_upper={10,10};
     m.row_lower={3}; m.row_upper={kLpInf};
     m.a_start={0,1,2}; m.a_index={0,0}; m.a_value={1,1};
+    //    Known optima: 3 with x <= 10 (x = 3, y = 0); with x <= 3 - 5e-7 the
+    //    cheaper x sits at its bound and y = 5e-7 covers the rest: 3 + 5e-7.
+    //    At the loose tolerance the LP with its bounds widened by 1e-6 has
+    //    the optimum 3 (x = 3 is within 1e-6 of its bound), so an answer
+    //    there lies in [3, 3 + 5e-7]: the engine's (x = 3 kept, objective
+    //    3) and the exact vertex's are both correct at that tolerance.
     BeersLpKernel kernel;
     setup(kernel,m,true); setPrimal(kernel,loose);
     auto r=solveWith(kernel,kLpInf);
     check(r.route==LpSolveRoute::kSpecialised && r.status==LpStatus::kOptimal,"tightened: base solve by the engine");
+    check(std::abs(r.objective-3)<=1e-9,"tightened: base solve at the known optimum 3");
     const int col=0; const double lo=0, up=3-5e-7;
     kernel.changeColBounds(1,&col,&lo,&up);
     r=solveWith(kernel,kLpInf);
     check(r.route==LpSolveRoute::kSpecialised && r.status==LpStatus::kOptimal && r.simplex_iterations==0 &&
           kernel.colValues()[0]==3.0,"tightened: the loose tolerance accepts the point");
+    check(r.objective>=3-1e-9 && r.objective<=3+5e-7+1e-9,"tightened: loose answer within [3, 3 + 5e-7]");
     const BeersLpNodeStats& s=kernel.nodeStats();
     const int64_t loads=s.loads, drops=s.drops_all, cold=s.cold;
     setPrimal(kernel,tight);
@@ -2721,6 +2765,13 @@ int main(int argc,char** argv) {
     mipTreeRoute(); integerTreeParentStart(); mipTrials(); tightenedSolve();
     diveRoute(); diveWorkCap(); diveCopiesThreads();
     denseSequence(12,80,false); denseSequence(13,80,false);
+    // Self-contained: the engine answers every solve of the program, on
+    // the routes and as the objects' simplex solver; the HiGHS simplex none.
+    LpRouteCounts tally; lpRouteTallyRead(tally);
+    std::cout<<"solves: solver-object path (engine) "<<tally.seam_simplex_solves<<", HiGHS simplex "
+             <<tally.builtin_simplex_solves<<std::endl;
+    check(tally.seam_simplex_solves>0,"the solver-object path ran on the engine");
+    check(tally.builtin_simplex_solves==0,"no solve by the HiGHS simplex");
     std::cout<<"Beers LP node-LP tests passed\n";
   }
 }

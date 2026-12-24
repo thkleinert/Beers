@@ -1,11 +1,16 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
-/// @brief  A HiGHS search limit (mip_max_nodes, mip_max_improving_sols) ends
-///         a solve as a limit with its bounds, through the Solver API and the
-///         command line (issue #136: both used to report "Numerical
-///         trouble", exit 4, incumbent inf and bound -inf).  A stop on
-///         objective_target is reported as "Objective target reached", exit
-///         9, with its bounds (issue #156: the same numerical trouble).
+/// @brief  A search limit of the MIP solver (mip_max_nodes,
+///         mip_max_improving_sols) ends a solve as a limit with its bounds,
+///         through the Solver API and the command line, not as "Numerical
+///         trouble", exit 4, incumbent inf and bound -inf.  A stop on
+///         objective_target is reported as "Objective target reached", exit 9,
+///         with its bounds.
 ///
 ///         beers-test-search-limits <beers binary> <instance> <optimum>
 ///                                  <target> [mip-lp]
@@ -21,6 +26,7 @@
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 
+#include "SolveTestSupport.hpp"
 #include "TestUtil.hpp"
 
 #include <cmath>
@@ -83,10 +89,12 @@ void apiCase(const std::string& option, const std::string& value) {
       g_mip_lp ? beers::core::RelaxationMode::MIP_LP
                : beers::core::RelaxationMode::LP_LP);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(120);
-  options.threads(1);
-  options.add_highs_option(option, value);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", 120.0);
+  beers_test::set_option(options, "threads", HighsInt(1));
+  beers_test::set_option(options, option, value);
+  // the target must be reached before the root proves the optimum
+  if (g_mip_lp) beers_test::add_mip_lp_tree_heuristics_off(options);
   solver.solve(options);
   check(solver.status() == expectedStatus(option),
         what + ": status " + beers::core::Solver::exit_msg(solver.status()));
@@ -110,13 +118,23 @@ double reportValue(const std::string& out, const std::string& label) {
   return std::strtod(out.c_str() + row + 3 + label.size(), nullptr);
 }
 
+// -o pairs of kMipLpTreeHeuristicsOff under mip-lp, empty otherwise.
+std::string heuristics_off_args() {
+  std::string args;
+  if (g_mip_lp)
+    for (const auto& kv : beers_test::kMipLpTreeHeuristicsOff)
+      args += std::string(" -o ") + kv[0] + "=" + kv[1];
+  return args;
+}
+
 void cliCase(const std::string& option, const std::string& value) {
   const std::string what = std::string("CLI, ") +
                            (g_mip_lp ? "mip-lp, " : "") + option + "=" + value;
   const std::string out = beers_test::run_capture(
-      std::string(g_mip_lp ? "BEERS_ALLOW_MIP_LP=1 " : "") + "\"" + g_beers +
+      std::string("\"") + g_beers +
       "\" -i \"" + g_instance + "\" -r " + (g_mip_lp ? "mip-lp" : "lp-lp") +
-      " -j 1 -t 120 -o " + option + "=" + value + " 2>&1; echo \"EXIT=$?\"");
+      " -j 1 -t 120 -o " + option + "=" + value + heuristics_off_args() +
+      " 2>&1; echo \"EXIT=$?\"");
   const size_t at = out.rfind("EXIT=");
   const int code = at == std::string::npos ? -1 : std::atoi(out.c_str() + at + 5);
   check(code == expectedExit(option),
@@ -142,7 +160,6 @@ int main(int argc, char** argv) {
   g_optimum = std::strtod(argv[3], nullptr);
   g_target = argv[4];
   g_mip_lp = argc == 6;
-  if (g_mip_lp) setenv("BEERS_ALLOW_MIP_LP", "1", 1);
   if (!g_mip_lp) {
     apiCase("mip_max_nodes", std::to_string(kNodeCap));
     apiCase("mip_max_improving_sols", "1");

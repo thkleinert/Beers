@@ -1,9 +1,14 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 #include <algorithm>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 
 namespace {
 
@@ -33,20 +38,20 @@ void checkRestarts(HighsProfiling& profiling, bool appendInitially,
   sd.base_value = {2, 1};
   sd.base_const = -2;
 
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   options.presolve = "off";
   options.bilevel_sd_root_block = appendInitially;
   HighsCallback callback(nullptr);
   const HighsSolution start;
-  HighsMipSolver solver(callback, options, original, start);
+  BranchAndBound solver(callback, options, original, start);
   solver.setProfiling(&profiling);
   solver.timer_.start();
   solver.runMipPresolve(-1);
-  HighsMipSolverData& data = *solver.mipdata_;
+  BranchAndBoundData& data = *solver.mipdata_;
   data.getLp().setProfiling(&profiling);
-  check(data.sd_root_agg_rows_done == appendInitially &&
+  check(data.sd_root_.sd_root_agg_rows_done == appendInitially &&
             solver.numRow() == (appendInitially ? 2 : 1),
         "initial SD delivery follows the option");
   options.bilevel_sd_root_block = true;
@@ -78,7 +83,7 @@ void checkRestarts(HighsProfiling& profiling, bool appendInitially,
     check(data.numRestarts == restart &&
               solver.modelstatus_ == HighsModelStatus::kNotset,
           "restart completed");
-    check(data.sd_root_agg_rows_done && solver.numRow() == 2 &&
+    check(data.sd_root_.sd_root_agg_rows_done && solver.numRow() == 2 &&
               solver.rowLower(1) == 2 &&
               solver.rowUpper(1) == kHighsInf,
           "the lower-only SD row remains a model row");
@@ -135,7 +140,7 @@ void checkPairBound(HighsProfiling& profiling) {
   sd.base_value = {-1, -1};
   sd.base_const = 6;
 
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   options.presolve = "off";
@@ -144,11 +149,11 @@ void checkPairBound(HighsProfiling& profiling) {
   options.presolve_rule_off = HighsInt{1} << kPresolveRuleProbing;
   HighsCallback callback(nullptr);
   const HighsSolution start;
-  HighsMipSolver solver(callback, options, original, start);
+  BranchAndBound solver(callback, options, original, start);
   solver.setProfiling(&profiling);
   solver.timer_.start();
   solver.runMipPresolve(-1);
-  HighsMipSolverData& data = *solver.mipdata_;
+  BranchAndBoundData& data = *solver.mipdata_;
   data.getLp().setProfiling(&profiling);
   check(solver.numRow() == 2 && solver.model_->col_upper_[0] == 10,
         "the SD row is present before the pair-member bound is tightened");

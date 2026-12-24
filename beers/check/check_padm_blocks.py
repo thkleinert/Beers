@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
 CTest helper: the block solvers of PADM take the simplex solver and the
 PADM-block control of the solve they work for, and PADM's continuous linear block LPs go to
 the engine (bilevel_node_lp_padm_blocks).  The instance must be one whose
 PADM first block is a MIP (a binarized leader), so a block solve has LPs
-of its own: tree nodes, dives of the stock heuristics, sub-MIPs.  Its
+of its own (a MIP block runs without sub-MIPs, probing and enumeration,
+so its LPs are mostly its cold and root solves).  Its
 second block is a continuous LP.
 
 Three runs, one thread, deterministic mode:
@@ -16,8 +22,7 @@ Three runs, one thread, deterministic mode:
                                 + declined = offered > 0, none unshaped or
                                 clamped); and a `padm block` class row
                                 whose requests were all attempted by the
-                                engine, most of them answered, and a dive
-                                entry in the `padm block LPs` line;
+                                engine, most of them answered;
   bilevel_node_lp_padm_blocks=off
                                 no `padm block` row: no continuous block
                                 LP was offered to the engine; the MIP
@@ -32,46 +37,27 @@ reference_optima.txt knows the instance).
 Usage:
   check_padm_blocks.py --solver <beers> --instance <path> [--time-limit <s>]
 """
-import argparse
-import os
 import re
-import subprocess
 import sys
+
+from beers_check_lib import (environ_without, primal_bound, reference_optimum,
+                              report_row, run_solver, solver_parser)
 
 REL_TOL = 1e-6
 REF_TOL = 1e-4
-REF_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                        "reference_optima.txt")
-
-
-def reference(instance):
-    name = os.path.basename(instance)
-    try:
-        for line in open(REF_FILE):
-            parts = line.split("#", 1)[0].split()
-            if len(parts) >= 2 and parts[0] == name:
-                return float(parts[1])
-    except (OSError, ValueError):
-        pass
-    return None
 
 
 def run(args, options):
-    env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("BEERS_", "HIGHS_", "HBS_"))}
+    env = environ_without(("BEERS_", "HIGHS_"))
     env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1")
     cmd = [args.solver, "-i", args.instance, "-r", "lp-lp",
            "-t", str(args.time_limit), "-j", "1"]
     for o in options:
         cmd += ["-o", o]
-    p = subprocess.run(cmd, capture_output=True, text=True, env=env,
-                       timeout=args.time_limit * 4 + 60)
-    out = p.stdout + p.stderr
-    r = {"rc": p.returncode, "out": out}
-    m = re.search(r"^\s+Status\s+(.+?)\s*$", out, re.M)
-    r["status"] = m.group(1) if m else None
-    m = re.search(r"^\s+Primal bound\s+(\S+)", out, re.M)
-    r["objective"] = float(m.group(1)) if m else None
+    rc, out = run_solver(cmd, env, args.time_limit)
+    r = {"rc": rc, "out": out}
+    r["status"] = report_row(out, "Status")
+    r["objective"] = primal_bound(out)
     r["routes"] = re.search(r"^\s+LP routes\s", out, re.M) is not None
     r["dive_row"] = re.search(r"^\s+dive: \d+ offered", out, re.M) is not None
     m = re.search(r"^\s+padm blocks: (\d+) continuous solves "
@@ -91,10 +77,7 @@ def run(args, options):
 
 
 def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--solver", required=True)
-    ap.add_argument("--instance", required=True)
-    ap.add_argument("--time-limit", type=int, default=60)
+    ap = solver_parser()
     args = ap.parse_args()
     runs = [("DEFAULT", run(args, [])),
             ("SIMPLEX-HIGHS", run(args, ["bilevel_simplex_solver=highs"])),
@@ -144,9 +127,6 @@ def main():
         print("FAIL: LPs of a MIP block bypassed the engine "
               f"(offered {offered}, attempted {attempted}, refused {refused})")
         ok = False
-    if "dive" not in on["block_lps"]:
-        print("FAIL: the default run's blocks ran no dive on the engine")
-        ok = False
     if simplex_highs["routes"]:
         print("FAIL: an LP was offered to the engine with "
               "bilevel_simplex_solver=highs")
@@ -157,7 +137,7 @@ def main():
                 print(f"FAIL: objectives differ: DEFAULT {on['objective']!r} "
                       f"{name} {r['objective']!r}")
                 ok = False
-    ref = reference(args.instance)
+    ref = reference_optimum(args.instance, "lp-lp")
     if ok and ref is not None:
         for name, r in runs:
             if abs(r["objective"] - ref) > REF_TOL * max(1.0, abs(ref)):

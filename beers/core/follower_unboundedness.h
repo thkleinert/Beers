@@ -1,10 +1,15 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 #ifndef BEERS_FOLLOWER_UNBOUNDEDNESS_H
 #define BEERS_FOLLOWER_UNBOUNDEDNESS_H
 
 #include <chrono>
 #include <string>
 
-#include "beers/core/feature_controls.h"
+#include "beers/util/feature_controls.h"
 #include "beers/data/instance_data.h"
 #include "beers/lp_iface/LpSolverTypes.h"
 
@@ -37,7 +42,7 @@ FollowerUnboundednessResult check_follower_unboundedness(
     const util::InstanceData& data, int threads,
     std::chrono::steady_clock::time_point deadline,
     double work_limit = kLpInf,
-    const FeatureControlFields& controls = FeatureControlFields());
+    const util::FeatureControlFields& controls = util::FeatureControlFields());
 
 }}  // namespace beers::core
 #endif

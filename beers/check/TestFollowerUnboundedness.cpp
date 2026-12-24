@@ -1,8 +1,15 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 #include "beers/core/follower_unboundedness.h"
 #include "beers/core/ll_presolve.h"
 #include "beers/core/ul_presolve.h"
 #include "beers/core/solver.h"
-#include "Highs.h"
+#include "beers/core/kkt_reformulation.h"
+#include "beers/core/kkt_model.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "beers/lp_iface/LpSolverTypes.h"
 #include "beers/lp_iface/LpRouteTally.h"
@@ -52,10 +59,10 @@ void entry(Data& d, int row, int col, double value) {
 }
 
 // Every check runs twice: with the run's default controls (the node-LP
-// engine answers the direction LP) and with the built-in simplex
+// engine answers the direction LP) and with the HiGHS simplex
 // (bilevel_simplex_solver=highs); both must reach the same verdict.
 Result run(const Data& d) {
-  beers::core::FeatureControlFields standard;
+  beers::util::FeatureControlFields standard;
   standard.bilevel_simplex_solver = "highs";
   const Result plain = beers::core::check_follower_unboundedness(
       d, 1, Clock::now() + std::chrono::seconds(5), kLpInf, standard);
@@ -102,21 +109,21 @@ void unlimited_api_budget() {
       for (const bool enabled : {true, false}) {
         beers::core::KktReformulation problem(stem.string() + ".mps", stem.string() + ".aux");
         beers::core::Solver solver(problem);
-        beers::core::Options options;
-        check(HighsOptions().bilevel_follower_unboundedness_check &&
-              options.follower_unboundedness_time_limit() == 1.0,
+        beers::core::Solver::Options options;
+        check(BeersOptions().bilevel_follower_unboundedness_check &&
+              options.bilevel_follower_unboundedness_time_limit == 1.0,
               "API defaults enable the check with a one-second cap");
-        options.time_limit(limit);
-        if (!enabled) options.check_follower_unboundedness(false);
+        beers_test::set_option(options, "time_limit", double(limit));
+        if (!enabled) beers_test::set_option(options, "bilevel_follower_unboundedness_check", false);
         solver.solve(options);
         check(solver.status() == (unbounded ? beers::core::StatusCode::INFEASIBLE
                                            : beers::core::StatusCode::OPTIMAL),
               std::string(std::isfinite(limit) ? "large finite" : "unlimited") +
                   " API budget supports " + (unbounded ? "infeasibility detection" : "ordinary continuation"));
-        check(problem.ll_presolve().stats().recession_checked == enabled,
+        check(problem.model().ll_presolve().stats().recession_checked == enabled,
               "API default runs the check and explicit false disables it");
         if (unbounded && enabled)
-          check(problem.ll_presolve().stats().recession.outcome == Outcome::kImprovingDirection,
+          check(problem.model().ll_presolve().stats().recession.outcome == Outcome::kImprovingDirection,
                 "default API check proves infeasibility before KKT construction");
       }
     }
@@ -216,7 +223,7 @@ int main() {
   expect(empty_d, Outcome::kImprovingDirection, true,
          "leader-only follower rows impose zero homogeneous direction rows");
   expect(instance({-inf * 2}, {inf * 2}, {1}), Outcome::kImprovingDirection, true,
-         "HiGHS infinity threshold rather than IEEE finiteness defines free bounds");
+         "the infinite_bound threshold rather than IEEE finiteness defines free bounds");
 
   auto tiny_objective = run(instance({0}, {inf}, {1e-12}));
   check(tiny_objective.lp_solved && tiny_objective.outcome != Outcome::kZeroBoxObjective,
@@ -236,10 +243,6 @@ int main() {
   entry(nearly_dependent, 1, 1, 1 + 1e-10);
   check(run(nearly_dependent).outcome != Outcome::kImprovingDirection,
         "near-dependent equalities have only a zero exact direction");
-  auto quadratic = instance({0}, {inf}, {1});
-  quadratic.Gl.add_entry(2, 2, 1);
-  expect(quadratic, Outcome::kInconclusive, false,
-         "nonlinear follower objectives conservatively stand down");
   auto invalid = instance({0}, {inf}, {1}, {'<'});
   entry(invalid, 0, 0, std::numeric_limits<double>::quiet_NaN());
   expect(invalid, Outcome::kInconclusive, false,

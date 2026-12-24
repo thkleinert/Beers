@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private to BeersLpRoutes: the cleanup lane (see BeersLpCleanupLane.h).
-// MIT License.
 #include "beers/lp_iface/BeersLpCleanupLane.h"
 
 #include <algorithm>
@@ -7,6 +11,7 @@
 #include <cmath>
 #include <cstdio>
 
+#include "beers/lp_iface/LpEnginePresets.h"
 #include "beers/lp_iface/LpRouteTally.h"
 
 namespace {
@@ -66,7 +71,7 @@ bool BeersLpCleanupLane::shaped(const LpSolveRequest& request,
   if (refused_ || !object_ok) return false;
   // a primal request is the lane's cold primal start from the basis
   // the caller just set (setBasis marks the lane cold); any other primal
-  // request stays native.
+  // request is refused.
   rule = LpRouteRefusal::kMethod;
   if (method != LpMethod::kDualSimplex &&
       !(method == LpMethod::kPrimalSimplex && ds_ && need_cold_ &&
@@ -84,10 +89,108 @@ bool BeersLpCleanupLane::shaped(const LpSolveRequest& request,
   return num_col > 0 && num_row > 0 && num_col + num_row < (1 << 30);
 }
 
+// The lane's rules (the own engine and the node route have their own;
+// TestBeersLpRouteHost pins all three): Infeasible only with a ray, a work
+// stop kWorkLimit with the solver object's code of an interrupt, the
+// default branch unanswered, the dual status Feasible for Optimal and
+// Cutoff and Infeasible for Unbounded, and the engine's objective kept for
+// Optimal and Unbounded (else the trivial bound unless it is a bound).
+// solve declines the engine's internal iteration cap before.
+bool BeersLpCleanupLane::answerOf(const LpSolveRequest& request,
+                                  const beers::lp::Result& res,
+                                  LpSolveResult& result) {
+  const beers::lp::DualSimplex& ds = *ds_;
+  result = LpSolveResult();
+  result.call_status = LpReturn::kOk;
+  result.objective = res.objective;
+  result.basis_valid = ds.hasState();
+  result.simplex_iterations = res.iterations;
+  result.ipm_iterations = 0;
+  result.crossover_iterations = 0;
+  result.primal_status = LpSolutionStatus::kNone;
+  result.dual_status = LpSolutionStatus::kNone;
+  result.max_primal_infeasibility = kLpInf;
+  result.max_dual_infeasibility = kLpInf;
+  bool answered = true;
+  switch (res.status) {
+    case beers::lp::Status::kOptimal: {
+      result.status = LpStatus::kOptimal;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kOptimal);
+      result.primal_status = LpSolutionStatus::kFeasible;
+      result.dual_status = LpSolutionStatus::kFeasible;
+      if (!(request.hints & kLpHintNoQualityMeasures))
+        ds.infeasibilitiesAfter(res, result.max_primal_infeasibility,
+                                result.max_dual_infeasibility);
+      break;
+    }
+    case beers::lp::Status::kInfeasible:
+      // Only with a ray: the certified test at the lane's tolerance or, in
+      // the re-solve at the standard tolerance, the recovery chain's
+      // tolerance claim (res.proof); anything else is a decline.
+      answered = res.hasRay;
+      result.status = LpStatus::kInfeasible;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kInfeasible);
+      result.primal_status = LpSolutionStatus::kInfeasible;
+      break;
+    case beers::lp::Status::kUnbounded:
+      result.status = LpStatus::kUnbounded;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kUnbounded);
+      result.primal_status = LpSolutionStatus::kFeasible;
+      result.dual_status = LpSolutionStatus::kInfeasible;
+      break;
+    case beers::lp::Status::kCutoff:
+      result.status = LpStatus::kObjectiveCutoff;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kObjectiveCutoff);
+      result.dual_status = LpSolutionStatus::kFeasible;
+      break;
+    case beers::lp::Status::kIterationLimit:
+      if (res.workStop) {
+        // The request's work limit ended the solve: the interface's
+        // work-limit status, as the solver object reports it.
+        ++stats_.work_stops;
+        result.status = LpStatus::kWorkLimit;
+        result.native_status = lp_.nativeStatusCode(LpStatus::kInterrupted);
+        break;
+      }
+      result.status = LpStatus::kIterationLimit;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kIterationLimit);
+      break;
+    case beers::lp::Status::kTimeLimit:
+      result.status = LpStatus::kTimeLimit;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kTimeLimit);
+      break;
+    case beers::lp::Status::kInterrupted:
+      result.status = LpStatus::kInterrupted;
+      result.native_status = lp_.nativeStatusCode(LpStatus::kInterrupted);
+      break;
+    default:
+      answered = false;
+      break;
+  }
+  // No bound: the trivial one of the model's sense.
+  if (!res.objectiveIsBound && res.status != beers::lp::Status::kOptimal &&
+      res.status != beers::lp::Status::kUnbounded)
+    result.objective = ds.maximize() ? kLpInf : -kLpInf;
+  return answered;
+}
+
 bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
                            double native_work_stop, LpCount iteration_limit,
-                           LpMethod method, LpSolveResult& result,
-                           double& effort) {
+                           LpMethod method,
+                           std::chrono::steady_clock::time_point whole_start,
+                           LpSolveResult& result, double& effort) {
+  // What the request's time limit leaves: the time the call has spent (the
+  // routes before the lane, the lane's workspace load, an earlier solve of
+  // this call) comes off it.
+  const auto time_left = [&request, whole_start] {
+    return request.time_limit < kLpInf
+               ? std::max(0.0,
+                          request.time_limit -
+                              std::chrono::duration<double>(
+                                  std::chrono::steady_clock::now() - whole_start)
+                                  .count())
+               : kLpInf;
+  };
   const auto start = std::chrono::steady_clock::now();
   const LpIndex num_row = lp_.numRows();
   if (!ds_) {
@@ -98,49 +201,11 @@ bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
       refused_ = true;
       return false;
     }
-    ds->tolerances().primal = options.primal_feasibility_tolerance;
-    ds->tolerances().dual = options.dual_feasibility_tolerance;
-    // The lane keeps the certified infeasibility rule (the node LPs use the
-    // native solver's absolute rule): an Infeasible answer here is
-    // not a node-LP status but a subtree prune (kInfeasiblePrune, on the
-    // feastol-widened rows of the correctness contract), so it must survive
-    // the tolP relaxation; and the lane's unproven declines are rare
-    // (2026-11-15 panel: 8 / 19 per 5 enigma-0.9 runs, none elsewhere), so
-    // the certified rule costs nothing.  The rays it refuses are claimed
-    // by the recovery chain's tolerance claim only in the re-solve at the
-    // standard tolerance (below).
-    ds->config().certifiedInfeasible = true;
-    // A zero-cost perturbation would act on the unweighted lambdas, i.e.
-    // change which point of the optimal face is returned.
-    ds->config().entryPerturb = false;
-    // Primal tolerance 1e-9: at 1e-7 the engine's optimum leaves basic
-    // logicals up to tolP outside their (feastol-widened) rows, and these
-    // LPs are badly conditioned (huge row duals), so the objective could
-    // fall visibly below the true optimum.  Infeasible claims keep the
-    // rounding margin plus the (now 1e-9) relaxation.  DSE weights by the
-    // approximate update (no tau FTRAN), which is cheaper per call.
-    ds->tolerances().primal =
-        std::min(options.primal_feasibility_tolerance, 1e-9);
-    ds->config().weightUpdate = 2;
-    // Entry perturbation: on warm and cold solves and with free
-    // structurals, on cleanup LPs with >= kLanePerturbRows (1000) rows.
-    // The large cleanup LPs (thousands of near-equality rows, mostly
-    // zero-cost lambdas) are dual degenerate in nearly every ratio test;
-    // unperturbed, the dual path crawls.
-    if (num_row >= kLanePerturbRows) {
-      ds->config().entryPerturb = true;
-      ds->config().perturbColdSolves = true;
-      ds->config().perturbFreeAbort = 0;
-    }
-    // A decline leaves the request unanswered and costs the lane's next
-    // cold start: the engine restarts by itself first
-    // (DualSimplex::recover).
-    ds->config().recoverDeclines = true;
-    // No tolerance claim at the lane's own primal tolerance (below the
-    // standard one): such an LP is often feasible at the standard
-    // tolerance.  The re-solve at the standard tolerance below takes it.
-    ds->config().toleranceClaim = false;
-    ds->config().seed = uint64_t(uint32_t(options.random_seed));
+    // Entry perturbation on cleanup LPs with >= kLanePerturbRows (1000)
+    // rows.
+    lp_iface_engine_presets::applyCleanupLanePreset(*ds, options.primal_feasibility_tolerance,
+                                                    options.dual_feasibility_tolerance,
+                                                    uint32_t(options.random_seed), num_row >= kLanePerturbRows);
     // One copy of the standard model per lane engine; solves read the
     // bounds and costs through the views.  The engine's infinity is
     // kLpInfiniteBound, the interface's bound contract.
@@ -161,7 +226,7 @@ bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
   beers::lp::Request req;
   req.cutoff = request.objective_cutoff;
   req.iterationLimit = iteration_limit;
-  req.timeLimit = request.time_limit;
+  req.timeLimit = time_left();
   req.interrupt = request.interrupt;
   req.measureDual = !(request.hints & kLpHintNoQualityMeasures);
   req.method = beers::lp::Method::kAuto;
@@ -253,12 +318,7 @@ bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
       edits_.colCost = col_cost;
       ++stats_.full_edits;
     } else {
-      for (LpIndex j : dirty_.list(0))
-        edits_.cols.push_back({j, col_lower[size_t(j)], col_upper[size_t(j)]});
-      for (LpIndex i : dirty_.list(1))
-        edits_.rows.push_back({i, row_lower[size_t(i)], row_upper[size_t(i)]});
-      for (LpIndex j : dirty_.list(2))
-        edits_.costs.push_back({j, col_cost[size_t(j)]});
+      editsFromLog(dirty_, true, col_cost, edits_);
       stats_.edits_col += LpCount(edits_.cols.size());
       stats_.edits_row += LpCount(edits_.rows.size());
       stats_.edits_cost += LpCount(edits_.costs.size());
@@ -292,11 +352,7 @@ bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
       if (again.iterationLimit < kLpCountInf)
         again.iterationLimit =
             std::max<LpCount>(0, again.iterationLimit - res.iterations);
-      if (again.timeLimit < kLpInf)
-        again.timeLimit = std::max(
-            0.0, again.timeLimit - std::chrono::duration<double>(
-                                       std::chrono::steady_clock::now() - start)
-                                       .count());
+      again.timeLimit = time_left();
       if (work_limited)
         again.workLimit =
             std::max(0.0, work_allowed - std::max(0.0, ds.factor().iterationWork() -
@@ -324,8 +380,8 @@ bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
   need_cold_ = false;
   clearEditLog();
   // Charge the engine's work to the deterministic effort clock, unscaled:
-  // the lane's charge already runs at native's ticks per wall second on
-  // the median cleanup tree (kBeersLpTickScale, BeersLpEditLog.h).
+  // the lane's charge already runs at the HiGHS simplex's ticks per wall
+  // second on the median cleanup tree (kBeersLpTickScale, BeersLpEditLog.h).
   const double ticks = work_.charge(ds.factor().iterationWork());
   effort += ticks;
   stats_.ticks += ticks;
@@ -348,77 +404,7 @@ bool BeersLpCleanupLane::solve(const LpSolveRequest& request,
       std::chrono::duration<double>(std::chrono::steady_clock::now() - start)
           .count();
 
-  result = LpSolveResult();
-  result.call_status = LpReturn::kOk;
-  result.objective = res.objective;
-  result.basis_valid = ds.hasState();
-  result.simplex_iterations = res.iterations;
-  result.ipm_iterations = 0;
-  result.crossover_iterations = 0;
-  result.primal_status = LpSolutionStatus::kNone;
-  result.dual_status = LpSolutionStatus::kNone;
-  result.max_primal_infeasibility = kLpInf;
-  result.max_dual_infeasibility = kLpInf;
-  bool answered = true;
-  switch (res.status) {
-    case beers::lp::Status::kOptimal: {
-      result.status = LpStatus::kOptimal;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kOptimal);
-      result.primal_status = LpSolutionStatus::kFeasible;
-      result.dual_status = LpSolutionStatus::kFeasible;
-      if (!(request.hints & kLpHintNoQualityMeasures))
-        ds.infeasibilitiesAfter(res, result.max_primal_infeasibility,
-                                result.max_dual_infeasibility);
-      break;
-    }
-    case beers::lp::Status::kInfeasible:
-      // Only with a ray: the certified test at the lane's tolerance or, in
-      // the re-solve at the standard tolerance, the recovery chain's
-      // tolerance claim (res.proof); anything else is a decline.
-      answered = res.hasRay;
-      result.status = LpStatus::kInfeasible;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kInfeasible);
-      result.primal_status = LpSolutionStatus::kInfeasible;
-      break;
-    case beers::lp::Status::kUnbounded:
-      result.status = LpStatus::kUnbounded;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kUnbounded);
-      result.primal_status = LpSolutionStatus::kFeasible;
-      result.dual_status = LpSolutionStatus::kInfeasible;
-      break;
-    case beers::lp::Status::kCutoff:
-      result.status = LpStatus::kObjectiveCutoff;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kObjectiveCutoff);
-      result.dual_status = LpSolutionStatus::kFeasible;
-      break;
-    case beers::lp::Status::kIterationLimit:
-      if (res.workStop) {
-        // The request's work limit ended the solve: the interface's
-        // work-limit status, as the solver object reports it.
-        ++stats_.work_stops;
-        result.status = LpStatus::kWorkLimit;
-        result.native_status = lp_.nativeStatusCode(LpStatus::kInterrupted);
-        break;
-      }
-      result.status = LpStatus::kIterationLimit;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kIterationLimit);
-      break;
-    case beers::lp::Status::kTimeLimit:
-      result.status = LpStatus::kTimeLimit;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kTimeLimit);
-      break;
-    case beers::lp::Status::kInterrupted:
-      result.status = LpStatus::kInterrupted;
-      result.native_status = lp_.nativeStatusCode(LpStatus::kInterrupted);
-      break;
-    default:
-      answered = false;
-      break;
-  }
-  // No bound: the trivial one of the model's sense.
-  if (!res.objectiveIsBound && res.status != beers::lp::Status::kOptimal &&
-      res.status != beers::lp::Status::kUnbounded)
-    result.objective = ds.maximize() ? kLpInf : -kLpInf;
+  const bool answered = answerOf(request, res, result);
   const bool long_solve = res.iterations >= long_at;
   if (long_solve) {
     ++stats_.long_solves;

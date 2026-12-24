@@ -1,9 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  An LP-LP bilevel PADM heuristic solver.
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef PADM_HEURISTIC_PADM_HEURISTIC_H
@@ -13,6 +15,7 @@
 // includes
 // ----------------------------------------------------------------------------
 
+#include <algorithm>
 #include <chrono>
 #include <vector>
 #include <iostream>
@@ -21,14 +24,14 @@
 #include <limits>
 #include <cstdlib>
 
-#include <beers/core/det_effort.hpp>
-#include <beers/core/time_traits.hpp>
-#include <beers/data/env_flag.hpp>
+#include <beers/util/det_effort.hpp>
+#include <beers/padm/time_traits.hpp>
+#include <beers/util/env_flag.hpp>
 #include <beers/data/mip_solver_exit_codes.hpp>
 #include <beers/data/pbc.hpp>
 #include <beers/data/default_exception.hpp>
 #include <beers/padm/padm_reformulation.h>
-#include <beers/padm/options.hpp>
+#include <beers/padm/parameters.hpp>
 #include <beers/padm/default_terminator.hpp>
 #include <beers/padm/status_codes.hpp>
 
@@ -62,9 +65,8 @@ namespace beers
       using Index          = typename Problem::Index;
       using Dimension      = typename Problem::Dimension;
       using Count          = typename Problem::Count;
-      using SolverOptions = typename Problem::SolverOptions;
 
-      using Options = beers::padm_heuristic::Options;
+      using Parameters = beers::padm_heuristic::Parameters;
 
       using RealVector  = typename Problem::RealVector;
       using IndexVector = typename Problem::IndexVector;
@@ -91,8 +93,8 @@ namespace beers
       /**
        *  @brief  Resetting algorithmic data.
        *
-       *  This @c reset method is independent of the algorithmic options.
-       *  For options-depending operations, @see Solver::configure.
+       *  This @c reset method is independent of the run parameters.
+       *  For parameter-dependent operations, @see configure.
        */
       void
       reset(); // reset
@@ -100,28 +102,38 @@ namespace beers
       /**
        * @brief  Apply the heuristic.
        *
-       *  @param  options  Solver options.
+       *  @param  parameters  Run parameters.
        */
       void
-      solve(const Options& options); // solve
+      solve(const Parameters& parameters); // solve
 
       /**
        *  @brief  Main method for the iteration of the heuristic.
        *
-       *  @param  options   Solver options.
+       *  @param  parameters  Run parameters.
        */
       void
-      resume(const Options& options); // resume
+      resume(const Parameters& parameters); // resume
 
       /** @name  Getter for scalar data. */
       //@{
       Count         iteration()                 const { return iteration_; }
       StatusCode   status_code()               const { return status_code_; }
       Real          rel_strong_duality_error()  const { return rel_strong_duality_error_; }
+      /// The leader objective of the best point, constant included
+      /// (PadmReformulation::ul_objective_value()).
       Real          best_upper_bound()          const { return best_upper_bound_; }
+      /// Rhs of the most recent improvement-round objective cut, in the
+      /// original space like best_upper_bound().
+      Real          last_cut_rhs()              const { return last_cut_rhs_; }
+      /// |obj - c| with the leader objective constant c: the magnitude the
+      /// relative steps and tolerances scale with, so that they do not
+      /// change when a constant is added to the objective.
+      Real          objective_magnitude(Real obj) const
+      { return std::fabs(obj - problem_.instance_data().ul_obj_const); }
       Real          penalty_parameter()         const { return penalty_parameter_; }
       Count         penalty_updates()           const { return penalty_updates_; }
-      /// The iterate ignored Options::stalled_penalty_stop() consecutive
+      /// The iterate ignored kStalledPenaltyStop consecutive
       /// penalty updates; the terminator ends the run as
       /// MAX_PENALTY_PARAM_REACHED.
       bool          stalled_out()               const { return stalled_out_; }
@@ -130,7 +142,27 @@ namespace beers
       /// of (now - time_resume()).
       double       ticks_used()                 const
       { return problem_.synthetic_ticks() - ticks_resume_; }
+      /// The run's tick budget: Parameters::tick_limit(), lowered once the run
+      /// holds a point of its own to the ticks spent up to that point plus
+      /// Parameters::point_tick_limit() (the heuristic ledger's move from its
+      /// no-point account to the point account).
+      double       tick_budget(const Parameters& parameters) const
+      {
+	return parameters.tick_limit() > 0.0 && parameters.point_tick_limit() > 0.0
+	    && ticks_at_point_ >= 0.0
+	  ? std::min(parameters.tick_limit(),
+		     ticks_at_point_ + parameters.point_tick_limit())
+	  : parameters.tick_limit();
+      }
+      /// Ticks and wall seconds since resume() when the run first held a
+      /// point of its own (< 0: it holds none).
+      double       ticks_at_first_point()       const { return ticks_at_point_; }
+      double       secs_at_first_point()        const { return secs_at_point_; }
       Count         improvement_rounds()        const { return improvement_rounds_; }
+      /// Confirming alternations counted as made without solving them: the
+      /// 1st block's next model was its last one, so the partial minimum
+      /// was known.
+      Count         confirmations_skipped()     const { return confirmations_skipped_; }
       RealVector   primal_solution()           const
       { return incumbent_solution_.empty() ? solution_1st_prev_ : incumbent_solution_; }
       const RealVector& incumbent_solution_2nd() const { return incumbent_solution_2nd_; }
@@ -179,6 +211,7 @@ namespace beers
        *  The improvement-round objective cut is taken against
        *  min(this run's own best, ub), so a run that follows an earlier
        *  engine of the same chain cuts below that engine's point too.
+       *  ub is in the original objective space, constant included.
        */
       void set_external_incumbent(Real ub) { external_incumbent_ = ub; }
 
@@ -190,30 +223,24 @@ namespace beers
       static std::string
       exit_msg(StatusCode exit_code); // exit_msg
 
-      static std::string
-      copyright(); // copyright
-
 
     private:
 
       /**
-       *  @brief  Configuring the Solver with respect to the given options.
+       *  @brief  Configuring the run with respect to the given parameters.
        *
-       *  @tparam  Options  Solver options type.
-       *
-       *  @param  options  Solver options.
+       *  @param  parameters  Run parameters.
        */
-      // @TK same here, no template ?
-      void configure(const Options& options);
+      void configure(const Parameters& parameters);
 
       /**
        *  @brief  Convert exit code of the first PADM problem to algorithm's status code.
        *
-       *  TOTAL by construction.  These mappers used to throw out of resume()
-       *  on any code they did not name, and every in-tree caller catches that
-       *  throw by returning an EMPTY candidate -- so an incumbent already
-       *  standing in best_upper_bound_ was silently discarded because the LAST
-       *  sub-solve came back with an unlisted status.  hgs_status can produce
+       *  TOTAL by construction: a throw out of resume() on an unnamed code
+       *  would be caught by every in-tree caller as an EMPTY candidate, so
+       *  an incumbent already standing in best_upper_bound_ would be
+       *  discarded because the LAST sub-solve came back with an unlisted
+       *  status.  hgs_status can produce
        *  LOADED (kNotset), ITERATION_LIMIT, SOLUTION_LIMIT, CUTOFF
        *  (kObjectiveBound) and USER_OBJ_LIMIT (kObjectiveTarget) in addition to the codes named
        *  below, and none of those is a fault: they all mean "the sub-solver
@@ -255,16 +282,6 @@ namespace beers
       eval_best_upper_bound();
 
       /**
-       *  @brief  Compute the HPR lower bound.
-       *
-       *  Solves the 1st PADM problem with the pure upper-level objective
-       *  (penalty parameter 0). Its feasible set is exactly the HPR, so the
-       *  optimal value is a valid lower bound on the bilevel optimal value.
-       */
-      void
-      compute_hpr_bound_(const Options& options);
-
-      /**
        *  @brief  Start an improvement round.
        *
        *  Cut off the incumbent upper-level objective value in the 1st PADM
@@ -275,6 +292,17 @@ namespace beers
       void
       begin_improvement_round();
 
+      /**
+       *  @brief  The closed-gap stop before an improvement round.
+       *
+       *  True, with the run ended on FEASIBLE_POINT_FOUND, when the base
+       *  the next round would cut below (this run's best or the external
+       *  incumbent) is optimal within the solver's gap tolerances against
+       *  the global dual bound (Parameters::gap_closed).
+       */
+      bool
+      gap_closed(const Parameters& parameters);
+
 
       /**
        *  @brief  Check if partial minimum is reached.
@@ -282,56 +310,69 @@ namespace beers
       void
       eval_partial_minimum();
 
+      /**
+       *  @brief  The loop's decision on the iterate just evaluated:
+       *          improvement round or end on a feasible point, or a
+       *          penalty update.  False when it changes nothing.
+       */
+      bool
+      act_on_iterate(const Parameters& parameters);
+
+      /// The 1st block's next model is its last one (its next costs equal
+      /// its last ones, PadmReformulation::first_costs_repeat) and both last
+      /// answers are certified solves: the confirming alternation would
+      /// return what is known.
+      bool first_model_unchanged() const;
+
 
       /**
        *  @brief  Update the penalty parameter.
        *
        *  If the iterate has not responded to several consecutive penalty
        *  updates, the run stops (stalled_out()) instead of ramping through
-       *  the remaining doublings.  It used to jump to the maximum penalty
-       *  and run one confirmation phase there: that phase never found a
-       *  point, and on costs scaled by the maximum penalty its 1st-block
-       *  re-solve can stall for the whole budget (docs/heuristics.md,
-       *  "PADM penalty stall").
+       *  the remaining doublings.  A confirmation phase at the maximum
+       *  penalty never found a point, and on costs scaled by the maximum
+       *  penalty its 1st-block re-solve can stall for the whole budget
+       *  (docs/heuristics.md, "PADM penalty stall").
        */
       void
-      update_penalty_parameter(const Options& options);
+      update_penalty_parameter();
 
       /**
        *  @brief  Compute Remaining time.
        */
       Real
-      remaining_time(const Options& options);
+      remaining_time(const Parameters& parameters);
 
       /**
        *  @brief  Deterministic counterpart of the probe clamp above: the
        *          synthetic-tick allowance for the NEXT sub-solve while the
        *          progress probe is armed, and under
-       *          Options::clamp_every_solve() on every solve the run's
-       *          remaining tick budget times Options::clamp_factor() (the
-       *          smaller of the two); 0 = unclamped.
+       *          Parameters::clamp_every_solve() on every solve the run's
+       *          remaining tick budget (the smaller of the two);
+       *          0 = unclamped.
        *
        *  Floored at one tick so an already-exhausted allowance still
        *  translates into an (immediate, deterministic) interrupt rather
        *  than silently unclamping the solve.
        */
       double
-      solve_tick_clamp(const Options& options) const;
+      solve_tick_clamp(const Parameters& parameters) const;
 
       /**
        * @brief  Data passed to Visitor at each event point.
        */
 
-      /// Progress-line sink: std::cout, or a buffer-less stream that drops
-      /// everything under Options::quiet().  Per instance, so concurrent
-      /// runs never share stream state.
+      /// Progress-line sink: std::cerr under BEERS_PADM_DEBUG, otherwise a
+      /// buffer-less stream that drops everything.  Per instance, so
+      /// concurrent runs never share stream state.
       std::ostream&
-      out() { return quiet_ ? null_out_ : std::cout; }
+      out() { return debug_ ? std::cerr : null_out_; }
 
-      /// The relaxed (and successively tightened) MIQP-QP bilevel problem
+      /// The relaxed (and successively tightened) linear bilevel problem
       Problem& problem_;
 
-      bool         quiet_ = false;
+      bool         debug_ = false;    //< BEERS_PADM_DEBUG, read per solve
       StopLimit    stop_limit_ = StopLimit::NONE;
       MIPSolverExitCode last_exit_code_ = MIPSolverExitCode::OPTIMAL; //< last sub-solve
       std::ostream null_out_{nullptr};
@@ -355,29 +396,22 @@ namespace beers
       bool        iterates_dist_valid_;  //< Whether the distance was measured this iteration
       StatusCode status_code_;            //< Solution status
       bool        infeasible_from_1st_;    //< Infeasibility came from the 1st model
-      /// Set when the LAST sub-solve returned SUBOPTIMAL (HiGHS kUnknown),
+      /// Set when the LAST sub-solve returned SUBOPTIMAL (kUnknown),
       /// i.e. handed back a point it did not certify.  Cleared by the next
-      /// OPTIMAL 1st solve.  Read by eval_bilevel_feasible (backlog 3.4).
+      /// OPTIMAL 1st solve.  Read by eval_bilevel_feasible.
       bool        last_solve_uncertified_ = false;
-      Real	  partial_minimum_tol_;  //< Tolerance for partial minimum indication
-      Real	  strong_duality_error_tol_; //< Tolerance for the strong duality error
-      Real	  rel_objective_tolerance_; //< Tolerance for the upper level objective
-      bool        terminate_first_feasible_; //< First bilevel feas. check flag
       Real        initial_penalty_parameter_;  //< Penalty parameter of the PADM
       Real        penalty_parameter_;    //< Penalty parameter of the PADM
-      Real        penalty_param_update_factor_; //< Penalty parameter update factor
       bool        is_bilevel_feasible_;  //< Indicates bilevel feasibility
       bool        is_partial_minimum_;   //< Indicates partial minimum
       Count	  penalty_updates_;	//< Counts the penalty updates
       bool        objective_cut_enabled_; //< Improvement phase via objective cut
-      Real        objective_cut_rel_eps_; //< Relative improvement required per round
       Count       improvement_rounds_;  //< Counts the improvement rounds (objective cuts)
-      Real        lower_bound_;         //< Proven lower bound (HPR or cut certificate)
+      Real        lower_bound_;         //< Proven lower bound (cut certificate)
       bool        has_lower_bound_;     //< Whether a valid lower bound is available
       Real        last_cut_rhs_;        //< Rhs of the most recent objective cut
       Count       stalled_penalty_updates_; //< Consecutive penalty updates without movement
       bool        stalled_out_ = false;     //< See stalled_out()
-      bool        compute_hpr_bound_enabled_; //< Solve the HPR for a lower bound before the loop
       //@}
 
       /** @name  Solved variable vectors. */
@@ -387,6 +421,7 @@ namespace beers
       RealVector incumbent_solution_;	//< Best bilevel feasible solution of the 1st problem
       RealVector incumbent_solution_2nd_; //< Matching 2nd-problem (dual) solution
       RealVector solution_at_penalty_update_; //< 1st solution at the last penalty update
+      Count      confirmations_skipped_ = Count(0);  //< see confirmations_skipped
       RealVector warmstart_2nd_;      //< External dual warm start for the ADM loop
       RealVector warmstart_1st_;      //< External primal warm start (opens with the 2nd problem)
       //@}
@@ -399,6 +434,10 @@ namespace beers
       //@{
       TimePoint time_start_;
       TimePoint time_resume_;
+      // The run's first point of its own: ticks and wall seconds since
+      // resume() (< 0: none yet).
+      double ticks_at_point_ = -1.0;
+      double secs_at_point_ = -1.0;
       double       ticks_resume_ = 0.0;
       TimePoint time_end_;
       TimeDuration initial_solution_time_;
@@ -410,42 +449,38 @@ namespace beers
     }; // class PadmHeuristic
 
   // DefaultTerminator::terminate -- declared in default_terminator.hpp,
-  // defined here where PadmHeuristic is complete (de-templatization note
-  // there).
+  // defined here where PadmHeuristic is complete.
   inline bool
   DefaultTerminator::terminate(StatusCode& status_code,
                                const PadmHeuristic& heuristic,
-                               const Options& options)
+                               const Parameters& parameters)
 {
 	// A strong-duality gap that has gone NEGATIVE is numerical trouble --
 	// but "how negative counts as trouble" is not the same number as "how
-	// small counts as feasible".  strong_duality_error_tol() is the
-	// ACCEPTANCE threshold, and every in-tree caller tightens it to 1e-8,
-	// an order of magnitude below HiGHS's own primal feasibility
-	// tolerance; used as the noise threshold it turns a -1e-7 relative gap
-	// from ordinary round-off into an aborted run.  Give the guard its own
-	// floor: the caller may still ask for something LOOSER, never for
-	// something below the tolerance the sub-solves themselves work to.
+	// small counts as feasible".  kStrongDualityErrorTol (1e-8) is the
+	// ACCEPTANCE threshold, an order of magnitude below the solver object's own
+	// primal feasibility tolerance; used as the noise threshold it would turn a
+	// -1e-7 relative gap from ordinary round-off into an aborted run.  The
+	// guard has its own floor: never below the tolerance the sub-solves
+	// themselves work to.
 	if (heuristic.rel_strong_duality_error()
-	      < - std::max(options.strong_duality_error_tol(),
-			   decltype(options.strong_duality_error_tol())(1e-6)))
+	      < - std::max(kStrongDualityErrorTol, 1e-6))
 	  {
 	    status_code = StatusCode::NUMERIC;
 	    return true;
 	  }
 
-	// A NUMERIC status arriving from a sub-solve must stop the loop too.
-	// It was not in the terminal list below, so a numerically failed
-	// solve_1st left the loop running -- update_2nd() then built the next
-	// dual block on top of a solution HiGHS had disowned.  (This became
-	// reachable from BOTH blocks when the exit-code mappers were made
-	// total; see backlog 3.1.)
+	// A NUMERIC status arriving from a sub-solve must stop the loop too:
+	// it is not in the terminal list below, so a numerically failed
+	// solve_1st would leave the loop running -- update_2nd() would then
+	// build the next dual block on top of a solution the solver object had
+	// disowned.  Both blocks can report it (the exit-code mappers are total).
 	if (status_code == StatusCode::NUMERIC)
 	  {
 	    return true;
 	  }
 
-	if (heuristic.iteration() >= options.max_iteration())
+	if (heuristic.iteration() >= parameters.max_iteration())
 	  {
 	    status_code = StatusCode::MAX_ITER_REACHED;
 	    return true;
@@ -453,7 +488,7 @@ namespace beers
 
 	// A stalled-out run (update_penalty_parameter) ends exactly as one
 	// whose penalty passed the maximum.
-	if (heuristic.penalty_parameter() > options.max_penalty_parameter()
+	if (heuristic.penalty_parameter() > kMaxPenaltyParameter
 	    || heuristic.stalled_out())
 	  {
 	    status_code = StatusCode::MAX_PENALTY_PARAM_REACHED;
@@ -473,9 +508,9 @@ namespace beers
 	//
 	// Ticks, not seconds, for the same reason the budget above is in
 	// ticks: machine speed must not decide whether a run is judged dead.
-	if (options.probe_tick_limit() > 0.0
+	if (parameters.probe_tick_limit() > 0.0
 	    && heuristic.iteration() == 0
-	    && heuristic.ticks_used() > options.probe_tick_limit())
+	    && heuristic.ticks_used() > parameters.probe_tick_limit())
 	  {
 	    status_code = StatusCode::MAX_ITER_REACHED;
 	    return true;
@@ -484,8 +519,8 @@ namespace beers
 	// A positive tick_limit replaces the wall-clock stop as the BUDGET:
 	// ticks measure the same thing reproducibly, so machine speed cannot
 	// decide how many ADM alternations run.
-	if (options.tick_limit() > 0.0
-	    && heuristic.ticks_used() > options.tick_limit())
+	if (parameters.tick_limit() > 0.0
+	    && heuristic.ticks_used() > heuristic.tick_budget(parameters))
 	  {
 	    status_code = StatusCode::TIME_LIMIT_REACHED;
 	    return true;
@@ -504,9 +539,21 @@ namespace beers
 	// a tick budget is set: it is the deadline of the SOLVE this heuristic
 	// runs inside, not a budget we may trade work against.  Truncate-only,
 	// so runs stay reproducible wherever it does not bite.
-	// (bug history + failure cases: docs/determinism.md)
+	// (failure cases: docs/determinism.md, on PADM's hard wall stop)
 	if (std::chrono::steady_clock::now() - heuristic.time_resume()
-	    > options.time_limit())
+	    > parameters.time_limit())
+	  {
+	    status_code = StatusCode::TIME_LIMIT_REACHED;
+	    return true;
+	  }
+	// The wall-mode twin of point_tick_limit: once the run holds a point,
+	// what is left of its budget is the point account's.
+	if (parameters.point_time_limit() > 0.0
+	    && heuristic.secs_at_first_point() >= 0.0
+	    && std::chrono::duration<double>(
+		 std::chrono::steady_clock::now() - heuristic.time_resume())
+		   .count()
+		 > heuristic.secs_at_first_point() + parameters.point_time_limit())
 	  {
 	    status_code = StatusCode::TIME_LIMIT_REACHED;
 	    return true;

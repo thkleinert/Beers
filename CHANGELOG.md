@@ -15,13 +15,315 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ## Unreleased
 
+## beers-v1.0.0 - 2026-12-24
+
+Beers is now a standalone solver, a hard fork of HiGHS 1.15.1. The major
+version marks the fork and the changes to flags, options, the library name
+and the C++ interface since `beers-v0.5.3`; "Breaking changes" lists what to
+adapt.
+
+### Breaking changes
+
+- Beers is a hard fork of HiGHS 1.15.1: upstream releases are no longer
+  merged, single upstream changes are ported one by one. What is left of
+  HiGHS lives in `third_party/highs/`; `VENDORED.md` there lists every
+  patched file and `PORTS.md` every port (#210).
+- The git history was rewritten on 2026-12-16 to drop the HiGHS commits:
+  every commit id changed and an existing clone must be cloned again. File
+  contents and release tags are the same; the old history stays on
+  `history/develop` and the tags `history/beers-v*` (#543).
+- Removed flags, now usage errors: `--highs-option` (use `-o`), `-Q` /
+  `--padm-penalty`, and the values `first` and `stationary` of `-P`; any `-P`
+  value other than `off` and `improve` is refused (#210, #630).
+- Seven options carry the prefix `bilevel_` instead of `mip_`; the old names
+  are unknown options (#210, #688):
+  `bilevel_complementarity_branching_policy`,
+  `bilevel_complementarity_branching_point`,
+  `bilevel_complementarity_cut_limit`,
+  `bilevel_complementarity_cut_frequency`,
+  `bilevel_best_bound_node_interval`, `bilevel_max_tree_memory` and
+  `bilevel_min_free_memory`.
+- The option `bilevel_guessed_cutoff_submip` is removed together with the
+  guessed-cutoff sub-MIP, which no longer paid off (#603).
+- Options of removed HiGHS features are gone: PDLP (`pdlp_*`,
+  `allow_pdlp_cleanup`), HiPO (`hipo_*`), the QP solver (`qp_*`), iCrash
+  (`icrash*`), the IIS (`iis_*`, `write_iis_model_file`), ranging
+  (`ranging`), multi-objective solves (`blend_multi_objectives`), the matrix
+  images (`write_matrix_image`, `write_hessian_image`), basis and model files
+  (`read_basis_file`, `write_basis_file`, `write_model_to_file`,
+  `write_presolved_model_to_file`, `write_presolved_model_file`,
+  `write_solution_to_file`), and `simplex_crash_strategy`, `mip_ipm_solver`,
+  `mip_search_simulate_concurrency`, `use_original_HFactor_logic` and
+  `mps_parser_type_free`; `solver` and the other solver selectors no longer
+  accept `pdlp`, `hipdlp`, `hipo` and `qpasm` (#210, #624, #700).
+- 59 tuning and test options of HiGHS origin are no longer settable; their
+  values are fixed at the former defaults (#624):
+  - tolerances and scaling: `kkt_tolerance`, `primal_residual_tolerance`,
+    `dual_residual_tolerance`, `optimality_tolerance`, `cost_scale_factor`,
+    `allowed_cost_scale_factor`, `start_crossover_tolerance`,
+    `max_centring_steps`, `centring_ratio_tolerance`, `ipx_dualize_strategy`;
+  - simplex: `simplex_dual_edge_weight_strategy`,
+    `simplex_primal_edge_weight_strategy`, `simplex_min_concurrency`,
+    `simplex_max_concurrency`, `simplex_permute_strategy`,
+    `simplex_price_strategy`, `simplex_unscaled_solution_strategy`,
+    `simplex_dualize_strategy`, `max_dual_simplex_cleanup_level`,
+    `max_dual_simplex_phase1_cleanup_level`,
+    `no_unnecessary_rebuild_refactor`,
+    `rebuild_refactor_solution_error_tolerance`,
+    `dual_steepest_edge_weight_error_tolerance`,
+    `dual_steepest_edge_weight_log_error_threshold`,
+    `dual_simplex_cost_perturbation_multiplier`,
+    `dual_simplex_pivot_growth_tolerance`, `factor_pivot_threshold`,
+    `factor_pivot_tolerance`, `less_infeasible_DSE_check`,
+    `less_infeasible_DSE_choose_row`;
+  - presolve: `presolve_pivot_threshold`, `presolve_reduction_limit`,
+    `restart_presolve_reduction_limit`, `presolve_substitution_maxfillin`,
+    `presolve_rule_test`, `presolve_remove_slacks`,
+    `use_implied_bounds_from_presolve`, `keep_n_rows`;
+  - branch-and-bound: `mip_max_start_nodes`, `mip_lp_age_limit`,
+    `mip_pool_age_limit`, `mip_pool_soft_limit`, `mip_pscost_minreliable`,
+    `mip_allow_cut_separation_at_nodes`, `mip_root_presolve_only`,
+    `mip_lifting_for_probing`,
+    `mip_min_cliquetable_entries_for_parallelism`,
+    `mip_heuristic_run_zi_round`, `mip_heuristic_run_shifting`;
+  - logging and output: `mip_report_level`, `mip_min_logging_interval`,
+    `mip_improving_solution_save`, `mip_improving_solution_report_sparse`,
+    `mip_improving_solution_file`, `timeless_log`, `log_githash`,
+    `write_solution_style`, `glpsol_cost_row_location`,
+    `highs_analysis_level`.
+- The option `time_limit` limits the whole bilevel run and wins over `-t`;
+  before, it had no effect. A negative `-t` or `--seed` is a usage error
+  (#634).
+- Environment variables are checked: a `BEERS_*` name that is not a setting,
+  or a malformed or out-of-range value, stops the run with an error instead
+  of a warning, and a diagnostic set to `0` or `off` is off. Removed
+  settings: `BEERS_VERBOSE` (use `-V` or `bilevel_verbose`),
+  `BEERS_HEUR_POOL_FRAC`, `BEERS_NODE_HEUR_START`, `BEERS_FACE_CANON_ITERS`,
+  `BEERS_LP_PERTURB_MAX_ROWS` and `BEERS_USERSOL_NODE_FREQ`. Names under the
+  old prefixes `HBS_` and `HIGHS_COMPL_` are ignored instead of refused
+  (#472, #532, #583, #586, #587, #616, #633, #688).
+- Model, solution and `.aux` files and option values with a malformed number
+  (`1,5`, `1.5abc`, `0x10`, `NaN`) are refused with the line and the text;
+  before, such numbers were read in part or as another value (#670).
+- One reader reads every MPS file, in free or fixed column layout. Names with
+  blanks, trailing text and entries for undefined rows or columns are errors
+  that name the line; the `.aux` parser refuses extra fields (#700).
+- Instances with a quadratic objective are refused with one message (#210).
+- The `highs` executable and the Python, C#, Fortran and HiGHS C interfaces
+  are gone, as are the solver features named above, the crossover, ranging
+  and ill-conditioning calls of `Highs`, and the CMake options of the removed
+  parts (`HIPO`, `FORTRAN`, `CSHARP`, `CUPDLP_GPU`, `FAST_BUILD` and others)
+  (#210).
+- The library is `libbeers` with SOVERSION 1.0 (`libhighs` before): CMake
+  package `beers` with target `beers::beers`, pkg-config `beers.pc`,
+  documentation under `share/doc/BEERS`. HiGHS headers still install under
+  `include/highs`, Beers headers under `include/beers` (#210).
+- C++: `beers::core::Options` and `beers/core/options.hpp` are removed. A
+  solve takes `BeersOptions` (`Solver::Options`; `HighsOptions` before), set
+  by name (#640, #652, #629, #631):
+
+  | before | after |
+  |---|---|
+  | `options.time_limit(60)` | `options.setOptionValue("time_limit", 60.0)` |
+  | `options.threads(4)` | `options.setOptionValue("threads", HighsInt(4))` |
+  | `options.presolve(v)`, `random_seed(n)` | the options `presolve`, `random_seed` |
+  | `options.branching_policy(v)` | the option `bilevel_complementarity_branching_policy` |
+  | `options.memory_limit_gb(2)` | the option `bilevel_max_tree_memory`, in MB (`2048.0`) |
+  | `options.check_follower_unboundedness(b)`, `follower_unboundedness_time_limit(s)` | the options `bilevel_follower_unboundedness_check`, `bilevel_follower_unboundedness_time_limit` |
+  | `options.builtin_root_heuristics(b)` | the option `bilevel_root_heuristics` |
+  | `options.padm_node_freq` | the option `bilevel_padm_node_frequency` |
+  | `options.verbose(b)` | the option `bilevel_verbose` |
+  | `options.add_highs_option(n, v)` | `options.setOptionValue(n, v)` |
+  | `options.add_preset_option(n, v)` | `options.setOptionValue(n, v, OptionSource::kPreset)` |
+  | `options.preset(label)` | the third argument of `Solver::print_config_banner` |
+  | `options.highs_options()` | `options.settings()` |
+  | the getters `time_limit()`, `threads()`, `memory_limit_gb()` | the fields `time_limit`, `threads`, `bilevel_max_tree_memory`, which hold the registered default when unset |
+  | `Options::Real`, `Options::Count` | `Solver::Real`, `Solver::Count` |
+
+  `padm_mode`, `padm_penalty`, `padm_time_limit` and `padm_max_iteration`
+  have no replacement. `setOptionValue` returns a status instead of the
+  object, and a refused setting, or an option field written directly, fails
+  the solve.
+- C++: renamed without aliases (#369, #623, #625, #628, #632, #635, #639,
+  #647).
+  The pair-branching and heuristic-hook types move from the global namespace
+  to `beers::bnb` and lose their `Highs` prefix (`HighsComplBranchContext` is
+  `beers::bnb::ComplBranchContext`); their headers lose it as well and move
+  from `include/beers/mip/` to `include/beers/bnb/`.
+  Classes of HiGHS origin that Beers owns drop their prefix and move from
+  `include/highs/` to `include/beers/`: `HighsMipSolver` is
+  `BranchAndBound`, `HighsMipSolverData` `BranchAndBoundData`,
+  `HighsMipWorker` `TreeWorker`, `HighsSearch` `NodeSearch`,
+  `HighsNodeQueue` `NodeQueue`, `HighsDomain` `VariableDomain`,
+  `HighsDomainChange` `DomainChange`, `HighsLpRelaxation` `LpRelaxation`,
+  `HighsSeparation` `CutSeparation`, `HighsDebugSol` `DebugSolution`,
+  `HPresolve` `Presolver` and `HighsPostsolveStack` `PostsolveStack`. Install
+  into a fresh prefix: an old one keeps the old headers.
+- C++: `beers/core/solver.h` no longer includes `kkt_reformulation.h` and
+  `bilevel_heuristic.h`; include them where they are used. Internal headers
+  are no longer installed, and `KktReformulation` keeps only its public
+  calls; user heuristics register through `Solver::add_heuristic` and
+  belong to one `Solver`. A branching-point strategy passes the iteration
+  limit of the face LP to `ComplBranchPointLp::faceOptimum` (#481, #490,
+  #534, #616).
+- C++: a program that calls the library gets no terminal footer, redraw
+  thread or signal handlers; those belong to the executable. The run log
+  follows the log options of the solve (`output_flag`, `log_to_console`,
+  `log_file`, callbacks) unless a stream is set (#486, #614).
+
 ### Added
 
-- The website links to the Beers preprint and provides its BibTeX citation.
+- `-r lp-lp|mip-lp` chooses the relaxation: `lp-lp` (default) relaxes the
+  leader's integrality, `mip-lp` keeps it. Any other value is a usage error
+  (#715).
+- A C interface, `beers/c_api/beers_c_api.h`: a program can load `libbeers`
+  at run time and pass an LP-LP problem from memory (#540).
+- `bilevel_root_dual_bounds` (default on, off in the `literature` preset)
+  raises the lower bounds of pair duals once per solve, from the root LP with
+  the incumbent's cutoff (#708).
+- The options `bilevel_verbose` (`-V`), `bilevel_padm_node_frequency`
+  (default 50) and `bilevel_follower_unboundedness_time_limit` (default 1 s)
+  (#631, #633, #634).
+- Exact strong-duality rows under `-r mip-lp` for every model whose linking
+  leader variables are declared binary, without a structural certificate
+  (#332).
+- `BeersOptions` keeps the history of its settings with their source
+  (`settings()`, `refusedSettings()`) (#640).
+- `beers::util::set_log_stream` redirects the run log of a program that uses
+  the library (#533), and `Highs::setMipNodeQueryFrequency` sets how often a
+  heuristic hook is called at nodes (#472).
+- The solving report states the work of the solve and, with `-V`, a table of
+  the heuristics with calls, effort, points and stop reasons (#492).
+- `solver_options.md` and the website's Tap list show every option a run can
+  set, with type, default, range and description (#638).
+- The banner opens with a cheers emoji on a terminal (#518).
+- Website: a link to the preprint with its citation, a sitemap, link previews
+  and hand-written tasting notes per release (#544, #548, #588).
+
+### Changed
+
+- Primal heuristics share one budget per solve, sized from the solve's own
+  work, instead of separate pools and caps; the MIP heuristics of HiGHS draw
+  on it as well, and `mip_heuristic_effort=0` switches them off. User
+  heuristics have a budget of their own (#532, #561, #581, #585, #603).
+- No heuristic starts or continues once the incumbent is optimal within the
+  gap tolerances, and the tree closes on the same test (#706).
+- Under `-r mip-lp` the bilevel heuristics (completion, rounding, dual vertex
+  search, PADM, user heuristics) also run on models with integer leader
+  columns; the dual vertex search now runs on exact strong-duality models
+  under `-r lp-lp` too (#210).
+- Exact strong-duality models (network interdiction with an implied-binary
+  leader) keep their complementarity pairs, so presolve, propagation,
+  probing, restarts and the parallel tree work on them (#332).
+- The automatic branching point decides once, on the root LP: the face point
+  only on models without integer columns whose pair duals are all bounded,
+  and then without complementarity cuts at the root (#413, #637).
+- PADM and the greedy completion start from the plain LP optimum as their
+  second root point, so they no longer depend on the vertex the root LP
+  returns (#424).
+- `bilevel_derived_dual_bounds=off` switches the closed-form dual bounds off
+  on every model (#332).
+- A plain LP or MIP solved through the library checks the environment like a
+  bilevel solve (#587). `BEERS_*` settings that change the search are read
+  once per solve, not once per process (#591).
+- The help, banner, log and error texts name Beers and, where it is meant,
+  the HiGHS simplex; `beers --version` prints the Beers version only
+  (#210, #518, #687).
+- `-V` diagnostics of cuts and tree depth print per solve instead of at
+  process exit, and the node profile is gathered at one thread only (#485,
+  #552, #555).
+- `NOTICE` and `AUTHORS` credit HiGHS and the files derived from it,
+  `LICENSE.txt` is the plain MIT licence, and `README.md` and `CITATION.cff`
+  cite the Beers preprint, arXiv:2612.26486 (#516, #666, #668, #704).
+
+### Performance
+
+Time ratios compare the solver with and without the change at the time it was
+made, on the instances named.
+
+- Beers LP solves large cold root LPs much faster through a long-step ratio
+  test without a pass limit and row-wise pricing: supportcase19_50_50 takes
+  about 3 s instead of 130 s (#703).
+- PADM skips the alternation that only confirms a partial minimum: 0.94 of
+  the time under `-r mip-lp`, 0.77 on bmilplib (#448, #460, #462).
+- Pair models keep free sides of their duals in the LP until the first
+  restart, with more PADM and dual-vertex runs at the root: knapsack
+  interdiction 0.91 under `-r lp-lp`, clique interdiction 0.92 under
+  `-r mip-lp`, generalized interdiction 1.03 (#247).
+- Presolve derives the bounds on interdiction models that the tree used to
+  derive: knapsack interdiction 0.95, but generalized interdiction 1.09 with
+  six fewer of its seed runs solved (#274).
+- Models without complementarity pairs, also after a restart, plunge
+  depth-first, and strong branching gets a smaller budget: on inter-fire
+  about 9 % and 10 % less branch-and-bound time (#206, #215, #235).
+- Presolve finds the pairs of an empty column through an index:
+  neos-873061_0_100 takes 1.7 s instead of 4.6 s (#326).
+- The dual vertex search gives up earlier when its walk from the root LP
+  point finds nothing new (#716).
 
 ### Fixed
 
-- CI on `main`: documentation- and website-only pull requests report the required check, and the unit tests no longer depend on the order of the cases (the fixes of #545 and #323 on `develop`).
+- Wrong answers and invalid reductions that HiGHS fixed up to 1.16 are fixed
+  here too: cuts, conflicts, dual proofs, propagation on huge bounds, simple
+  probing, implied bounds, inequality strengthening, dual postsolve and MIP
+  starts. Several wrong optima of upstream's regression models are gone;
+  `third_party/highs/PORTS.md` lists the upstream changes (#216, #218, #219,
+  #220, #225, #226, #227, #228, #231).
+- Inequality strengthening returns only valid rows and always ends (#430,
+  #438, #446).
+- A MIP start that presolve maps to another point is reported with one
+  consistent solution and objective, and a conflict proof with an unbounded
+  term is dropped (#705).
+- On models with complementarity pairs, an incumbent is no longer replaced by
+  a point that is better only by the feasibility tolerance. A first incumbent
+  is taken as before (#718).
+- LP answers and incumbents with a NaN or infinite value are refused instead
+  of used (#667).
+- Heuristic objectives include the leader's objective constant (#711).
+- A strong-duality root row with a coefficient below `small_matrix_value` no
+  longer crashes the next restart, and the redundant-pair release is off on
+  models with capacity cuts, where it is not proven (#104, #417).
+- Time, memory and interrupt limits hold in the root completion after the
+  root LP, presolve's strengthening and clique extraction, the second root LP,
+  the analytic centre, PADM's MIP blocks and the λ-cleanup LPs (#428, #430,
+  #442, #695, #713).
+- Beers LP no longer alternates between a basis repair and dual phase 1 on
+  singular bases (core2536-691_0_100) (#361, #440).
+- At `-j >= 2` points of fallback and recovery LPs reach the incumbent
+  through their worker, and verbose output of the PADM lanes no longer
+  corrupts memory (#434, #445).
+- Reduced-cost fixing stops when the incumbent has closed the root (#459).
+- When the completion or the dual vertex search misses the root bound on a
+  model with leader/follower twin columns, it runs again from the twin point:
+  29 of 30 seed runs on the satellites instances reach it, none before
+  (#241).
+- A user solution of the wrong length is declined with a message (#210).
+- `output_flag=false` silences all diagnostics on `std::cout` (#445).
+- Files and option values are read and written with a decimal point under
+  every locale; under a comma-decimal locale 1.5 was read as 1 (#653, #658).
+- Component installs and packages are complete and carry every licence;
+  the installed package compiles against the C++ interface (#441, #660,
+  #662).
+- The library builds on macOS again (#546).
+- `beers --help` lists every branching rule `-b` accepts (#515).
+
+### Internal
+
+- The code is reorganized without a change in behaviour: `beers/bnb`,
+  `beers/presolve`, `beers/lp_data`, `beers/lp` and `beers/lp_iface` hold one
+  concern per file, the state of the search, the heuristics and the LP engine
+  sits in owned types, and unused HiGHS code is removed (#210, #463).
+- The LP replay tools name their arms for what they run, `solver-object` in
+  place of `native`; output keys and columns follow (#701).
+- Tests: checks of the layering, licence banners and the vendored files, unit
+  tests of the heuristics, probing, restarts and the LP engine against known
+  optima and certificates, and a suite that holds under machine load (#468,
+  #494, #506, #508, #535, #669, #696, #697).
+- The documentation describes the solver as it is, without history;
+  `measured_negatives.md` holds the evidence of what was tried and dropped.
+- CI: documentation-only pull requests pass without a build, pull requests
+  skip the slow tests, and one opened against `main` moves to `develop`
+  (#523, #545, #547).
 
 ## beers-v0.5.3 - 2026-12-11
 
@@ -411,8 +713,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   complementarity probing off (#84).
 - Shorter default output: the preset expansion, implementation budgets and
   synthetic ticks are shown only with `-V` (#70).
-- The `mip-lp` relaxation is internal and needs `BEERS_ALLOW_MIP_LP=1`
-  (#108).
+- The `mip-lp` relaxation is internal (#108).
 - The objective clique partition is built faster, with the same result
   (#117, #123).
 - `sd_capacity_bound.md` proves that the follower dual bounds the exact

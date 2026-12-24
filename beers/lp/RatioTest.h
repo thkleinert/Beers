@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Dual ratio test of Beers LP: Harris two-pass with bound flipping.
-// Available under the MIT License; see LICENSE.
 //
 // Leaving row r with primal violation delta (sign +1: leaves to its upper
 // bound) and pivotal row alphaRow (over nonbasic variables).  With
@@ -10,8 +14,13 @@
 // candidates Q, group G = {r_j <= tMax}; when the slope |delta| exceeds the
 // group capacity sum |ahat_j| range_j by more than a tolerance (see
 // Input::primalTol), the whole group is flipped (BFRT) and the slope reduced; otherwise the entering variable is the
-// largest |ahat| in G (ties within 10% broken by a seeded hash), step t = max(r_q, 0).  At most 64 passes, then the
-// entering variable is chosen in the current group.  Q exhausted: no candidate (dual unbounded ray).
+// largest |ahat| in G (ties within 10% broken by a seeded hash), step t = max(r_q, 0).  Every flipping pass
+// removes its group from Q, so the passes end.  Q exhausted: no candidate (dual unbounded ray).
+// A pass reads only a window of Q, the candidates with the smallest ratios,
+// grown when it cannot decide the pass and sorted by ratio once it has
+// served a few passes; tMax and G are those of a scan of all of Q, and G
+// keeps the order of the pivotal row's index.  One run costs
+// O(|Q| log |Q|) at worst.
 //
 // Pivot acceptance: |ahat_q| >= max(1e-7, 1e-9 * max_j |ahat_j|) over the
 // initial candidates; failing that the row is rejected (kRejected), or,
@@ -57,8 +66,6 @@ class RatioTest {
     double pivotAbs = 1e-7;
     double pivotRel = 1e-9;
     uint64_t seed = 0;  // tie-break seed
-    bool tieBreak = true;
-    int maxPasses = 64;
     // When set (the large-LP tie-break mode 2), the seeded tie-break among the
     // members within 10% of the largest |ahat| prefers the fewest entries
     // of the constraint column (colNnz[j]; logicals 1), hash on equal
@@ -90,11 +97,21 @@ class RatioTest {
   int candidates() const { return numCandidates_; }
 
  private:
+  // Window of the passes (see run()): at least kWindowMin candidates, and
+  // every remaining one while at most kWindowFactor times the window size
+  // remain; sorted after kSortAfter passes.
+  static constexpr size_t kWindowMin = 128;
+  static constexpr size_t kWindowFactor = 4;
+  static constexpr size_t kSortAfter = 8;
   std::vector<int32_t> qIdx_;
-  std::vector<double> qAhat_, qRatio_, qRelaxed_, qRange_;
+  std::vector<double> qAhat_, qRatio_, qRelaxed_;
   std::vector<int32_t> flips_;
   std::vector<int32_t> group_;
   std::vector<int32_t> passed_;
+  std::vector<int32_t> win_;     // candidate positions of the window
+  std::vector<uint8_t> removed_;  // per candidate: flipped or passed
+  std::vector<double> scratch_;   // ratios for the window threshold
+  std::vector<double> sufMin_;    // sorted window: suffix minima of the relaxed ratios
   int entering_ = -1;
   double step_ = 0, ratio_ = 0, pivot_ = 0;
   int passes_ = 0;

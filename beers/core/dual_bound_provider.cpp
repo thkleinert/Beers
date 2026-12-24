@@ -1,11 +1,13 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for the dual-bound provider hierarchy (see
 ///         dual_bound_provider.h): the Reachability provider constructor and
-///         M() override, and the select_reachability_provider factory.  The class declarations and UncertifiedProvider stay in
-///         the header.
-///
-/// @author  Thomas Kleinert
+///         M() override.
 // -----------------------------------------------------------------------------
 
 #include <beers/core/dual_bound_provider.h>
@@ -35,22 +37,14 @@ ReachabilityBoundProvider::ReachabilityBoundProvider(const gated_network::Consen
       }
 
 double
-ReachabilityBoundProvider::M(int linking_row_v) const
+ReachabilityBoundProvider::M(int ll_row) const
       {
-        return (linking_row_v >= 0 &&
-                linking_row_v < (int) M_by_row_.size() &&
-                M_by_row_[linking_row_v] >= 0.0)
-                   ? M_by_row_[linking_row_v]
+        return (ll_row >= 0 &&
+                ll_row < (int) M_by_row_.size() &&
+                M_by_row_[ll_row] >= 0.0)
+                   ? M_by_row_[ll_row]
                    : -1.0;  // no bound for this row (not a detected cap row)
       }
-
-std::unique_ptr<DualBoundProvider>
-select_reachability_provider(const gated_network::Consensus& consensus)
-    {
-      if (consensus.ok)
-        return std::make_unique<ReachabilityBoundProvider>(consensus);
-      return std::make_unique<UncertifiedProvider>();
-    }
 
   } // namespace core
 } // namespace beers

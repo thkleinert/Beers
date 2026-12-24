@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for BilevelGreedy (see bilevel_greedy.h): the
@@ -5,12 +10,12 @@
 ///         detection, the HPR leader model, the follower solve, dual
 ///         extraction/packaging and the search driver.  Small accessors and
 ///         the nested shift/row structs stay in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <beers/core/bilevel_greedy.h>
-#include <beers/core/det_effort.hpp>
+#include <beers/util/det_effort.hpp>
+
+#include <cassert>
 
 #include <beers/data/aux_lp.h>
 
@@ -58,11 +63,11 @@ BilevelGreedy::apply_column_bounds(const std::vector<Real>& lb,
           // effective bounds exclude no follower optimum at any leader where
           // a bilevel-feasible point exists, so the primal side is sound.
           // They do put multipliers on bounds the KKT model does not own --
-          // LP1's reduced costs are then not a KKT dual (measured before the
-          // selection existed: 3 -> 205 violating columns, air04's polish
-          // lost, 464 -> 2714 nodes) -- which is why the duals are no longer
-          // taken from LP1 unchecked: finish_duals selects an optimal dual of
-          // the ORIGINAL follower LP inside the effective dual box whenever
+          // LP1's reduced costs are then not a KKT dual (measured without
+          // the selection: 3 -> 205 violating columns, air04's polish lost,
+          // 464 -> 2714 nodes) -- which is why the duals are not taken from
+          // LP1 unchecked: finish_duals selects an optimal dual of the
+          // ORIGINAL follower LP inside the effective dual box whenever
           // LP1's leave it.
           const Index n_cols = n_prim;
           if (foll_)
@@ -99,20 +104,32 @@ BilevelGreedy::apply_column_bounds(const std::vector<Real>& lb,
 void
 BilevelGreedy::set_wall_deadline(Real secs_left)
         {
-          have_deadline_ = secs_left > Real(0);
+          // A deadline already passed is a deadline, not the absence of one:
+          // the root LP can end optimal after the -t deadline, and the
+          // completion then reads a wall left <= 0.  Without a deadline its
+          // follower LP runs on the tick budget alone, whose effort left can
+          // be several times the wall time (run() declines instead).  An
+          // infinite (or NaN) wall left is no deadline.
+          have_deadline_ =
+            secs_left < std::numeric_limits<Real>::infinity();
           if (have_deadline_)
             deadline_ = std::chrono::steady_clock::now()
               + std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                  std::chrono::duration<Real>(secs_left));
+                  std::chrono::duration<Real>(std::max(Real(0), secs_left)));
+        }
+
+bool
+BilevelGreedy::deadline_passed() const
+        {
+          return have_deadline_
+            && std::chrono::steady_clock::now() >= deadline_;
         }
 
 // ---------------------------------------------------------------------------
-// run(), in phases.  It was 307 lines, most of them the measured rationale for
-// the seed order, the HPR fallback's gates and the dual re-solve's vertex
-// check -- each argument sitting a hundred lines or more from the code it
-// governs.  Each phase now carries its own, and `Attempt` replaces the four
-// locals they threaded between them, so a signature says which part of the
-// attempt a phase reads and which it writes.
+// run(), in phases.  Each phase carries the measured rationale for its own
+// gates (the seed order, the HPR fallback's), and `Attempt` holds what they
+// pass between them, so a signature says which part of the attempt a phase
+// reads and which it writes.
 // ---------------------------------------------------------------------------
 
 // The completion seed already in hand (the supplied leader), under what is
@@ -124,7 +141,7 @@ BilevelGreedy::try_ready_seed(const std::vector<Real>& seed, TimePoint t0,
         {
           std::vector<Real> l, f;
           Real F;
-          const Real left = time_cap - Real(effort_secs(ticks_run_, t0));
+          const Real left = time_cap - Real(util::effort_secs(ticks_run_, t0));
           if (left <= Real(0)) return;
           if (dbg)
             std::cerr << "[greedy-dbg] time_cap=" << time_cap
@@ -147,7 +164,7 @@ BilevelGreedy::try_ready_seed(const std::vector<Real>& seed, TimePoint t0,
 // with coupling rows, and it takes what is left of the cap rather than a
 // share of it.  Gates and the measurements behind them are inside.
 void
-BilevelGreedy::try_hpr_fallback(Real incumbent, Real time_cap, TimePoint t0,
+BilevelGreedy::try_hpr_fallback(Real time_cap, TimePoint t0,
                             bool dbg, const std::vector<Real>& seed_relax,
                             Attempt& a)
         {
@@ -177,9 +194,13 @@ BilevelGreedy::try_hpr_fallback(Real incumbent, Real time_cap, TimePoint t0,
               && hpr_fallback_
               && !fc_coupling_.empty())
             {
-              const Real left = time_cap - Real(effort_secs(ticks_run_, t0));
+              const Real left = time_cap - Real(util::effort_secs(ticks_run_, t0));
               std::vector<Real> hpr;
-              bool same = hpr_leader(left, hpr)
+              // The HPR LP keeps the leader continuous: its point goes
+              // through the same rounding and clamp as the supplied seed.
+              if (hpr_leader(left, hpr))
+                hpr = leader_seed(hpr);
+              bool same = !hpr.empty()
                 && hpr.size() == seed_relax.size();
               for (size_t v = 0; same && v < hpr.size(); ++v)
                 if (std::fabs(hpr[v] - seed_relax[v]) > Real(1e-9))
@@ -188,7 +209,7 @@ BilevelGreedy::try_hpr_fallback(Real incumbent, Real time_cap, TimePoint t0,
                 {
                   std::vector<Real> l, f;
                   Real F;
-                  const Real hleft = time_cap - Real(effort_secs(ticks_run_, t0));
+                  const Real hleft = time_cap - Real(util::effort_secs(ticks_run_, t0));
                   if (search_from(hpr, l, f, F, hleft, dbg)
                       && F < a.best_F)
                     {
@@ -203,40 +224,51 @@ BilevelGreedy::try_hpr_fallback(Real incumbent, Real time_cap, TimePoint t0,
             }
 
           if (dbg)
-            std::cout << "[greedy-dbg] overall best_F=" << a.best_F
-                      << " have_feasible=" << a.have_feasible
-                      << " incumbent=" << incumbent << "\n";
+            std::cerr << "[greedy-dbg] overall best_F=" << a.best_F
+                      << " have_feasible=" << a.have_feasible << "\n";
         }
 
-// Package the best completion as the candidate and complete its duals with
-// ONE follower LP at the leader it ships.
+// Package the best completion as the candidate.  Its duals are the ones
+// of the completion's own follower solve: no further follower LP.
 bool
-BilevelGreedy::finish(Attempt& a, Real incumbent, Real time_cap,
-                      TimePoint t0, bool dbg)
+BilevelGreedy::finish(Attempt& a)
         {
           if (!a.have_feasible) return false;
+          // A point is produced only by a follower solve that returned OK,
+          // and search_from packages that solve's duals before it returns;
+          // both places that set have_feasible take them at once.
+          assert(have_best_duals_);
+          if (!have_best_duals_) return false;
           // `found` means A POINT WAS PRODUCED, not "an improving point was
-          // produced".  This used to return false for a point that did not
-          // beat the incumbent, which had two bad effects:
+          // produced".  A point that does not beat the incumbent is still
+          // returned, for two reasons:
           //
-          //  * it hid the point from round-cand, whose whole job is to take
-          //    a greedy point and re-optimise the leader objective over its
-          //    pattern -- 331 of 461 greedy candidates improved, median ~21%,
-          //    with cases like 1999940.01 -> 672.47.  A DOMINATED point is
-          //    exactly the kind that can be polished into a winning one, and
-          //    suppressing it here threw away the lane's best input;
-          //  * it made `found` non-comparable across engines in the
-          //    attribution: greedy's found=0 conflated "no point" with
-          //    "dominated point" while PADM's found=1 included dominated
-          //    points, so the two columns counted different things.  The
-          //    `survived` columns were unaffected (a dominated point never
-          //    survives), but any found-vs-found comparison was apples to
-          //    oranges.
+          //  * round-cand takes a greedy point and re-optimises the leader
+          //    objective over its pattern -- 331 of 461 greedy candidates
+          //    improved, median ~21%, with cases like 1999940.01 -> 672.47.
+          //    A DOMINATED point is exactly the kind that can be polished
+          //    into a winning one, and it is the lane's best input;
+          //  * `found` stays comparable across engines in the attribution:
+          //    greedy's found=1 and PADM's found=1 both include dominated
+          //    points, so "no point" and "dominated point" are not
+          //    conflated.  The `survived` columns count the improving
+          //    points (a dominated point never survives).
           //
           // Nothing downstream is harmed by the extra candidate:
           // best_point_obj takes a MIN so a dominated point cannot lower it,
           // inject_best sorts on objective, and the MIP's acceptance gate
           // refuses anything worse than the incumbent.
+          //
+          // The duals: a COMPLETION solves the follower ONCE, at the leader
+          // it ships, and a.best_foll is that solve's y.  best_duals_ holds
+          // an optimal dual of the follower LP at that same leader:
+          // search_from packages the solve's own duals off foll_ before
+          // anything else touches the model, and finish_duals replaces them
+          // by one select_duals picks inside the effective dual box when
+          // they leave it.  Any follower-optimal y and any optimal dual at
+          // one leader are complementary, so the pair is consistent without
+          // a re-solve, which would be a second optimisation of a
+          // degenerate LP and could land on a DIFFERENT optimal vertex.
 
           best_obj_ = a.best_F;
           best_primal_.assign(data_.num_primal_vars, Real(0));
@@ -244,71 +276,11 @@ BilevelGreedy::finish(Attempt& a, Real incumbent, Real time_cap,
             best_primal_[v] = a.best_leader[v];
           for (Index j = 0; j < data_.ll_num_primal_vars; ++j)
             best_primal_[data_.ul_num_primal_vars + j] = a.best_foll[j];
-
-          // ---- duals: ONE follower LP where there is one ------------------
-          // A COMPLETION solves the follower ONCE, at the leader it ships, so
-          // the duals of that very solve are already in hand (search_from
-          // packages them off foll_ before anything else touches the model)
-          // and the re-solve below has nothing to add.  It is not merely
-          // redundant: the re-solve is a second optimisation of a degenerate
-          // LP and can land on a DIFFERENT optimal vertex, which is exactly
-          // the hazard the block below then has to repair.  Skipping it is
-          // both cheaper and stricter -- primal and dual provably come from
-          // one solve.  With the bound-move sweep gone every successful seed
-          // takes this branch; the re-solve below is a belt-and-braces
-          // fallback for a seed that somehow reported a point without duals.
-          if (have_best_duals_)
-            {
-              // best_duals_ was taken from the winning seed's LP1, and
-              // a.best_foll is that same LP1's y.
-              best_obj_ = a.best_F;
-              return true;
-            }
-
-          // The dual re-solve must come back clean: on a failed or infeasible
-          // re-solve getSolution() would hold some other leader's LP, and the
-          // packaged duals would be inconsistent with best_primal_.
-          // Better no candidate than one that wastes the single injection.
-          // A candidate without duals is unusable, so the dual re-solve gets
-          // at least a second even when the search spent the cap -- it is one
-          // warm re-solve at a leader point already solved during the search,
-          // so the bounded overrun is far cheaper than discarding the point.
-          const Real dual_secs = std::max(Real(1),
-            time_cap - Real(effort_secs(ticks_run_, t0)));
-          // extract_duals RE-SOLVES the follower at a.best_leader and reads the
-          // duals off THAT solve, while a.best_foll came from an earlier one.
-          // On a degenerate follower the warm re-solve can land on a
-          // DIFFERENT optimal vertex, and packaging a.best_foll's y with that
-          // vertex's lambda breaks complementarity on a candidate that is
-          // otherwise fine.  Ship the certifying solve's own y instead, so
-          // primal and dual come from ONE vertex; F is recomputed with it,
-          // and the improvement test is re-applied to the point we are
-          // actually shipping rather than to the one we measured.
-          std::vector<Real> cert_foll;
-          Real cert_F = Real(0);
-          if (!extract_duals(a.best_leader, dual_secs, cert_foll, cert_F))
-            return false;
-          const bool vertex_moved =
-            cert_foll.size() != a.best_foll.size()
-            || [&]{ for (size_t j = 0; j < cert_foll.size(); ++j)
-                      if (std::fabs(cert_foll[j] - a.best_foll[j]) > Real(1e-9))
-                        return true;
-                    return false; }();
-          if (vertex_moved && dbg)
-            std::cerr << "[greedy-dbg] certifying re-solve landed on a "
-                         "different follower vertex: F " << a.best_F
-                      << " -> " << cert_F << "\n";
-          for (Index j = 0; j < data_.ll_num_primal_vars; ++j)
-            best_primal_[data_.ul_num_primal_vars + j] = cert_foll[j];
-          best_obj_ = cert_F;
-          if (!(cert_F < incumbent - Real(1e-6) * std::max(Real(1),
-                                                           std::fabs(incumbent))))
-            return false;
           return true;
         }
 
 bool
-BilevelGreedy::run(const std::vector<Real>& leader0, Real incumbent, Real time_cap,
+BilevelGreedy::run(const std::vector<Real>& leader0, Real time_cap,
             Real target)
         {
           if (!ok_) return false;
@@ -322,25 +294,35 @@ BilevelGreedy::run(const std::vector<Real>& leader0, Real incumbent, Real time_c
           completion_seed_ = "root-lp";
           const auto t0 = std::chrono::steady_clock::now();
           const bool dbg = ::beers::util::beers_env_on("BEERS_GREEDY_DEBUG", false);
+          // No wall time left: no solve, no point.
+          if (deadline_passed()) return false;
 
           // One seed: the supplied leader point (relaxation/node completion
           // -- the general primitive), clamped and rounded.  It comes from a
           // solved LP over all the primal rows, so a follower completion
           // exists there by construction, and it gets the whole cap.  Why
           // the all-lb corner is not a second seed, and why the cap is not
-          // split: docs/measured_negatives.md, "Greedy completion seeds".
-          std::vector<Real> seed_relax(data_.ul_num_primal_vars, Real(0));
-          for (Index v = 0; v < data_.ul_num_primal_vars; ++v)
-            {
-              Real val = (v < Index(leader0.size())) ? leader0[v] : Real(0);
-              if (is_integer_[v]) val = std::round(val);
-              seed_relax[v] = std::min(ub_[v], std::max(lb_[v], val));
-            }
+          // split: docs/measured_negatives.md, "Heuristics" (the entry
+          // "Greedy completion seeds").
+          const std::vector<Real> seed_relax = leader_seed(leader0);
 
           Attempt a;
           try_ready_seed(seed_relax, t0, time_cap, dbg, a);
-          try_hpr_fallback(incumbent, time_cap, t0, dbg, seed_relax, a);
-          return finish(a, incumbent, time_cap, t0, dbg);
+          try_hpr_fallback(time_cap, t0, dbg, seed_relax, a);
+          return finish(a);
+        }
+
+std::vector<BilevelGreedy::Real>
+BilevelGreedy::leader_seed(const std::vector<Real>& point) const
+        {
+          std::vector<Real> seed(data_.ul_num_primal_vars, Real(0));
+          for (Index v = 0; v < data_.ul_num_primal_vars; ++v)
+            {
+              Real val = (v < Index(point.size())) ? point[v] : Real(0);
+              if (is_integer_[v]) val = std::round(val);
+              seed[v] = std::min(ub_[v], std::max(lb_[v], val));
+            }
+          return seed;
         }
 
 bool
@@ -371,7 +353,7 @@ BilevelGreedy::search_from(const std::vector<Real>& seed, std::vector<Real>& out
           have_pending_duals_ = false;
           std::vector<Real> leader = seed;
           const auto budget_left = [&] {
-            return time_cap - Real(effort_secs(ticks_run_ - ticks0, t0));
+            return time_cap - Real(util::effort_secs(ticks_run_ - ticks0, t0));
           };
 
           std::vector<Real> foll;
@@ -410,7 +392,7 @@ BilevelGreedy::search_from(const std::vector<Real>& seed, std::vector<Real>& out
             {
               Real lsum = Real(0);
               for (Real v : leader) lsum += v;
-              std::cout << "[greedy-dbg] seed_sum=" << lsum
+              std::cerr << "[greedy-dbg] seed_sum=" << lsum
                         << " completion F=" << cur_F << " feas=" << feas
                         << "\n";
             }
@@ -435,16 +417,16 @@ BilevelGreedy::build_follower(const Highs& src)
               return;
             }
           // PRESOLVE.  The model is PERSISTENT and only the leader column
-          // bounds move between solves, so from the second solve on HiGHS has
-          // a warm basis and presolve is pure overhead -- that is why it was
-          // off.  But the FIRST solve has neither, and on a 65k-column model
-          // that one solve is the whole cost of the phase.  So presolve runs
-          // on the FIRST solve only -- pay for it exactly where there is no
-          // basis to lose, then drop back to the warm path (ex9_0_100
-          // greedy-root 22.9 -> 5.4 s against never presolving).
+          // bounds move between solves, so from the second solve on the LP has
+          // a warm basis and presolve is pure overhead.  But the FIRST solve
+          // has neither, and on a 65k-column model that one solve is the whole
+          // cost of the phase.  So presolve runs on the FIRST solve only --
+          // pay for it exactly where there is no basis to lose, then drop back
+          // to the warm path (ex9_0_100 greedy-root 22.9 -> 5.4 s against
+          // never presolving).
           foll_presolve_on_ = true;
           // d_l is stored in MAX convention (the follower maximizes d_l^T y,
-          // as strategy_cuts documents); HiGHS minimizes, so negate.
+          // as strategy_cuts documents); the LP minimizes, so negate.
           // Kept as a member: the optimal-follower completion below builds a
           // SECOND LP that needs the very same objective row, and re-deriving
           // it there would be a second chance to get the sign wrong.
@@ -455,9 +437,9 @@ BilevelGreedy::build_follower(const Highs& src)
           const std::vector<Real>& obj = foll_obj_all_;
 
           // Follower columns verbatim from the KKT model.  NEITHER C1.d side
-          // touches this LP: the dominated bounds stay in, and extract_duals()
+          // touches this LP: the dominated bounds stay in, and package_duals()
           // moves the DUALS onto the representative the model kept.  See the
-          // derivation there, and the note on the released variant it replaced.
+          // derivation there, and the note on the released variant.
           for (Index v = 0; v < data_.num_primal_vars; ++v)
             ::beers::util::aux_lp_add_var(*foll_, ::beers::util::hgs_lb(src, v), ::beers::util::hgs_ub(src, v), obj[v]);
 
@@ -484,7 +466,7 @@ BilevelGreedy::build_follower(const Highs& src)
             }
 
           // Resolve the C1.d shifts against the same row view the LP was built
-          // from, so the coefficient used by extract_duals is the one this LP
+          // from, so the coefficient used by package_duals is the one this LP
           // actually carries rather than a second lookup that could drift.  A
           // witness row is a SINGLETON in y, so `a` is unique.
           //
@@ -521,7 +503,7 @@ BilevelGreedy::build_follower(const Highs& src)
           }
           if (!dom_shift_.empty() &&
               ::beers::util::beers_env_on("BEERS_GREEDY_DEBUG", false))
-            std::cout << "[greedy-dbg] C1.d: " << dom_shift_resolved_.size()
+            std::cerr << "[greedy-dbg] C1.d: " << dom_shift_resolved_.size()
                       << " of " << dom_shift_.size()
                       << " dual aggregation(s) armed\n";
 
@@ -661,13 +643,13 @@ BilevelGreedy::hpr_leader(Real time_limit, std::vector<Real>& out)
                      LpToggle::kDefault, time_limit);
           fc_hpr_secs_ = std::chrono::duration<Real>(
             std::chrono::steady_clock::now() - t0).count();
-          // LATCH ON A VERDICT, NOT ON AN ATTEMPT.  fc_hpr_done_ used to be
-          // set BEFORE the solve, so a single TIME_LIMIT left
-          // fc_hpr_leader_ empty and the cached early return disabled the
-          // HPR fallback for the whole rest of the solve -- including later
-          // sepa fires and the alternate-seed pass, which may have had the
-          // budget this call lacked.  Latch only when the LP actually
-          // decided something; a timeout is retryable.
+          // LATCH ON A VERDICT, NOT ON AN ATTEMPT.  Latched before the
+          // solve, a single TIME_LIMIT would leave fc_hpr_leader_ empty and
+          // the cached early return would disable the HPR fallback for the
+          // whole rest of the solve -- including later sepa fires and the
+          // alternate-seed pass, which may have the budget this call lacked.
+          // Latch only when the LP actually decided something; a timeout is
+          // retryable.
           if (hpr_status != MIPSolverExitCode::TIME_LIMIT)
             fc_hpr_done_ = true;
           if (hpr_status != MIPSolverExitCode::OPTIMAL)
@@ -692,7 +674,7 @@ BilevelGreedy::optimize(BeersObjectLp& m, double time_limit,
           const bool clamped = tick_budget_ > 0.0;
           if (clamped)
             request.work_limit = std::max(0.0, std::min(tick_budget_ - ticks_run_,
-              double(effort_cap) * det_ticks_per_sec()));
+              double(effort_cap) * util::det_ticks_per_sec()));
           const double t0 = m.effort();
           LpSolveResult result;
           m.solve(request, result);
@@ -730,19 +712,15 @@ BilevelGreedy::solve_follower_on(BeersObjectLp& m, const std::vector<Real>& lead
                          std::vector<Real>& foll_out, Real& F_out, bool& feas,
                          Real time_limit)
         {
-          // The caller's cap used to bound only the SWEEP: it was polled
-          // between candidate moves while each individual solve ran
-          // unbounded.  On the largest models that let greedy run past the
-          // whole solver time limit (measured: neos-5049753-cuanza and
-          // neos-5104907-jarama at -t 300 were still inside greedy when the
-          // harness killed them at 400s; ex10_0_100 took 33.99s against a
-          // 15s cap; on ex9_0_100 the two completions cost ~12.3s whatever
-          // the cap was set to).  Every solve now carries the remaining
-          // budget.
+          // Every solve carries the remaining budget, not only the sweep
+          // between candidate moves: with unbounded individual solves greedy
+          // ran past the whole solver time limit on the largest models
+          // (neos-5049753-cuanza and neos-5104907-jarama at -t 300 were still
+          // inside greedy at 400s; ex10_0_100 took 33.99s against a 15s cap).
           //
-          // The floor mirrors PadmReformulation::solve_1st: HiGHS aborts at
-          // iteration 0 with model status kNotset for a ~0 limit, which
-          // surfaces as kError and throws.  Declining to solve is the
+          // The floor mirrors PadmReformulation::solve_1st: the solver object
+          // aborts at iteration 0 with model status kNotset for a ~0 limit,
+          // which surfaces as kError and throws.  Declining to solve is the
           // honest answer when we have no time to give.
           if (!(time_limit > Real(1e-4)))
             return FollowerStatus::ABORT;
@@ -769,15 +747,16 @@ BilevelGreedy::solve_follower_on(BeersObjectLp& m, const std::vector<Real>& lead
               ::beers::util::aux_lp_set_ub(m, v, leader[v]);
             }
           // THE TIME LIMIT ON A PERSISTENT MODEL IS CUMULATIVE, NOT PER-SOLVE.
-          // HiGHS compares options_.time_limit against timer_.read() -- the
-          // object's run clock -- and HighsTimer::start() ACCUMULATES into
-          // clock_time[] rather than zeroing it; only the constructor zeroes.
-          // So on a model that is solved over and over (which is the entire
-          // design of this one) "time_limit = my remaining budget" means "stop
-          // once TOTAL wall across every solve ever made on this object
-          // exceeds my remaining budget" -- and since the budget SHRINKS while
-          // the total GROWS, every solve after the model has cumulatively run
-          // longer than the budget left is refused at iteration 0.
+          // The solver object compares options_.time_limit against
+          // timer_.read() -- the object's run clock -- and HighsTimer::start()
+          // ACCUMULATES into clock_time[] rather than zeroing it; only the
+          // constructor zeroes.  So on a model that is solved over and over
+          // (which is the entire design of this one) "time_limit = my
+          // remaining budget" means "stop once TOTAL wall across every solve
+          // ever made on this object exceeds my remaining budget" -- and since
+          // the budget SHRINKS while the total GROWS, every solve after the
+          // model has cumulatively run longer than the budget left is refused
+          // at iteration 0.
           //
           // MEASURED on neos-5049753-cuanza_0_100 (-t 300, two-seed
           // completion, cap 84.20s):
@@ -789,12 +768,12 @@ BilevelGreedy::solve_follower_on(BeersObjectLp& m, const std::vector<Real>& lead
           // It also silently truncates the bound-move SWEEP, whose budget
           // shrinks with every candidate while the model's total only grows.
           //
-          // Pass the budget in the units HiGHS actually reads it in (the LP
+          // Pass the budget in the units the LP actually reads it in (the LP
           // interface's per-solve limit, solve_time_limit).
           const double solve_limit = solve_time_limit(time_limit);
           // ---- the FIRST solve is the cold one; treat it as such ---------
           // Everything about this model is tuned for the warm path: it is
-          // persistent, only the leader bounds move, so HiGHS keeps the basis
+          // persistent, only the leader bounds move, so the LP keeps the basis
           // and presolve would be overhead.  None of that is true of the very
           // first solve, which starts from nothing -- and on the large models
           // the first solve IS the phase (eilA101-2_0_100, 65832 cols: one
@@ -859,7 +838,9 @@ bool
 BilevelGreedy::evaluate_point(const std::vector<Real>& leader,
                        const std::vector<Real>& foll, Real& F_out) const
         {
-          F_out = Real(0);
+          // The leader objective in the original space: the constant is
+          // included, as in every bound and candidate it is compared with.
+          F_out = data_.ul_obj_const;
           for (Index v = 0; v < data_.ul_num_primal_vars; ++v)
             F_out += ul_obj_[v] * leader[v];
           for (Index j = 0; j < data_.ll_num_primal_vars; ++j)
@@ -879,24 +860,6 @@ BilevelGreedy::evaluate_point(const std::vector<Real>& leader,
                   (row.sense == '=' && std::fabs(slack) > Real(1e-6)))
                 return false;
             }
-          return true;
-        }
-
-bool
-BilevelGreedy::extract_duals(const std::vector<Real>& leader, Real time_limit,
-                      std::vector<Real>& foll_out, Real& F_out)
-        {
-          std::vector<Real> f;
-          Real F;
-          bool feas;
-          if (solve_follower(leader, f, F, feas, time_limit)
-                != FollowerStatus::OK || !feas)
-            return false;
-          // hand the CERTIFYING vertex back: the duals below belong to this
-          // solve, and so must the follower primal the caller ships with them
-          foll_out = f;
-          F_out = F;
-          finish_duals(leader, time_limit, best_duals_);
           return true;
         }
 
@@ -1187,8 +1150,9 @@ BilevelGreedy::package_duals(const BeersObjectLp& m, std::vector<Real>& out) con
 
           // Model stationarity is  D^T lambda - lambda_lb + lambda_ub = d_l
           // with lambda >= 0 for <= rows.  The follower LP min (-d_l)^T y has
-          // HiGHS KKT  -d_l = D^T y_H + z_H, so lambda = -y_H (row duals
-          // negated) and lambda_lb = max(0, z_H), lambda_ub = max(0, -z_H).
+          // the KKT conditions  -d_l = D^T y_H + z_H (its row duals y_H and
+          // reduced costs z_H), so lambda = -y_H (row duals negated) and
+          // lambda_lb = max(0, z_H), lambda_ub = max(0, -z_H).
           for (Index r = 0; r < data_.ll_num_primal_constraints; ++r)
             if (r < Index(row_dual.size()))
               out[r] = -Real(row_dual[r]);
@@ -1269,14 +1233,15 @@ BilevelGreedy::package_duals(const BeersObjectLp& m, std::vector<Real>& out) con
           // refuses representative-valid lb witnesses outright instead of
           // reusing it.  Either way every entry reaching this loop has room.
           //
-          // NOT by opening the dominated bound in the LP, which is how the ub
-          // side used to do it.  That works and is sound, but it changes what
+          // NOT by opening the dominated bound in the LP.  That works and is
+          // sound, but it changes what
           // this LP COMPUTES -- the simplex can land on a different vertex, so
           // greedy can return a different primal candidate -- whereas the
           // aggregation leaves the LP alone and moves only the duals.  On the
           // lb side the release was measured to be the coarser of the two
           // (ex9_0_100 29.5s -> 62.9s with greedy-root finding nothing);
-          // docs/heuristics.md has the numbers for both sides.
+          // docs/measured_negatives.md ("Root heuristics: variants not
+          // kept") has the numbers for both sides.
           apply_dom_shift(out);
         }
 

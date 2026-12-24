@@ -1,9 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  File handling class
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef FILE_HANDLING_CCT
@@ -14,6 +16,8 @@
 // ----------------------------------------------------------------------------
 #include <fstream>
 #include <iostream>
+
+#include <beers/util/log_layout.hpp>
 
 
 // ----------------------------------------------------------------------------
@@ -59,7 +63,7 @@ namespace beers
 	  }
 	else
 	  {
-	    std::cout << "Instance not found." << std::endl;;
+	    beers::util::log_out() << "Instance not found." << std::endl;;
 	    exit(1); // should be safe to simply exit here
 	  }
       }
@@ -71,7 +75,7 @@ namespace beers
 	std::string aux_filename = input_path + std::string(".aux");
 	if (not fexists(aux_filename))
 	  {
-	    std::cout << "Auxfile not found." << std::endl;
+	    beers::util::log_out() << "Auxfile not found." << std::endl;
 	    exit(1); // should be safe to simply exit here
 	  }
 	return aux_filename;

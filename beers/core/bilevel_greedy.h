@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Follower-response ("bilevel greedy") primal heuristic for LP-LP
@@ -13,14 +18,6 @@
 ///         leader.  ONE follower LP, whose duals complete the KKT point.
 ///         A fallback leader seed off the high-point relaxation is tried when
 ///         the supplied one yields nothing (see hpr_leader).
-///
-///         It used to carry a second half -- a bound-move hill climb that
-///         repeatedly moved the single finitely-bounded leader variable most
-///         improving the upper-level objective -- and a conditional second LP
-///         over the follower's optimal face (the "LP2 tie-break").  Both were
-///         measured and neither paid; both are deleted.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_BILEVEL_GREEDY_H
@@ -36,12 +33,12 @@
 #include <utility>
 #include <vector>
 
-#include <Highs.h>
+#include <beers/lp_data/Highs.h>
 
-#include <beers/data/env_flag.hpp>
+#include <beers/util/env_flag.hpp>
 #include <beers/data/mip_solver_exit_codes.hpp>
 #include <beers/data/solver_parameters.hpp>
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 #include <beers/data/ll_row_view.hpp>
 
 #include "beers/lp_iface/BeersObjectLp.h"
@@ -72,7 +69,7 @@ namespace beers
         //   `col`   GLOBAL follower column the dominated bound belongs to.
         //   `row`   LOCAL witness LL row that keeps the representative.
         //
-        // extract_duals() aggregates every entry the same way,
+        // package_duals() aggregates every entry the same way,
         // lambda_row += mu_dual/|a| and mu_dual := 0, leaving the LP itself
         // alone.  The derivation, per side, is there.
         struct DomShift { Index dual; Index col; Index row; };
@@ -112,7 +109,7 @@ namespace beers
         Count sel_checked() const { return sel_checked_; }
         /// The user-solution gate's bound tolerance (the MIP's
         /// mip_feasibility_tolerance, applied absolutely -- see
-        /// HighsMipSolver::solutionFeasible): a packaged dual that leaves
+        /// BranchAndBound::solutionFeasible): a packaged dual that leaves
         /// the effective box by no more than this ships unselected, since
         /// the gate accepts it as it is.
         void set_gate_tolerance(Real tol) { gate_tol_ = tol; }
@@ -137,10 +134,13 @@ namespace beers
 
         // From a leader point `leader0` (values over the UL columns -- e.g. the
         // relaxation/node point, or all zero at the root): complete it to the
-        // follower's response, then, if the leader has binary variables, refine
-        // by greedy flips.  Returns true and fills best_primal()/best_duals()/
-        // best_obj() if a bilevel feasible point strictly better than
-        // `incumbent` was found.
+        // follower's response (and, when that yields nothing, from the HPR
+        // fallback seed, try_hpr_fallback).  False when no bilevel feasible
+        // point was produced.  Otherwise true for ANY point produced, whatever
+        // its objective (a dominated point is still the polish's input), and
+        // finish() packages it into best_primal()/best_duals()/best_obj():
+        // the follower part and the duals both come from the completion's
+        // own follower solve (finish_duals), no further follower LP.
         // `target`: an objective value at or below which the point is already
         // as good as the root bound can certify, so there is nothing left to
         // search for.  Without it greedy expands to fill whatever budget it
@@ -153,24 +153,22 @@ namespace beers
         // large pure-continuous models, where it often lands on the root
         // bound outright (ex9_0_100, sing44_0_100, atlanta-ip_0_100).
         //
-        // It used to have a second half -- a bound-move hill climb over the
-        // finitely-bounded leader columns (the 2*|cand_| per-round cost note
-        // here belonged to the deleted bound-move sweep), follower LPs per
-        // committed move.  Measured over the full curated set it cost 248.9 s
-        // for 33 fires, 95% of it on fires that improved nothing, and its
-        // four improvements did not survive a re-run with it disabled.  It is
-        // gone; only the completion remains.
+        // A bound-move hill climb over the finitely-bounded leader columns
+        // (follower LPs per committed move) is not part of it: measured over
+        // the full curated set it cost 248.9 s for 33 fires, 95% of it on
+        // fires that improved nothing, and its four improvements did not
+        // survive a re-run without it.
 
         /// Hard WALL deadline for every LP this object solves, as a steady_clock
         /// point.  Set once per run() from the solver's own remaining time.
         ///
         /// Without it the LPs are never actually bounded by the time we have
         /// left.  `budget` below comes from heur_budget(), which is denominated
-        /// in DET PSEUDO-SECONDS (ticks), while HiGHS compares its time_limit
+        /// in DET PSEUDO-SECONDS (ticks), while the LP compares its time_limit
         /// against a WALL clock -- and determinism.md documents the calibration
         /// tolerance as "a budget calibrated to T seconds lands within roughly
         /// 3x of T".  Adding a tick quantity to a wall one and handing the sum
-        /// to HiGHS is therefore an allowance that can be several times the
+        /// to the LP is therefore an allowance that can be several times the
         /// wall time actually remaining.  Measured: with the pool ceiling
         /// lifted, cuanza and jarama were still inside the root heuristics when
         /// a hard kill fired at 700s on -t 300 solves.
@@ -180,6 +178,9 @@ namespace beers
         /// solve would otherwise run past the deadline, turning an overrun into
         /// a clean exit. A non-deterministic guard on a path that was going to
         /// break the contract anyway is the right trade.
+        ///
+        /// A secs_left <= 0 is a deadline that has passed: run() then returns
+        /// false before any solve.
         void set_wall_deadline(Real secs_left);
 
 
@@ -187,6 +188,7 @@ namespace beers
 
         const std::vector<Real>& best_primal() const { return best_primal_; }
         const std::vector<Real>& best_duals()  const { return best_duals_; }
+        // The leader objective, constant included (evaluate_point).
         Real best_obj() const { return best_obj_; }
 
         // ---- completion diagnostics ------------------------------------
@@ -198,7 +200,7 @@ namespace beers
         Index fc_num_elastic() const { return Index(fc_coupling_.size()); }
 
         bool
-        run(const std::vector<Real>& leader0, Real incumbent, Real time_cap,
+        run(const std::vector<Real>& leader0, Real time_cap,
             Real target = -std::numeric_limits<Real>::infinity());
 
       private:
@@ -212,8 +214,7 @@ namespace beers
         {
           std::vector<Real> best_leader;
           std::vector<Real> best_foll;
-          // 1e300, NOT infinity: the value the local this replaces carried, and
-      // it acts as a crude sanity ceiling -- a seed whose search_from returns
+          // 1e300, NOT infinity: it acts as a crude sanity ceiling -- a seed whose search_from returns
       // a finite but astronomical F (a degenerate/near-unbounded follower
       // objective can) is rejected by `F < best_F` rather than packaged as a
       // candidate.  Matches the companion sentinel in search_from.
@@ -231,12 +232,20 @@ namespace beers
         try_ready_seed(const std::vector<Real>& seed, TimePoint t0,
                        Real time_cap, bool dbg, Attempt& a);
 
+        // A leader seed as the follower LP takes it: integer leader columns
+        // rounded to the nearest integer, every column clamped to its box.
+        // Both seeds pass it, so the completion never fixes a fractional
+        // integer leader column (mip-lp, and the binarized linking columns
+        // of the exact strong-duality rows).
+        std::vector<Real>
+        leader_seed(const std::vector<Real>& point) const;
+
         void
-        try_hpr_fallback(Real incumbent, Real time_cap, TimePoint t0, bool dbg,
+        try_hpr_fallback(Real time_cap, TimePoint t0, bool dbg,
                      const std::vector<Real>& seed_relax, Attempt& a);
 
         bool
-        finish(Attempt& a, Real incumbent, Real time_cap, TimePoint t0, bool dbg);
+        finish(Attempt& a);
 
         // Usable whenever there is a lower level to respond to.  Records the
         // finitely-bounded leader columns -- keyed off bounds, not declared
@@ -290,10 +299,10 @@ namespace beers
 
         /// The time limit of a model's next solve when it is given `budget`
         /// seconds OF ITS OWN, on a model that is solved repeatedly.  See
-        /// the long note in solve_follower_on: HiGHS read options_.time_limit
-        /// against the object's CUMULATIVE run clock, so a bare per-solve
-        /// budget was a countdown that had already expired.  The LP
-        /// interface's limit is per solve, which is that reading.
+        /// the long note in solve_follower_on: the solver object reads
+        /// options_.time_limit against its CUMULATIVE run clock, so a bare
+        /// per-solve budget would be a countdown that has already expired.
+        /// The LP interface's limit is per solve, which is that reading.
         double solve_time_limit(Real budget) const;
 
         // The duals shipped with the follower solve foll_ is holding right
@@ -328,28 +337,21 @@ namespace beers
                          std::vector<Real>& foll_out, Real& F_out, bool& feas,
                          Real time_limit);
 
-        // The upper level's verdict on a completed pair (x, y): F = cu^T x +
-        // du^T y, and whether every UL row holds.  Factored out of
-        // solve_follower unchanged so that the optimal-follower completion,
-        // whose y comes from a different LP, is judged by exactly the same
-        // test and the same 1e-6 row tolerance.
+        // The upper level's verdict on a completed pair (x, y): F = c + cu^T x
+        // + du^T y with the leader objective constant c, and whether every
+        // UL row holds.  Factored out of solve_follower unchanged so that the
+        // optimal-follower completion, whose y comes from a different LP, is
+        // judged by exactly the same test and the same 1e-6 row tolerance.
         bool
         evaluate_point(const std::vector<Real>& leader,
                        const std::vector<Real>& foll, Real& F_out) const;
 
-        // follower LP duals for the best leader, in KKT injection order:
-        // [ ll-row duals | ll-lb-bound duals | ll-ub-bound duals ]
-        // Returns false when the re-solve does not come back feasible.
-        bool
-        extract_duals(const std::vector<Real>& leader, Real time_limit,
-                      std::vector<Real>& foll_out, Real& F_out);
-
         // Read the follower duals off foll_'s CURRENT solution into `out`, in
         // KKT injection order [ ll-row lambda | ll-lb mu | ll-ub mu ], with
-        // the C1.d dual aggregation applied.  Split out of extract_duals so
+        // the C1.d dual aggregation applied.  A function of its own so
         // the optimal-follower completion can pair THESE duals (from its
         // LP1) with a follower primal that came from a DIFFERENT LP; see the
-        // soundness note on run_follower_completion.  The caller owns the
+        // note on the duals in finish().  The caller owns the
         // contract that foll_ currently holds the solve whose duals it wants.
         void
         package_duals(const BeersObjectLp& m, std::vector<Real>& out) const;
@@ -412,7 +414,7 @@ namespace beers
         Count foll_solves_ = Count(0);
         /// what the option is actually set to right now on foll_
         bool foll_presolve_on_ = false;
-        /// C1.d commits, as handed over (see DomShift).  extract_duals
+        /// C1.d commits, as handed over (see DomShift).  package_duals
         /// aggregates the duals; the LP itself is left alone.
         std::vector<DomShift> dom_shift_;
         // The KKT model the heuristic was built from: its options decide
@@ -430,13 +432,15 @@ namespace beers
         Real target_ = -std::numeric_limits<Real>::infinity();
         bool have_deadline_ = false;
         std::chrono::steady_clock::time_point deadline_{};
+        // set_wall_deadline was given a deadline and it has passed
+        bool deadline_passed() const;
         std::vector<Real> best_primal_;
         std::vector<Real> best_duals_;
         Real best_obj_ = Real(0);
 
         /// Duals of the LP1 that produced the winning COMPLETION seed, and
-        /// whether best_duals_ already holds them.  Set here, the closing
-        /// dual re-solve in run() is not needed at all -- one follower LP.
+        /// whether best_duals_ holds them (finish asserts it for every
+        /// point produced) -- one follower LP per completion.
         std::vector<Real> pending_duals_;
         bool have_pending_duals_ = false;
         bool have_best_duals_ = false;
@@ -444,7 +448,7 @@ namespace beers
         const char* completion_seed_ = "root-lp";
 
         // ---- the completion's HPR fallback seed ---------------------------
-        /// the follower LP's objective over ALL primal columns, in HiGHS MIN
+        /// the follower LP's objective over ALL primal columns, in the LP's MIN
         /// convention, derived once.
         std::vector<Real> foll_obj_all_;
         /// column bounds and lower-level row senses of the source model, kept

@@ -1,16 +1,20 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The Beers LP engine as a Highs object's simplex solver (BeersSimplex):
 //  - the lazy-export contract: an object whose engine holds every part of
 //    a direct answer back gives, getter by getter and after every edit,
 //    basis or solution set from outside, exactly what the same object
 //    gives when its getters are read right after each solve;
-//  - agreement with the built-in simplex on status and objective for
+//  - agreement with the HiGHS simplex on status and objective for
 //    every solve kind of the object's skeleton (incumbent, presolved,
 //    postsolve and interior point clean-up, primal settle) and the direct
 //    path, on LPs of check/instances;
-//  - the built-in simplex is never entered under beers-lp (route tally),
+//  - the HiGHS simplex is never entered under beers-lp (route tally),
 //    with presolve on, after an interior point solve and on an unhinted
 //    solve.
-// Available under the MIT License; see LICENSE.
 #include <cmath>
 #include <fstream>
 #include <functional>
@@ -18,13 +22,12 @@
 #include <string>
 #include <vector>
 
-#include "HCheckConfig.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "util/HighsUtils.h"
 #include "beers/lp_iface/BeersSimplex.h"
 #include "beers/lp_iface/LpRouteTally.h"
 #include "catch.hpp"
-#include "lp_data/HighsSimplex.h"
+#include "beers/lp_data/HighsSimplex.h"
 #include "lp_data/HighsSolution.h"
 #include "lp_data/HighsLpSolverObject.h"
 #include "lp_data/HighsModelUtils.h"
@@ -33,7 +36,7 @@
 namespace {
 
 std::string instance(const std::string& model) {
-  return std::string(HIGHS_DIR) + "/check/instances/" + model + ".mps";
+  return std::string(BEERS_CHECK_LP_DIR) + "/" + model + ".mps";
 }
 
 const BeersSimplex& engineOf(const Highs& h) {
@@ -94,7 +97,7 @@ void requireSameAnswer(const Highs& late, const Highs& early,
   REQUIRE(p.row_status == q.row_status);
 }
 
-// Three objects get the same calls: `builtin` under the built-in simplex,
+// Three objects get the same calls: `builtin` under the HiGHS simplex,
 // `late` and `early` under the engine. `early` reads its solution and
 // basis right after every solve (nothing stays pending); `late` is read
 // only at the checks, after the next edit or set, so its parts are still
@@ -137,7 +140,7 @@ struct Lazy {
       REQUIRE(early.getLp().objectiveValue(early.getSolution().col_value) ==
               info.objective_function_value);
     }
-    // The engine and the built-in agree on the outcome
+    // The engine and the HiGHS simplex agree on the outcome
     REQUIRE(builtin.getModelStatus() == late.getModelStatus());
     (void)b;
     if (late.getModelStatus() == HighsModelStatus::kOptimal)
@@ -289,7 +292,7 @@ void runLazySequence(const std::string& model) {
   REQUIRE(direct_answers > 0);
   REQUIRE(engineOf(t.late).counts().exports > 0);
   REQUIRE(engineOf(t.late).counts().direct > 0);
-  // The built-in never held a part back
+  // The HiGHS simplex never held a part back
   REQUIRE(dynamic_cast<const HighsSimplex&>(t.builtin.simplexSolver())
               .exportCount() == 0);
 }
@@ -489,8 +492,8 @@ TEST_CASE("beers-simplex-never-builtin", "[beers_simplex]") {
     h.run();
     REQUIRE(engineOf(h).counts().kinds[int(BeersSimplexSolveKind::kIpmCleanup)] > 0);
   }
-  // User scaling, a helper object (the ill-conditioning LP) and a
-  // selector switch during the object's life, back to the engine
+  // User scaling and a selector switch during the object's life, back to
+  // the engine
   {
     Highs h;
     select(h, "beers-lp");
@@ -500,8 +503,6 @@ TEST_CASE("beers-simplex-never-builtin", "[beers_simplex]") {
     h.run();
     h.setOptionValue("user_bound_scale", 0);
     h.run();
-    HighsIllConditioning ill;
-    h.getIllConditioning(ill, true);
     h.setOptionValue("bilevel_simplex_solver", "highs");
     h.setOptionValue("bilevel_simplex_solver", "beers-lp");
     h.clearSolver();
@@ -511,23 +512,7 @@ TEST_CASE("beers-simplex-never-builtin", "[beers_simplex]") {
   lpRouteTallyRead(after);
   REQUIRE(after.builtin_simplex_solves == before.builtin_simplex_solves);
   REQUIRE(after.seam_simplex_solves > before.seam_simplex_solves);
-  // Under a host set to highs, the helper objects take the built-in: the
-  // ill-conditioning LP is solved by no engine
-  {
-    LpRouteCounts c0, c1;
-    Highs h;
-    select(h, "highs");
-    h.setOptionValue("presolve", "off");
-    REQUIRE(h.readModel(instance("adlittle")) != HighsStatus::kError);
-    h.run();
-    lpRouteTallyRead(c0);
-    HighsIllConditioning ill;
-    h.getIllConditioning(ill, true);
-    lpRouteTallyRead(c1);
-    REQUIRE(c1.seam_simplex_solves == c0.seam_simplex_solves);
-    REQUIRE(c1.builtin_simplex_solves > c0.builtin_simplex_solves);
-  }
-  // The control: the same under the built-in is counted
+  // The control: the same under the HiGHS simplex is counted
   {
     Highs h;
     select(h, "highs");
@@ -540,11 +525,11 @@ TEST_CASE("beers-simplex-never-builtin", "[beers_simplex]") {
 }
 
 // ---------------------------------------------------------------------------
-// The lazy-export contract against the built-in simplex: LazyBuiltin is the
-// built-in (its own HEkk) behind the interface, which answers a direct
+// The lazy-export contract against the HiGHS simplex: LazyBuiltin is the
+// HiGHS simplex (its own HEkk) behind the interface, which answers a direct
 // path as the object's skeleton would and holds every part of that answer
 // back. An object over it must give, getter by getter, exactly what an
-// object over the built-in gives with every part written.
+// object over the HiGHS simplex gives with every part written.
 
 namespace {
 
@@ -586,9 +571,7 @@ class LazyBuiltin : public BeersSimplexSolver {
     state.info.simplex_iteration_count = 0;
     state.info.ipm_iteration_count = 0;
     state.info.crossover_iteration_count = 0;
-    state.info.pdlp_iteration_count = 0;
-    state.info.qp_iteration_count = 0;
-    HighsOptions& options = const_cast<HighsOptions&>(state.options);
+    BeersOptions& options = const_cast<BeersOptions&>(state.options);
     HighsLpSolverObject own(state.lp, basis, solution, state.info, ekk_, inner_,
                             state.callback, options, state.timer);
     own.setProfiling(&profiling_);
@@ -649,7 +632,7 @@ class LazyBuiltin : public BeersSimplexSolver {
   }
   // A basis held back is this implementation's to keep current across
   // bound edits (the object leaves it pending): the object's nonbasic
-  // status rule on the held statuses, which the built-in then reads.
+  // status rule on the held statuses, which the HiGHS simplex then reads.
   void onChangeColBounds(const HighsLp& lp, const HighsBasis& b,
                          const HighsIndexCollection& c,
                          const HighsInt* order) override {
@@ -750,14 +733,6 @@ class LazyBuiltin : public BeersSimplexSolver {
     return inner_.getIterate(lp, b);
   }
   const double* dualEdgeWeights() const override { return inner_.dualEdgeWeights(); }
-  const std::vector<double>& primalPhase1Dual() const override {
-    return inner_.primalPhase1Dual();
-  }
-  const HotStart& hotStart() const override { return inner_.hotStart(); }
-  HighsStatus ranging(HighsLpSolverObject& o, HighsRanging& r) override {
-    HighsLpSolverObject own = rebind(o);
-    return inner_.ranging(own, r);
-  }
   double cumulativeSyntheticTick() const override {
     return inner_.cumulativeSyntheticTick();
   }
@@ -984,7 +959,7 @@ TEST_CASE("beers-simplex-ray-is-no-basis-row", "[beers_simplex]") {
   }
 }
 
-// A feasible, badly scaled LP (issue #223; entries from 1 to 1e13, every
+// A feasible, badly scaled LP (entries from 1 to 1e13, every
 // feasible point has x1 >= 1e6) is answered Optimal by the engine, with
 // presolve off and on; the engine's own test has the mechanism
 // (TestBeersLpDualSimplex, testScaledNearDependentFeasible)
@@ -1101,7 +1076,7 @@ TEST_CASE("beers-simplex-no-foreign-factor", "[beers_simplex]") {
   HEkk ekk;
   BeersSimplex engine;
   HighsCallback callback(nullptr);
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   HighsTimer timer;
   HighsLpSolverObject o(lp, basis, solution, info, ekk, engine, callback,
@@ -1130,7 +1105,7 @@ TEST_CASE("beers-simplex-install-booked", "[beers_simplex]") {
 }
 
 // Added rows are appended to the engine's copy: no reload, and the answer
-// agrees with the built-in
+// agrees with the HiGHS simplex
 TEST_CASE("beers-simplex-add-rows-in-place", "[beers_simplex]") {
   Highs builtin, engine;
   select(builtin, "highs");
@@ -1159,7 +1134,7 @@ TEST_CASE("beers-simplex-add-rows-in-place", "[beers_simplex]") {
   REQUIRE(engineOf(engine).counts().loads == loads);
 }
 
-// Duals, rays and their signs under maximisation agree with the built-in
+// Duals, rays and their signs under maximisation agree with the HiGHS simplex
 TEST_CASE("beers-simplex-maximisation-signs", "[beers_simplex]") {
   for (const char* model : {"afiro", "adlittle", "box1", "ex72a", "forest6"}) {
     INFO("model " << model);
@@ -1204,7 +1179,7 @@ TEST_CASE("beers-simplex-maximisation-signs", "[beers_simplex]") {
       REQUIRE(has_e);
       if (has_b) {
         // Same direction (a Farkas ray of these LPs is unique up to scale
-        // on the rows both use): the sign convention is the built-in's
+        // on the rows both use): the sign convention is the HiGHS simplex's
         double nb = 0, ne = 0, dot = 0;
         for (HighsInt i = 0; i < m; ++i) {
           nb += rb[i] * rb[i];

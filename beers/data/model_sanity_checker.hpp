@@ -1,9 +1,11 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Model Sanity Checker Methods for bilevel problem.
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef UTIL_MODEL_SANITY_CHECKER_CCT
@@ -15,8 +17,9 @@
 
 #include <iostream>
 
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 #include <beers/data/instance_data.h>
+#include <beers/util/log_layout.hpp>
 
 // ----------------------------------------------------------------------------
 // class definitions
@@ -61,22 +64,6 @@ namespace beers
       }
 
       /**
-       *  @brief Checker for the linear constraints condition
-       */
-      static
-      bool
-      constraints_all_linear(const Highs& model)
-      {
-	const bool is_qcp = ::beers::util::hgs_is_qcp(model);
-	if (is_qcp)
-	  {
-	    std::cout << "Model has quadratic constraints.\n";
-	    return false;
-	  }
-	return true;
-      }
-
-      /**
        *  @brief Checker for inequalities sense
        */
       static
@@ -89,7 +76,7 @@ namespace beers
 	  {
 	    if (::beers::util::hgs_constr_sense(model, constr_idx) == ::beers::util::hgs_less_equal())
 	      {
-		std::cout << "Upper level constraint has wrong sense: <" << std::endl;
+		beers::util::log_out() << "Upper level constraint has wrong sense: <" << std::endl;
 		return false;
 	      }
 	  }
@@ -99,7 +86,7 @@ namespace beers
 	  {
 	    if (::beers::util::hgs_constr_sense(model, constr_idx) == ::beers::util::hgs_greater_equal())
 	      {
-		std::cout << "Lower level constraint has wrong sense: >" << std::endl;
+		beers::util::log_out() << "Lower level constraint has wrong sense: >" << std::endl;
 		return false;
 	      }
 	  }
@@ -122,8 +109,8 @@ namespace beers
 	    const char var_type = ::beers::util::hgs_vtype(model, var_idx);
 	    if (var_type != ::beers::util::hgs_continuous() ) // || var_type == ::beers::util::hgs_binary())
 	      {
-		std::cout << var_idx << " has type " << var_type << std::endl;
-		std::cout << "Lower level variables are not continuous.\n";
+		beers::util::log_out() << var_idx << " has type " << var_type << std::endl;
+		beers::util::log_out() << "Lower level variables are not continuous.\n";
 		return false;
 	      }
 	  }

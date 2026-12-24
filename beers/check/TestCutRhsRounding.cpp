@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /// @file TestCutRhsRounding.cpp
 /// @brief Right-hand sides built from large bound products stay valid.
 ///
@@ -27,31 +25,28 @@
 ///
 /// The single-facet projection's coefficient sums and the closed-form dual
 /// bound dl/a are checked against their exact values, and
-/// highsRoundCoefficientOverBox on a <= row for both of its branches.
+/// roundCoefficientOverBox on a <= row for both of its branches.
 ///
-/// A last case checks highsRoundCutRhs's direction for both senses, also on
+/// A last case checks roundCutRhs's direction for both senses, also on
 /// a double-double whose low part exceeds half an ulp of its high part.
 ///
-/// @author  Thomas Kleinert
 
 #include <cmath>
 #include <cstdio>
 #include <vector>
 
 #include "beers/core/lambda_bound_derivation.h"
-#include "lp_data/HighsOptions.h"
-#include "beers/mip/HighsCutSafety.h"
-#include "beers/mip/HighsSdRootAggregate.h"
+#include "beers/lp_data/BeersOptions.h"
+#include "beers/bnb/CutSafety.h"
+#include "beers/bnb/SdRootAggregate.h"
 #include "util/HighsCDouble.h"
+#include "TestUtil.hpp"
+
+using namespace beers::bnb;
 
 namespace {
 
-int g_failures = 0;
-
-void check(bool ok, const char* what) {
-  std::printf("%s: %s\n", ok ? "ok" : "FAIL", what);
-  if (!ok) ++g_failures;
-}
+using beers_test::verdict_line::check;
 
 // rhs <= ref and nextafter(rhs, +inf) > ref, both decided exactly.
 void checkGeSide(double rhs, const HighsCDouble& ref, double plain,
@@ -101,7 +96,7 @@ void aggregationCase() {
   double rhs = 0.0;
   const bool ok = sdAggregateExtendedFormulationRow(
       log_options, idx, val, lo, up, n, /*nl=*/0, /*nrow_base=*/0, duals,
-      box_lower, box_upper, HighsOptions().mip_feasibility_tolerance, inds,
+      box_lower, box_upper, BeersOptions().mip_feasibility_tolerance, inds,
       vals, rhs);
   bool coef_ok = ok && (HighsInt)inds.size() == n;
   for (HighsInt r = 0; coef_ok && r < n; ++r)
@@ -111,7 +106,7 @@ void aggregationCase() {
   // At this point the plain sum would cut the tight point off by more than
   // the feasibility tolerance.
   check(double(HighsCDouble(plain) - ref) >
-            HighsOptions().mip_feasibility_tolerance,
+            BeersOptions().mip_feasibility_tolerance,
         "aggregation: the plain sum's violation exceeds the feasibility "
         "tolerance");
 }
@@ -143,7 +138,7 @@ void aggregationCoefficientCase() {
     exact_coef[col[r]] += HighsCDouble(duals[r]) * coefs[r];
     side += HighsCDouble(duals[r]) * lo[r];
   }
-  const double side_down = highsRoundCutRhs(side, HighsCutSense::kGe);
+  const double side_down = roundCutRhs(side, CutSense::kGe);
   HighsCDouble nearest_act = 0.0;
   for (int c = 0; c < 2; ++c)
     nearest_act += HighsCDouble(double(exact_coef[c])) * tight[c];
@@ -153,7 +148,7 @@ void aggregationCoefficientCase() {
                 "sides cut the tight point off by %.3g",
                 double(side_down - nearest_act));
   check(double(side_down - nearest_act) >
-            HighsOptions().mip_feasibility_tolerance,
+            BeersOptions().mip_feasibility_tolerance,
         what);
   const std::vector<double> box_lower(2, -std::ldexp(1.0, 34)),
       box_upper(2, std::ldexp(1.0, 34));
@@ -163,7 +158,7 @@ void aggregationCoefficientCase() {
   double rhs = 0.0;
   const bool ok = sdAggregateExtendedFormulationRow(
       log_options, idx, val, lo, up, /*ncol0=*/2, /*nl=*/0, /*nrow_base=*/0,
-      duals, box_lower, box_upper, HighsOptions().mip_feasibility_tolerance,
+      duals, box_lower, box_upper, BeersOptions().mip_feasibility_tolerance,
       inds, vals, rhs);
   check(ok && inds.size() == 2, "aggregated coefficients: row over x_0, x_1");
   if (!ok || inds.size() != 2) return;
@@ -218,7 +213,7 @@ TwoColumnRow aggregateTwoColumns(const std::vector<double>& box_lower,
   double rhs = 0.0;
   out.built = sdAggregateExtendedFormulationRow(
       log_options, idx, val, lo, up, /*ncol0=*/2, /*nl=*/0, /*nrow_base=*/0,
-      duals, box_lower, box_upper, HighsOptions().mip_feasibility_tolerance,
+      duals, box_lower, box_upper, BeersOptions().mip_feasibility_tolerance,
       inds, out.vals, rhs);
   if (!out.built || inds.size() != 2 || inds[0] != 0 || inds[1] != 1) {
     out.built = false;
@@ -347,7 +342,7 @@ void closedFormBoundCase() {
   check(margin >= 0.0, what);
 }
 
-// highsRoundCoefficientOverBox on a <= row: 1/3 as a coefficient of x in
+// roundCoefficientOverBox on a <= row: 1/3 as a coefficient of x in
 // [-2, 4].  Its nearest double r lies below 1/3 (residual d > 0), which the
 // minimum of d x pays, at x = -2: side += 2d.  With x unbounded below the
 // coefficient is rounded up instead and its residual, below 0, is paid at
@@ -362,8 +357,8 @@ void coefficientOverBoxCase() {
   for (int b = 0; b < 2; ++b) {
     double coef = 0.0;
     HighsCDouble side = 1.0;
-    const bool ok = highsRoundCoefficientOverBox(
-        third, boxes[b].lo, boxes[b].up, HighsCutSense::kLe, coef, side);
+    const bool ok = roundCoefficientOverBox(
+        third, boxes[b].lo, boxes[b].up, CutSense::kLe, coef, side);
     bool holds = ok;
     for (double x : {boxes[b].lo, boxes[b].up}) {
       if (std::abs(x) >= kHighsInf) continue;
@@ -381,8 +376,8 @@ void coefficientOverBoxCase() {
   }
   double coef = 7.0;
   HighsCDouble side = 1.0;
-  check(!highsRoundCoefficientOverBox(third, -kHighsInf, kHighsInf,
-                                      HighsCutSense::kLe, coef, side) &&
+  check(!roundCoefficientOverBox(third, -kHighsInf, kHighsInf,
+                                      CutSense::kLe, coef, side) &&
             coef == 7.0 && double(side) == 1.0,
         "coefficient over box: a free column fails and changes nothing");
 }
@@ -414,25 +409,25 @@ void projectionCase() {
 
 void directionCase() {
   const HighsCDouble third = HighsCDouble(1.0) / 3.0;
-  const double ge = highsRoundCutRhs(third, HighsCutSense::kGe);
-  const double le = highsRoundCutRhs(third, HighsCutSense::kLe);
+  const double ge = roundCutRhs(third, CutSense::kGe);
+  const double le = roundCutRhs(third, CutSense::kLe);
   check(double(third - ge) >= 0.0 && double(third - le) <= 0.0 &&
             std::nextafter(ge, kHighsInf) == le,
-        "highsRoundCutRhs: kGe rounds down, kLe rounds up, one ulp apart");
+        "roundCutRhs: kGe rounds down, kLe rounds up, one ulp apart");
   const HighsCDouble exact = 2.5;
-  check(highsRoundCutRhs(exact, HighsCutSense::kGe) == 2.5 &&
-            highsRoundCutRhs(exact, HighsCutSense::kLe) == 2.5,
-        "highsRoundCutRhs: a double side is returned unchanged");
+  check(roundCutRhs(exact, CutSense::kGe) == 2.5 &&
+            roundCutRhs(exact, CutSense::kLe) == 2.5,
+        "roundCutRhs: a double side is returned unchanged");
   // A value whose low part is not below half an ulp of its high part:
   // (2^60 + 1) - 2^60 leaves high 0 and low 1, and adding 1e-20 gives high
   // 1e-20 and low 1, i.e. 1 + 1e-20.  Rounded up it must exceed 1.
   const HighsCDouble unnormalized =
       (HighsCDouble(std::ldexp(1.0, 60)) + 1.0) - std::ldexp(1.0, 60) +
       1e-20;
-  check(highsRoundCutRhs(unnormalized, HighsCutSense::kLe) ==
+  check(roundCutRhs(unnormalized, CutSense::kLe) ==
                 std::nextafter(1.0, kHighsInf) &&
-            highsRoundCutRhs(unnormalized, HighsCutSense::kGe) == 1.0,
-        "highsRoundCutRhs: an unnormalized 1 + 1e-20 rounds up past 1 and "
+            roundCutRhs(unnormalized, CutSense::kGe) == 1.0,
+        "roundCutRhs: an unnormalized 1 + 1e-20 rounds up past 1 and "
         "down to 1");
 }
 
@@ -448,6 +443,6 @@ int main() {
   closedFormBoundCase();
   coefficientOverBoxCase();
   directionCase();
-  std::printf("%s\n", g_failures ? "FAILED" : "PASS");
-  return g_failures ? 1 : 0;
+  std::printf("%s\n", beers_test::failures ? "FAILED" : "PASS");
+  return beers_test::failures ? 1 : 0;
 }

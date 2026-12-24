@@ -1,12 +1,21 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+//
+// Portions derived from HiGHS 1.15.1 highs/mip/HighsCliqueTable.cpp; modified for Beers.
+// HiGHS: Copyright (c) 2026 HiGHS. Available under the MIT License;
+// see third_party/highs/LICENSE.txt.
+
 // The objective clique partition (HighsCliqueTable::cliquePartition with an
 // objective) is a greedy partition in the order of the objective weight.  It
 // finds each pivot's neighbours through an index of the pivot's cliques when
-// that is cheaper than querying every remaining variable (issue #86), and it
+// that is cheaper than querying every remaining variable, and it
 // keeps the variables not yet in a partition in the sorted order instead of
-// re-sorting them after each partition, which was quadratic on chains of
-// small cliques.  Without the re-sort, ties in the weight keep the order of
-// the first sort; the routine it replaced re-sorted them with an unstable
-// sort, so its partition differs where weights tie.
+// re-sorting them after each partition (a re-sort is quadratic on chains of
+// small cliques).  Without the re-sort, ties in the weight keep the order of
+// the first sort; a routine that re-sorts with an unstable sort gives a
+// different partition where weights tie.
 //
 // This test checks the routine on random clique tables built twice or three
 // times with the same operations, against two references:
@@ -14,8 +23,8 @@
 //   (no index): order, partition starts and the neighbourhood query counter
 //   (it feeds the separation and probing budgets) must all be equal on every
 //   table;
-// - referencePartition below, a copy of the routine before #86 (queries and
-//   re-sorts): on tables whose weights are distinct the two must be equal
+// - referencePartition below, the routine without the index and with the
+//   re-sorts: on tables whose weights are distinct the two must be equal
 //   (the re-sort then restores the same order); on tables with ties the
 //   partition count must stay within kMaxCountShift of it.
 // Every partition is also checked directly: the variables are a permutation
@@ -31,7 +40,7 @@
 // are distinct.  Sparse tables make the index answer most pivots, dense ones
 // the queries.
 //
-// The second part guards the time-limit check of #85: with a mipsolver whose
+// The second part guards the routine's time-limit check: with a mipsolver whose
 // time limit has run out, the partition is the trivial one (every variable
 // on its own), while the same table without a mipsolver or with no limit
 // gives a nontrivial one (the control); a limit that runs out after the
@@ -45,16 +54,16 @@
 #include <vector>
 
 #include "../extern/pdqsort/pdqsort.h"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "mip/HighsCliqueTable.h"
-#include "mip/HighsMipSolver.h"
+#include "beers/bnb/BranchAndBound.h"
 #include "util/HighsRandom.h"
 
 namespace {
 using CliqueVar = HighsCliqueTable::CliqueVar;
 
-// The objective partition before #86: every pivot queries every variable
+// The objective partition without the index: every pivot queries every variable
 // left in its range, and the variables left after a partition are re-sorted.
 void referencePartition(HighsCliqueTable& table,
                         const std::vector<double>& objective,
@@ -329,12 +338,12 @@ std::string checkValid(const HighsCliqueTable& table,
   return "";
 }
 
-// On tables with ties the partition count may differ from the routine before
-// #86 by at most kMaxCountShift of it plus one on each table, and by at most
+// On tables with ties the partition count may differ from the reference
+// routine by at most kMaxCountShift of it plus one on each table, and by at most
 // kMaxTotalShift of the total over all of them.  Ties are broken in another
 // order, which moves the count either way: on the tables below by up to
-// 20.4% on one small dense table (56 partitions before, 60 now) and by 7 of
-// 69783 partitions in total.
+// 20.4% on one small dense table (56 partitions in the reference, 60 here)
+// and by 7 of 69783 partitions in total.
 const double kMaxCountShift = 0.25;
 const double kMaxTotalShift = 0.01;
 
@@ -387,7 +396,7 @@ CaseResult compareCase(const Case& c, HighsUInt seed) {
   r.numPartitions = fastStart.size() - 1;
   r.numOldPartitions = oldStart.size() - 1;
   r.what = std::to_string(fastVars.size()) + " vars, " +
-           std::to_string(r.numPartitions) + " partitions (before #86: " +
+           std::to_string(r.numPartitions) + " partitions (re-sorting reference: " +
            std::to_string(r.numOldPartitions) + "), " +
            std::to_string(fastQueries) + " queries";
   if (!r.valid) r.what += ", invalid: " + invalid;
@@ -401,8 +410,8 @@ CaseResult compareCase(const Case& c, HighsUInt seed) {
 }
 // Two literals that share exactly one clique whose id has the same top 16
 // hash bits as the id of another clique of one of them, so that
-// HighsHashTree::find_common missed the shared id before the fix of upstream
-// HiGHS PR #3327 (issue #118).  Every other id is a triple on fresh columns.
+// HighsHashTree::find_common without the fix of HiGHS PR #3327
+// misses the shared id.  Every other id is a triple on fresh columns.
 // Checks that the query finds the shared id and that the partition of the
 // two literals equals the reference routine's.
 void checkHashChunkCollision() {
@@ -478,9 +487,9 @@ void checkHashChunkCollision() {
 // costs, partitioned with the given mipsolver; returns the partition count.
 // With a limit, the limit is set to `limit` seconds after the solver's clock
 // reads when the partition starts.
-HighsInt chainPartitions(HighsInt n, HighsMipSolver* mipsolver,
+HighsInt chainPartitions(HighsInt n, BranchAndBound* mipsolver,
                          std::vector<HighsInt>& partitionStart,
-                         HighsOptions* options = nullptr, double limit = 0.0,
+                         BeersOptions* options = nullptr, double limit = 0.0,
                          double* seconds = nullptr) {
   HighsCliqueTable table(n);
   for (HighsInt j = 0; j + 2 < n; ++j) {
@@ -529,14 +538,14 @@ void checkTimeLimit() {
               int(free), int(n));
   check(free < n, "control: the chain has a nontrivial partition");
 
-  HighsOptions noLimit;
-  HighsMipSolver noLimitSolver(callback, noLimit, lp, solution);
+  BeersOptions noLimit;
+  BranchAndBound noLimitSolver(callback, noLimit, lp, solution);
   check(chainPartitions(n, &noLimitSolver, start) == free,
         "control: without a time limit the mipsolver changes nothing");
 
-  HighsOptions expired;
+  BeersOptions expired;
   expired.time_limit = 0.0;
-  HighsMipSolver expiredSolver(callback, expired, lp, solution);
+  BranchAndBound expiredSolver(callback, expired, lp, solution);
   const HighsInt atLimit = chainPartitions(n, &expiredSolver, start);
   std::printf("time limit 0: %d partitions\n", int(atLimit));
   check(isTrivial(start, n),
@@ -548,8 +557,8 @@ void checkTimeLimit() {
   // and must take several times kLimitSeconds.
   const HighsInt longN = 2000000;
   const double kLimitSeconds = 0.01;
-  HighsOptions running;
-  HighsMipSolver runningSolver(callback, running, lp, solution);
+  BeersOptions running;
+  BranchAndBound runningSolver(callback, running, lp, solution);
   runningSolver.timer_.start();
   double seconds = 0.0;
   const HighsInt longFree = chainPartitions(longN, &runningSolver, start,
@@ -571,7 +580,7 @@ void checkTimeLimit() {
   // columns lie between the members in the sorted order, so the variables
   // must be rearranged to give back those of the input.
   const HighsInt cliqueN = 16000;
-  auto oneClique = [&](HighsMipSolver* solver, HighsOptions* options,
+  auto oneClique = [&](BranchAndBound* solver, BeersOptions* options,
                        double limit, double& seconds) {
     HighsCliqueTable table(cliqueN);
     std::vector<CliqueVar> clique, clqVars;
@@ -628,12 +637,12 @@ int main() {
       {1000, 1500, 2, 1.0, 0.4, 0.8},
       // almost no cliques
       {500, 20, 5, 0.5, 0.0, 1.0},
-      // more than 34k clique ids: HighsHashTree::find_common missed some
-      // common ids there before the fix of upstream PR #3327 (issue #118)
+      // more than 34k clique ids: HighsHashTree::find_common without the
+      // fix of HiGHS PR #3327 misses some common ids there
       {4000, 40000, 6, 0.3, 0.1, 1.0, 3, 300},
       {6000, 70000, 5, 0.3, 0.0, 1.0, 2, 500},
       {3000, 90000, 4, 0.2, 0.0, 1.0, 2, 200},
-      // distinct weights: equal to the routine before #86
+      // distinct weights: equal to the reference routine
       {2000, 1500, 3, 0.6, 0.2, 0.7, 6, 0, true},
       {800, 600, 12, 0.4, 0.3, 0.5, 6, 0, true},
       {300, 200, 60, 0.1, 0.2, 0.9, 6, 0, true},
@@ -683,14 +692,15 @@ int main() {
   std::printf("%d of %d random tables give a valid partition\n",
               int(numValid), int(numCases));
   std::printf("%d of %d tables with distinct weights give the partition "
-              "before #86\n",
+              "of the re-sorting reference\n",
               int(numOld), int(numDistinct));
   std::printf("%d of %d tables with ties keep the partition count within "
-              "%.0f%% + 1 of the one before #86 (largest shift %.1f%%; %d "
-              "give the same partition)\n",
+              "%.0f%% + 1 of the re-sorting reference's (largest shift "
+              "%.1f%%; %d give the same partition)\n",
               int(numCountOk), int(numTies), 100 * kMaxCountShift,
               100 * maxShift, int(numTiesSameAsOld));
-  std::printf("tables with ties: %lld partitions in total, %lld before #86\n",
+  std::printf("tables with ties: %lld partitions in total, %lld in the "
+              "re-sorting reference\n",
               (long long)totalTies, (long long)totalOldTies);
   if (!firstMismatch.empty())
     std::printf("first mismatch: %s\n", firstMismatch.c_str());
@@ -698,11 +708,13 @@ int main() {
         "the partition equals the greedy reference on every table");
   check(numValid == numCases, "every partition is a valid clique partition");
   check(numOld == numDistinct,
-        "with distinct weights the partition equals the one before #86");
+        "with distinct weights the partition equals the re-sorting "
+        "reference's");
   check(numCountOk == numTies &&
             std::abs(double(totalTies - totalOldTies)) <=
                 kMaxTotalShift * totalOldTies,
-        "with ties the partition count stays close to the one before #86");
+        "with ties the partition count stays close to the re-sorting "
+        "reference's");
   checkHashChunkCollision();
   checkTimeLimit();
   return beers_test::failures ? 1 : 0;

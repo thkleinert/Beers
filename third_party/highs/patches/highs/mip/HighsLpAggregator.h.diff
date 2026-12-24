@@ -1,0 +1,26 @@
+--- a/highs/mip/HighsLpAggregator.h
++++ b/highs/mip/HighsLpAggregator.h
+@@ -19,6 +19,7 @@
+ 
+ #include "util/HighsSparseVectorSum.h"
+ 
++class VariableDomain;
+ class LpRelaxation;
+ 
+ /// Helper class to compute single-row relaxations from the current LP
+@@ -26,11 +27,14 @@
+ class HighsLpAggregator {
+  private:
+   const LpRelaxation& lprelaxation;
++  // global bounds that decide whether a tiny aggregated term is negligible
++  const VariableDomain& globaldom_;
+ 
+   HighsSparseVectorSum vectorsum;
+ 
+  public:
+-  HighsLpAggregator(const LpRelaxation& lprelaxation);
++  HighsLpAggregator(const LpRelaxation& lprelaxation,
++                    const VariableDomain& globaldom);
+ 
+   /// add an LP row to the aggregation using the given weight
+   void addRow(HighsInt row, double weight);

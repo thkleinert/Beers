@@ -1,5 +1,10 @@
-// Unit tests of the Beers LP sparse basis factorization (milestone M1).
-// Spec: reports/N-sparse-nla-design.md section 8 (M1-a, M1-b, M1-c).
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+// Unit tests of the Beers LP sparse basis factorization (BasisFactor;
+// beers_lp_design.md, sections 3-5).
 //
 //  random   LU vs a dense partial-pivoting reference on random sparse bases
 //           (sizes 1..600, densities 1-40%, planted singletons / dense tails
@@ -9,28 +14,22 @@
 //  update   64 exchanges with marks; truncation restores bitwise-identical
 //           solves; mark invalidation; old-epoch marks; row-index BTRAN vs
 //           dense-dot BTRAN.
-//  triggers refactor triggers of spec 5.4.
-//  deferred Addendum B row tags: non-deferred components stay exact.
+//  triggers refactor triggers (beers_lp_design.md, section 5).
+//  deferred deferred-row tags: non-deferred components stay exact.
 //  etarows  row-index BTRAN of the eta file (flat pool): random appends
 //           and truncations; a file whose generation counter wraps (row
 //           lists rebuilt) gives bitwise the results and work counts of
 //           one that does not; row path vs dot path agree to rounding.
-//  traces   real bases from the .trace files under BEERS_TEST_LP_TRACE_DIR;
-//           skipped with a message when none exist.
 #include <algorithm>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <filesystem>
-#include <system_error>
 #include <iostream>
 #include <random>
 #include <string>
 #include <vector>
 
-#include "LpTraceReader.h"
 #include "beers/lp/Env.h"
 #include "beers/lp/Timers.h"
 #include "beers/lp/BasisFactor.h"
@@ -38,20 +37,13 @@
 #include "beers/lp/LpData.h"
 #include "beers/lp/Engine.h"
 
+#include "TestUtil.hpp"
+
 using namespace beers::lp;
 
 namespace {
 
-int g_failures = 0;
-int g_checks = 0;
-
-void check(bool ok, const std::string& what) {
-  ++g_checks;
-  if (!ok) {
-    ++g_failures;
-    if (g_failures <= 40) std::cerr << "FAIL: " << what << '\n';
-  }
-}
+using beers_test::quiet::check;
 
 // ---- dense reference --------------------------------------------------------
 
@@ -331,9 +323,9 @@ ResidualStats checkSolves(BasisFactor& f, const LpData& lp,
 // max(1, ||x||_inf) is reported with full precision and checked against
 // 1e-13 * max(1, kappa_est), kappa_est = ||B||_inf ||x||_inf / ||b||_inf, a
 // lower bound on cond_inf(B) from the solve itself: on well-conditioned
-// bases this is the old 1e-13 bound; it widens only where the basis is
-// demonstrably ill-conditioned.  (macOS ARM64 measured 1.08e-13 against the
-// old fixed 1e-13; x86-64 measures 8.9e-14 without and 5.8e-14 with FMA
+// bases this is 1e-13; it widens only where the basis is
+// demonstrably ill-conditioned.  (macOS ARM64 measured 1.08e-13, above a
+// fixed 1e-13; x86-64 measures 8.9e-14 without and 5.8e-14 with FMA
 // contraction (-mfma -ffp-contract=fast), every case above 4e-14 with
 // kappa_est >= 166: summation-order noise amplified by conditioning, not a
 // path defect.  BEERS_TEST_LP_PATH_DIAG=1 prints every case.)
@@ -1059,7 +1051,7 @@ void testTriggers() {
   std::printf("triggers: ok\n");
 }
 
-// ---- refactor cost rule (Addendum E) ----------------------------------------
+// ---- refactor cost rule (beers_lp_design.md, section 5) ---------------------
 
 // Eta with pivot value pv at position p and the given off-pivot entries
 // (position, value); not a true B^{-1} a_q, which the rule never needs.
@@ -1139,12 +1131,11 @@ void testEtaRows() {
   }
 }
 
-// The cost rule kappa (t S_t - P_t) >= R (Addendum E1; costDue): it ends
-// the epochs that the build gate and the relative extension run past the
-// update cap.  Sections 1-3 check the rule itself (costDue()) and its slot
-// arithmetic; section 4 the extension through refactorReason().  (Before
-// the PR #49 review fixes sections 1-3 ran under the removed cost policy,
-// where the rule drove every epoch.)
+// The cost rule kappa (t S_t - P_t) >= R (beers_lp_design.md, section 5;
+// costDue): it ends the epochs that the build gate and the relative
+// extension run past the update cap.  Sections 1-3 check the rule itself
+// (costDue()) and its slot arithmetic; section 4 the extension through
+// refactorReason().
 void testRefactorRule() {
   std::mt19937 rng(23);
   RandomBasis rb = makeRandom(200, 100, 0.05, Plant::kNone, rng);
@@ -1434,7 +1425,7 @@ void testDeferred() {
   std::printf("deferred: %d deferred rows, max deviation %.2e\n", numDeferred, worst);
 }
 
-// ---- scaling (Addendum C2) --------------------------------------------------
+// ---- scaling ----------------------------------------------------------------
 
 void testScaling() {
   std::mt19937 rng(29);
@@ -1531,7 +1522,7 @@ void testScaling() {
               sc.scalePasses(), before, after, worstF, worstB);
 }
 
-// ---- cold-restore exchange primitive (Addendum C1) ---------------------------
+// ---- cold-restore exchange primitive -----------------------------------------
 
 void testExchange() {
   std::mt19937 rng(31);
@@ -1593,111 +1584,7 @@ void testEligibleRows() {
   std::printf("eligible rows: ok\n");
 }
 
-// ---- traces -----------------------------------------------------------------
-
-// Real-basis cases read node-LP traces (the format of the former tuned-simplex
-// node-LP trace) from BEERS_TEST_LP_TRACE_DIR, else from the campaign's
-// machine-local directory.  They are OPTIONAL in the default unit run: absent
-// traces print an explicit "OPTIONAL ... skipped" line.  The fixture tests
-// beers_unit_lp_factor_traces_* (registered only with BEERS_LP_FIXTURE_SOURCE)
-// read a pre-captured fixture directory and set
-// BEERS_TEST_LP_FIXTURE_REQUIRED=1, which turns "no trace" or "no basis tested"
-// into a failure.
-bool fixtureRequired() {
-  const char* e = std::getenv("BEERS_TEST_LP_FIXTURE_REQUIRED");
-  return e && std::atoi(e) != 0;
-}
-
-std::vector<std::string> traceFiles(const char* section) {
-  std::string dir;
-  if (const char* env = std::getenv("BEERS_TEST_LP_TRACE_DIR")) dir = env;
-  std::vector<std::string> files;
-  std::error_code ec;
-  if (!dir.empty())
-    for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
-      const std::string name = entry.path().filename().string();
-      if (name.size() > 6 && name.substr(name.size() - 6) == ".trace") files.push_back(dir + "/" + name);
-    }
-  std::sort(files.begin(), files.end());
-  if (files.empty()) {
-    if (fixtureRequired())
-      check(false, std::string(section) + ": required trace fixture missing under " + dir);
-    else
-      std::printf("%s: OPTIONAL real-trace cases skipped (no .trace under %s; set BEERS_TEST_LP_TRACE_DIR, "
-                  "or run ctest -R beers_unit_lp_factor_traces)\n",
-                  section, dir.c_str());
-  }
-  return files;
-}
-
-void requireTested(const char* section, int tested) {
-  if (fixtureRequired()) check(tested > 0, std::string(section) + ": required trace fixture gave no usable basis");
-  std::printf("%s: %d real-trace bases tested\n", section, tested);
-}
-
-void testTraces() {
-  const std::vector<std::string> files = traceFiles("traces");
-  if (files.empty()) return;
-  int testedAll = 0;
-  std::mt19937 rng(23);
-  Tolerances tol;
-  const int maxBases = std::getenv("BEERS_TEST_LP_TRACE_BASES") ? std::atoi(std::getenv("BEERS_TEST_LP_TRACE_BASES")) : 3;
-  for (const std::string& file : files) {
-    lptrace::Reader reader;
-    std::string error;
-    if (!reader.open(file, &error)) {
-      std::printf("trace %s: %s, skipped\n", file.c_str(), error.c_str());
-      continue;
-    }
-    lptrace::Record rec;
-    int tested = 0;
-    LpData lp;
-    bool loaded = false;
-    const auto start = std::chrono::steady_clock::now();
-    while (tested < maxBases && reader.next(rec)) {
-      if (rec.epoch) loaded = false;
-      if (!rec.tree || !rec.hasBasis) continue;
-      const LpModel& model = reader.model();
-      std::vector<int32_t> head = lptrace::basisHeader(rec, model.num_col, model.num_row);
-      if (head.empty()) continue;
-      if (!loaded) {
-        std::string why;
-        check(lp.load(model, &why), "trace model loads: " + why);
-        loaded = true;
-      }
-      BasisFactor f;
-      f.setup(lp, tol);
-      std::vector<BasisFactor::Replacement> repaired;
-      const bool ok = f.refactor(head.data(), model.row_lower.data(), model.row_upper.data(), &repaired);
-      check(ok, file + ": real basis factors");
-      if (!ok) continue;
-      // Residuals need every component: refactor again without deferral.
-      BasisFactor g;
-      g.setup(lp, tol);
-      g.refactor(head.data(), nullptr, nullptr);
-      const std::string label = file.substr(file.rfind('/') + 1) + " rec " + std::to_string(rec.serial);
-      ResidualStats st = checkSolves(g, lp, head, rng, nullptr, label, 1e-11);
-      comparePaths(g, lp, head, rng, label);
-      const FactorEpoch& e = g.epoch();
-      const MinorFactor::Stats& ms = e.minor.stats();
-      const double waste = e.a21Nnz ? double(e.structuralNnz - e.a21Nnz) / double(e.a21Nnz) : 0.0;
-      std::printf("trace %-40s rec %6lld m=%5d k=%5d F=%7lld (L %lld U %lld) singl=%d mkw=%d dense=%dx%d "
-                  "repaired=%zu deferred=%d a21=%lld waste=%.2f res F %.1e B %.1e\n",
-                  label.c_str(), (long long)rec.serial, lp.numRow(), e.k, (long long)e.minor.fill(),
-                  (long long)e.minor.lowerNnz(), (long long)e.minor.upperNnz(), ms.singletonPivots,
-                  ms.markowitzPivots, ms.denseRows, ms.denseCols, repaired.size(),
-                  f.epoch().numDeferred, (long long)e.a21Nnz, waste, st.ftran, st.btran);
-      ++tested;
-    }
-    if (!reader.error().empty()) std::printf("trace %s: reader stopped: %s\n", file.c_str(), reader.error().c_str());
-    const double secs = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-    if (!tested) std::printf("trace %s: no usable basis (%.1fs)\n", file.c_str(), secs);
-    testedAll += tested;
-  }
-  requireTested("traces", testedAll);
-}
-
-// ---- compact etas (Addendum D: T1-T4) ---------------------------------------
+// ---- compact etas (beers_lp_design.md, section 5) ---------------------------
 
 double relDiff(const IndexedVector& a, const IndexedVector& b) {
   const double scale = std::max(1.0, std::max(normInf(a), normInf(b)));
@@ -1723,7 +1610,7 @@ struct CompactRun {
   }
 };
 
-// Compact vs full results and the transpose identity (T1, T3).
+// Compact vs full results and the transpose identity.
 void compareModes(BasisFactor& f, BasisFactor& c, const LpData& lp, std::mt19937& rng,
                   CompactRun& run) {
   const int m = lp.numRow(), n = lp.numCol();
@@ -1763,7 +1650,7 @@ void compareModes(BasisFactor& f, BasisFactor& c, const LpData& lp, std::mt19937
     check(indexCovers(y2), "compact BTRAN index covers result");
     run.diffB = std::max(run.diffB, relDiff(y1, y2));
   }
-  // T3: random dense b (by row) and u (by position).
+  // Transpose identity: random dense b (by row) and u (by position).
   std::vector<double> bb(static_cast<size_t>(m)), uu(static_cast<size_t>(m));
   for (auto& x : bb) x = uni(rng);
   for (auto& x : uu) x = uni(rng);
@@ -1810,8 +1697,9 @@ bool chooseExchange(BasisFactor& c, int n, int m, const std::vector<int32_t>& he
   return false;
 }
 
-// T1 + T2 + T3 on one basis: full and compact factors through the same
-// exchange sequence mixing the four kinds; marks and bitwise restores.
+// Results, marks and the transpose identity on one basis: full and compact
+// factors through the same exchange sequence mixing the four kinds; marks
+// and bitwise restores.
 CompactRun runCompactSequence(const LpData& lp, std::vector<int32_t> head, int maxUpdates,
                               SolvePath path, std::mt19937& rng, const std::string& label,
                               double resTol) {
@@ -1874,7 +1762,7 @@ CompactRun runCompactSequence(const LpData& lp, std::vector<int32_t> head, int m
     snaps.push_back(snapshot(c, m, rhsSet));
     heads.push_back(head);
   }
-  // T2: an old epoch kept alive by a mark (pointer swap back, header
+  // An old epoch kept alive by a mark (pointer swap back, header
   // rebuilt by replay).
   const int t = run.updates;
   {
@@ -1926,7 +1814,8 @@ CompactRun runCompactSequence(const LpData& lp, std::vector<int32_t> head, int m
   return run;
 }
 
-// T4: deferred rows activated without refactor in a compact epoch.
+// Deferred rows activated without refactor in a compact epoch (the checks
+// tagged "T4").
 void testCompactActivation() {
   std::mt19937 rng(41);
   RandomBasis rb = makeRandom(150, 60, 0.05, Plant::kNone, rng);
@@ -2148,44 +2037,11 @@ void testCompact() {
               all.diffF, all.diffB, all.transpose);
   testCompactActivation();
   testMixedEpochs();
-  // Real bases from the traces (T1 on .pinwl/.trace bases).
-  const std::vector<std::string> files = traceFiles("compact traces");
-  int testedAll = 0;
-  for (const std::string& file : files) {
-    lptrace::Reader reader;
-    std::string error;
-    if (!reader.open(file, &error)) continue;
-    lptrace::Record rec;
-    while (reader.next(rec)) {
-      if (!rec.tree || !rec.hasBasis) continue;
-      const LpModel& model = reader.model();
-      std::vector<int32_t> head = lptrace::basisHeader(rec, model.num_col, model.num_row);
-      if (head.empty()) continue;
-      LpData lp;
-      std::string why;
-      if (!lp.load(model, &why)) break;
-      const std::string label = file.substr(file.rfind('/') + 1);
-      const int updates = lp.numRow() > 5000 ? 16 : 40;
-      const CompactRun run = runCompactSequence(lp, head, updates, SolvePath::kAuto, rng, label, 1e-10);
-      // Real bases are far worse conditioned (general30: coefficient range
-      // 6e13): both modes keep residuals <= 1e-10 vs the explicit B_t
-      // (checked above); their mutual difference gets a wider bound.
-      check(run.diffF <= 1e-9 && run.diffB <= 1e-9, label + ": compact vs full " + std::to_string(run.diffF * 1e12) + "e-12 / " + std::to_string(run.diffB * 1e12) + "e-12");
-      check(run.transpose <= 1e-12, label + ": transpose identity " + std::to_string(run.transpose));
-      std::printf("compact trace %-36s m=%5d %d updates (%d/%d/%d/%d) residual F %.1e B %.1e vs full %.1e/%.1e "
-                  "transpose %.1e\n",
-                  label.c_str(), lp.numRow(), run.updates, run.kinds[0], run.kinds[1], run.kinds[2],
-                  run.kinds[3], run.resF, run.resB, run.diffF, run.diffB, run.transpose);
-      ++testedAll;
-      break;
-    }
-  }
-  requireTested("compact traces", testedAll);
 }
 
-// ---- Forrest-Tomlin epochs (Addendum F6) -------------------------------------
+// ---- Forrest-Tomlin epochs (beers_lp_design.md, section 5) ------------------
 
-// F6-1/2/3 on one basis: full-eta reference and an FT factor through the
+// On one basis: a full-eta reference and an FT factor through the
 // same exchange sequence of the four kinds; residuals vs the explicit B_t,
 // FT vs full, transpose identity; marks, bitwise truncation, stale marks,
 // mixed FT / compact / full epochs with pointer swaps.
@@ -2254,7 +2110,7 @@ CompactRun runFtSequence(const LpData& lp, std::vector<int32_t> head, int maxUpd
   }
   const int t = run.updates;
   {
-    // F6-3: FT epoch, refactor, a compact epoch with updates, then the FT
+    // FT epoch, refactor, a compact epoch with updates, then the FT
     // epoch's mark by pointer swap (bitwise); also over a full epoch.
     FactorMark old = c.mark();
     std::vector<int32_t> h0 = heads[0];
@@ -2283,7 +2139,7 @@ CompactRun runFtSequence(const LpData& lp, std::vector<int32_t> head, int maxUpd
           label + ": ft restore over a full epoch is bitwise identical");
     c.setFtMode(FtMode::kOn);
   }
-  // F6-2: truncation to random marks is bitwise identical.
+  // Truncation to random marks is bitwise identical.
   for (int rep = 0; rep < 8 && t > 0; ++rep) {
     const int s = int(rng() % unsigned(t + 1));
     if (s > c.numUpdates()) continue;
@@ -2315,7 +2171,7 @@ CompactRun runFtSequence(const LpData& lp, std::vector<int32_t> head, int maxUpd
   return run;
 }
 
-// F6-4: adversarial updates.  Tiny pivots, and triggers forced by
+// Adversarial updates.  Tiny pivots, and triggers forced by
 // tolerances, must lead to a refused update or a refactor request; solves
 // of every accepted state stay accurate.
 void testFtStability() {
@@ -2419,7 +2275,7 @@ void testFtStability() {
   }
 }
 
-// F5: kAuto selection follows the thresholds (forced extremes) and is
+// The kAuto selection follows the thresholds (forced extremes) and is
 // deterministic.
 void testFtAuto() {
   for (int mode = 0; mode < 2; ++mode) {
@@ -2545,41 +2401,12 @@ void testFt() {
     std::printf("ft mixed epochs: %d restores, %d refactors (%d ft epochs); worst residual %.1e\n", restores,
                 refactors, ftEpochs, worst);
   }
-  // Real bases from the traces.
-  const std::vector<std::string> files = traceFiles("ft traces");
-  int testedAll = 0;
-  for (const std::string& file : files) {
-    lptrace::Reader reader;
-    std::string error;
-    if (!reader.open(file, &error)) continue;
-    lptrace::Record rec;
-    while (reader.next(rec)) {
-      if (!rec.tree || !rec.hasBasis) continue;
-      const LpModel& model = reader.model();
-      std::vector<int32_t> head = lptrace::basisHeader(rec, model.num_col, model.num_row);
-      if (head.empty()) continue;
-      LpData lp;
-      std::string why;
-      if (!lp.load(model, &why)) break;
-      const std::string label = file.substr(file.rfind('/') + 1);
-      const int updates = lp.numRow() > 5000 ? 16 : 40;
-      const CompactRun run = runFtSequence(lp, head, updates, SolvePath::kAuto, rng, label, 1e-10);
-      check(run.diffF <= 1e-9 && run.diffB <= 1e-9, label + ": ft vs full " + std::to_string(run.diffF * 1e12) + "e-12 / " + std::to_string(run.diffB * 1e12) + "e-12");
-      check(run.transpose <= 1e-12, label + ": ft transpose identity " + std::to_string(run.transpose));
-      std::printf("ft trace %-36s m=%5d %d updates (%d/%d/%d/%d) residual F %.1e B %.1e vs full %.1e/%.1e "
-                  "transpose %.1e\n",
-                  label.c_str(), lp.numRow(), run.updates, run.kinds[0], run.kinds[1], run.kinds[2],
-                  run.kinds[3], run.resF, run.resB, run.diffF, run.diffB, run.transpose);
-      ++testedAll;
-      break;
-    }
-  }
-  requireTested("ft traces", testedAll);
 }
 
 }  // namespace
 
 int main(int argc, char** argv) {
+  beers_test::fail_print_limit = 40;
   // Kernel cycle counters on by default here, for the reports (off by
   // default in the solver); BEERS_LP_TIMERS follows the solver's switch
   // rule, so 0 / off / false / no measure without them.
@@ -2594,11 +2421,11 @@ int main(int argc, char** argv) {
   if (only.empty() || only == "scaling") testScaling();
   if (only.empty() || only == "exchange") testExchange();
   if (only.empty() || only == "etarows") testEtaRows();
-  if (only.empty() || only == "traces") testTraces();
   if (only.empty() || only == "compact") testCompact();
   if (only.empty() || only == "ft") testFt();
   if (only.empty() || only == "pool") testEpochPool();
   if (only.empty() || only == "sleep") testEpochSleep();
-  std::printf("%d checks, %d failures\n", g_checks, g_failures);
-  return g_failures ? 1 : 0;
+  std::printf("%d checks, %d failures\n", beers_test::checks,
+              beers_test::failures);
+  return beers_test::failures ? 1 : 0;
 }

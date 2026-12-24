@@ -1,0 +1,64 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+/**@file beers/bnb/ComplementarityPairValue.h
+ * @brief One complementarity pair evaluated at a column solution.
+ */
+#ifndef BEERS_BNB_COMPLEMENTARITY_PAIR_VALUE_H_
+#define BEERS_BNB_COMPLEMENTARITY_PAIR_VALUE_H_
+
+#include "beers/bnb/DomainChange.h"
+#include "util/HighsInt.h"
+
+namespace beers {
+namespace bnb {
+
+// One complementarity pair evaluated at a column solution.  The primal side
+// is the column's RESIDUAL from the pair's reference bound (column pairs --
+// value - bound_val for a lower-side pair, bound_val - value for an
+// upper-side one; for a lower-side pair with bound_val == 0 this is the
+// plain column value) or the residual of the inequality
+// row to its active bound (row pairs); the dual side is always a column
+// value.  The violation is min(|primal|, |dual|) -- a PER-PART test,
+// deliberately not the product s*lambda, which is scale-sensitive: a tiny
+// residual times a large dual falsely trips it and wrongly rejects the
+// optimum.  Magnitudes are compared because LP tolerance can make either
+// part slightly negative, which would otherwise dominate the min and hide
+// a real violation.
+struct ComplementarityPairValue {
+  // false when an index does not address the given solution (out of range);
+  // such a pair is skipped, not treated as feasible or violated.
+  bool valid = false;
+  bool is_row = false;
+  HighsInt primal_col = -1;  // column pairs only
+  HighsInt row = -1;         // row pairs only
+  HighsInt dual_col = -1;
+  double primal = 0.0;
+  double dual = 0.0;
+  double violation = 0.0;
+  // Column pairs: the bound change the primal-tight child imposes to pin
+  // primal_col AT the pair's reference bound (mirror of row_* below).  For
+  // a lower-side pair that is {kUpper, bound_val} -- {kUpper, 0} at
+  // bound 0 -- and for an upper-side pair {kLower, bound_val}.
+  double col_boundval = 0.0;
+  HighsBoundType col_boundtype = HighsBoundType::kUpper;
+  // Column pairs: the (clamped) column VALUE of the primal member --
+  // distinct from `primal`, which is its residual from the reference
+  // bound.  Branching points and pseudocost deltas need the value (delta =
+  // boundval - value is then automatically signed by side); violation
+  // tests need the residual.  They coincide for a lower-side pair at
+  // bound_val 0.
+  double col_value = 0.0;
+  // Row pairs only: the row activity, and the bound that the primal-tight
+  // child imposes to force the row to equality.
+  double row_activity = 0.0;
+  double row_boundval = 0.0;
+  HighsBoundType row_boundtype = HighsBoundType::kLower;
+};
+
+}  // namespace bnb
+}  // namespace beers
+
+#endif  // BEERS_BNB_COMPLEMENTARITY_PAIR_VALUE_H_

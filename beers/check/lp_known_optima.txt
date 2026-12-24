@@ -1,0 +1,44 @@
+# Known statuses and optimal objectives of check LPs
+# (third_party/highs/check/instances/<name>.mps, read as continuous LPs).
+#
+# One line per LP: name, status (optimal, infeasible or unbounded), for an
+# optimal LP its optimal objective, then the source of the value.  The
+# objective includes the constant the MPS file carries (an RHS entry on the
+# objective row c is the objective constant -c).  Sources:
+#   readme        the Netlib LP library's readme (netlib.org/lp/data/readme),
+#                 problem summary table, "optimal value" column;
+#   readme-cplex  the same readme, the table of the values Bob Bixby's
+#                 CPLEX run finds where they differ from the summary table
+#                 ("CPLEX(Sparc)" column);
+#   readme+const  the readme's value without the MPS file's objective
+#                 constant, plus that constant;
+#   <file>:<case> the HiGHS test case that pins the value or status
+#                 (third_party/highs/check).
+# Each value is also the optimum both the engine and the HiGHS simplex
+# compute, and each answer is confirmed by the certificate checks of the
+# test that reads this file.
+#
+# name     status      objective          source
+afiro      optimal     -4.6475314286e+02  readme
+adlittle   optimal     2.2549496316e+05   readme
+avgas      optimal     -7.75              TestLpValidation.cpp:LP-change-coefficient
+25fv47     optimal     5.5018458883e+03   readme
+80bau3b    optimal     9.8722419241e+05   readme-cplex
+e226       optimal     -1.1638929066e+01  readme+const: -1.8751929066e+01 + 7.113 (RHS -7.113 on the objective row)
+etamacro   optimal     -7.5571523337e+02  readme-cplex
+israel     optimal     -8.9664482186e+05  readme
+scrs8      optimal     9.0429695380e+02   readme-cplex
+shell      optimal     1.2088253460e+09   readme
+stair      optimal     -2.5126695119e+02  readme
+standata   optimal     1.2576995000e+03   readme
+standmps   optimal     1.4060175000e+03   readme
+perold     optimal     -9.3807552782e+03  readme-cplex
+greenbea   optimal     -7.2555248130e+07  readme-cplex
+galenet    infeasible                     TestRays.cpp:Rays-galenet
+woodinfe   infeasible                     TestRays.cpp:Rays-woodinfe
+klein1     infeasible                     TestRays.cpp:Rays-klein1
+forest6    infeasible                     TestRays.cpp:Rays-forest6
+bgetam     infeasible                     TestRays.cpp:Rays-bgetam
+box1       infeasible                     TestRays.cpp:Rays-box1
+ex72a      infeasible                     TestRays.cpp:Rays-ex72a
+gas11      unbounded                      TestRays.cpp:Rays-gas11

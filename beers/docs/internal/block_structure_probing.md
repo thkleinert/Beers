@@ -41,7 +41,7 @@ rows). Rejected:
 
 ## Probe dual-side skip — sound, modest xuLarge win (removed)
 
-LP-backed complementarity probing (`HighsMipSolverData::probePass` / `evalSide`)
+LP-backed complementarity probing (`beers::bnb::ProbePass`, `ProbePass::evalSide`)
 re-solves the full monolith for each forced side. Measured with a since
 removed probe statistic that split forced solves by block: on pure two-block
 instances the
@@ -55,8 +55,7 @@ rescue the dual side.
 The skip, an opt-in switch since removed, skipped the dual-side LP **only when
 the objective is provably frozen**:
 
-- gate (a): no coupling row on `λ` (scan **all** rows — model and cut — via
-  `HighsLpRelaxation::hasCouplingCut`), and
+- gate (a): no coupling row on `λ` (scan **all** rows — model and cut), and
 - gate (b): propagating `λ=0` changed no primal-block bound (checked against the
   domain-change-stack snapshot).
 
@@ -93,7 +92,7 @@ restores parity (0.9s, `kept coupled-cut=1`) while preserving the xuLarge win
 ### The `-R` default masks this entirely
 
 Gate (a) scans **all** rows. The `-R` static SD block adds McCormick rows whose
-support is `{z, λ, x}`, and `hasCouplingCut` is a whole-LP, all-or-nothing
+support is `{z, λ, x}`, and the coupling scan is a whole-LP, all-or-nothing
 test — one such row makes every dual force "coupled". Since `-R` became the
 default, gate (a) therefore fails on **100 %** of dual forces, on every model.
 Measured on `xuLarge800-4` with the block-split probe statistic:
@@ -161,7 +160,7 @@ For the record, `-X` + mode `1` did beat the `-R` default on all three
 instances above (interKP-500-100-4-3 10.17→6.44, xuLarge800-4 7.33→5.04,
 xuLarge600-10 5.22→3.02, single reps), roughly halving the gap to CPLEX on
 each. This is recorded as an observation, not a recommendation: `-X` is
-globally worse (309 vs 314 solved over the curated set) and **is not a
+globally worse over the curated set and **is not a
 direction this project is pursuing** (decision, 2026-08-22), so the pairing is
 not being developed and was never swept beyond those three instances.
 
@@ -173,4 +172,4 @@ skip, its switch and the block-split statistic have since been deleted, and
 
 | flag | effect |
 |---|---|
-| `BEERS_COUPLING_STATS` | per node-LP count of coupling cut rows (present + binding), histogram at exit |
+| `BEERS_COUPLING_STATS` | per node-LP count of coupling cut rows (present + binding), histogram at the end of each top-level solve |

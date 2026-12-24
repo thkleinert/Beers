@@ -1,12 +1,13 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    Solver-neutral LP interface of the bilevel solver                  */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file beers/lp_iface/LpRequestDump.h
- * @brief LP request dumps: the BEERS_LP_DUMP diagnostic and its file format.
+ * @brief LP request dumps: the BEERS_LP_DUMP diagnostic and its file format,
+ * and the LP side's other diagnostics of the environment: the slow-solve
+ * log (BEERS_LP_SLOW_LOG) and the probe LP census path the MIP layer
+ * writes to (BEERS_LP_PROBE_LOG, lpProbeLogPath).
  *
  * With BEERS_LP_DUMP set, BeersObjectLp::solve() writes selected solve
  * requests to self-contained files: the model as the LP's solver object
@@ -69,11 +70,6 @@ class LpRequestDumpScope {
 
 // The diagnostic is set and valid (parsed once per process).
 bool lpRequestDumpActive();
-// The message for a malformed BEERS_LP_DUMP value; empty when it is unset
-// or valid.  The solver binary checks it at startup (usage error); any
-// other process that solves with a malformed value stops at its first
-// solve with this message (exit status 1).
-std::string lpRequestDumpConfigError();
 
 // Hook state carried across one solve (plain data, no allocation).
 struct LpRequestDumpTicket {
@@ -105,6 +101,11 @@ void lpRequestDumpAfter(const BeersObjectLp& lp, const LpSolveResult& result,
 bool lpSlowLogActive();
 void lpSlowLogNote(const LpSolveRequest& request, const LpSolveResult& result,
                    double seconds);
+
+// BEERS_LP_PROBE_LOG (diagnostic): the path of the probe LP census that the
+// MIP layer writes, from the engine's snapshot of the environment (the MIP
+// layer does not include the engine); nullptr when unset.
+const char* lpProbeLogPath();
 
 // ---- File format (version 1) ------------------------------------------------
 

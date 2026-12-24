@@ -1,0 +1,376 @@
+# Renames and moves of Beers-owned names and files, applied by
+#   python3 beers/tools/standalone_split.py names
+# to every tracked text file outside the provenance records of
+# third_party/highs/ (read_rename_map in standalone_split.py says exactly
+# how).  The rows are names Beers wrote and the classes of HiGHS origin
+# that third_party/highs/VENDORED.md ("Names of the classes of HiGHS
+# origin") renames; other names from HiGHS code keep their HiGHS names.
+# ctest beers_split_names fails when names would rewrite or
+# move anything; ctest beers_split_tool runs the self-test of every kind.
+#
+# Row kinds, one example each (columns separated by tabs):
+#   file     beers/mip/HighsRootPrimal.cpp  beers/mip/RootPrimal.cpp
+#            rename in place; every mention of the base name follows,
+#            apart from one in an upstream path of the manifest's source
+#            column (highs/mip/X.cpp names the upstream file) and one of a
+#            forwarding header (a path that ends in its upstream path, such
+#            as include/highs/lp_data/X.h, and an include line that reaches
+#            it)
+#   move     beers/forked/presolve/HighsPostsolveStack.h  beers/presolve/HighsPostsolveStack.h
+#            move across directories; every include line that reaches the
+#            file is spelled "beers/presolve/HighsPostsolveStack.h", every
+#            mention of the old path follows, and so does the destination
+#            column of beers/tools/split-manifest.tsv
+#   fork     third_party/highs/highs/mip/HighsDomainChange.h  beers/bnb/DomainChange.h
+#            a file of the vendored block becomes a file Beers owns: it
+#            moves as with a move row, manifest makes its row class F at
+#            the new path, records drops its patch record, and check wants
+#            the file to open with the licence notice of a derived file: the
+#            Beers banner, "// Derived from HiGHS 1.15.1 <upstream path>;
+#            modified for Beers.", HiGHS's copyright notice and the HiGHS
+#            banner the file carries (derived_head in standalone_split.py;
+#            add it by hand).  A commit that applies a fork row edits the
+#            forked file only by what the map's rows produce and that
+#            notice: the tool cannot check the fork step, a reviewer
+#            compares the forked file with the vendored one.
+#   dir      beers/forked/mip  beers/bnb
+#            a move row for every file below the directory, and every
+#            mention of the old directory follows
+#   include  HighsMipSolverData.h  beers/bnb/HighsMipSolverData.h
+#            #include "old" becomes #include "new" (an include row wins over
+#            the spelling a move row gives)
+#   token    HighsMipSolverData  BranchAndBoundData
+#            an identifier on word boundaries, outside string literals of
+#            C, C++ and Python files; all token rows in one pass, the
+#            longest first; the flag "strings" also renames inside string
+#            literals (log messages that name a class)
+# Flags (fourth column, comma-separated): strings; scope=DIR/ applies the
+# row only below DIR/, outside=DIR/ only outside it (a move or dir row
+# moves its files in either case).  Rows that would chain (a new value
+# that is another row's old value) or merge two names are refused.
+#
+# A header kept reachable at its upstream path through a forwarding header
+# (class H in the manifest: third_party/highs/highs/<path> holding only
+# the include of the Beers header) is moved and renamed with
+# outside=third_party/ on its move and file rows: the vendored files keep
+# upstream's spelling, every other file spells the Beers header, also one
+# whose include reaches the forwarding header; the forwarding header stays
+# at its upstream path and includes the Beers header by its new name.
+# check fails on a file outside third_party/ that includes a
+# forwarding header, apart from the entries of FORWARD_INCLUDE_ALLOWLIST in
+# standalone_split.py (a file that also compiles against pristine HiGHS).
+#
+# The vendored block is rewritten too.  records takes each patch of
+# third_party/highs/patches/ against the v1.15.1 file with this map
+# applied, so a patch keeps showing only the real changes; a file that
+# differs by the map alone is class R in the manifest, and VENDORED.md
+# lists every row that changes a vendored file.  After a change of the
+# map: names, then manifest and records, then check.
+#
+# Carrying an open branch across a rename or move:
+#   1. Merge develop (it brings develop's beers/tools/, map and tool), then
+#        python3 beers/tools/standalone_split.py names
+#        python3 beers/tools/standalone_split.py manifest
+#        python3 beers/tools/standalone_split.py records
+#      and commit the result: names renames and moves what the branch's own
+#      lines and files and the lines the merge brought in still spell the
+#      old way.  A token row may not bring in a name the code has already
+#      (the two names would merge); the check skips the rows that count as
+#      applied: the rows of the map at the merge base of HEAD and
+#      origin/develop, which develop has applied, and, while a merge is
+#      open or committed, the rows of the branch's committed map (HEAD while
+#      the merge is open, HEAD^1 once it is committed) whose old name no
+#      file that names rewrites spells there and whose new name the other
+#      side of the merge (MERGE_HEAD or HEAD^2) has in no code: the branch
+#      has applied them in its own commits.  Every other row is checked, a
+#      row added on the branch and not yet applied too, and a row whose new
+#      name develop brings in as another thing; without origin/develop only
+#      the branch's applied rows are skipped (git fetch updates it).
+#   2. Or carry the commits as patches: on the renamed develop,
+#        git -c diff.noprefix=false -c diff.mnemonicPrefix=false \
+#            format-patch -o /tmp/carry <base>..<branch>
+#        python3 beers/tools/standalone_split.py names --apply-to /tmp/carry/*.patch
+#        git am -3 /tmp/carry/*.patch
+#      apply-to rewrites the file paths of each patch and the lines of its
+#      hunks.
+#   3. A class F file of the branch that still opens with the HiGHS banner
+#      and the line "// Forked from HiGHS 1.15.1 <upstream path>; modified
+#      for Beers." takes the notice of a derived file after the merge
+#      (check names the first line that differs, with the wanted text):
+#      replace those 8 lines by the 15 lines that
+#        python3 -c "import sys; sys.path.insert(0, 'beers/tools'); \
+#          import standalone_split as s; p, u = sys.argv[1:]; \
+#          print('\n'.join(s.derived_head(p, s.DERIVED % (s.F_RELEASE, u), \
+#          True)))" <Beers path> <upstream path>
+#      prints (the Beers banner, a blank comment line, "// Derived from
+#      HiGHS 1.15.1 <upstream path>; modified for Beers.", HiGHS's copyright
+#      notice, the HiGHS banner); the upstream path is the file's row in
+#      beers/tools/split-manifest.tsv.  A file the branch adds opens with
+#      the Beers banner and has no @author tag (CONTRIBUTING.md, "File
+#      headers"; ctest beers_banners).
+# A fix ported from upstream HiGHS goes the same way: names --apply-to
+# turns the paths of upstream's layout (highs/mip/X.cpp) into their
+# manifest destinations and applies the rows to the hunks; then git apply -3.
+#
+# kind	old	new	flags
+# Beers files with a HiGHS-style prefix.
+file	beers/lp_iface/HighsAuxiliarySolve.h	beers/lp_iface/AuxiliarySolve.h
+file	beers/mip/HighsComplementarityBranching.cpp	beers/mip/ComplementarityBranching.cpp
+file	beers/mip/HighsComplementarityBranching.h	beers/mip/ComplementarityBranching.h
+file	beers/mip/HighsComplementarityCuts.cpp	beers/mip/ComplementarityCuts.cpp
+file	beers/mip/HighsComplementarityCuts.h	beers/mip/ComplementarityCuts.h
+file	beers/mip/HighsLambdaCleanup.cpp	beers/mip/LambdaCleanup.cpp
+file	beers/mip/HighsLambdaCleanup.h	beers/mip/LambdaCleanup.h
+file	beers/mip/HighsLambdaCleanupTrace.cpp	beers/mip/LambdaCleanupTrace.cpp
+file	beers/mip/HighsLambdaCleanupTrace.h	beers/mip/LambdaCleanupTrace.h
+file	beers/mip/HighsLambdaProbe.cpp	beers/mip/LambdaProbe.cpp
+file	beers/mip/HighsLambdaProbe.h	beers/mip/LambdaProbe.h
+file	beers/mip/HighsMipHeuristicHook.h	beers/mip/MipHeuristicHook.h
+file	beers/mip/HighsRootPrimal.cpp	beers/mip/RootPrimal.cpp
+file	beers/mip/HighsSdCapBoundCuts.cpp	beers/mip/SdCapBoundCuts.cpp
+file	beers/mip/HighsSdCapBoundCuts.h	beers/mip/SdCapBoundCuts.h
+file	beers/mip/HighsSdRootAggregate.cpp	beers/mip/SdRootAggregate.cpp
+file	beers/mip/HighsSdRootAggregate.h	beers/mip/SdRootAggregate.h
+file	beers/mip/HighsTreeSearchDriver.cpp	beers/mip/TreeSearchDriver.cpp
+file	beers/mip/HighsTreeSearchDriver.h	beers/mip/TreeSearchDriver.h
+file	beers/util/HighsMemoryProbe.h	beers/util/MemoryProbe.h
+file	beers/data/highs_model_ops.h	beers/data/model_ops.h
+file	beers/data/highs_model_ops.cpp	beers/data/model_ops.cpp
+# Include guards of the renamed files.
+token	UTIL_HIGHS_MEMORY_PROBE_H_	BEERS_UTIL_MEMORY_PROBE_H_
+token	BEERS_DATA_HIGHS_MODEL_OPS_H	BEERS_DATA_MODEL_OPS_H
+# Beers types of beers/mip/ with a HiGHS-style prefix.
+token	HighsComplBranchCandidate	ComplBranchCandidate
+token	HighsComplBranchContext	ComplBranchContext
+token	HighsComplBranchPointContext	ComplBranchPointContext
+token	HighsComplBranchPointLp	ComplBranchPointLp
+token	HighsComplBranchPointOutcome	ComplBranchPointOutcome
+token	HighsComplBranchPoint	ComplBranchPoint
+token	HighsComplBranchScorer	ComplBranchScorer
+token	HighsComplBranchSelection	ComplBranchSelection
+token	HighsComplBranchingScoredPolicy	ComplBranchingScoredPolicy
+token	HighsComplBranchingState	ComplBranchingState
+token	HighsComplementarityCuts	ComplementarityCuts
+token	HighsLambdaCleanupWorker	LambdaCleanupWorker
+token	HighsLambdaCleanup	LambdaCleanup
+token	HighsLambdaProbeWorker	LambdaProbeWorker
+token	HighsLambdaProbe	LambdaProbe
+token	HighsRelaxedStat	RelaxedStat
+token	HighsSdCapBoundCuts	SdCapBoundCuts
+token	HighsTreeSearchDriver	TreeSearchDriver
+# Beers types nested in HighsLp (beers/lp_data/HighsLp.h).
+token	HighsBilevelAnnotations	BilevelAnnotations
+token	HighsBilevelPrepTime	BilevelPrepTime
+token	HighsBilevelFollowerObjective	BilevelFollowerObjective
+token	HighsFollowerFreeDuals	FollowerFreeDuals
+token	HighsComplementarityPair	ComplementarityPair
+token	HighsComplementarityRowPair	ComplementarityRowPair
+token	HighsSdTemplate	SdTemplate
+token	HighsSdLink	SdLink
+token	HighsSdCapBoundLink	SdCapBoundLink
+token	HighsSdCapBoundData	SdCapBoundData
+# Module names of the renamed files, as prose names them.
+token	HighsAuxiliarySolve	AuxiliarySolve
+token	HighsComplementarityBranching	ComplementarityBranching
+token	HighsLambdaCleanupTrace	LambdaCleanupTrace
+token	HighsRootPrimal	RootPrimal
+token	HighsSdRootAggregate	SdRootAggregate
+token	HighsMemoryProbe	MemoryProbe
+# The memory probe's namespace and the deferred solutions of the LP relaxation.
+token	highs_memory_probe	beers::util::memory_probe
+token	HighsDeferredSolution	DeferredSolution
+# Options Beers added under the mip_ prefix.
+token	mip_complementarity_branching_policy	bilevel_complementarity_branching_policy	strings
+token	mip_complementarity_branching_point	bilevel_complementarity_branching_point	strings
+token	mip_complementarity_cut_limit	bilevel_complementarity_cut_limit	strings
+token	mip_complementarity_cut_frequency	bilevel_complementarity_cut_frequency	strings
+token	mip_best_bound_node_interval	bilevel_best_bound_node_interval	strings
+token	mip_max_tree_memory	bilevel_max_tree_memory	strings
+token	mip_min_free_memory	bilevel_min_free_memory	strings
+# The cut helpers Beers wrote beside the forked MIP files (included by
+# vendored, forked and Beers files, at global scope like their users).
+file	beers/forked/mip/HighsCutSafety.h	beers/forked/mip/CutSafety.h
+file	beers/forked/mip/HighsCutSafety.cpp	beers/forked/mip/CutSafety.cpp
+file	beers/forked/mip/HighsCutSense.h	beers/forked/mip/CutSense.h
+token	HighsCutSafety	CutSafety
+token	HighsCutSense	CutSense
+token	HighsBoxInterval	BoxInterval
+token	highsRoundCutRhs	roundCutRhs
+token	highsRoundCoefficientOverBox	roundCoefficientOverBox
+token	highsRoundQuotient	roundQuotient
+token	highsSafeDropTinyCoefficientsOverBox	safeDropTinyCoefficientsOverBox
+token	highsSafeDropTinyCoefficients	safeDropTinyCoefficients
+token	highsIntervalAddBoxedTermExact	intervalAddBoxedTermExact
+# The heuristic hook of beers/mip/MipHeuristicHook.h (forward-declared in
+# the vendored HighsCallback.h).
+token	HighsMipHeuristicHook	MipHeuristicHook
+token	HighsMipHeuristicCallPoint	MipHeuristicCallPoint
+# The force-inline macro of the forked HighsDomain.cpp.
+token	HIGHS_DOMAIN_FORCE_INLINE	BEERS_FORCE_INLINE
+# The template of the temporary MPS file of beers/data/model_ops.cpp.
+token	highs_mps_XXXXXX	beers_mps_XXXXXX	strings
+# The upstream files Beers owns of lp_data and presolve, with the simplex
+# interface of the Highs object beside them.  Highs.h, HighsLp.h and
+# HighsOptions.h keep their upstream spellings in the vendored block, which
+# reaches them through forwarding headers at their upstream paths, and in
+# the files of FORWARD_INCLUDE_ALLOWLIST in standalone_split.py.
+move	beers/forked/Highs.h	beers/lp_data/Highs.h	outside=third_party/
+move	beers/forked/lp_data/BeersSimplexSolver.cpp	beers/lp_data/BeersSimplexSolver.cpp
+move	beers/forked/lp_data/BeersSimplexSolver.h	beers/lp_data/BeersSimplexSolver.h
+move	beers/forked/lp_data/Highs.cpp	beers/lp_data/Highs.cpp
+move	beers/forked/lp_data/HighsInterface.cpp	beers/lp_data/HighsInterface.cpp
+move	beers/forked/lp_data/HighsLp.h	beers/lp_data/HighsLp.h	outside=third_party/
+move	beers/forked/lp_data/HighsOptions.cpp	beers/lp_data/HighsOptions.cpp
+move	beers/forked/lp_data/HighsOptions.h	beers/lp_data/HighsOptions.h	outside=third_party/
+move	beers/forked/lp_data/HighsSimplex.cpp	beers/lp_data/HighsSimplex.cpp
+move	beers/forked/lp_data/HighsSimplex.h	beers/lp_data/HighsSimplex.h
+move	beers/forked/presolve/HPresolve.cpp	beers/presolve/HPresolve.cpp
+move	beers/forked/presolve/HPresolve.h	beers/presolve/HPresolve.h
+move	beers/forked/presolve/HighsPostsolveStack.cpp	beers/presolve/HighsPostsolveStack.cpp
+move	beers/forked/presolve/HighsPostsolveStack.h	beers/presolve/HighsPostsolveStack.h
+# The branch-and-bound layer in one directory: the MIP solver files of
+# HiGHS origin with the cut helpers beside them, and the Beers files of the
+# layer.  Vendored files spell these headers "beers/bnb/<file>.h".
+dir	beers/forked/mip	beers/bnb
+dir	beers/mip	beers/bnb
+# The include guards of the headers of beers/bnb.
+token	BEERS_MIP_ASYNC_TREE_SEARCH_H_	BEERS_BNB_ASYNC_TREE_SEARCH_H_
+token	BEERS_MIP_COMPLEMENTARITY_BRANCHING_H_	BEERS_BNB_COMPLEMENTARITY_BRANCHING_H_
+token	BEERS_MIP_COMPLEMENTARITY_CUTS_H_	BEERS_BNB_COMPLEMENTARITY_CUTS_H_
+token	BEERS_MIP_COMPLEMENTARITY_PAIR_CHECK_H_	BEERS_BNB_COMPLEMENTARITY_PAIR_CHECK_H_
+token	BEERS_MIP_COMPLEMENTARITY_PAIR_VALUE_H_	BEERS_BNB_COMPLEMENTARITY_PAIR_VALUE_H_
+token	BEERS_MIP_COMPL_PROBE_SETTINGS_H_	BEERS_BNB_COMPL_PROBE_SETTINGS_H_
+token	BEERS_MIP_COMPL_PROBE_STATE_H_	BEERS_BNB_COMPL_PROBE_STATE_H_
+token	BEERS_MIP_COMPL_PROPAGATION_QUEUE_H_	BEERS_BNB_COMPL_PROPAGATION_QUEUE_H_
+token	BEERS_MIP_CUT_GLOBALIZE_STATE_H_	BEERS_BNB_CUT_GLOBALIZE_STATE_H_
+token	BEERS_MIP_CUT_SAFETY_H_	BEERS_BNB_CUT_SAFETY_H_
+token	BEERS_MIP_CUT_SENSE_H_	BEERS_BNB_CUT_SENSE_H_
+token	BEERS_MIP_DEFERRED_SOLUTION_H_	BEERS_BNB_DEFERRED_SOLUTION_H_
+token	BEERS_MIP_FACE_LANE_STATE_H_	BEERS_BNB_FACE_LANE_STATE_H_
+token	BEERS_MIP_FORWARD_H_	BEERS_BNB_FORWARD_H_
+token	BEERS_MIP_FREE_SIDE_STATE_H_	BEERS_BNB_FREE_SIDE_STATE_H_
+token	BEERS_MIP_HEURISTIC_CANDIDATE_H_	BEERS_BNB_HEURISTIC_CANDIDATE_H_
+token	BEERS_MIP_LAMBDA_CLEANUP_H_	BEERS_BNB_LAMBDA_CLEANUP_H_
+token	BEERS_MIP_LAMBDA_CLEANUP_TRACE_H_	BEERS_BNB_LAMBDA_CLEANUP_TRACE_H_
+token	BEERS_MIP_LAMBDA_PROBE_H_	BEERS_BNB_LAMBDA_PROBE_H_
+token	BEERS_MIP_LP_RELAXATION_SCRATCH_H_	BEERS_BNB_LP_RELAXATION_SCRATCH_H_
+token	BEERS_MIP_LP_SOLVE_PURPOSE_H_	BEERS_BNB_LP_SOLVE_PURPOSE_H_
+token	BEERS_MIP_MIP_COUNTERS_H_	BEERS_BNB_MIP_COUNTERS_H_
+token	BEERS_MIP_MIP_DISPLAY_H_	BEERS_BNB_MIP_DISPLAY_H_
+token	BEERS_MIP_MIP_HEURISTIC_HOOK_H_	BEERS_BNB_MIP_HEURISTIC_HOOK_H_
+token	BEERS_MIP_MIP_LIMITS_H_	BEERS_BNB_MIP_LIMITS_H_
+token	BEERS_BNB_MIP_SOLVER_DATA_TYPES_H_	BEERS_BNB_BRANCH_AND_BOUND_DATA_TYPES_H_
+token	BEERS_BNB_MIP_SOLVER_HELPERS_H_	BEERS_BNB_BRANCH_AND_BOUND_HELPERS_H_
+token	BEERS_MIP_PAIR_MODEL_VIEW_H_	BEERS_BNB_PAIR_MODEL_VIEW_H_
+token	BEERS_MIP_PAIR_RESTART_CHECK_H_	BEERS_BNB_PAIR_RESTART_CHECK_H_
+token	BEERS_MIP_PAIR_RESTART_STATE_H_	BEERS_BNB_PAIR_RESTART_STATE_H_
+token	BEERS_MIP_PAIR_VALUATION_H_	BEERS_BNB_PAIR_VALUATION_H_
+token	BEERS_MIP_PROBE_CHAIN_STATE_H_	BEERS_BNB_PROBE_CHAIN_STATE_H_
+token	BEERS_MIP_PROBE_PASS_H_	BEERS_BNB_PROBE_PASS_H_
+token	BEERS_MIP_PROBE_SIDE_THREAD_H_	BEERS_BNB_PROBE_SIDE_THREAD_H_
+token	BEERS_MIP_PROPAGATION_PRE_TESTS_H_	BEERS_BNB_PROPAGATION_PRE_TESTS_H_
+token	BEERS_MIP_RELAXATION_SOLVE_SETTINGS_H_	BEERS_BNB_RELAXATION_SOLVE_SETTINGS_H_
+token	BEERS_MIP_REPAIR_LP_H_	BEERS_BNB_REPAIR_LP_H_
+token	BEERS_MIP_ROOT_LP_STATE_H_	BEERS_BNB_ROOT_LP_STATE_H_
+token	BEERS_MIP_ROOT_PRIMAL_HPP_	BEERS_BNB_ROOT_PRIMAL_HPP_
+token	BEERS_MIP_ROOT_PRIMAL_STATE_H_	BEERS_BNB_ROOT_PRIMAL_STATE_H_
+token	BEERS_MIP_ROOT_PROBE_H_	BEERS_BNB_ROOT_PROBE_H_
+token	BEERS_MIP_SD_CAP_BOUND_CUTS_H_	BEERS_BNB_SD_CAP_BOUND_CUTS_H_
+token	BEERS_MIP_SD_ROOT_AGGREGATE_H_	BEERS_BNB_SD_ROOT_AGGREGATE_H_
+token	BEERS_MIP_SD_ROOT_STATE_H_	BEERS_BNB_SD_ROOT_STATE_H_
+token	BEERS_MIP_SEPARATION_DIAGNOSTICS_H_	BEERS_BNB_SEPARATION_DIAGNOSTICS_H_
+token	BEERS_MIP_SEPARATION_HELPERS_H_	BEERS_BNB_SEPARATION_HELPERS_H_
+token	BEERS_MIP_SHARED_WRITE_STATE_H_	BEERS_BNB_SHARED_WRITE_STATE_H_
+token	BEERS_MIP_SOLVE_WORK_H_	BEERS_BNB_SOLVE_WORK_H_
+token	BEERS_MIP_TREE_SEARCH_DRIVER_H_	BEERS_BNB_TREE_SEARCH_DRIVER_H_
+token	BEERS_MIP_USER_SOLUTION_STATE_H_	BEERS_BNB_USER_SOLUTION_STATE_H_
+# The branch-and-bound classes of HiGHS origin whose Beers share is 20 %
+# or more, with their files and include guards (third_party/highs/VENDORED.md
+# states the rule).
+file	beers/bnb/HighsMipSolver.h	beers/bnb/BranchAndBound.h
+file	beers/bnb/HighsMipSolver.cpp	beers/bnb/BranchAndBound.cpp
+file	beers/bnb/HighsMipSolverData.h	beers/bnb/BranchAndBoundData.h
+file	beers/bnb/HighsMipSolverData.cpp	beers/bnb/BranchAndBoundData.cpp
+file	beers/bnb/MipSolverDataCertify.cpp	beers/bnb/BranchAndBoundDataCertify.cpp
+file	beers/bnb/MipSolverDataExternal.cpp	beers/bnb/BranchAndBoundDataExternal.cpp
+file	beers/bnb/MipSolverDataMemory.cpp	beers/bnb/BranchAndBoundDataMemory.cpp
+file	beers/bnb/MipSolverDataPairs.cpp	beers/bnb/BranchAndBoundDataPairs.cpp
+file	beers/bnb/MipSolverDataProbe.cpp	beers/bnb/BranchAndBoundDataProbe.cpp
+file	beers/bnb/MipSolverDataRemap.cpp	beers/bnb/BranchAndBoundDataRemap.cpp
+file	beers/bnb/MipSolverDataRestart.cpp	beers/bnb/BranchAndBoundDataRestart.cpp
+file	beers/bnb/MipSolverDataRoot.cpp	beers/bnb/BranchAndBoundDataRoot.cpp
+file	beers/bnb/MipSolverDataTreeSnapshot.cpp	beers/bnb/BranchAndBoundDataTreeSnapshot.cpp
+file	beers/bnb/MipSolverDataWork.cpp	beers/bnb/BranchAndBoundDataWork.cpp
+file	beers/bnb/MipSolverDataTypes.h	beers/bnb/BranchAndBoundDataTypes.h
+file	beers/bnb/MipSolverHelpers.h	beers/bnb/BranchAndBoundHelpers.h
+file	beers/bnb/HighsMipWorker.h	beers/bnb/TreeWorker.h
+file	beers/bnb/HighsMipWorker.cpp	beers/bnb/TreeWorker.cpp
+token	HighsMipSolverData	BranchAndBoundData	strings
+token	HighsMipSolver	BranchAndBound	strings
+token	HighsMipWorker	TreeWorker	strings
+token	MIP_HIGHS_MIP_SOLVER_H_	BEERS_BNB_BRANCH_AND_BOUND_H_
+token	HIGHS_MIP_SOLVER_DATA_H_	BEERS_BNB_BRANCH_AND_BOUND_DATA_H_
+token	HIGHS_MIP_WORKER_H_	BEERS_BNB_TREE_WORKER_H_
+# The search classes of HiGHS origin whose Beers share is 20 % or more,
+# with their files and include guards.
+file	beers/bnb/HighsSearch.h	beers/bnb/NodeSearch.h
+file	beers/bnb/HighsSearch.cpp	beers/bnb/NodeSearch.cpp
+file	beers/bnb/HighsNodeQueue.h	beers/bnb/NodeQueue.h
+file	beers/bnb/HighsNodeQueue.cpp	beers/bnb/NodeQueue.cpp
+file	beers/bnb/HighsDomain.h	beers/bnb/VariableDomain.h
+file	beers/bnb/HighsDomain.cpp	beers/bnb/VariableDomain.cpp
+file	beers/bnb/HighsLpRelaxation.h	beers/bnb/LpRelaxation.h
+file	beers/bnb/HighsLpRelaxation.cpp	beers/bnb/LpRelaxation.cpp
+file	beers/bnb/HighsSeparation.h	beers/bnb/CutSeparation.h
+file	beers/bnb/HighsSeparation.cpp	beers/bnb/CutSeparation.cpp
+file	beers/bnb/HighsDebugSol.h	beers/bnb/DebugSolution.h
+file	beers/bnb/HighsDebugSol.cpp	beers/bnb/DebugSolution.cpp
+token	HighsSearch	NodeSearch	strings
+token	HighsNodeQueue	NodeQueue	strings
+token	HighsDomain	VariableDomain	strings
+token	HighsLpRelaxation	LpRelaxation	strings
+token	HighsSeparation	CutSeparation	strings
+token	HighsDebugSol	DebugSolution	strings
+token	HIGHS_SEARCH_H_	BEERS_BNB_NODE_SEARCH_H_
+token	HIGHS_NODE_QUEUE_H_	BEERS_BNB_NODE_QUEUE_H_
+token	HIGHS_DOMAIN_H_	BEERS_BNB_VARIABLE_DOMAIN_H_
+token	HIGHS_LP_RELAXATION_H_	BEERS_BNB_LP_RELAXATION_H_
+token	HIGHS_SEPARATION_H_	BEERS_BNB_CUT_SEPARATION_H_
+token	HIGHS_DEBUG_SOL_H_	BEERS_BNB_DEBUG_SOLUTION_H_
+# The presolve classes of HiGHS origin whose Beers share is 20 % or more,
+# with their files, include guards, the checked-call macro and the
+# complementarity presolve timer named after the class.
+file	beers/presolve/HPresolve.h	beers/presolve/Presolver.h
+file	beers/presolve/HPresolve.cpp	beers/presolve/Presolver.cpp
+file	beers/presolve/HighsPostsolveStack.h	beers/presolve/PostsolveStack.h
+file	beers/presolve/HighsPostsolveStack.cpp	beers/presolve/PostsolveStack.cpp
+token	HPresolve	Presolver	strings
+token	HighsPostsolveStack	PostsolveStack	strings
+token	HPRESOLVE_CHECKED_CALL	PRESOLVER_CHECKED_CALL
+token	PRESOLVE_HIGHS_PRESOLVE_H_	BEERS_PRESOLVE_PRESOLVER_H_
+token	PRESOLVE_HIGHS_POSTSOLVE_STACK_H_	BEERS_PRESOLVE_POSTSOLVE_STACK_H_
+token	hpresolve_compl_time_global	presolver_compl_time_global
+# Files of the branch-and-bound classes of HiGHS origin named after the
+# concern of their members.
+file	beers/bnb/MipSolverMembers.cpp	beers/bnb/BranchAndBoundReport.cpp
+file	beers/bnb/DomainMembers.cpp	beers/bnb/VariableDomainComplementarity.cpp
+# Files of the solver object and of presolve named after the concern of
+# their members, and the header the source files of Presolver share.
+file	beers/lp_data/SolverBilevelMembers.cpp	beers/lp_data/HighsBilevel.cpp
+file	beers/lp_data/SolverSimplexMembers.cpp	beers/lp_data/HighsResolve.cpp
+file	beers/presolve/PresolveMembers.h	beers/presolve/PresolverInternal.h
+token	BEERS_PRESOLVE_PRESOLVE_MEMBERS_H_	BEERS_PRESOLVE_PRESOLVER_INTERNAL_H_
+# The domain change type of HiGHS origin, the companion type of
+# VariableDomain: a file Beers owns, with its name and include guard.
+fork	third_party/highs/highs/mip/HighsDomainChange.h	beers/bnb/DomainChange.h
+token	HighsDomainChange	DomainChange	strings
+token	HIGHS_DOMAIN_CHANGE_H_	BEERS_BNB_DOMAIN_CHANGE_H_
+# The options class of the solver (third_party/highs/VENDORED.md, "Names of
+# the classes of HiGHS origin").  The vendored block keeps the spelling
+# lp_data/HighsOptions.h, which reaches the class through the forwarding
+# header at that upstream path.
+file	beers/lp_data/HighsOptions.h	beers/lp_data/BeersOptions.h	outside=third_party/
+file	beers/lp_data/HighsOptions.cpp	beers/lp_data/BeersOptions.cpp
+token	HighsOptionsStruct	BeersOptionsStruct
+token	HighsOptions	BeersOptions	strings
+token	LP_DATA_HIGHS_OPTIONS_H_	BEERS_LP_DATA_BEERS_OPTIONS_H_

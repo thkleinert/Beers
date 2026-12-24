@@ -1,19 +1,20 @@
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /// @file TestRootRace.cpp
 /// @brief The root LP race on an LP object of its own, as the
 ///        strong-duality block's first root LP uses it
-///        (HighsLpRelaxation::raceLp, sdBlockLpRaceAnswer), with a grace of
+///        (LpRelaxation::raceLp, sdBlockLpRaceAnswer), with a grace of
 ///        zero so that the lanes start whatever the machine's speed.
 ///
 ///  lane     the dual waits for the race to be decided and then reports an
 ///           interrupted solve with some work done (as a dual stopped by the
 ///           flag does): the lane's basis is installed on the caller's LP
-///           object and re-solved warm, the result is optimal with the
-///           reference objective, the basis is valid, and the credited work
+///           object and re-solved warm, the result is optimal by its
+///           certificate (KKT against the model), the basis is valid, and
+///           the credited work
 ///           and iterations are not below the dual's.
 ///  EF       an extended-formulation-shaped LP (presolve on, as the block
 ///           solves it) raced with a dual stopped by the lane's win: the
@@ -27,8 +28,17 @@
 ///  late     the dual waits for the race to be decided and then solves to
 ///           its optimum without the flag: a lane won, but the dual's answer
 ///           stands and no basis is installed.
+///  dual     the lanes start but cannot win (an infeasible LP without
+///           presolve): the dual's verdict wins and only its work is booked.
+///  nobody   the same with an inconclusive dual: nobody wins, the dual's
+///           work is booked, the lanes' is not.
+///  booking  only the work of the participant whose answer is used is
+///           booked (bookRaceWork after the answer is chosen): the lane's in
+///           the lane case, the dual's in the late case (its answer stands
+///           although a lane was declared winner); with no race (the dual
+///           ends inside the grace, here an hour) the dual books as without
+///           a race.
 ///
-/// @author  Thomas Kleinert
 
 #include <atomic>
 #include <chrono>
@@ -40,18 +50,17 @@
 #include <thread>
 #include <vector>
 
-#include "Highs.h"
-#include "beers/mip/HighsSdRootAggregate.h"
-#include "mip/HighsLpRelaxation.h"
+#include "beers/lp_data/Highs.h"
+#include "beers/bnb/SdRootAggregate.h"
+#include "beers/bnb/LpRelaxation.h"
+#include "LpAnswerChecks.hpp"
+#include "TestUtil.hpp"
+
+using namespace beers::bnb;
 
 namespace {
 
-int g_failures = 0;
-
-void check(bool ok, const std::string& what) {
-  std::printf("%s: %s\n", ok ? "ok" : "FAIL", what.c_str());
-  if (!ok) ++g_failures;
-}
+using beers_test::verdict_line::check;
 
 // A feasible, bounded LP with enough rows that the dual simplex takes a few
 // dozen pivots: min c'x, A x <= b, 0 <= x <= 10, c < 0.
@@ -86,14 +95,6 @@ HighsLp makeLp() {
   return lp;
 }
 
-double referenceObjective(const HighsLp& lp) {
-  Highs h;
-  h.setOptionValue("output_flag", false);
-  h.passModel(lp);
-  h.run();
-  return h.getInfo().objective_function_value;
-}
-
 // Waits until the race is decided (the stop flag is raised when a lane
 // wins), at most 60 s.
 bool waitForDecision(const std::atomic<bool>* stop) {
@@ -107,14 +108,13 @@ bool waitForDecision(const std::atomic<bool>* stop) {
 
 void runCase(bool late) {
   const std::string tag = late ? "late" : "lane";
-  HighsOptions options;
-  options.output_flag = std::getenv("BEERS_VERBOSE") != nullptr;
+  BeersOptions options;
+  options.output_flag = false;
   options.log_to_console = options.output_flag;
   options.threads = 2;
   HighsTimer timer;
   timer.start();
   const HighsLp lp = makeLp();
-  const double ref = referenceObjective(lp);
 
   BeersObjectLp first;
   first.setUpRouted(options);
@@ -126,15 +126,27 @@ void runCase(bool late) {
         tag + ": the caller's LP is loaded");
   LpSolveRequest request;
   request.hints = kLpHintColdStart;
+  double account = 0.0;
+  first.setWorkAccount(&account);
+  double dual_race_work = 0.0;
 
   bool decided = false;
-  const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+  const LpRelaxation::RaceOutcome race = LpRelaxation::raceLp(
       options, timer, kLpHintBilevelRoot | kLpHintMipTree,
       first.highs().getLp(), settings, kHighsInf,
       [&](const std::atomic<bool>* stop) {
+        const double work0 = first.accountWork();
+        if (!late) {
+          // Some work of the dual inside the race window
+          LpSolveRequest few = request;
+          few.iteration_limit = 3;
+          LpSolveResult partial;
+          first.solve(few, partial);
+        }
         decided = waitForDecision(stop);
         LpSolveResult result;
         if (!late) {
+          dual_race_work = first.accountWork() - work0;
           // A dual stopped by the lane's win, with some work behind it.
           result.status = LpStatus::kInterrupted;
           result.simplex_iterations = 7;
@@ -143,14 +155,23 @@ void runCase(bool late) {
         }
         if (first.solve(request, result) == LpReturn::kError)
           result.call_status = LpReturn::kError;
+        dual_race_work = first.accountWork() - work0;
         return result;
       },
-      "test", "dual simplex", /*grace=*/0.0);
+      "test", "dual simplex", /*grace=*/0.0, &first);
   check(decided, tag + ": the lanes started and the race was decided");
   check(race.raced && race.lanes_started, tag + ": the race armed and ran");
   check(race.winner > 0, tag + ": a lane won (winner " +
                              std::to_string(race.winner) + ", " +
                              race.lane_name + ")");
+  // Nothing is booked until the answer is chosen.
+  check(dual_race_work > 0.0, tag + ": the dual worked inside the race");
+  check(account == 0.0, tag + ": the dual's race work is not booked yet (" +
+                            std::to_string(account) + ")");
+  check(race.lane_work > 0.0 && race.dual_work == dual_race_work,
+        tag + ": the race returns the lane's and the dual's work");
+  check(first.workAccount() == &account,
+        tag + ": the caller's account is restored");
 
   bool errored = false;
   HighsLogOptions log_options;
@@ -160,11 +181,28 @@ void runCase(bool late) {
       /*clean_resolve_only=*/false, errored, installed);
   check(installed == !late,
         tag + (late ? ": no lane basis installed" : ": the lane basis is installed"));
+  // Only the work of the participant whose answer is used is booked: the
+  // lane's when its basis was installed, else (late) the dual's.
+  const double before_booking = account;
+  double root_race = 0.0;
+  LpRelaxation::bookRaceWork(options, race, installed, &root_race,
+                                  "test");
+  if (late) {
+    check(account == before_booking + dual_race_work && root_race == 0.0,
+          tag + ": the dual's answer is used, its work is booked, the "
+                "lane's is not");
+  } else {
+    check(account == before_booking && root_race == race.lane_work,
+          tag + ": the lane's answer is used, its work is booked, the "
+                "dual's is not");
+  }
   check(!errored && answer.status == LpStatus::kOptimal,
         tag + ": the first LP is optimal after the race");
-  check(std::fabs(answer.objective - ref) <= 1e-7 * std::max(1.0, std::fabs(ref)),
-        tag + ": the reference objective (" + std::to_string(answer.objective) +
-            " vs " + std::to_string(ref) + ")");
+  // The answer is optimal by its certificate (the LP is generated, so it
+  // has no stored optimum): primal and dual feasible with complementary
+  // slackness against the model, the objective c^T x.
+  const std::string why = beers_test::optimalityCertificate(first, 1e-7);
+  check(why.empty(), tag + ": the answer's optimality certificate: " + why);
   check(first.highs().basisValid(), tag + ": the caller's basis is valid");
   check(answer.work >= race.dual_result.work,
         tag + ": the credited work is not below the dual's work (" +
@@ -268,7 +306,7 @@ bool rowFrom(const EfData& e, const std::vector<double>& duals,
   // The block's cap: the MIP feasibility tolerance (its default here).
   return sdAggregateExtendedFormulationRow(
       log_options, e.idx, e.val, e.lo, e.up, e.n, e.nl, e.nrow_base, duals,
-      e.lower, e.upper, HighsOptions().mip_feasibility_tolerance, inds, vals,
+      e.lower, e.upper, BeersOptions().mip_feasibility_tolerance, inds, vals,
       rhs);
 }
 
@@ -282,8 +320,8 @@ bool rowFrom(const EfData& e, const std::vector<double>& duals,
 // basis is installed.
 void runEfCase(bool late) {
   const std::string tag = late ? "EF late" : "EF";
-  HighsOptions options;
-  options.output_flag = std::getenv("BEERS_VERBOSE") != nullptr;
+  BeersOptions options;
+  options.output_flag = false;
   options.log_to_console = options.output_flag;
   options.threads = 2;
   HighsTimer timer;
@@ -316,7 +354,7 @@ void runEfCase(bool late) {
             ef.loadLp(lp) == LpReturn::kOk,
         tag + ": the EF is loaded");
   bool decided = false;
-  const HighsLpRelaxation::RaceOutcome race = HighsLpRelaxation::raceLp(
+  const LpRelaxation::RaceOutcome race = LpRelaxation::raceLp(
       options, timer, kLpHintBilevelRoot | kLpHintMipTree, ef.highs().getLp(),
       settings, kHighsInf,
       [&](const std::atomic<bool>* stop) {
@@ -378,11 +416,128 @@ void runEfCase(bool late) {
 
 }  // namespace
 
+// A dual that finishes before the lanes start (a grace of an hour): no race
+// runs, and the dual's work is booked on its account as without the race.
+void runNoRaceCase() {
+  const std::string tag = "no race";
+  BeersOptions options;
+  options.output_flag = false;
+  options.log_to_console = options.output_flag;
+  options.threads = 2;
+  HighsTimer timer;
+  timer.start();
+  const HighsLp lp = makeLp();
+  BeersObjectLp first;
+  first.setUpRouted(options);
+  LpSettings settings;
+  settings.output = LpToggle::kOff;
+  settings.threads = LpThreads::kSerial;
+  check(first.configure(settings) != LpReturn::kError &&
+            first.loadLp(lp) == LpReturn::kOk,
+        tag + ": the caller's LP is loaded");
+  double account = 0.0;
+  first.setWorkAccount(&account);
+  const double work0 = first.accountWork();
+  const LpRelaxation::RaceOutcome race = LpRelaxation::raceLp(
+      options, timer, kLpHintBilevelRoot | kLpHintMipTree,
+      first.highs().getLp(), settings, kHighsInf,
+      [&](const std::atomic<bool>* stop) {
+        LpSolveRequest request;
+        request.hints = kLpHintColdStart;
+        request.interrupt = stop;
+        LpSolveResult result;
+        if (first.solve(request, result) == LpReturn::kError)
+          result.call_status = LpReturn::kError;
+        return result;
+      },
+      "test", "dual simplex", /*grace=*/3600.0, &first);
+  check(race.raced && !race.lanes_started, tag + ": no lane started");
+  double root_race = 0.0;
+  LpRelaxation::bookRaceWork(options, race, race.winner > 0, &root_race,
+                                  "test");
+  check(race.lane_work == 0.0 && root_race == 0.0,
+        tag + ": no lane work is booked");
+  check(account > 0.0 && account == first.accountWork() - work0,
+        tag + ": the dual's work is booked on its account");
+  check(first.workAccount() == &account,
+        tag + ": the caller's account is restored");
+}
+
+// The lanes start (a grace of zero) but cannot win: the LP is infeasible and
+// solved without presolve, so no lane reaches an optimal basis.  The dual
+// solves it with real work, then waits for the lanes to work too.
+//  dual     the dual's verdict (infeasible) wins: its work is booked on its
+//           account, no lane work is (the lanes' is among the losers').
+//  nobody   the dual reports an inconclusive status: nobody wins, the dual's
+//           work is booked as before, the lanes' is not.
+void runDualWinCase(bool nobody) {
+  const std::string tag = nobody ? "nobody" : "dual";
+  BeersOptions options;
+  options.output_flag = false;
+  options.log_to_console = options.output_flag;
+  options.threads = 2;
+  HighsTimer timer;
+  timer.start();
+  HighsLp lp = makeLp();
+  // beyond what the row's columns can reach
+  lp.row_lower_[0] = 1e6;
+  lp.row_upper_[0] = kHighsInf;
+  BeersObjectLp first;
+  first.setUpRouted(options);
+  LpSettings settings;
+  settings.output = LpToggle::kOff;
+  settings.presolve = LpToggle::kOff;
+  settings.threads = LpThreads::kSerial;
+  check(first.configure(settings) != LpReturn::kError &&
+            first.loadLp(lp) == LpReturn::kOk,
+        tag + ": the caller's LP is loaded");
+  double account = 0.0;
+  first.setWorkAccount(&account);
+  double dual_race_work = 0.0;
+  const LpRelaxation::RaceOutcome race = LpRelaxation::raceLp(
+      options, timer, kLpHintBilevelRoot | kLpHintMipTree,
+      first.highs().getLp(), settings, kHighsInf,
+      [&](const std::atomic<bool>* stop) {
+        const double work0 = first.accountWork();
+        LpSolveRequest request;
+        request.hints = kLpHintColdStart;
+        request.interrupt = stop;
+        LpSolveResult result;
+        if (first.solve(request, result) == LpReturn::kError)
+          result.call_status = LpReturn::kError;
+        dual_race_work = first.accountWork() - work0;
+        // Let the lanes run to their own (non-optimal) end.
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        if (nobody) result.status = LpStatus::kUnknown;
+        return result;
+      },
+      "test", "dual simplex", /*grace=*/0.0, &first);
+  check(race.raced && race.lanes_started, tag + ": the lanes started");
+  check(race.winner == (nobody ? -1 : 0),
+        tag + ": the winner is " + std::to_string(race.winner));
+  check(dual_race_work > 0.0, tag + ": the dual worked inside the race");
+  double root_race = 0.0;
+  LpRelaxation::bookRaceWork(options, race, race.winner > 0, &root_race,
+                                  "test");
+  check(account == dual_race_work,
+        tag + ": the dual's race work is booked on its account (" +
+            std::to_string(account) + " vs " +
+            std::to_string(dual_race_work) + ")");
+  check(race.lane_work == 0.0 && root_race == 0.0,
+        tag + ": no lane work is booked");
+  check(race.lanes_work > 0.0, tag + ": the lanes worked");
+  check(first.workAccount() == &account,
+        tag + ": the caller's account is restored");
+}
+
 int main() {
+  runNoRaceCase();
+  runDualWinCase(/*nobody=*/false);
+  runDualWinCase(/*nobody=*/true);
   runCase(/*late=*/false);
   runCase(/*late=*/true);
   runEfCase(/*late=*/false);
   runEfCase(/*late=*/true);
-  std::printf("%s\n", g_failures ? "FAILED" : "PASS");
-  return g_failures ? 1 : 0;
+  std::printf("%s\n", beers_test::failures ? "FAILED" : "PASS");
+  return beers_test::failures ? 1 : 0;
 }

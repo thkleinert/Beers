@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Tree nodes without an LP verdict (NodeSolveStatus::kNotSolved).
@@ -12,7 +17,7 @@
 ///
 ///         Cases (ctest beers_unresolved_node_<case>):
 ///           branch  every node with an open pair is reported unsolved, with
-///                   the built-in simplex and with the Beers LP engine.  The
+///                   the HiGHS simplex and with the Beers LP engine.  The
 ///                   search must branch each of them on an open pair and
 ///                   never close one: the node after an unsolved node is its
 ///                   child by one branching on a pair member, no node is
@@ -28,8 +33,6 @@
 ///                   selection whose answers a test can withhold.  The
 ///                   closed nodes keep their bounds, so the exhausted tree
 ///                   ends Unknown, not Optimal.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cmath>
@@ -38,14 +41,14 @@
 #include <vector>
 
 #include "ComplTestModels.hpp"
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "beers/node/default_node_relaxation.h"
 #include "beers/node/node_relaxation_registry.h"
-#include "lp_data/BeersSimplexSolver.h"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
-#include "mip/HighsMipWorker.h"
+#include "beers/lp_data/BeersSimplexSolver.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/TreeWorker.h"
 
 namespace {
 
@@ -84,10 +87,10 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
 
   const char* name() const override { return "test-unresolved"; }
 
-  void syncDomain(HighsDomain& localdom) override {
+  void syncDomain(VariableDomain& localdom) override {
     inner_->syncDomain(localdom);
   }
-  void resetToGlobalDomain(const HighsDomain& globaldom) override {
+  void resetToGlobalDomain(const VariableDomain& globaldom) override {
     stopWithholding();
     inner_->resetToGlobalDomain(globaldom);
   }
@@ -153,7 +156,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   const std::vector<double>* reducedCosts() const override {
     return unsolved_ ? nullptr : inner_->reducedCosts();
   }
-  double degeneracyFactor(const HighsDomain& localdom) const override {
+  double degeneracyFactor(const VariableDomain& localdom) const override {
     return inner_->degeneracyFactor(localdom);
   }
   void reduceDomainWithDuals(
@@ -169,7 +172,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   std::unique_ptr<beers::TrialSession> openTrials() override {
     return unsolved_ ? nullptr : inner_->openTrials();
   }
-  HighsLpRelaxation* jointLp() override {
+  LpRelaxation* jointLp() override {
     return unsolved_ ? nullptr : inner_->jointLp();
   }
   // An unsolved node has no duals to rank its pairs with.
@@ -198,7 +201,7 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   // A pair whose dual column can still be positive and whose primal side is
   // not fixed at its reference bound (presolve is off: the model's pair
   // indices are the solver's).
-  bool hasOpenPair(const HighsDomain& localdom) const {
+  bool hasOpenPair(const VariableDomain& localdom) const {
     const HighsLp& model = *worker_->getMipSolver().model_;
     for (const auto& p : model.bilevel_.pairs) {
       if (!(localdom.col_upper_[p.second] > 0.0)) continue;
@@ -214,13 +217,13 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
     }
     return false;
   }
-  static std::vector<HighsDomainChange> branchings(const HighsDomain& dom) {
-    std::vector<HighsDomainChange> b;
+  static std::vector<DomainChange> branchings(const VariableDomain& dom) {
+    std::vector<DomainChange> b;
     for (HighsInt pos : dom.getBranchingPositions())
       b.push_back(dom.getDomainChangeStack()[pos]);
     return b;
   }
-  bool pairMember(const HighsDomainChange& c) const {
+  bool pairMember(const DomainChange& c) const {
     const HighsLp& model = *worker_->getMipSolver().model_;
     for (const auto& p : model.bilevel_.pairs)
       if (!c.isRow && (c.column == p.first || c.column == p.second))
@@ -231,22 +234,22 @@ class UnresolvedNodeRelaxation : public NodeRelaxation {
   }
   // The evaluation after an unsolved node: is it that node's child by one
   // branching on a pair member?
-  void noteBranching(const HighsDomain& localdom) {
+  void noteBranching(const VariableDomain& localdom) {
     if (!unsolved_) return;
-    const std::vector<HighsDomainChange> b = branchings(localdom);
+    const std::vector<DomainChange> b = branchings(localdom);
     if (b.size() != branchings_.size() + 1) return;
     for (size_t i = 0; i < branchings_.size(); ++i)
       if (!(b[i] == branchings_[i])) return;
     if (pairMember(b.back())) ++g_counters.unsolved_branched;
   }
 
-  HighsMipWorker* worker_;
+  TreeWorker* worker_;
   std::unique_ptr<NodeRelaxation> inner_;
   NodeSolveOutcome outcome_;
   bool unsolved_ = false;
   std::vector<double> point_;
   std::vector<std::pair<HighsInt, double>> no_fractional_;
-  std::vector<HighsDomainChange> branchings_;
+  std::vector<DomainChange> branchings_;
 };
 
 std::unique_ptr<NodeRelaxation> createUnresolved(
@@ -295,7 +298,7 @@ Result solve(Mode mode, const std::string& simplex) {
   h.setOptionValue("mip_allow_restart", false);
   h.setOptionValue("threads", 1);
   // The node's own point is the branching point.
-  h.setOptionValue("mip_complementarity_branching_point", "node");
+  h.setOptionValue("bilevel_complementarity_branching_point", "node");
   h.setOptionValue("bilevel_simplex_solver", simplex);
   h.setOptionValue("bilevel_node_relaxation", "test-unresolved");
   h.setCallback(logCallback, &r.log);

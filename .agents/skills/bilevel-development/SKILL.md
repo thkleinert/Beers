@@ -13,7 +13,7 @@ Follow `AGENTS.md` for conventional branch names and PR titles.
 ## Build the source you are reviewing
 
 ```bash
-cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_BEERS=ON -DBUILD_TESTING=ON
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_BEERS=ON -DBUILD_TESTING=ON -DALL_TESTS=ON
 cmake --build build -j 3
 ctest --test-dir build -R beers --output-on-failure --no-tests=error
 ```
@@ -30,10 +30,10 @@ changed. Test counts are revision-dependent; do not require a remembered count.
 
 Run focused checks during iteration, then the bilevel suite before calling a
 solver change ready. Changes to shared MIP, presolve, LP or annotation paths
-also need relevant ordinary HiGHS tests. The registered end-to-end cases
-currently use `lp-lp`; they do not exercise the leader-integrality-preserving
-`mip-lp` path, which is internal: set `BEERS_ALLOW_MIP_LP=1` to run
-`-r mip-lp` (refused otherwise). For changes to model construction,
+also need the upstream unit tests (`unit_tests_all`); a plain LP or MIP solve
+need not keep its behavior or speed. Most registered end-to-end cases
+use `lp-lp`; a smaller set runs the leader-integrality-preserving `mip-lp`
+path (`-r mip-lp`). For changes to model construction,
 relaxation or integrality, validate both modes against the pre-change build
 or independent known optima, and check column types/model state explicitly
 where objective-only tests would miss a defect. For PADM changes, include
@@ -59,18 +59,16 @@ Use current code and docs for instrument names, not old memory recipes.
   control, not just that the process exited. Solver exit codes include
   infeasible and time-limit statuses; interpret them explicitly.
 - Update [solver_options.md](../../../beers/docs/solver_options.md)
-  in the same commit as any option or default change. Retain measured
-  negative evidence in its deliberate `Removed options` section and
+  in the same commit as any option or default change; its Verdict cells
+  state the direction and the reason, without benchmark numbers, and it
+  lists only the options that exist. Retain measured negative evidence,
+  including the measurement behind a removed option, in
   [measured_negatives.md](../../../beers/docs/measured_negatives.md).
-
-## Optional HiPO builds
-
-For a task that needs HiPO, configure a separate build with `-DHIPO=ON`
-and build `highs_extras` as well as the solver. The dynamically loaded
-extras library is required for the AMD/METIS/RCM/BLAS bridges; building only
-`beers` is insufficient. When benchmarking, include the extras
-library in the pin and verify that the requested lane actually runs.
-Do not assume `ldd` lists libraries loaded later with `dlopen`.
+- An option or flag change also updates the README files
+  ([README.md](../../../README.md), [beers/README.md](../../../beers/README.md))
+  and the website (`website/src`, such as `data/taps.js`, `data/site.js`,
+  `pages/tap-list.astro`) wherever they name the changed option or flag, in
+  the same pull request.
 
 ## Performance work
 

@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Example: a tailored primal heuristic registered on the bilevel
@@ -25,10 +30,8 @@
 ///                   beers/check/instances/benchmark-interdiction/general20-20-10-20-20-4
 ///
 ///         --no-builtin switches the built-in ROOT heuristics off
-///         (Options::builtin_root_heuristics(false)), so the root pass runs
+///         (the option bilevel_root_heuristics=false), so the root pass runs
 ///         this heuristic alone.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <cmath>
@@ -57,7 +60,7 @@ public:
     hb::HeuristicSchedule s;
     s.call_points = hb::HeuristicCallPoint::kRoot | hb::HeuristicCallPoint::kNode;
     s.root_slot = hb::RootSlot::kLast;  // after the built-ins
-    s.time_cap = 2.0;                   // wall seconds per call
+    s.time_cap = 2.0;                   // budget seconds per call
     s.source_letter = 'K';
     s.node_freq = 4;                    // every 4th published node point
     return s;
@@ -156,8 +159,16 @@ main(int argc, char** argv)
   using Solver = hb::core::Solver;
   using hb::util::FileHandling;
 
+  // setOptionValue returns kError for an unknown name or a refused value
+  // (a negative time limit, say); usage_error() names every such setting.
   Solver::Options options;
-  options.time_limit(secs).builtin_root_heuristics(builtin);
+  if (options.setOptionValue("time_limit", secs) != HighsStatus::kOk ||
+      options.setOptionValue("bilevel_root_heuristics", builtin) !=
+        HighsStatus::kOk)
+    {
+      std::cerr << Solver::usage_error(options);
+      return 1;
+    }
   Solver::print_config_banner(options, hb::core::RelaxationMode::LP_LP);
 
   Problem problem(FileHandling::get_mps_filename(path),

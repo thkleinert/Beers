@@ -1,4 +1,8 @@
-// Available under the MIT License; see LICENSE.
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 #include "beers/lp/Engine.h"
 
 #include <algorithm>
@@ -108,7 +112,6 @@ Engine::Engine(std::shared_ptr<Workspace> ws, const LpBasis& basis)
 
 Engine::Engine(std::shared_ptr<Workspace> ws, Engine& source) : ws_(std::move(ws)) {
   serial_ = source.serial_;
-  lastStatus_ = source.lastStatus_;
   objective_ = source.objective_;
   objectiveIsBound_ = source.objectiveIsBound_;
   primalInf_ = source.primalInf_;
@@ -345,7 +348,6 @@ Result Engine::solve(const Edits& edits, const Request& request) {
   serial_ = ++ws_->nextSerial;
   ++statusMark_;
   invalidateExports();
-  lastStatus_ = res.status;
   objective_ = res.objective;
   objectiveIsBound_ = res.objectiveIsBound;
   if (ws_->ds.boundDualsExported()) {
@@ -595,7 +597,7 @@ bool Engine::wrongSignedUnfixes(const double* colLower, const double* colUpper, 
     }
     bits = fixBits_.data();
   }
-  const double lim = ds.config().phase1ShiftLimit;
+  const double lim = kPhase1ShiftLimit;
   wrongUnfix = 0;
   for (size_t w = 0; w < words; ++w) {
     uint64_t u = bits[w];

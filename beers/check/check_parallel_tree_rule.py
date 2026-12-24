@@ -1,4 +1,9 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
 CTest helper: which tree a -j 2 run gets.
 
@@ -7,25 +12,23 @@ CTest helper: which tree a -j 2 run gets.
     a second worker processes nodes, and the optimum is the -j 1 optimum.
     Its tree (about 4 s and 100,000 nodes at -j 1) reached a second worker
     in 30 of 30 runs at -j 2 on a loaded machine; the 0.2 s tree of
-    hp1.dat-100 stays on one worker at some seeds (issue #258), so it does
-    not serve here.  Until 2026-11-27 such a
-    model kept the serial tree by default, because the asynchronous tree
-    had no tree restarts (issue #82, parallel_tree_search.md);
+    hp1.dat-100 stays on one worker at some seeds, so it does not serve
+    here.  The asynchronous tree has tree restarts
+    (parallel_tree_search.md), so such a model needs no serial tree;
   * so does a pure-pair model (OR10x100-0.50_10.dat-50 under -r lp-lp);
   * --serial-tree keeps the serial tree.
 
 usage: check_parallel_tree_rule.py <beers> <instance-root>
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+from beers_check_lib import environ_without, solving_report_values
+
 solver, root = sys.argv[1], Path(sys.argv[2])
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
-# The mixed model runs the internal mip-lp relaxation (solver_options.md).
-ENV["BEERS_ALLOW_MIP_LP"] = "1"
+ENV = environ_without("BEERS_")
 REPORT = ("Status", "Primal bound", "Dual bound", "Nodes", "LP iterations")
 
 
@@ -35,12 +38,7 @@ def run(instance, mode, threads, *args):
                        env=ENV, text=True, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, timeout=300)
     assert p.returncode == 0, p.stdout
-    report = p.stdout.rsplit("Solving report", 1)[-1]
-    values = []
-    for name in REPORT:
-        m = re.search(r"^  " + re.escape(name) + r" +(.*)$", report, re.M)
-        assert m, (name, p.stdout)
-        values.append(m.group(1))
+    values = solving_report_values(p.stdout, REPORT)
     assert values[0] == "Optimal", p.stdout
     return p.stdout, tuple(values)
 

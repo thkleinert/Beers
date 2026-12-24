@@ -1,5 +1,10 @@
-// Symmetry detection's initial partition refinement stops at the time limit
-// (issue #127).  HighsMipSolverData::startSymmetryDetection runs
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+// Symmetry detection's initial partition refinement stops at the time limit.
+// BranchAndBoundData::startSymmetryDetection runs
 // HighsSymmetryDetection::initializeDetection on the calling thread at the
 // root, before the first LP.  The refinement splits the cells of the model's
 // graph until the partition is equitable.  This chain of overlapping
@@ -32,7 +37,7 @@
 // does not depend on the machine.  Controls: no stop, and a stop that never
 // turns true, which must give the same generators.
 //
-// Sizes, measured on the reference machine, an i7-11700K (2026-11-27, with
+// Sizes, measured on the reference machine, an i7-11700K (with
 // other jobs on it, so coarse): with 160000 binaries the unchecked refinement
 // takes 337 s (222 s in a lighter-loaded run of a build of this test whose
 // chain lacked one triple), and everything before it 1.0 to 1.5 s (presolve
@@ -42,9 +47,9 @@
 // under a third of the limit, so a machine three times as slow still
 // reaches the refinement.  A cost period of 1000 instead of 10 makes the
 // refinement more than 100x cheaper (1.4 s at 120000 binaries), which is why
-// the period is short.  Two options pin the time before the root down as in
-// the clique partition tests: enumeration presolve is off and the clique
-// queries stay serial.
+// the period is short.  The time before the root is pinned down as in the
+// clique partition tests: enumeration presolve is off, and the run has one
+// thread, so the clique queries stay serial.
 //
 // An argument "search" or "solve" runs only that part.  "solve" uses the
 // public Highs API only, so it can run against another build's library (a
@@ -55,7 +60,7 @@
 #include <string>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
 #include "parallel/HighsParallel.h"
 #include "presolve/HighsSymmetry.h"
@@ -208,9 +213,6 @@ int main(int argc, char** argv) {
                              HighsInt{1} << kPresolveRuleEnumeration) ==
             HighsStatus::kOk,
         "enumeration presolve is off");
-  check(highs.setOptionValue("mip_min_cliquetable_entries_for_parallelism",
-                             kHighsIInf) == HighsStatus::kOk,
-        "the clique queries are serial");
   check(highs.passModel(chainModel(n, 10)) == HighsStatus::kOk,
         "the chain model loads");
   std::printf("solving the %d-binary chain with a %.0f s limit\n", int(n),

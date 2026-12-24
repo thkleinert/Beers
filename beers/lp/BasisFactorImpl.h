@@ -1,4 +1,8 @@
-// Available under the MIT License; see LICENSE.
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Private to the BasisFactor translation units (BasisFactor.cpp,
 // BasisFactorCompact.cpp, BasisFactorFt.cpp, BasisFactorLayout.cpp): the
 // bounds-check macros and the timer helpers they share.
@@ -37,10 +41,6 @@
 namespace beers { namespace lp {
 namespace factor_impl {
 inline uint64_t tsc() { return readTsc(); }
-// The bench-only statistics (FtStats, CompactStats, EtaProfile: read by
-// beers-lp-bench, by no decision and no report line) are kept only while the
-// kernel timers are on (BEERS_LP_TIMERS, setTimers).
-inline bool benchStats() { return timersOn(); }
 }  // namespace factor_impl
 }}  // namespace beers::lp
 

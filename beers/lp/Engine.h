@@ -1,5 +1,9 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Engine objects of Beers LP over one resident workspace.
-// Available under the MIT License; see LICENSE.
 //
 // One resident DualSimplex (the workspace) serves many engine objects.  An
 // engine is one of
@@ -180,8 +184,8 @@ struct Workspace {
   // fill per node; every export overwrites the whole buffer).
   // Only buffers whose capacity is the live column or row count are
   // pooled (exportFits): after a row event the row-sized ones of the
-  // earlier row set never match again, and kept in the pool they turned
-  // away every later buffer (2026-11-15).
+  // earlier row set never match again, and kept in the pool they would turn
+  // away every later buffer.
   static constexpr size_t kExportPool = 32;
   std::vector<std::vector<double>> exportPool;
   bool exportFits(size_t capacity) const;
@@ -306,7 +310,6 @@ class Engine {
   bool snapshotPart(SnapshotPart& part) const;
 
   // Last solve of this state.
-  Status lastStatus() const { return lastStatus_; }
   double objective() const { return objective_; }
   // The objective is a valid dual bound of the node (Result contract).
   bool objectiveIsBound() const { return objectiveIsBound_; }
@@ -345,7 +348,7 @@ class Engine {
   // node's bounds (original units): the variables fixed in this state and
   // not in the node, with at most one finite bound there, whose reduced
   // cost (recomputed from this state's duals) points at an infinite side by
-  // more than phase1ShiftLimit tolD: the edit leaves each to the dual phase
+  // more than kPhase1ShiftLimit tolD: the edit leaves each to the dual phase
   // 1.  false: no state (pending), another generation or row set.
   bool wrongSignedUnfixes(const double* colLower, const double* colUpper, const double* rowLower,
                           const double* rowUpper, int64_t& wrongUnfix) const;
@@ -386,7 +389,6 @@ class Engine {
   uint32_t statusMark_ = 0;           // see statusMark
   LpBasis pending_;
   uint64_t serial_ = 0;
-  Status lastStatus_ = Status::kNotSolved;
   double objective_ = kLpInf;
   bool objectiveIsBound_ = false;
   uint32_t boundsMark_ = 0;  // see boundsMark

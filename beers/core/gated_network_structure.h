@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Structural fingerprint for the "gated network" bilevel shape (the
@@ -5,15 +10,12 @@
 ///         tied together by directed gate rows, cap rows against a leader
 ///         column, and a single follower-side cardinality budget row.
 ///
-///         Extracted out of strategy_cuts.hpp (which now only holds the
-///         tree-DP cut-SEPARATION logic that consumes this fingerprint) so
-///         it can be reused as a general-purpose detector: bilevel_sd_exact_row
-///         needs this same structural information but has nothing to do
-///         with strategy cuts specifically. Named for
+///         A general-purpose detector, separate from strategy_cuts.h (the
+///         tree-DP cut separation that consumes this fingerprint):
+///         bilevel_sd_exact_row needs the same structural information but
+///         has nothing to do with strategy cuts specifically. Named for
 ///         the STRUCTURE it detects (a gated network), not for any one
 ///         benchmark family's instance names.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #ifndef BEERS_GATED_NETWORK_STRUCTURE_H
@@ -26,7 +28,7 @@
 #include <vector>
 
 #include <beers/data/instance_data.h>
-#include <beers/data/highs_model_ops.h>
+#include <beers/data/model_ops.h>
 #include <beers/data/ll_row_view.hpp>
 
 namespace beers
@@ -45,8 +47,8 @@ namespace beers
       //   budget row   sum of gates <= LAM           (single, all coeffs 1)
       // with a_v in [0,1], gates in [0,>=1], y_p in [0,1].  The budget row
       // may also hold idle columns (neither node nor gate) that are
-      // dominated by 0: lb 0, LL weight <= 0, no other LL row (issue #181;
-      // see detect()).  Every LL row
+      // dominated by 0: lb 0, LL weight <= 0, no other LL row (see
+      // detect()).  Every LL row
       // touching an a- or gate column must be one of the three shapes; the
       // undirected support graph of the edge rows must be a forest for
       // gated subtree regions (whole components need no gate and are used
@@ -90,7 +92,7 @@ namespace beers
       // Bounds and senses are read from `model`, which must contain the
       // primal rows/columns with the instance-data indexing (the HPR).
       Consensus
-      detect(Highs& model, const InstanceData& data);
+      detect(const Highs& model, const InstanceData& data);
 
       // -----------------------------------------------------------------
       // Analytic dual bound for the cap-row multiplier h_v (lambda of the
@@ -103,14 +105,14 @@ namespace beers
       // loss sum_{w in R(v)} w_w, and detect() accepts any dl[c] > eps as a
       // node weight.  A plain |R(v)| UNDER-estimates M_v on any instance
       // carrying a weight above 1, and an under-estimated M_v silently cuts
-      // off bilevel-feasible points through the McCormick row in
-      // add_exact_sd_row().
+      // off bilevel-feasible points through the McCormick rows of
+      // KktModel::enable_sd_exact_mode().
       //
       // M_v = W(R(v)) is a valid upper bound on h_v at SOME optimal dual
       // solution, for every y in the tree -- for ALL v AT ONCE (the
       // domination shrinks a on the union of the reachable sets), and also
       // on the follower LP without the bounds C1.d drops, which is what lets
-      // it combine with C1.d, the closed form and the capacity bound (#182).
+      // it combine with C1.d, the closed form and the capacity bound.
       // (domination proof: docs/sd_capacity_bound.md)
       // -----------------------------------------------------------------
       std::vector<double>
@@ -121,8 +123,8 @@ namespace beers
       // the UL block (data.A/data.a) whose column set is exactly `want`:
       // sense >= (UL rows are canonically stored as Ax+By>=a, so the
       // original "<=" row is normalized to unit-magnitude NEGATIVE
-      // coefficients and rhs = -Phi -- see instance_data.hpp:44-48). This is
-      // the brief's Section 0 {0<=y<=1, sum y<=Phi} budget polytope -- a UL
+      // coefficients and rhs = -Phi -- see the class comment of
+      // instance_data.h). This is the {0<=y<=1, sum y<=Phi} budget polytope -- a UL
       // constraint, disjoint from any LL-side "follower budget row"
       // (Consensus::budget_row) a particular structural detector may also
       // find. Returns Phi >= 0 on success, -1 if no matching row exists
@@ -133,7 +135,7 @@ namespace beers
 
       // Convenience overload for gated_network::Consensus: builds `want`
       // from the cap-row-carrying nodes' leader partners (S.node_y) and
-      // delegates. Used by KktReformulation::leader_binarization_certified()
+      // delegates. Used by KktModel::leader_binarization_certified()
       // for the "Phi <= n" guard (Consensus::budget is NOT Phi -- that is
       // the FOLLOWER's own budget row, an unrelated quantity) and by
       // beers/check/TestSdBound.cpp's brute-force-adjacent sampling.

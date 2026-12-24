@@ -1,7 +1,13 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
-CTest helper: tree restarts in the asynchronous parallel tree (issue #82;
-parallel_tree_search.md, "Tree restarts in the asynchronous tree").
+CTest helper: tree restarts in the asynchronous parallel tree
+(parallel_tree_search.md, "The asynchronous loop", the paragraph on tree
+restarts).
 
   stock  K5050W12.KNP under -r mip-lp at -j 2 (the asynchronous tree, the
          default): the stock huge-tree vote, cast at worker 0's dive ends,
@@ -15,22 +21,31 @@ parallel_tree_search.md, "Tree restarts in the asynchronous tree").
 
 usage: check_async_tree_restart.py <stock> <beers> <instance-root>
 """
-import os
 import re
 import subprocess
 import sys
 from pathlib import Path
 
+from beers_check_lib import environ_without
+
 mode, solver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
-# The mixed model runs the internal mip-lp relaxation (solver_options.md).
-ENV["BEERS_ALLOW_MIP_LP"] = "1"
+ENV = environ_without("BEERS_")
+MIPLP_TREE_HEUR_OFF = ("bilevel_greedy=off", "bilevel_padm_root=off",
+                      "bilevel_padm_node=off", "bilevel_dvs_seeded=off",
+                      "bilevel_dvs_root_lp=off", "bilevel_dvs_no_point=off")
 ASYNC_RE = re.compile(r"^\[async-tree\] workers=(\d+) .*\)( restart)?$", re.M)
 
 
 def run(instance, relax, threads, limit, *args, codes=(0,)):
     p = subprocess.run([solver, "-i", str(root / instance), "-r", relax,
-                        "-j", str(threads), "-t", str(limit), "-V", *args],
+                        "-j", str(threads), "-t", str(limit), "-V",
+                        # under mip-lp the pair tree is under test, not
+                        # the exact strong-duality formulation, nor the
+                        # heuristics whose early incumbents end the tree
+                        # (TestUtil.hpp, kMipLpTreeHeuristicsOff)
+                        *(["-o", "bilevel_sd_exact_row=off"]
+                          + [a for o in MIPLP_TREE_HEUR_OFF for a in ("-o", o)]
+                          if relax == "mip-lp" else []), *args],
                        env=ENV, text=True, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, timeout=600)
     assert p.returncode in codes, p.stdout
@@ -72,7 +87,7 @@ if mode == "stock":
     # Control: restarts off.  The tree fans out and never restarts; the
     # time limit ends it (exit 3) or it solves.
     ctl = run(inst, "mip-lp", 2, 10,
-              "--highs-option", "mip_allow_restart=false", codes=(0, 3))
+              "-o", "mip_allow_restart=false", codes=(0, 3))
     t = trees(ctl)
     assert t and all(w > 1 and not r for w, r in t), (t, ctl)
     assert "Restarting search" not in ctl, ctl

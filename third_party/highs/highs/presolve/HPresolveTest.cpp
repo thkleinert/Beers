@@ -1,0 +1,39 @@
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+/*                                                                       */
+/*    This file is part of the HiGHS linear optimization suite           */
+/*                                                                       */
+/*    Available as open-source under the MIT License                     */
+/*                                                                       */
+/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+#include "beers/presolve/Presolver.h"
+
+namespace presolve {
+
+Presolver::Result Presolver::presolveRuleTest(
+    PostsolveStack& postsolve_stack) {
+  assert(options->presolve_rule_test);
+  if (options->presolve_rule_test == kPresolveRuleColStuffing) {
+    return presolveRuleTestColStuffing(postsolve_stack);
+  }
+  return Result::kOk;
+}
+Presolver::Result Presolver::presolveRuleTestColStuffing(
+    PostsolveStack& postsolve_stack) {
+  assert(options->presolve_rule_test == kPresolveRuleColStuffing);
+  assert(model->num_row_ == 1);
+  highsLogUser(options->log_options, HighsLogType::kInfo,
+               "Presolver::presolveRuleTestColStuffing\n");
+  Presolver::Result result = Result::kOk;
+  for (HighsInt col = 0; col < model->num_col_; col++) {
+    if (colDeleted[col]) continue;
+    result = singletonColStuffing(postsolve_stack, col);
+    if (result != Result::kOk) return result;
+  }
+  highsLogUser(options->log_options, HighsLogType::kInfo,
+               "Presolver::presolveRuleTestColStuffing: Stuffing removed %d "
+               "rows and %d columns\n",
+               int(numDeletedRows), int(numDeletedCols));
+  // Possibly remove the row
+  return rowPresolve(postsolve_stack, 0);
+}
+}  // namespace presolve

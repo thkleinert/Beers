@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    This file is part of the HiGHS linear optimization suite           */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /// @file TestSdLinkFormRemap.cpp
 /// @brief A strong-duality link form that presolve composes into
 /// coefficients that are not doubles keeps its template, and the corner rows
@@ -29,16 +27,15 @@
 /// corners can be written down here: OE1 (z <= Eu*u + Ul*e - Ul*Eu) and OE2
 /// (z <= Uh*e + El*u - Uh*El) substituted into  base + z >= -base_const.
 ///
-/// @author  Thomas Kleinert
 
 #include <cstdio>
 #include <map>
 #include <vector>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
 #include "TestUtil.hpp"
-#include "mip/HighsMipSolver.h"
-#include "mip/HighsMipSolverData.h"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "util/HighsCDouble.h"
 
 namespace {
@@ -72,7 +69,7 @@ HighsLp buildModel() {
   sd.base_index = {0};
   sd.base_value = {1};
   sd.base_const = 0;
-  HighsLp::HighsSdLink lk;
+  HighsLp::SdLink lk;
   lk.u_col = 0;
   lk.expr_index = {1, 2};
   lk.expr_value = {0.1, 0.3};
@@ -98,7 +95,7 @@ bool sameValue(const HighsCDouble& a, const HighsCDouble& b) {
 // The presolved model after runMipPresolve, with or without the root block.
 struct Presolved {
   HighsLp model;
-  HighsLp::HighsSdTemplate tmpl;
+  HighsLp::SdTemplate tmpl;
   std::map<HighsInt, HighsCDouble> composed;  // the form through the map
   HighsCDouble composed_const = 0.0;
   bool map_ok = false;
@@ -106,7 +103,7 @@ struct Presolved {
 
 Presolved presolveModel(HighsProfiling& profiling, const HighsLp& original,
                    bool root_block) {
-  HighsOptions options;
+  BeersOptions options;
   options.output_flag = false;
   options.threads = 1;
   options.bilevel_sd_root_block = root_block;
@@ -117,15 +114,15 @@ Presolved presolveModel(HighsProfiling& profiling, const HighsLp& original,
       options.presolve_rule_off |= HighsInt{1} << r;
   HighsCallback callback(nullptr);
   const HighsSolution start;
-  HighsMipSolver solver(callback, options, original, start);
+  BranchAndBound solver(callback, options, original, start);
   solver.setProfiling(&profiling);
   solver.timer_.start();
   solver.runMipPresolve(-1);
-  HighsMipSolverData& data = *solver.mipdata_;
+  BranchAndBoundData& data = *solver.mipdata_;
   Presolved out;
   out.model = data.presolvedModel;
   out.tmpl = data.presolvedModel.bilevel_.sd_template;
-  presolve::HighsPostsolveStack::AffinePrimalMap amap;
+  presolve::PostsolveStack::AffinePrimalMap amap;
   out.map_ok = data.postSolveStack.buildAffinePrimalMap({1, 2}, amap);
   if (out.map_ok) {
     const double coef[2] = {0.1, 0.3};
@@ -169,7 +166,7 @@ int main() {
   check(bare.tmpl.links.size() == 1,
         "the presolved template keeps the link");
   if (bare.tmpl.links.size() != 1) return 1;
-  const HighsLp::HighsSdLink& lk = bare.tmpl.links[0];
+  const HighsLp::SdLink& lk = bare.tmpl.links[0];
   bool form_exact = lk.expr_index.size() == bare.composed.size() &&
                     sameValue(HighsCDouble(lk.expr_shift),
                               bare.composed_const);
@@ -193,14 +190,14 @@ int main() {
   // base + R - G >= -base_const with the stored boxes:
   //   OE1: base + Eu*u + Ul*e - Ul*Eu >= -base_const
   //   OE2: base + El*u + Uh*e - Uh*El >= -base_const
-  const HighsLp::HighsSdTemplate& tm = with.tmpl;
+  const HighsLp::SdTemplate& tm = with.tmpl;
   auto exactCorner = [&](double cu, double ce, double cc,
                          std::map<HighsInt, HighsCDouble>& row,
                          HighsCDouble& side) {
     row.clear();
     for (size_t k = 0; k < tm.base_index.size(); ++k)
       row[tm.base_index[k]] += tm.base_value[k];
-    const HighsLp::HighsSdLink& l = tm.links[0];
+    const HighsLp::SdLink& l = tm.links[0];
     row[l.u_col] += HighsCDouble(cu) * l.u_scale;
     for (size_t k = 0; k < l.expr_index.size(); ++k)
       row[l.expr_index[k]] += HighsCDouble(ce) * HighsCDouble(l.expr_value[k]);

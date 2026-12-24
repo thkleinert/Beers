@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    Solver-neutral LP interface of the bilevel solver                  */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file lp_iface/LpRouteTally.h
  * @brief Process-wide tally of hinted-route decisions (specialised solver
  * answered, declined and returned unanswered, request not taken), summed
@@ -72,10 +70,10 @@ constexpr int kLpColdReasonCount = 16;
 // on is `offered`; it is either `answered` by the specialised solver,
 // `declined` (attempted, then returned unanswered; printed as unanswered),
 // or solved by the solver object without an attempt (`unshaped`:
-// the request is not the route's shape).  `clamped` counted requests
-// refused for their work limit; every route answers those under an engine
-// work limit now, so the column stays 0 and is kept for the report's
-// format.
+// the request is not the route's shape).  `clamped` counts requests
+// refused for their work limit: the cold route refuses a work-limited
+// request outside the auxiliary LPs; the node route answers such requests
+// under an engine work limit.
 struct LpRouteClassCounts {
   int64_t offered = 0, answered = 0, declined = 0, unshaped = 0, clamped = 0;
   int64_t engine_iterations = 0;    // iterations of answered solves
@@ -103,11 +101,10 @@ constexpr int kLpRouteRefusalCount = 7;
 
 // Solves of a sub-solver's blocks (the alternating-direction heuristic
 // solves each of its two blocks on a solver object of its own), counted by
-// the thread that runs the block solve: continuous block solves (the
-// linear ones are requests of the class kPadmBlock where they are routed;
-// a quadratic block passes no route), block solves that are MIPs, and the
-// route decisions of the LPs inside those MIPs, which the class rows
-// above also contain.
+// the thread that runs the block solve: continuous block solves (requests
+// of the class kPadmBlock where they are routed), block solves that are
+// MIPs, and the route decisions of the LPs inside those MIPs, which the
+// class rows above also contain.
 struct LpRouteBlockCounts {
   int64_t lp_solves = 0, lp_iterations = 0, lp_us = 0;
   int64_t mip_solves = 0, mip_us = 0;
@@ -129,11 +126,11 @@ struct LpRouteCounts {
   // restore), structural drops.
   int64_t workspace_loads = 0, cold_starts = 0, slack_starts = 0;
   int64_t cold_restores = 0, drops = 0;
-  // Standard-solver solves on instances that carry a route: unhinted or
-  // unshaped requests and bootstrap solves (a declined request is returned
-  // unanswered, with no standard solve).
+  // Standard solves (the solver object's own solve) on instances that
+  // carry a route: unhinted or unshaped requests and bootstrap solves (a
+  // declined request is returned unanswered, with no standard solve).
   int64_t standard_solves = 0, standard_iterations = 0, standard_us = 0;
-  // Every solve of the built-in simplex in the process, on any solver
+  // Every solve of the HiGHS simplex in the process, on any solver
   // object (route-carrying or not): the solver object's unrouted LPs,
   // the simplex clean-up after LP postsolve or after an
   // interior point solve, the auxiliary solver objects; with iterations.
@@ -165,6 +162,9 @@ struct LpRouteCounts {
   // specialised solver tried again with the primal simplex ([0]), and the
   // ones that second attempt answered ([1]).
   int64_t heuristic_retries[kLpRouteHeuristicCount][2] = {};
+  // LP answers refused for a non-finite value in a vector a consumer
+  // reads (lpRouteTallyNonFiniteAnswer), on any LP of the process.
+  int64_t nonfinite_answers = 0;
   bool any() const;
 };
 
@@ -195,9 +195,12 @@ void lpRouteTallyRecovered(int step);
 // run, nothing counted).
 void lpRouteTallySmallPivotRestart(int outcome);
 void lpRouteTallyStandard(int64_t iterations, double seconds);
-// One solve of the built-in simplex (counted where that solver is entered,
+// One solve of the HiGHS simplex (counted where that solver is entered,
 // whichever solver object runs it).
 void lpRouteTallyBuiltinSimplex(int64_t iterations);
+// One LP answer refused because a vector its consumers read holds a
+// non-finite value (counted where the answer is refused).
+void lpRouteTallyNonFiniteAnswer();
 // One solve of the engine as a solver object's simplex solver, and
 // whether it was answered; one basis it installed or repaired for the
 // object.

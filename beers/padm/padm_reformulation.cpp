@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Out-of-line bodies for PadmReformulation (see padm_reformulation.h):
@@ -5,22 +10,18 @@
 ///         (build/update of the 1st and 2nd block models, strong-duality error
 ///         evaluation, objective cut, penalty weights).  Trivial accessors stay
 ///         inline in the header.
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <algorithm>
 #include <beers/padm/padm_reformulation.h>
+#include <beers/util/log_layout.hpp>
 
 namespace beers
 {
   namespace padm_heuristic
   {
-PadmReformulation::PadmReformulation(const InstanceData& instance_data,
-		      RelaxationMode relaxation_mode)
+PadmReformulation::PadmReformulation(const InstanceData& instance_data)
 	:	  data_(),
-	  map_Gl_index_to_Gl_unique_pos_(),
-	  relaxation_mode_(relaxation_mode),
 	  has_objective_cut_(false),
 	  objective_cut_row_(0),
 	  strong_duality_error_(4.2e6),
@@ -40,28 +41,12 @@ PadmReformulation::build_models()
 	if (models_built_) return;
 	models_built_ = true;
 
-	// map each Gl index to its position among Gl.unique_indices()
-	// (holes for indices not present)
-	map_Gl_index_to_Gl_unique_pos_.resize(data_.num_primal_vars);
-	Count Gl_unique_pos = 0;
-	for (Index global_var_idx : data_.Gl.unique_indices())
-	  {
-	    map_Gl_index_to_Gl_unique_pos_[global_var_idx] = Gl_unique_pos;
-	    ++Gl_unique_pos;
-	  }
-
 	build_1st();
 
 	build_2nd();
 
-	// diagnostics: enable solver logging via environment variable --
-	// never on a quiet instance (set_quiet), whose output stays off
-	if (quiet_)
-	  {
-	    block_1st_.set_output(false);
-	    block_2nd_.set_output(false);
-	  }
-	else if (::beers::util::beers_env_on("BEERS_PADM_SOLVER_LOG", false))
+	// diagnostics: enable solver logging via environment variable
+	if (::beers::util::beers_env_on("BEERS_PADM_SOLVER_LOG", false))
 	  {
 	    block_1st_.set_output(true);
 	    block_2nd_.set_output(true);
@@ -71,11 +56,11 @@ PadmReformulation::build_models()
 		s.insert({m.row(pos), m.col(pos)});
 	      return s.size();
 	    };
-	    std::cout << "[padm-debug] split: ul_constrs " << data_.ul_num_primal_constraints
+	    beers::util::log_out() << "[padm-debug] split: ul_constrs " << data_.ul_num_primal_constraints
 		      << ", ll_constrs " << data_.ll_num_primal_constraints
 		      << ", ul_vars " << data_.ul_num_primal_vars
 		      << ", ll_vars " << data_.ll_num_primal_vars << std::endl;
-	    std::cout << "[padm-debug] instance matrices (nnz/unique): "
+	    beers::util::log_out() << "[padm-debug] instance matrices (nnz/unique): "
 		      << "A " << data_.A.num_nonzeros() << "/" << unique_pairs(data_.A)
 		      << ", B " << data_.B.num_nonzeros() << "/" << unique_pairs(data_.B)
 		      << ", C " << data_.C.num_nonzeros() << "/" << unique_pairs(data_.C)
@@ -98,7 +83,7 @@ PadmReformulation::solve_1st(Real time_limit, double tick_clamp)
 	// the terminator checks the wall deadline only at the TOP of the ADM
 	// loop.  A pre-check on the INPUT, never a reclassification of the
 	// output -- mapping a real error to TIME_LIMIT would silently swallow
-	// genuine faults.  (bug history: docs/determinism.md)
+	// genuine faults.  (docs/determinism.md, on PADM's hard wall stop)
 	if (time_limit <= kMinSolveSecs) return MIPSolverExitCode::TIME_LIMIT;
 	// a real solve supersedes an externally seeded 1st-block solution
 	seeded_1st_.clear();
@@ -217,10 +202,9 @@ PadmReformulation::set_solver_controls(
       }
 
 void
-PadmReformulation::update_1st(Real penalty_param)
+PadmReformulation::costs_1st(Real penalty_param, RealVector& coeffs)
       {
-	// 1. update the linear coeffs, starting from the invariant part
-	// cu^T x + du^T y (cached on first call)
+	// 1. the invariant part cu^T x + du^T y (cached on first call)
 	if (base_coeffs_1st_.empty())
 	  {
 	    base_coeffs_1st_.assign(block_1st_.num_vars(), 0);
@@ -241,10 +225,9 @@ PadmReformulation::update_1st(Real penalty_param)
 		base_coeffs_1st_[idx] += val;
 	      }
 	  }
-	// member scratch: copies the cached base INTO the existing buffer
-	// instead of allocating a fresh dense vector per ADM iteration
-	coeffs_scratch_1st_ = base_coeffs_1st_;
-	RealVector& coeffs = coeffs_scratch_1st_;
+	// copies the cached base INTO the caller's buffer instead of
+	// allocating a fresh dense vector per ADM iteration
+	coeffs = base_coeffs_1st_;
 
 	/// - (mu*C^T lambda)^T x
 	/// fetch the 2nd solution once instead of one X() call per nonzero
@@ -265,53 +248,25 @@ PadmReformulation::update_1st(Real penalty_param)
 	    Real val = data_.dl.value(pos);
 	    coeffs[idx] -= penalty_param*val;
 	  }
+      }
 
-	// set linear objective coefficents
-	block_1st_.set_costs(coeffs);
+void
+PadmReformulation::update_1st(Real penalty_param)
+      {
+	costs_1st(penalty_param, coeffs_scratch_1st_);
+	block_1st_.set_costs(coeffs_scratch_1st_);
+      }
 
-	// 2. update the quadratic coeffs
-	///   this depends whether or not the lower level is quadratic!
-	///   if the lower level is linear, then all quadratric terms remain unchanged
-	if (data_.Gl.num_nonzeros() > 0)
-	  {
-	    // the full quadratic objective is 0.5 x Hu x + 0.5 y Gu y - 0.5 mu y Gl y
-	    //
-	    // The 0.5 Hu + 0.5 Gu part is model-constant (data_ never
-	    // changes), so its triangular map is built ONCE; only the
-	    // penalty-scaled Gl merge varies per iteration.  This replaces
-	    // the remove_qobj + 3x hgs_add_qobj_coeffs sequence, each of
-	    // which re-READ the model hessian into a fresh std::map every
-	    // ADM iteration.  hgs_pass_hessian_from_map replaces the model
-	    // hessian wholesale, so the end state is identical.
-	    if (!hess_1st_base_built_)
-	      {
-		auto add = [this](const SparseMatrix& mat, Real scale)
-		{
-		  for (Count pos = 0; pos < mat.num_nonzeros(); ++pos)
-		    {
-		      HighsInt r = (HighsInt)mat.row(pos);
-		      HighsInt c = (HighsInt)mat.col(pos);
-		      if (r > c) std::swap(r, c);
-		      hess_1st_base_[{r, c}] +=
-			((r == c) ? 2.0 : 1.0) * scale * mat.value(pos);
-		    }
-		};
-		add(data_.Hu, Real(0.5));
-		add(data_.Gu, Real(0.5));
-		hess_1st_base_built_ = true;
-	      }
-	    auto hess = hess_1st_base_;
-	    for (Count pos = 0; pos < data_.Gl.num_nonzeros(); ++pos)
-	      {
-		HighsInt r = (HighsInt)data_.Gl.row(pos);
-		HighsInt c = (HighsInt)data_.Gl.col(pos);
-		if (r > c) std::swap(r, c);
-		hess[{r, c}] += ((r == c) ? 2.0 : 1.0)
-		  * (-0.5 * penalty_param) * data_.Gl.value(pos);
-	      }
-	    block_1st_.pass_hessian(hess);
-	  }
-
+bool
+PadmReformulation::first_costs_repeat(Real penalty_param)
+      {
+	// The 1st block's last costs are coeffs_scratch_1st_ (update_1st);
+	// the next ones, built the same way from the 2nd block's point now,
+	// are compared exactly.  A 2nd-block change in duals that do not
+	// enter the costs leaves them equal.
+	if (coeffs_scratch_1st_.empty()) return false;
+	costs_1st(penalty_param, costs_check_1st_);
+	return costs_check_1st_ == coeffs_scratch_1st_;
       }
 
 void
@@ -366,42 +321,6 @@ PadmReformulation::update_2nd()
 
 	/// set linear objective of the 2nd padm problem
 	block_2nd_.set_costs(coeffs);
-
-	// 2. update/set the quadratic objective.  NOTE: must happen after the
-	// initial feasible point for the 2nd PADM exists, else the model with
-	// quadratic terms set may be unbounded.
-	if (data_.Gl.num_nonzeros() > 0)
-	  {
-	    // -0.5 mu Gl mu at the shifted dual indices.  The map is
-	    // MODEL-CONSTANT (no penalty factor here), so it is built once
-	    // and re-passed wholesale each iteration -- the old
-	    // remove_qobj + hgs_add_qobj_coeffs pair re-read the model
-	    // hessian into a fresh std::map every call for the same result.
-	    if (!hess_2nd_built_)
-	      {
-		// index shift to arrive at the dual variables mu for the
-		// primal variables
-		const Index idx_shift = data_.num_ll_duals();
-		const Index n2 = block_2nd_.num_vars();
-		for (Count pos = 0; pos < data_.Gl.num_nonzeros(); ++pos)
-		  {
-		    const Index col =
-		      map_Gl_index_to_Gl_unique_pos_[data_.Gl.col(pos)] + idx_shift;
-		    ensure(col >= 0);
-		    ensure(col < n2);
-		    const Index row =
-		      map_Gl_index_to_Gl_unique_pos_[data_.Gl.row(pos)] + idx_shift;
-		    ensure(row >= 0);
-		    ensure(row < n2);
-		    HighsInt r = (HighsInt)row, c = (HighsInt)col;
-		    if (r > c) std::swap(r, c);
-		    hess_2nd_[{r, c}] +=
-		      ((r == c) ? 2.0 : 1.0) * (-0.5) * data_.Gl.value(pos);
-		  }
-		hess_2nd_built_ = true;
-	      }
-	    block_2nd_.pass_hessian(hess_2nd_);
-	  }
       }
 
 void
@@ -433,15 +352,12 @@ PadmReformulation::use_primal_simplex()
 	block_2nd_.use_primal_simplex();
       }
 
-bool
-PadmReformulation::ul_objective_is_linear() const
-      {
-	return (data_.Hu.num_nonzeros() == 0) && (data_.Gu.num_nonzeros() == 0);
-      }
-
 void
 PadmReformulation::add_or_update_objective_cut(Real rhs)
       {
+	// rhs is in the original space (constant included); the row carries
+	// only the linear part
+	const Real row_rhs = rhs - data_.ul_obj_const;
 	if (!has_objective_cut_)
 	  {
 	    // accumulate cu^T x + du^T y into dense coefficients
@@ -467,13 +383,13 @@ PadmReformulation::add_or_update_objective_cut(Real rhs)
 	      }
 	    objective_cut_row_ = block_1st_.num_constrs();
 	    block_1st_.add_constr(cut_idxs, cut_coeffs,
-				  ::beers::util::hgs_less_equal(), rhs,
+				  ::beers::util::hgs_less_equal(), row_rhs,
 				  "ul_objective_cut");
 	    has_objective_cut_ = true;
 	  }
 	else
 	  {
-	    block_1st_.set_rhs(objective_cut_row_, rhs);
+	    block_1st_.set_rhs(objective_cut_row_, row_rhs);
 	  }
       }
 
@@ -481,7 +397,7 @@ PadmReformulation::Real
 PadmReformulation::eval_strong_duality_error()
       {
 	strong_duality_error_ = 0;
-	// -0.5 mu * Gl * mu + (b-Cx)^T \lambda + bounds_stuff
+	// (b-Cx)^T \lambda + bounds_stuff
 	strong_duality_error_ += block_2nd_.objective_value();
 
 	/// fetch the 1st solution once instead of one X() call per nonzero
@@ -491,16 +407,6 @@ PadmReformulation::eval_strong_duality_error()
       	{
       	  strong_duality_error_ -= data_.dl.value(pos) * xy[data_.dl.index(pos)];
       	}
-
-	// additional stuff if lower level is quadratic
-	// if lower level is linear the respective matrices are empty...
-	// -0.5 y^T Gl y
-	for (Count pos = 0; pos < data_.Gl.num_nonzeros(); ++pos)
-	  {
-	    const Real y_l = xy[data_.Gl.row(pos)];
-	    const Real y_r = xy[data_.Gl.col(pos)];
-	    strong_duality_error_ -= y_l * 0.5 * data_.Gl.value(pos) * y_r;
-	  }
 	return strong_duality_error_;
       }
 
@@ -515,20 +421,14 @@ PadmReformulation::eval_lower_level_objective_value()
       	{
       	  ll_objective_value_ += data_.dl.value(pos) * xy[data_.dl.index(pos)];
       	}
-	// 0.5 y^T Gl y
-	for (Count pos = 0; pos < data_.Gl.num_nonzeros(); ++pos)
-	  {
-	    const Real y_l = xy[data_.Gl.row(pos)];
-	    const Real y_r = xy[data_.Gl.col(pos)];
-	    ll_objective_value_ += y_l * data_.Gl.value(pos) * y_r;
-	  }
       }
 
 void
 PadmReformulation::eval_upper_level_objective_value()
       {
-	// Null upper level value
-	ul_objective_value_ = 0;
+	// The leader objective in the original space: the constant is
+	// included, as in every bound and candidate it is compared with.
+	ul_objective_value_ = data_.ul_obj_const;
 	/// fetch the 1st solution once instead of one X() call per nonzero
 	const RealVector& xy = solution_1st();
 	// cu^T x
@@ -540,20 +440,6 @@ PadmReformulation::eval_upper_level_objective_value()
 	for (Count pos=0; pos<data_.du.num_nonzeros(); ++pos)
 	  {
 	    ul_objective_value_ += data_.du.value(pos) * xy[data_.du.index(pos)];
-	  }
-	// 0.5 * x Hu x
-	for (Count pos=0; pos<data_.Hu.num_nonzeros(); ++pos)
-	  {
-	    const Real x_l = xy[data_.Hu.row(pos)];
-	    const Real x_r = xy[data_.Hu.col(pos)];
-	    ul_objective_value_ += 0.5 * x_l * data_.Hu.value(pos) * x_r;
-	  }
-	// 0.5 * y Gu y
-	for (Count pos=0; pos<data_.Gu.num_nonzeros(); ++pos)
-	  {
-	    const Real y_l = xy[data_.Gu.row(pos)];
-	    const Real y_r = xy[data_.Gu.col(pos)];
-	    ul_objective_value_ += 0.5 * y_l * data_.Gu.value(pos) * y_r;
 	  }
       }
 
@@ -571,9 +457,8 @@ PadmReformulation::solution_1st()
 	  {
 	    return seeded_1st_;
 	  }
-	// The old per-entry hgs_x copy THREW on an unseeded pre-solve access;
-	// a ref to a short col_value would instead hand callers silent OOB.
-	// Keep the loud failure mode.
+	// A ref to a short col_value would hand callers a silent OOB on an
+	// unseeded pre-solve access; keep the loud failure mode.
 	const RealVector& x = block_1st_.solution();
 	require((Index)x.size() >= block_1st_.num_vars());
 	return x;
@@ -594,8 +479,8 @@ PadmReformulation::solution_2nd()
 void
 PadmReformulation::impose_integrality(const std::vector<Index>& cols)
       {
-	// batched: the per-column setter is O(num_col) inside HiGHS, and this
-	// runs right after the (batched) relax_integer_vars above -- leaving
+	// batched: the per-column setter is O(num_col) inside the solver object, and
+	// this runs right after the (batched) relax_integer_vars above -- leaving
 	// it per-column would put the O(num_col^2) build back on the default
 	// PADM path, once per portfolio member.
 	block_1st_.impose_integrality(cols);
@@ -616,34 +501,27 @@ PadmReformulation::build_1st()
 	// k < num_primal_vars (restrict_primal_columns relies on it).
 	Highs& model = block_1st_.model();
 	ModelBuilder::hpr(model, data_);
-	/// relax integer/binary to continuous if requested
+	/// relax every primal column to continuous (impose_integrality
+	/// restores the certified set)
 	relax_integer_vars();
 	/// require that model matches needed properties for the theory to work
 	require(ModelSanityChecker::sizes_are_sane(model, data_));
-	require(ModelSanityChecker::constraints_all_linear(model));
 	require(ModelSanityChecker::inequalities_have_correct_sense(model,
 								      data_.ul_num_primal_constraints,
 								      data_.ll_num_primal_constraints));
 	require(ModelSanityChecker::ll_vars_all_continuous(model,
 							     data_.ul_num_primal_vars,
 							     data_.ll_num_primal_vars));
-	// update_1st gives the block a quadratic objective when the lower
-	// level has one: it is then never an LP-interface block
-	if (data_.Gl.num_nonzeros() > 0) block_1st_.set_quadratic();
       }
 
 void
 PadmReformulation::relax_integer_vars()
       {
-	if (relaxation_mode_ == RelaxationMode::NONE)
-	  return;
-	const Index ul = data_.ul_num_primal_vars;
-	const Index ll = data_.ll_num_primal_vars;
-	Index start = (relaxation_mode_ == RelaxationMode::LP_LP) ? Index(0) : ul;
-	const Index end = ul + ll;
-	// batched: the per-column setter is O(num_col) inside HiGHS
+	const Index end = data_.ul_num_primal_vars + data_.ll_num_primal_vars;
+	// batched: the per-column setter is O(num_col) inside the solver object
 	::beers::util::hgs_vtype_range(
-	    block_1st_.model(), start, end - 1, ::beers::util::hgs_continuous());
+	    block_1st_.model(), Index(0), end - 1,
+	    ::beers::util::hgs_continuous());
       }
 
 void
@@ -654,19 +532,6 @@ PadmReformulation::build_2nd()
 	/// delete objective of the 2nd padm problem
 	RealVector coeffs(block_2nd_.num_vars(), 0);
 	block_2nd_.set_costs(coeffs);
-	if (data_.Gl.num_nonzeros() > 0)
-	  {
-	    block_2nd_.remove_qobj();
-	    // update_2nd passes the quadratic objective after the first
-	    // solve: the block is never an LP-interface block
-	    block_2nd_.set_quadratic();
-	  }
-	// The linearity check must run AFTER this model exists (build_1st runs
-	// first and would only see an empty model).  NB currently vacuous:
-	// hgs_is_qcp is hardcoded false because HiGHS has no quadratic
-	// constraints at all -- kept as the correct place for the check should
-	// that ever change.
-	ensure(ModelSanityChecker::constraints_all_linear(model));
       }
 
   } // namespace padm_heuristic

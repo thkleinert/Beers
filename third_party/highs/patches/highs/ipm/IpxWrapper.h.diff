@@ -1,0 +1,57 @@
+--- a/highs/ipm/IpxWrapper.h
++++ b/highs/ipm/IpxWrapper.h
+@@ -15,43 +15,27 @@
+ #include <cassert>
+ 
+ #include "ipm/IpxSolution.h"
+-#include "ipm/hipo/ipm/Solver.h"
+ #include "ipm/ipx/ipx_status.h"
+ #include "ipm/ipx/lp_solver.h"
+ #include "lp_data/HighsSolution.h"
+ 
++// The deterministic work of an IPX solve (interior point and crossover), in
++// simplex ticks: per linear solver iteration and entry, row and column of
++// the model IPX solves, per entry visited computing a tableau row, and per
++// LU operation (beers/docs/determinism.md, "IPX and crossover work").
++constexpr double kIpxTicksPerKktEntry = 0.37;
++constexpr double kIpxTicksPerTableauRowEntry = 0.30;
++constexpr double kIpxTicksPerLuOperation = 1.2;
++double ipxWork(const ipx::Info& info);
++
+ HighsStatus solveLpIpx(HighsLpSolverObject& solver_object);
+ 
++// Adds the solve's work (ipxWork) to `ipx_work`.
+ HighsStatus solveLpIpx(const BeersOptions& options, HighsTimer& timer,
+                        const HighsLp& lp, HighsBasis& highs_basis,
+                        HighsSolution& highs_solution,
+                        HighsModelStatus& model_status, HighsInfo& highs_info,
+-                       HighsCallback& callback);
+-
+-HighsStatus solveLpHipo(HighsLpSolverObject& solver_object);
+-
+-HighsStatus solveHipo(const BeersOptions& options, HighsTimer& timer,
+-                      const HighsLp& lp, const HighsHessian& H,
+-                      HighsBasis& highs_basis, HighsSolution& highs_solution,
+-                      HighsModelStatus& model_status, HighsInfo& highs_info,
+-                      HighsCallback& callback);
+-
+-HighsStatus reportHipoStatus(const BeersOptions& options,
+-                             const hipo::Int status, const hipo::Solver& hipo);
+-
+-HighsStatus reportHipoCrossoverStatus(const BeersOptions& options,
+-                                      const ipx::Int status, bool is_qp);
+-
+-void reportHipoNoProgress(const BeersOptions& options,
+-                          const hipo::Info& hipo_info);
+-
+-void getHipoNonVertexSolution(const BeersOptions& options, const HighsLp& lp,
+-                              const hipo::Int num_col, const hipo::Int num_row,
+-                              const std::vector<double>& rhs,
+-                              const std::vector<char>& constraint_type,
+-                              const hipo::Solver& hipo,
+-                              const HighsModelStatus model_status,
+-                              HighsSolution& highs_solution);
++                       HighsCallback& callback, double& ipx_work);
+ 
+ void fillInIpxData(const HighsLp& lp, ipx::Int& num_col, ipx::Int& num_row,
+                    double& offset, std::vector<double>& obj,

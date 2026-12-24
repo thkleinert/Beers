@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // The auxiliary-LP clock (BeersLpWorkClock::kAuxiliary, make_aux_lp):
 // an LP that presolve reduces to empty books its presolve and postsolve
 // work, an LP on the tick clock keeps the synthetic ticks only, a work limit
@@ -10,16 +15,15 @@
 #include <stdexcept>
 #include <string>
 
-#include "beers/core/feature_controls.h"
-#include "Highs.h"
+#include "beers/lp_data/FeatureControlTable.h"
+#include "beers/lp_data/Highs.h"
 #include "beers/data/aux_lp.h"
 #include "beers/lp_iface/BeersObjectLp.h"
+#include "TestUtil.hpp"
 
 namespace util = beers::util;
 
-static void check(bool ok, const std::string& message) {
-  if (!ok) throw std::runtime_error(message);
-}
+using beers_test::throwing::check;
 
 // n / 2 rows x_i + 2 y_i <= 1 + i % 3, every column in one row only, costs
 // -(1 + i % 7) and -(2 + i % 5), 0 <= x, y <= 1: presolve removes it all
@@ -66,10 +70,10 @@ static std::unique_ptr<BeersObjectLp> make(bool aux, bool presolve_off,
 }
 
 int main() {
-  // The built-in simplex is this test's reference (its solver objects'
+  // The HiGHS simplex is this test's reference (its solver objects'
   // own answers, clocks and clean-ups): every option set of the process
   // selects it, the routes above it are those of beers-lp as configured.
-  beers::core::set_simplex_solver_process_default("highs");
+  beers::set_simplex_solver_process_default("highs");
   try {
     const int n = 20000;
     LpSolveRequest request;

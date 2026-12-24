@@ -1,11 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  Loads a bilevel instance in MPS+AUX format directly into an
 ///         InstanceData (parse aux + read MPS + resolve names to indices).
-///
-/// @author  Martin Schmidt
-/// @author  Thomas Kleinert
-/// @author  Fränk Plein
 // -----------------------------------------------------------------------------
 
 #ifndef UTIL_INSTANCE_LOADER_H
@@ -26,8 +27,8 @@
 
 #include <beers/data/aux_file_parser.h>
 #include <beers/data/default_exception.hpp>
-#include <beers/data/env_flag.hpp>
-#include <beers/data/highs_model_ops.h>
+#include <beers/util/env_flag.hpp>
+#include <beers/data/model_ops.h>
 #include <beers/data/instance_data.h>
 #include <beers/data/sparse_matrix.hpp>
 #include <beers/data/sparse_vector.hpp>
@@ -98,6 +99,19 @@ namespace beers
 
 
       /**
+       *  @brief  An instance given in memory instead of an .mps/.aux pair (the C
+       *          API, beers/c_api/beers_c_api.h).  `lp` is the whole model, as
+       *          an .mps file would give it (every column and row must be
+       *          named); `ll_cols` and `ll_rows` index the follower's columns
+       *          and rows in `lp`, `ll_obj` holds the follower's objective
+       *          coefficients of `ll_cols`, in the sense `ll_obj_sense` (+1
+       *          minimize, -1 maximize), as an .aux file would give them.
+       */
+      InstanceLoader(const HighsLp& lp, const IndexVector& ll_cols,
+		     const RealVector& ll_obj, IntValue ll_obj_sense,
+		     const IndexVector& ll_rows);
+
+      /**
        *  @brief This method casts all relevant data into a struct and returns it.
        */
       InstanceData
@@ -164,26 +178,18 @@ namespace beers
       void
       constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs); // get all constraints
 
+      /**
+       *  @brief  Refuse an instance with a quadratic objective
+       *          (kQuadraticObjectiveRefusal).
+       */
       void
-      HuGu();
+      refuse_quadratic_objective();
 
       void
       cu_du();
 
       void
       cl_dl();
-
-
-      /**
-       *  @brief  Helper function to factorize quadratic Highs expression to matrix conversion
-       */
-      void
-      quadratic_expression_to_matrices(SparseMatrix& x_mat,
-					 SparseMatrix& y_mat,
-					 IndexVector& col_var_idxs,
-					 IndexVector& row_var_idxs,
-					 RealVector& coeffs,
-					 IntValue sense);
 
 
       // private members
@@ -223,6 +229,9 @@ namespace beers
       RealVector ll_obj_coeffs_;
       IntValue ll_obj_sense_;
 
+      // The instance was given in memory: there is no file to read.
+      bool in_memory_ = false;
+
       // BEERS_LOAD_TIMING: per-step wall times of the load phase
       bool load_timing_ = false;
 
@@ -231,9 +240,6 @@ namespace beers
       IndexVector& ll_var_with_ub_idxs_ = result_.ll_var_with_ub_idxs;
 
       // all matrices and vectors
-      SparseMatrix& Hu_ = result_.Hu;
-      SparseMatrix& Gu_ = result_.Gu;
-      SparseMatrix& Hl_ = result_.Hl;
       SparseVector& cu_ = result_.cu;
       SparseVector& du_ = result_.du;
       Real& ul_obj_const_ = result_.ul_obj_const;

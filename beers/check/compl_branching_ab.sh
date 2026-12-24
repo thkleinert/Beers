@@ -1,5 +1,10 @@
 #!/bin/bash
-# Bit-identity A/B for complementarity branching (mip/HighsComplementarityBranching).
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
+# Bit-identity A/B for complementarity branching (beers/bnb/ComplementarityBranching).
 #
 # Runs one beers binary over the vendored benchmark instances for every
 # branching rule (-b max-product|pseudocost|probe|maxminviolation) and three
@@ -10,7 +15,7 @@
 # them, lambda-cleanup picks-changed, and whether leverage pairs were
 # published.  Run it for two builds and diff the summaries: a selection
 # refactor must leave them identical.  With EXTRA_POLICY=1 every rule also
-# runs by name (mip_complementarity_branching_policy) as "pol-<rule>", which
+# runs by name (bilevel_complementarity_branching_policy) as "pol-<rule>", which
 # must match the int-rule arm.
 #
 # The trace hash ignores the s= field of row-pair picks: before the refactor
@@ -18,7 +23,7 @@
 #
 # usage: compl_branching_ab.sh <beers binary> <outdir>
 BIN=$1; OUT=$2
-[ -n "$BIN" ] && [ -n "$OUT" ] || { sed -n 2,19p "$0"; exit 1; }
+[ -n "$BIN" ] && [ -n "$OUT" ] || { sed -n '/^# Bit-identity/,/^# usage:/p' "$0"; exit 1; }
 mkdir -p "$OUT"
 I="$(cd "$(dirname "$0")" && pwd)/instances"
 INST="benchmark-pure-integer/T1-6-2 benchmark-interdiction/hp1.dat-100 benchmark-interdiction/interdiction55-10 benchmark-mixed-integer/bmilplib_110_10 benchmark-mixed-integer/bmilplib_410_8 benchmark-pure-integer/miblp_20_20_50_0110_15_5 benchmark-interdiction/general20-20-20-20-20-2 benchmark-interdiction/general20-20-10-20-20-4 benchmark-network-interdiction/tree-25_1-3-3_001 benchmark-network-interdiction/rndgraph-25_1-3-3_002"
@@ -26,7 +31,7 @@ run() { # tag inst extra...
   local tag=$1 inst=$2; shift 2
   local b=$(basename $inst)
   local f=$OUT/$b.$CFG.$tag
-  BEERS_LAMBDA_CLEANUP_STATS=1 BEERS_PROBE_TRACE=1 BEERS_BRANCH_TRACE=1 timeout 900 $BIN -i $I/$inst -j 1 --seed 0 -t 600 --highs-option mip_max_nodes=3000 $CFGARGS "$@" > $f.out 2> $f.err
+  BEERS_LAMBDA_CLEANUP_STATS=1 BEERS_PROBE_TRACE=1 BEERS_BRANCH_TRACE=1 timeout 900 $BIN -i $I/$inst -j 1 --seed 0 -t 600 -o mip_max_nodes=3000 $CFGARGS "$@" > $f.out 2> $f.err
   local st=$(grep -m1 -E '^\s*Status\s' $f.out | sed 's/^ *Status *//')
   local pb=$(grep -m1 -E '^\s*Primal bound\s' $f.out | awk '{print $3}')
   local db=$(grep -m1 -E '^\s*Dual bound\s' $f.out | awk '{print $3}')
@@ -47,7 +52,7 @@ for CFG in def bare lev; do
     for r in max-product pseudocost probe maxminviolation; do run $r $inst -b $r; done
     if [ -n "$EXTRA_POLICY" ]; then
       for p in max-product pseudocost probe maxminviolation; do
-        run pol-$p $inst --highs-option mip_complementarity_branching_policy=$p
+        run pol-$p $inst -o bilevel_complementarity_branching_policy=$p
       done
     fi
   done

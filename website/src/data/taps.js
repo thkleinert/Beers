@@ -27,7 +27,7 @@ export const taps = {
     group: "Presolve",
     what: "Pair-aware bound tightening in HiGHS presolve: finite member bounds and the pair-rule fixpoint.",
   },
-  bilevel_derived_dual_bounds: { group: "Bounds", what: "Closed-form upper bounds on the follower duals λ." },
+  bilevel_derived_dual_bounds: { group: "Bounds", what: "Closed-form upper bounds on the duals λ of singleton follower rows coupled to the leader." },
   bilevel_sd_root_block: { group: "Bounds", what: "Strong-duality aggregate rows added at the root." },
   bilevel_sd_root_ef: {
     group: "Bounds",
@@ -39,7 +39,7 @@ export const taps = {
   },
   bilevel_compl_root_cuts: {
     group: "Cuts",
-    what: "Complementarity intersection cuts at the root. The -C flag sets this and the next one together.",
+    what: "Complementarity intersection cuts at the root, skipped while pair branching uses the face-canonical point (the automatic branching point chooses it only on models without integer columns). The -C flag sets this and the next one together.",
   },
   bilevel_compl_node_cuts: { group: "Cuts", what: "Locally valid intersection cuts at tree nodes." },
   bilevel_compl_propagation: {
@@ -48,11 +48,15 @@ export const taps = {
   },
   bilevel_lambda_probing: {
     group: "Propagation",
-    what: "At each node, probes the dual-side child of every violated pair by propagation alone and pins what it refutes.",
+    what: "At tree nodes, probes the dual-side child of the pairs the node LP violates by propagation alone and pins what it refutes.",
   },
   bilevel_root_probing: {
     group: "Propagation",
     what: "Probes pair sides against the cutoff at the root, with reduced-cost fixing from the side optima.",
+  },
+  bilevel_root_dual_bounds: {
+    group: "Propagation",
+    what: "Once per solve, at the first root with an incumbent, raises pair duals' lower bounds to their minima over the root LP with the cutoff: violated pairs first, the others after a raise there.",
   },
   bilevel_reduced_cost_tightening: {
     group: "Propagation",
@@ -61,21 +65,17 @@ export const taps = {
   bilevel_greedy: { group: "Heuristics", what: "Greedy follower completion: bilevel-feasible points by construction." },
   bilevel_padm_root: {
     group: "Heuristics",
-    what: "Penalty alternating direction method at the root; -P picks its stopping mode.",
+    what: "Penalty alternating direction method at the root, with objective-cut improvement rounds; -P off switches it and node PADM off.",
   },
-  bilevel_padm_node: { group: "Heuristics", what: "PADM re-run from tree-node LP points every 50th node. In the parallel tree the workers defer their points and the main thread runs it at the next sync." },
+  bilevel_padm_node: { group: "Heuristics", what: "PADM re-run from tree-node LP points every 50th node (the option bilevel_padm_node_frequency sets another frequency). In the parallel tree the workers defer their points and the main thread runs it at the next sync." },
   bilevel_dvs_seeded: { group: "Heuristics", what: "Dual-vertex search seeded from the best integral root candidate." },
   bilevel_clns: {
     group: "Heuristics",
     what: "Complementarity RINS: pin the pairs the incumbent and the root LP point before the cuts agree on, search the rest.",
   },
-  bilevel_guessed_cutoff_submip: {
-    group: "Heuristics",
-    what: "Internal -r mip-lp mode, on pair models with integer columns: a sub-MIP of the whole model under a cutoff guessed halfway between the dual bound and the incumbent, scheduled on the solve's LP work. A refuted guess moves the next one up; a point that closes a quarter of the gap restarts the tree.",
-  },
   bilevel_candidate_one_opt: {
     group: "Heuristics",
-    what: "Internal -r mip-lp mode, on pair models with integer columns: before a candidate point is offered, each costed integer column outside every pair moves to its cheaper bound as far as its rows allow.",
+    what: "Under -r mip-lp, on pair models with integer columns: before a candidate point is offered, each costed integer column outside every pair moves to its cheaper bound as far as its rows allow.",
   },
   bilevel_dual_cleanup: {
     group: "Tree",
@@ -89,10 +89,10 @@ export const taps = {
     group: "Tree",
     what: "Restarts a pure-pair model once the incumbent has improved by a quarter of the gap at tree start; at most twice, serial tree only.",
   },
-  bilevel_parallel_tree: { group: "Tree", what: "Asynchronous parallel tree search at -j ≥ 2." },
+  bilevel_parallel_tree: { group: "Tree", what: "Parallel tree search on the -j threads (asynchronous on models with complementarity pairs), on by default at -j ≥ 2." },
   bilevel_root_lp_race: {
     group: "Tree",
-    what: "From two threads up, races dual simplex against interior-point solvers on the root's LPs: the first LP, the extended formulation and the root LP.",
+    what: "From two threads up, races dual simplex against the IPX interior point solver on the root's LPs: the first LP, the extended formulation and the root LP.",
   },
   bilevel_node_relaxation: {
     group: "Tree",
@@ -102,7 +102,7 @@ export const taps = {
   bilevel_ll_elastic_chain: { group: "Presolve", what: "Follower presolve: the elastic-chain rule." },
   bilevel_ll_dominated_bounds: {
     group: "Presolve",
-    what: "Follower presolve: drops follower bounds that a single row already dominates.",
+    what: "Follower presolve: drops the complementarity pair of a follower bound that a single row already implies.",
   },
   bilevel_ll_empty_d_rows: {
     group: "Presolve",
@@ -114,7 +114,10 @@ export const taps = {
     group: "Presolve",
     what: "Allows plain dual fixing on columns that touch no pair.",
   },
-  bilevel_sd_exact_row: { group: "Bounds", what: "Adds the exact strong-duality row to the KKT model." },
+  bilevel_sd_exact_row: {
+    group: "Bounds",
+    what: "Where the linking leader columns are binary (declared, or implied by the structure) and the duals they multiply have finite boxes: exact strong-duality rows next to the pairs, one McCormick row per product, in place of the root strong-duality block.",
+  },
   bilevel_sd_capacity_bounds: {
     group: "Bounds",
     what: "Lazy tightening of the exact strong-duality McCormick rows.",
@@ -130,7 +133,7 @@ export const taps = {
   },
   bilevel_cut_use_detector: {
     group: "Cuts",
-    what: "Watches node separation rounds and stops them once cuts no longer lift the bound often enough.",
+    what: "Watches the node separation rounds and stops the node cuts once they do not lift the bound often enough.",
   },
   bilevel_parallel_root_probe: { group: "Propagation", what: "Spreads the root probe over all threads." },
   bilevel_root_heuristics: { group: "Heuristics", what: "Master switch for every built-in root heuristic." },
@@ -160,11 +163,11 @@ export const taps = {
   },
   bilevel_user_solution_dual_repair: {
     group: "Heuristics",
-    what: "Re-derives the duals of a rejected user solution at its primal part and certifies it again.",
+    what: "Re-derives the duals of a heuristic point that was rejected only for its dual part, at its fixed primal part, and certifies the point again.",
   },
   bilevel_simplex_solver: {
     group: "Beers LP",
-    what: "Which simplex solver answers the LPs: beers-lp, the project's own dual simplex, or highs, the built-in HiGHS simplex.",
+    what: "Which simplex solver answers the LPs: beers-lp, the project's own dual simplex, or highs, the HiGHS simplex.",
   },
   bilevel_node_lp_cold_solves: {
     group: "Beers LP",
@@ -176,7 +179,7 @@ export const taps = {
   },
   bilevel_mixed_pair_restarts: {
     group: "Tree",
-    what: "Internal -r mip-lp mode only: the same incumbent restart on pair models with integer columns, while under a tenth of the tree is pruned, also in the parallel tree. After an unchanged rebuild it restarts only when the better incumbent's cutoff settles a tenth of the open pairs or integer columns.",
+    what: "On pair models with integer columns (-r mip-lp, or exact strong-duality rows): the same incumbent restart, while under a tenth of the tree is pruned, also in the parallel tree. After an unchanged rebuild it restarts only when the better incumbent's cutoff settles a tenth of the open pairs or integer columns.",
   },
 };
 

@@ -1,8 +1,12 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Shared work model of the triangular-solve path choice (hyper-sparse graph
 // search vs dense loop), used by the minor factor (MinorFactor.cpp) and its
 // Forrest-Tomlin update (MinorUpdate.cpp).  One definition for both, so the
 // two passes agree and a unity build sees each symbol once.
-// Available under the MIT License; see LICENSE.
 #ifndef BEERS_LP_SOLVE_PATH_MODEL_H_
 #define BEERS_LP_SOLVE_PATH_MODEL_H_
 

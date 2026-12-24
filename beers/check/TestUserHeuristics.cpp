@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  User-defined bilevel heuristics (beers/core/
@@ -5,7 +10,7 @@
 ///
 ///         Every case runs its solve in a CHILD process (this binary,
 ///         `child <case> ...`): the bilevel driver is a one-solve-per-process
-///         program (the env cadence knobs, the HiGHS thread scheduler), and
+///         program (the env cadence knobs, the task scheduler), and
 ///         several assertions are about the LOG -- the Heuristics table's row
 ///         order and injection star, the tree table's Src letter -- which the
 ///         parent captures through popen.  The child prints `RESULT key=value`
@@ -19,16 +24,19 @@
 ///           nodepub    user-owned node publication cadence (min node_freq)
 ///           det        a deterministic user heuristic gives the same verdicts,
 ///                      row, objective and nodes with the machine loaded
-///           primal     submit_primal completes its duals (SD-exact, no pairs)
+///           primal     submit_primal completes its duals (SD-exact rows)
 ///           response   follower_response: objective constant, single seed
 ///           respopt    every kOk follower_response is the follower's optimum
 ///                      (an independent LP over the instance's follower data)
 ///           nodebudget node certifications draw on the effort account
 ///           flood      400 queued points on a 0.05 s cap: certification
 ///                      stays bounded, the best accepted point wins
-///           sepa       kRootSepaRound dispatch and its cumulative pool
+///           sepa       kRootSepaRound dispatch, each call on its time_cap
+///                      (the user ledger admits and charges it)
 ///           rootdone   kRootDone runs in the end-of-root second pass
 ///           nodeaccept a node kAccepted point survives a later rejection
+///           gapclosed  once an incumbent closes the gap, the heuristic
+///                      hook (user kNode heuristics, node PADM) is not called
 ///           bogus      a rejected integral point below the root bound
 ///                      changes no built-in decision
 ///           nodeindep  user node runs survive the built-in dry-streak latch
@@ -38,13 +46,13 @@
 ///           accept     with the built-in root heuristics OFF, a kFirst
 ///                      submission is the injected point (star) and the
 ///                      incumbent's Src letter is the heuristic's own
+///           accept_miplp  the same under -r mip-lp with an integer leader:
+///                      the heuristic runs and its response is integral
 ///           reject     a point that is linearly feasible but NOT follower
 ///                      optimal is refused by the certification gate
 ///           invalid    wrong sizes / NaN never reach the MIP (kInvalid)
 ///           portfolio  two no-op registrations leave the built-in log
 ///                      unchanged against beers with none
-///
-/// @author  Thomas Kleinert
 // -----------------------------------------------------------------------------
 
 #include <chrono>
@@ -65,8 +73,13 @@
 #include <atomic>
 #include <vector>
 
+#ifdef __linux__
+#include <sched.h>
+#endif
+
 #include <beers/core/bilevel_heuristic.h>
 #include <beers/core/kkt_reformulation.h>
+#include <beers/core/kkt_model.h>
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 
@@ -85,6 +98,19 @@ using beers_test::check;
 
 namespace
 {
+  // The CPUs this process may run on (taskset, a cpuset), not every CPU of
+  // the machine; elsewhere than Linux, every CPU.
+  unsigned allowed_cpus()
+  {
+#ifdef __linux__
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    if (sched_getaffinity(0, sizeof(set), &set) == 0 && CPU_COUNT(&set) > 0)
+      return static_cast<unsigned>(CPU_COUNT(&set));
+#endif
+    return std::max(1u, std::thread::hardware_concurrency());
+  }
+
   const char* status_name(SubmitStatus s)
   {
     switch (s)
@@ -255,7 +281,7 @@ namespace
     lp.a_matrix_.num_col_ = nf;
     lp.a_matrix_.num_row_ = nr;
     // On its own thread: an auxiliary solve must not run on the MIP engine
-    // thread (its HiGHS scheduler is the solve's).
+    // thread (its task scheduler is the solve's).
     Highs h;
     bool solved = false;
     std::thread([&] {
@@ -280,7 +306,9 @@ namespace
     using Problem = hb::core::KktReformulation;
     using Solver = hb::core::Solver;
     Solver::Options options;
-    options.time_limit(60);
+    beers_test::set_option(options, "time_limit", 60.0);
+    if (which == "cap")
+      beers_test::set_option(options, "bilevel_verbose", true);   // the report's user ledger line
     std::vector<std::shared_ptr<Lambda>> hs;
     std::ostringstream res;   // RESULT lines, printed after the solve
 
@@ -299,7 +327,7 @@ namespace
                 *log += (log->empty() ? "" : ",") + name;
               }));
           }
-        options.add_highs_option("bilevel_padm_node", "off");
+        beers_test::set_option(options, "bilevel_padm_node", "off");
         Problem problem(hb::util::FileHandling::get_mps_filename(path),
                         hb::util::FileHandling::get_aux_filename(path));
         Solver solver(problem);
@@ -315,13 +343,14 @@ namespace
 
     // Every other case: the bodies record into these.
     int root_calls = 0, node_calls = 0, min_depth = 1 << 30;
+    int closed_calls = 0;
     double sepa_total = 0.0;
     std::string notes;
     auto note = [&notes](const std::string& kv) { notes += "RESULT " + kv + "\n"; };
 
     if (which == "detservice")
       {
-        options.builtin_root_heuristics(false);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         hs.push_back(std::make_shared<Lambda>(
           "uh-service", sched(kRootBit, RootSlot::kFirst, 0.02),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
@@ -346,8 +375,8 @@ namespace
       }
     else if (which == "node")
       {
-        setenv("BEERS_VERBOSE", "1", 1);  // observe final node-call counts
-        options.padm_node_freq(5);
+        beers_test::set_option(options, "bilevel_verbose", true);  // observe final node-call counts
+        beers_test::set_option(options, "bilevel_padm_node_frequency", "5");
         HeuristicSchedule s = sched(kRootBit | kNodeBit);
         s.node_start = 0.0;   // no node warm-up
         s.node_min_depth = 2;
@@ -387,7 +416,7 @@ namespace
                << "\nRESULT tl1=" << ctx.time_left();
             note(o2.str());
           }));
-        // default cap: 5 % of the (prep-reduced) 60 s budget
+        // default cap: the user ledger's account left
         hs.push_back(std::make_shared<Lambda>(
           "uh-defcap", sched(kRootBit, RootSlot::kLast),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
@@ -398,7 +427,7 @@ namespace
       }
     else if (which == "throw")
       {
-        options.padm_node_freq(5);
+        beers_test::set_option(options, "bilevel_padm_node_frequency", "5");
         HeuristicSchedule s = sched(kRootBit | kNodeBit, RootSlot::kFirst);
         s.node_start = 0.0;
         hs.push_back(std::make_shared<Lambda>(
@@ -418,9 +447,9 @@ namespace
           [](const BilevelHeuristicContext&, BilevelCandidateSink&) {}));
         hs.back()->throw_on_start = true;
       }
-    else if (which == "accept")
+    else if (which == "accept" || which == "accept_miplp")
       {
-        options.builtin_root_heuristics(false);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         HeuristicSchedule s = sched(kRootBit, RootSlot::kFirst);
         s.source_letter = 'Q';
         // and one asking for a built-in letter (B = Branching): 'E' instead
@@ -437,6 +466,17 @@ namespace
             note(std::string("fr=") +
                  (fr.status == FollowerResponse::Status::kOk ? "ok" : "fail"));
             if (fr.status != FollowerResponse::Status::kOk) return;
+            {
+              // accept_miplp (a leader of integer columns only): the
+              // response's leader is integral, whatever the LP leader is
+              bool lp_frac = false, fr_int = true;
+              for (double v : x)
+                lp_frac = lp_frac || std::fabs(v - std::round(v)) > 1e-6;
+              for (double v : fr.leader)
+                fr_int = fr_int && std::fabs(v - std::round(v)) <= 1e-9;
+              note(std::string("lp_frac=") + (lp_frac ? "1" : "0"));
+              note(std::string("fr_int=") + (fr_int ? "1" : "0"));
+            }
             // the full-vector format and the leader-only format
             note(std::string("kkt=") + status_name(sink.submit_kkt(kkt_from(ctx, fr))));
             note(std::string("leader=") + status_name(sink.submit_leader(x)));
@@ -453,7 +493,7 @@ namespace
       }
     else if (which == "reject")
       {
-        options.padm_node_freq(1);
+        beers_test::set_option(options, "bilevel_padm_node_frequency", "1");
         HeuristicSchedule s = sched(kNodeBit);
         s.backoff = false;
         s.node_start = 0.0;
@@ -528,7 +568,7 @@ namespace
         // built-ins off: no incumbent before the tree, so the separation
         // rounds fire the sepa call point, and the moved root point the
         // end-of-root second pass
-        options.builtin_root_heuristics(false);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         if (which == "sepa")
           {
             HeuristicSchedule s =
@@ -575,8 +615,8 @@ namespace
         // ACCEPTED point, then one far better but infeasible point that
         // the gate REJECTS -- the accepted one must still become the
         // incumbent (re-armed), shown by its letter 'V'
-        options.builtin_root_heuristics(false);
-        options.add_highs_option("bilevel_padm_node", "off");
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_padm_node", "off");
         HeuristicSchedule s = sched(kNodeBit);
         s.node_start = 0.0;
         s.backoff = false;
@@ -600,6 +640,30 @@ namespace
             os << "first=" << status_name(s1) << "\nRESULT second="
                << status_name(s2) << "\nRESULT reason2=" << sink.last_reason();
             note(os.str());
+          }));
+      }
+    else if (which == "gapclosed")
+      {
+        // The closed-gap stop: with mip_abs_gap = 1e9 any incumbent closes
+        // the gap against any finite dual bound, so once the solve has one
+        // no heuristic of the hook -- this user heuristic at every call
+        // point, node PADM at every node -- may run: every call it gets
+        // sees no incumbent.
+        beers_test::set_option(options, "mip_abs_gap", 1e9);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_padm_node_frequency", "1");
+        HeuristicSchedule s =
+          sched(kRootBit | kNodeBit
+                | unsigned(HeuristicCallPoint::kRootSepaRound)
+                | unsigned(HeuristicCallPoint::kRootDone));
+        s.node_start = 0.0;
+        s.backoff = false;
+        hs.push_back(std::make_shared<Lambda>(
+          "uh-gapclosed", s,
+          [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
+            if (ctx.call_point() == HeuristicCallPoint::kNode) ++node_calls;
+            else ++root_calls;
+            if (std::isfinite(ctx.incumbent_objective())) ++closed_calls;
           }));
       }
     else if (which == "bogus")
@@ -634,8 +698,8 @@ namespace
         //    depends on how many fit the budget.
         //  uh-det-flood: 100 BETTER infeasible points on the same budget:
         //    certification stops on its account, the rest are dropped.
-        setenv("BEERS_VERBOSE", "1", 1);   // the "[user-heur] ... dropped" lines
-        options.builtin_root_heuristics(false);
+        beers_test::set_option(options, "bilevel_verbose", true);   // the "[user-heur] ... dropped" lines
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         // On miblp_20_20_50_0110_15_5: ~500 of the 1000 leaders have a
         // response; the 0.02 effort-s account fits ~215 of them, so it
         // binds.  The flood heuristic's 0.002 account stops the
@@ -720,12 +784,13 @@ namespace
       }
     else if (which == "primal")
       {
-        // An SD-exact instance (no complementarity pairs: the certifier's
-        // pair-based dual repair cannot run).  submit_primal with the
+        // An SD-exact instance (exact strong-duality rows next to the
+        // pairs, so a completed point also needs its product columns).
+        // submit_primal with the
         // follower's optimal response at the LP leader must be completed,
         // certified and injected; the same leader with a worse follower
         // (y = 0, checked to be worse) has no completion.
-        options.builtin_root_heuristics(false);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         hs.push_back(std::make_shared<Lambda>(
           "uh-primal", sched(kRootBit, RootSlot::kFirst),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink& sink) {
@@ -743,9 +808,9 @@ namespace
             note(os.str());
             note(std::string("opt=") + status_name(sink.submit_primal(fr.leader, fr.y)));
             // A finite value at/over infinite_bound right after a valid
-            // submission: HiGHS would refuse it as a bound and keep the
-            // completion LP at the PREVIOUS request, so the earlier point
-            // must not be queued again in its place.
+            // submission: the solver object would refuse it as a bound and
+            // keep the completion LP at the PREVIOUS request, so the earlier
+            // point must not be queued again in its place.
             {
               std::vector<double> xbig(fr.leader);
               if (!xbig.empty()) xbig[0] = 1e30;
@@ -773,8 +838,8 @@ namespace
         // only the wall clamp can stop the dual completion.  It must be
         // refused without starting it.  Cap far above the time limit, so
         // should_stop() turns true at the deadline itself.
-        options.builtin_root_heuristics(false);
-        options.time_limit(3);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
+        beers_test::set_option(options, "time_limit", 3.0);
         hs.push_back(std::make_shared<Lambda>(
           "uh-primaldl", sched(kRootBit, RootSlot::kFirst, 1000.0),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink& sink) {
@@ -801,7 +866,7 @@ namespace
         // knows nothing of the KKT model's (effective) bounds, which are
         // valid only where a bilevel-feasible point exists.  Leaders: the
         // root LP leader, the box corners, and points inside the box.
-        options.builtin_root_heuristics(false);
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         hs.push_back(std::make_shared<Lambda>(
           "uh-respopt", sched(kRootBit, RootSlot::kFirst, 30.0),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
@@ -886,7 +951,7 @@ namespace
                   }
               }
             // follower columns whose published (effective) box is tighter
-            // than the instance's: where the old service could go wrong
+            // than the instance's: where a service reading the instance box could go wrong
             int tighter = 0;
             if (ctx.has_valid_bounds())
               for (int j = 0; j < ctx.num_follower(); ++j)
@@ -911,10 +976,10 @@ namespace
         // the whole model before any heuristic call point.
         // ... and the SD root rows, which make the relaxation exact here:
         // the hook only fires on a root LP that is not bilevel feasible
-        options.add_highs_option("bilevel_presolve_lower_level", "off");
-        options.add_highs_option("bilevel_sd_root_block", "off");
-        options.presolve("off");
-        options.add_highs_option("mip_heuristic_run_feasibility_jump", "false");
+        beers_test::set_option(options, "bilevel_presolve_lower_level", "off");
+        beers_test::set_option(options, "bilevel_sd_root_block", "off");
+        beers_test::set_option(options, "presolve", "off");
+        beers_test::set_option(options, "mip_heuristic_run_feasibility_jump", "false");
         hs.push_back(std::make_shared<Lambda>(
           "uh-response", sched(kRootBit, RootSlot::kFirst),
           [&](const BilevelHeuristicContext& ctx, BilevelCandidateSink&) {
@@ -937,8 +1002,8 @@ namespace
         // integral infeasible points that pass the improvement bar is
         // certified only until the account is spent; after that
         // submissions and services are refused.
-        options.builtin_root_heuristics(false);
-        options.add_highs_option("bilevel_padm_node", "off");
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_padm_node", "off");
         HeuristicSchedule s = sched(kNodeBit, RootSlot::kLast, 0.0005);
         s.node_start = 0.0;
         s.backoff = false;
@@ -979,8 +1044,8 @@ namespace
         // BEERS_DETERMINISTIC (the default): N infeasible, better-objective
         // points with a broken complementarity pair on a 0.05 s cap.  The certifications one call buys are bounded by
         // the per-call count limit (64) whatever the model size.
-        setenv("BEERS_VERBOSE", "1", 1);   // the "dropped" line
-        options.builtin_root_heuristics(false);
+        beers_test::set_option(options, "bilevel_verbose", true);   // the "dropped" line
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
         int n = 5000;
         if (const char* c = std::getenv("UH_FLOOD_N")) n = std::atoi(c);
         hs.push_back(std::make_shared<Lambda>(
@@ -1018,8 +1083,8 @@ namespace
         // wins the injection (letter M).  uh-flood-bad: 400 BETTER
         // infeasible ones -- certification stops at the cap.  Built-ins off
         // so the star is decided between these two.
-        options.builtin_root_heuristics(false);
-        setenv("BEERS_VERBOSE", "1", 1);   // the "[user-heur] ... dropped" line
+        beers_test::set_option(options, "bilevel_root_heuristics", false);
+        beers_test::set_option(options, "bilevel_verbose", true);   // the "[user-heur] ... dropped" line
         // (a cap its own follower LP fits under load; the 0.05 s bound is
         // asserted on uh-flood-bad)
         HeuristicSchedule sg = sched(kRootBit, RootSlot::kFirst, 2.0);
@@ -1058,7 +1123,7 @@ namespace
         // the built-in node engines publish nothing (bilevel_padm_node=off): the
         // user heuristics own the cadence -- every 3rd node (the smaller
         // node_freq), uh-pub3 firing at each, uh-pub6 at every second one
-        options.add_highs_option("bilevel_padm_node", "off");
+        beers_test::set_option(options, "bilevel_padm_node", "off");
         for (int f : {3, 6})
           {
             HeuristicSchedule s = sched(kNodeBit);
@@ -1075,9 +1140,8 @@ namespace
         // the built-in node heuristics latch off after ONE dry pass
         // (BEERS_NODE_HEUR_DRY_MAX=1, set by ctest); the user one, on its own
         // budget, must keep running after that
-        setenv("BEERS_NODE_HEUR_START", "0", 1);
-        setenv("BEERS_VERBOSE", "1", 1);  // observe the built-in latch
-        options.padm_node_freq(1);
+        beers_test::set_option(options, "bilevel_verbose", true);  // observe the built-in latch
+        beers_test::set_option(options, "bilevel_padm_node_frequency", "1");
         HeuristicSchedule s = sched(kNodeBit);
         s.node_start = 0.0;
         s.backoff = false;
@@ -1132,20 +1196,28 @@ namespace
         return 2;
       }
 
-    // UH_LOAD=1: busy threads on every core for the whole solve
+    // UH_LOAD=1: busy threads on every CPU this process may use for the
+    // whole solve
     std::atomic<bool> hog_stop{false};
     std::vector<std::thread> hogs;
     if (std::getenv("UH_LOAD"))
-      for (unsigned t = 0; t < 2 * std::max(1u, std::thread::hardware_concurrency()); ++t)
+      for (unsigned t = 0; t < 2 * allowed_cpus(); ++t)
         hogs.emplace_back([&hog_stop] {
           volatile double z = 1.0;
           while (!hog_stop.load(std::memory_order_relaxed)) z = z * 1.0000001 + 1e-9;
         });
+    // accept_miplp: -r mip-lp, where the leader keeps its integrality
     Problem problem(hb::util::FileHandling::get_mps_filename(path),
-                    hb::util::FileHandling::get_aux_filename(path));
+                    hb::util::FileHandling::get_aux_filename(path),
+                    which == "accept_miplp" ? hb::core::RelaxationMode::MIP_LP
+                                            : hb::core::RelaxationMode::LP_LP);
     Solver solver(problem);
     for (auto& h : hs) solver.add_heuristic(h);
     solver.solve(options);
+    std::cout << "RESULT relax="
+              << (problem.relaxation_mode() == hb::core::RelaxationMode::MIP_LP
+                    ? "mip-lp" : "lp-lp")
+              << "\nRESULT kkt_mip=" << (problem.model().model_is_mip() ? 1 : 0) << "\n";
     hog_stop.store(true);
     for (std::thread& t : hogs) t.join();
     std::cout << notes;
@@ -1161,7 +1233,8 @@ namespace
     std::cout << "RESULT sepa_total=" << sepa_total << "\n";
     std::cout << "RESULT root_calls=" << root_calls << "\n"
               << "RESULT node_calls=" << node_calls << "\n"
-              << "RESULT min_depth=" << min_depth << "\n";
+              << "RESULT min_depth=" << min_depth << "\n"
+              << "RESULT closed_calls=" << closed_calls << "\n";
     for (std::size_t k = 0; k < hs.size(); ++k)
       std::cout << "RESULT calls" << k << "=" << hs[k]->calls << "\n";
     std::cout << std::setprecision(12) << "RESULT status="
@@ -1243,7 +1316,7 @@ namespace
         // the process's peak resident set varies from run to run
         if (line.find("Peak memory") != std::string::npos) continue;
         // the report's heuristic run count includes the user rows
-        if (std::regex_match(line, std::regex(R"(^  Heuristics\s+[0-9]+$)")))
+        if (std::regex_match(line, std::regex(R"(^  Heuristics\s+[0-9]+ runs, .*)")))
           continue;
         line = std::regex_replace(line, std::regex(R"([0-9]+\.[0-9]+s)"), "Ts");
         line = std::regex_replace(line, std::regex(R"(\b[0-9]+s\b)"), "Ts");
@@ -1332,8 +1405,41 @@ namespace
         check(num(result(out, "effort")) > 0.0 && num(result(out, "effort")) <= 0.3 + 1e-9,
               "cap: effort budget published (" + result(out, "effort") + ")");
         const double def = num(result(out, "deftl"));
-        check(def > 0.5 && def <= 3.0 + 1e-9,
-              "cap: default cap 5 % of the 60 s budget (" + result(out, "deftl") + ")");
+        // no time_cap: the user ledger's account left.  The report's user
+        // ledger line says which account the two calls drew: uh-defcap's
+        // cap is that account's root allowance less what uh-cap spent of
+        // it (uh-defcap itself spends next to nothing).
+        std::smatch m;
+        const std::regex led(R"(user ledger at the end of the root: P (\S+) / spent (\S+), N (\S+) / spent (\S+);)");
+        check(std::regex_search(out, m, led), "cap: the report's user ledger line");
+        if (m.size() == 5)
+          {
+            const double p_alw = std::stod(m[1]), p_sp = std::stod(m[2]);
+            const double n_alw = std::stod(m[3]), n_sp = std::stod(m[4]);
+            // the two accounts' lefts are about 40 apart: the cap names one
+            const bool on_n = std::fabs(def - (n_alw - n_sp)) <= 0.1;
+            const bool on_p = std::fabs(def - (p_alw - p_sp)) <= 0.1;
+            check(on_n != on_p,
+                  "cap: default cap one user ledger account's left ("
+                  + result(out, "deftl") + "; P " + std::to_string(p_alw - p_sp)
+                  + ", N " + std::to_string(n_alw - n_sp) + ")");
+          }
+        // The user ledger is the user rows' alone: its spend at the end is
+        // what the user rows charged (the report's own check), and at least
+        // uh-cap's run; the built-in rows are on the other ledger.
+        const std::regex end(R"(user ledger .*at the end: P \S+ / spent (\S+) / left \S+, N \S+ / spent (\S+) / left \S+ \(rows (\S+) \+ (\S+)\))");
+        std::smatch e;
+        check(std::regex_search(out, e, end), "cap: the user ledger's end line");
+        if (e.size() == 5)
+          {
+            const double sp = std::stod(e[1]) + std::stod(e[2]);
+            check(std::fabs(std::stod(e[1]) - std::stod(e[3])) <= 3e-6
+                    && std::fabs(std::stod(e[2]) - std::stod(e[4])) <= 3e-6,
+                  "cap: the user rows add up to the user ledger's spend");
+            check(sp >= el - 0.05,
+                  "cap: uh-cap's run is on the user ledger ("
+                  + std::to_string(sp) + ")");
+          }
       }
     else if (which == "throw")
       {
@@ -1353,8 +1459,20 @@ namespace
         check(result(out, "calls2") == "1",
               "throw: ... and that heuristic still runs (one throw, not disabled)");
       }
-    else if (which == "accept")
+    else if (which == "accept" || which == "accept_miplp")
       {
+        if (which == "accept_miplp")
+          {
+            // the user heuristic runs under -r mip-lp with integer leader
+            // columns and its response is integral
+            check(result(out, "relax") == "mip-lp" && result(out, "kkt_mip") == "1",
+                  "accept_miplp: the solve ran -r mip-lp on a model with "
+                  "integer columns");
+            check(out.find("registered heuristic(s) disabled") == std::string::npos,
+                  "accept_miplp: the user heuristic was not dropped");
+            check(result(out, "fr_int") == "1",
+                  "accept_miplp: follower_response's leader is integral");
+          }
         check(result(out, "fr") == "ok", "accept: follower_response at the LP leader");
         check(result(out, "kkt") == "Queued", "accept: submit_kkt queued at the root");
         check(result(out, "leader") == "Queued", "accept: submit_leader queued at the root");
@@ -1394,10 +1512,12 @@ namespace
               "sepa: dispatched at every separation round ("
               + result(out, "node_calls") + ")");
         check(num(result(out, "root_calls")) >= 1,
-              "sepa: the pool-bound heuristic ran");
+              "sepa: the capped heuristic ran");
         check(result(out, "bad_cp") == "<missing>", "sepa: call_point kRootSepaRound");
-        check(num(result(out, "sepa_total")) <= 0.05 + 0.05,
-              "sepa: one cumulative 0.05 s pool over all rounds ("
+        // each call stops on its 0.05 s time_cap (2 ms polls)
+        check(num(result(out, "sepa_total"))
+                <= num(result(out, "root_calls")) * (0.05 + 0.02),
+              "sepa: every call within its 0.05 s cap ("
               + result(out, "sepa_total") + ")");
       }
     else if (which == "rootdone")
@@ -1419,13 +1539,25 @@ namespace
         check(std::regex_search(out, std::regex(R"(\n  V +[0-9]+s )")),
               "nodeaccept: the accepted point was re-armed and became the incumbent (V)");
       }
+    else if (which == "gapclosed")
+      {
+        check(num(result(out, "root_calls")) + num(result(out, "node_calls")) >= 1,
+              "gapclosed: the heuristic was called");
+        check(std::isfinite(num(result(out, "obj"))),
+              "gapclosed: an incumbent (" + result(out, "obj") + ")");
+        check(result(out, "closed_calls") == "0",
+              "gapclosed: no hook call once the gap is closed ("
+              + result(out, "closed_calls") + " of "
+              + result(out, "root_calls") + " root and "
+              + result(out, "node_calls") + " node calls)");
+      }
     else if (which == "bogus")
       {
         check(result(out, "below_bound") == "1", "bogus: the point beats the root bound");
         check(result(out, "bogus") == "Queued", "bogus: queued at the root");
         // The gate's dual repair LP of the rejected point is the engine's
         // (tally row `user duals`): its solves answered, none on the
-        // built-in simplex (the log comparison below keeps that row).
+        // HiGHS simplex (the log comparison below keeps that row).
         const std::string ud = result(out, "user_duals");
         const std::size_t slash = ud.find('/');
         check(slash != std::string::npos
@@ -1433,8 +1565,8 @@ namespace
                 && num(ud.substr(0, slash)) >= 1,
               "bogus: the engine answers the repair LP (" + ud + ")");
         check(std::regex_search(out,
-                                std::regex(R"(\n +built-in simplex: 0 solves, 0 it\n)")),
-              "bogus: no built-in simplex solve");
+                                std::regex(R"(\n +HiGHS simplex: 0 solves, 0 it\n)")),
+              "bogus: no HiGHS simplex solve");
         const std::string ref = beers_test::run_capture(
           "\"" + binary + "\" -i \"" + inst + "\" -t 60 2>&1");
         const std::vector<std::string> a = normalized(ref, true);
@@ -1496,7 +1628,9 @@ namespace
       }
     else if (which == "primal")
       {
-        check(result(out, "pairs") == "0", "primal: no complementarity pairs (SD-exact)");
+        check(result(out, "pairs") != "0",
+              "primal: the exact-rows model keeps its complementarity pairs ("
+              + result(out, "pairs") + ")");
         check(result(out, "opt") == "Queued", "primal: optimal (x, y) queued ("
               + result(out, "opt") + ")");
         std::smatch rm;
@@ -1608,7 +1742,7 @@ namespace
         const std::vector<std::string> rows = table_rows(out);
         check(index_of(rows, "*uh-flood-good") >= 0,
               "flood: the best ACCEPTED point is the injected one");
-        // (-V prints HiGHS's raw tree table, Src in the first column)
+        // (-V prints the MIP solver's raw tree table, Src in the first column)
         check(std::regex_search(out, std::regex(R"(\n  M +[0-9]+s )"))
                 || std::regex_search(out, std::regex(R"(\n M +[0-9]+ )")),
               "flood: ... and the incumbent (letter M)");

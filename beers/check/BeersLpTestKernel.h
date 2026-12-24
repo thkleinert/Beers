@@ -1,3 +1,8 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // Tests of the engine's routes at the seam: an LP on its own solver object
 // whose class takes the routes (as BeersObjectLp::setUpRouted builds it),
 // with the routes' switches, counters and engines reachable by name.
@@ -8,6 +13,7 @@
 
 #include "beers/check/BeersTestLp.h"
 #include "beers/lp_iface/BeersLpCleanupLane.h"
+#include "beers/lp_iface/BeersLpColdRoute.h"
 #include "beers/lp_iface/BeersLpRoute.h"
 #include "beers/lp_iface/BeersLpRoutes.h"
 #include "beers/lp_iface/BeersObjectLp.h"
@@ -45,7 +51,7 @@ class BeersLpKernel : public BeersTestLp {
  public:
   // Both lanes on, as BeersObjectLp::takeEngineRoutes gives them.  The
   // engine as the solver object's simplex solver whatever the process
-  // default (a test may make the built-in its references').
+  // default (a test may make the HiGHS simplex its references').
   BeersLpKernel() {
     setOption("bilevel_simplex_solver", "beers-lp");
     enableNodeLp(true);
@@ -63,6 +69,7 @@ class BeersLpKernel : public BeersTestLp {
   BeersTestLp& native() { return *this; }
   const BeersTestLp& native() const { return *this; }
   const BeersLpNodeStats& nodeStats() const { return nodeStatsOf(*this); }
+  const BeersLpColdStats& coldStats() const { return routes().coldStats(); }
   beers::lp::DualSimplex* nodeEngine() { return routes().nodeEngine(); }
   int64_t sharedSnapshots() const { return routes().sharedSnapshots(); }
   const BeersLpCleanupStats& cleanupStats() const {

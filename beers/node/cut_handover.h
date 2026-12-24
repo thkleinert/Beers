@@ -1,10 +1,8 @@
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
-/*                                                                       */
-/*    Node-relaxation interface of the Beers solver                      */
-/*                                                                       */
-/*    Available as open-source under the MIT License                     */
-/*                                                                       */
-/* * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 /**@file node/cut_handover.h
  * @brief Node separation for a relaxation without a joint LP: the cut
  * pools are separated at the relaxation's point and the rows handed over.
@@ -21,23 +19,24 @@
 #include <cstdint>
 #include <vector>
 
-class HighsDomain;
-class HighsMipWorker;
+class VariableDomain;
+class TreeWorker;
 class HighsLp;
-struct HighsLambdaCleanup;
-
 namespace beers {
+namespace bnb {
+struct LambdaCleanup;
+}  // namespace bnb
 
 class NodeRelaxation;
 
 // Columns that cannot safely be handed to a primal-only relaxation.
 std::vector<uint8_t> nodeCutDualMask(const HighsLp& model,
-                                     const HighsLambdaCleanup& cleanup);
+                                     const bnb::LambdaCleanup& cleanup);
 
 // Separates the worker's and the global cut pool at the relaxation's last
 // point, hands the rows it supports over through acceptCuts, releases the
 // others, and ages the worker's pool.
-void separateCutsForRelaxation(HighsMipWorker& worker, HighsDomain& localdom,
+void separateCutsForRelaxation(TreeWorker& worker, VariableDomain& localdom,
                                NodeRelaxation& relaxation);
 
 }  // namespace beers

@@ -20,7 +20,7 @@ npm run preview    # serves dist/
 
 | Page | Source |
 |---|---|
-| Tap list, `llms.txt` options | `beers/docs/solver_options.md` (feature-control table), parsed at build time by `scripts/prepare.mjs`; reader-facing notes in `src/data/taps.js` |
+| Tap list, `llms.txt` options | `beers/docs/solver_options.md`, parsed at build time by `scripts/prepare.mjs`: the feature-control table (the switches on tap, with the reader-facing notes of `src/data/taps.js`), the table "Beers options" (the settings with a value) and the table "General solver options" |
 | Brewing history | `data/runs/<set>/<tag>.json`, one file per instance set and release ([format](data/README.md)); the releases and their dates come from the released sections of `CHANGELOG.md`, parsed at build time by `scripts/prepare.mjs`; the tasting notes are hand-written in `src/data/notes.js`, solver changes only (the build fails if a released tag has no entry); how each set's instances were chosen in `src/data/sets.js` |
 | How it's brewed | `src/data/brewed.js`, a condensed version of `beers/docs/solver_flow.md`; change both together |
 | Spilled batches, flags, exit codes | `src/data/site.js` |
@@ -64,21 +64,27 @@ pick this repository, then:
 | Setting | Value |
 |---|---|
 | Production branch | `main` |
+| Preview branches (branch control) | custom: include `develop` only |
 | Framework preset | Astro |
 | Root directory | `website` |
 | Build command | `npm run build` |
 | Build output directory | `dist` |
-| Build watch paths, include | `website/*`, `beers/docs/*`, `CHANGELOG.md`, `beers/app/presets.cpp` |
+| Build watch paths, include | `website/*`, `beers/docs/solver_options.md`, `beers/app/presets.cpp`, `beers/app/command_line.cpp`, `beers/app/run_steps.h` |
 | Environment variable (production and preview) | `NODE_VERSION` = an exact version ≥ 22.23.4, e.g. `22.23.5` |
 
 `.node-version` says only `22`; without `NODE_VERSION` the build image may pick an
 older 22.x than `package.json` allows.
 
-The build reads `beers/docs/` and `CHANGELOG.md` from outside the root directory; Cloudflare checks
-out the whole repository, so this works. The watch paths keep solver-only commits
-from triggering site builds. Every other branch gets a preview URL.
+The build reads `beers/docs/solver_options.md`, three files of `beers/app/` and `CHANGELOG.md` from
+outside the root directory; Cloudflare checks out the whole repository, so this works. The watch
+paths are the files the build reads, except `CHANGELOG.md`, so a commit that changes none of them
+triggers no site build. `CHANGELOG.md` is left out on purpose: every pull request adds a line under
+`Unreleased`, which the site does not show, and a release also changes `website/src/data/notes.js`
+(the build fails when a released tag has no notes entry; [RELEASING.md](../RELEASING.md)), so the
+released section still reaches the site. Besides `main`, only `develop` is built, as a preview,
+when a merge changes a watched file; pull request branches are not built.
 
-To keep the site private until the paper is submitted, put
+To make the site private, put
 a self-hosted *Zero Trust → Access → Applications* app in front of both
 `<project>.pages.dev` and `*.<project>.pages.dev` (the wildcard alone leaves the
 production hostname open; the bare hostname alone leaves previews open), with a

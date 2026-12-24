@@ -1,14 +1,22 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The bilevel layer's auxiliary LPs, each on its own solver object
 ///         (BeersObjectLp, beers/lp_iface/): the preset every auxiliary LP
 ///         is built with, and the few model edits and result reads the
-///         sites share.  Replaces hgs_aux_lp and, for the auxiliary LPs,
-///         the thread swap and status mapping of hgs_optimize / hgs_status.
+///         sites share, including, for the auxiliary LPs, the thread swap
+///         and the status mapping.
 ///
 ///         The edit helpers mirror the hgs_* model operations of
-///         highs_model_ops.h one to one (they reach the very same Highs
+///         model_ops.h one to one (they reach the very same Highs
 ///         calls), which keeps a migrated site bitwise neutral.
+///
+///         The owners of the auxiliary LPs, their set-up and the hints
+///         of their solves are beers/lp_iface/AuxLpOwner.h.
 ///
 ///         Design: beers/docs/simplex_interface.md, "LPs on their solver
 ///         objects".
@@ -20,6 +28,7 @@
 #include <memory>
 #include <vector>
 
+#include "beers/lp_iface/AuxLpOwner.h"
 #include "beers/lp_iface/BeersObjectLp.h"
 
 #include <beers/data/mip_solver_exit_codes.hpp>
@@ -43,7 +52,7 @@ namespace beers
     //                scheduler and must create it at the run's size.
     void aux_lp_threads(LpSettings& settings, int threads);
 
-    // The hgs_aux_lp preset: log output (off unless `output`), presolve off
+    // The auxiliary-LP preset: log output (off unless `output`), presolve off
     // (or left at the LP's default), the thread policy above.  Solves
     // start warm from whatever basis the instance holds.
     LpSettings aux_lp_settings(int threads, bool presolve_off,
@@ -55,21 +64,6 @@ namespace beers
     // scans, presolve, postsolve and loads).
     std::unique_ptr<BeersObjectLp> make_aux_lp(const LpSettings& settings);
 
-    // The auxiliary LPs the node-LP engine answers, by owner: the owner of
-    // an LP selects its row in the LP-route tally (the three primal
-    // heuristics, the Kelley LP of the strategy-value root cuts, the
-    // direction LP of the follower unboundedness check, the dual completion
-    // LP of the user-heuristic services).  (PADM's block LPs have a control
-    // and a factory of their own: make_lp_from.)
-    enum class AuxLpOwner
-    {
-      kDvs,
-      kCompletion,
-      kPolish,
-      kStrategyCuts,
-      kFollowerCheck,
-      kUserDuals
-    };
     // make_aux_lp for an LP of `owner` in a solve whose feature controls
     // are `controls`: with the node-LP engine selected,
     // the instance takes the engine's routes (same preset, same work
@@ -77,28 +71,17 @@ namespace beers
     // make_aux_lp(settings).
     std::unique_ptr<BeersObjectLp> make_aux_lp(
         const LpSettings& settings,
-        const ::beers::core::FeatureControlFields& controls,
+        const ::beers::util::FeatureControlFields& controls,
         AuxLpOwner owner);
-    // An unconfigured LP of `owner` that is not built with the auxiliary
-    // preset (the site configures it): with the engine's routes (no cleanup
-    // lane, the owner's tally class) when the node-LP engine is selected in
-    // `controls`, the plain LP otherwise.  Solves
-    // carry aux_lp_hints.
+    // An unconfigured LP of `owner`, set up by set_up_owned_lp
+    // (AuxLpOwner.h).
     std::unique_ptr<BeersObjectLp> make_owned_lp(
-        const ::beers::core::FeatureControlFields& controls,
+        const ::beers::util::FeatureControlFields& controls,
         AuxLpOwner owner);
-    // The set-up of make_owned_lp on an LP the owner holds.
-    void set_up_owned_lp(BeersObjectLp& lp,
-                         const ::beers::core::FeatureControlFields& controls,
-                         AuxLpOwner owner);
     // The same with the feature controls of `host`'s options.
     std::unique_ptr<BeersObjectLp> make_aux_lp(const LpSettings& settings,
                                                const Highs& host,
                                                AuxLpOwner owner);
-    // The hints of a solve on `lp`: kLpHintAuxiliary on an instance that
-    // routes it, none on any other.
-    uint32_t aux_lp_hints(const BeersObjectLp& lp);
-
     // A model built in a solver object, as an LP on its own solver
     // object: the options and the LP of `source` (continuous; its solver
     // state is not carried), whose effort() and request work limits count
@@ -148,24 +131,20 @@ namespace beers
     // hgs_obj_coeffs: costs of columns [0, min(n, numCols())).
     void aux_lp_set_costs(BeersObjectLp& lp,
                           const std::vector<double>& cost);
-    // hgs_obj_coeff
-    void aux_lp_set_cost(BeersObjectLp& lp, int col, double cost);
 
     // ---- results ----------------------------------------------------------
     // hgs_x: column value of the last solve; out of range throws.
     double aux_lp_x(const BeersObjectLp& lp, int col);
     // hgs_status for an LP outcome of `lp`.  A work stop or interrupt is
-    // TIME_LIMIT (the old tick clamp's kInterrupt).  A failed solve is
-    // NUMERIC, which the sites handle as "not optimal" (the old kSolveError;
-    // the other error statuses used to throw out of hgs_optimize /
-    // hgs_status) -- but not silently: the first failed solve of each
+    // TIME_LIMIT.  A failed solve is NUMERIC, which the sites handle as
+    // "not optimal" -- but not silently: the first failed solve of each
     // instance prints the LP's native status on stderr, tagged `site`.
     MIPSolverExitCode aux_lp_exit_code(const BeersObjectLp& lp,
                                        const LpSolveResult& result,
                                        const char* site);
 
     // A wall budget over the life of one persistent LP: what an absolute
-    // HiGHS time_limit written on such an instance meant, since its run
+    // time_limit written on such an instance means, since its run
     // clock accumulates over every solve.  limit() is the per-solve limit
     // that leaves the same total (kLpInf when the budget is infinite);
     // charge() adds a solve's seconds.

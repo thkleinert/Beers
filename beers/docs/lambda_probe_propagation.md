@@ -1,27 +1,26 @@
 # Lambda-probe propagation cost
 
-The lambda-side node probe (`bilevel_lambda_probing`, `beers/mip/HighsLambdaProbe.cpp`)
+The lambda-side node probe (`bilevel_lambda_probing`, `beers/bnb/LambdaProbe.cpp`)
 tentatively sets `lambda_i <= 0` for each candidate pair, propagates, and
 backtracks. Its gates (deep gate, yield gate, exploration backoff) count
-deterministic work: `HighsDomain::getScanWork` (the matrix entries of
+deterministic work: `VariableDomain::getScanWork` (the matrix entries of
 activity updates plus the entries of every row and cut `propagate()`
-scans, each complementarity pair examined weighted as 7 entries;
-`getPropWork`, which counts a scanned row and a pair as one unit each,
-until 2026-11-15) and one unit per pair scanned. Any change to the
+scans, each complementarity pair examined weighted as 7 entries) and one
+unit per pair scanned. Any change to the
 deductions, their order, the rows queued or the work counted can therefore
 move a gate decision, a pin and the whole tree. The changes recorded here
 remove only work whose result is known in advance; deductions, domain stack
 contents, capacity thresholds, queues and every work counter stay bit for
-bit those of the original code. None of them has an off switch (the
-switches of 2026-10 were retired on 2026-11-14 with their off arms never
-exercised by a campaign); the two shadows below remain as the identity
-oracle of ctest `beers_lambda_probe_propagation_identity`.
+bit those of a propagation without them. None of them has an off switch;
+the two shadows below are the identity oracle of ctest
+`beers_lambda_probe_propagation_identity`.
 
-## Where the probe's time went (2026-10-15, Mac, `-j 1 -r lp-lp`, 300-node cap)
+## Where the probe's time went (Mac, `-j 1 -r lp-lp`, 300-node cap)
 
 Temporary counters around the probe phases and inside `propagate()` (not
-committed), plus macOS `sample` of the whole run. Times are probe-internal
-shares; absolute values were taken under heavy machine load.
+committed), plus macOS `sample` of the whole run, on the propagation without
+the changes below. Times are probe-internal shares; absolute values were
+taken under heavy machine load.
 
 | | xuLarge1000-1 | OR30x250-0.25_6.dat-50 | interKP-300-100-2-1 |
 |---|---|---|---|
@@ -30,7 +29,7 @@ shares; absolute values were taken under heavy machine load.
 | row propagation (`propagateRowUpper/Lower`) | 64 % | 56 % | 16 % |
 | applying deductions (`changeBound` activity updates) | 6 % | 23 % | 45 % |
 | backtrack (undo activity updates) | 5 % | 17 % | 13 % |
-| candidate scan (`complementarityPairValue`) | 11 % | 1 % | 13 % |
+| candidate scan (`PairValuation::value`) | 11 % | 1 % | 13 % |
 | rows propagated / avg row length | 93.5k / 365 | 1.14M / 17 | 90k / 3 |
 | rows with at least one deduction | 31 % | 50 % | 55 % |
 
@@ -52,7 +51,7 @@ Findings:
   once the pre-test removed the arithmetic).
 - On xuLarge1000-1 the scan computed the row activity of every row pair
   before testing the dual value, which rules most pairs out.
-- One-off: the first `propagate()` of a fresh `HighsSearch` domain
+- One-off: the first `propagate()` of a fresh `NodeSearch` domain
   value-initializes the `2 * nnz` deduction buffer (7 % of xuLarge1000-1's
   probe samples). It is paid once per domain and was left alone.
 - Backtrack is the reverse activity update of every deduction. Restoring
@@ -84,7 +83,7 @@ rows, inside and outside the probe, and by plain MIPs.
 `BEERS_PROP_ROW_SKIP_SHADOW=1` evaluates the test without skipping and counts
 entries it would have skipped that the full computation accepted.
 
-### The relative-improvement clause of the pre-test (2026-10, no switch since 2026-11)
+### The relative-improvement clause of the pre-test
 
 For a continuous column with two finite bounds `adjustedUb` / `adjustedLb`
 accept a candidate only if it improves the bound by at least 30 % of the
@@ -102,7 +101,7 @@ HighsCDouble path from 17.4M to 12.5M; the shadow (which evaluates the whole
 test) found 0 mismatches in 1.12G tests over the ten instances of that
 measurement.
 
-### The one-infinity pre-test (2026-10, no switch since 2026-11)
+### The one-infinity pre-test
 
 A side with exactly one infinite contribution can deduce only on that entry:
 its column's bound on the side of the infinite contribution is infinite, so
@@ -121,10 +120,7 @@ before. `BEERS_PROP_ROW_SKIP_SHADOW` shadows it with the range pre-test
 (`[prop-row-inf-skip-shadow]`; skips 89-100 % of tested candidates, 0
 mismatches on six pair-tree instances).
 
-### The infinite entry of a one-infinity side (2026-10-25)
-
-A constant since the landing cleanup (its switch was
-removed with its off arm).
+### The infinite entry of a one-infinity side
 
 A side with exactly one infinite contribution can only deduce on that
 entry: its column's bound on the side of the infinite contribution is
@@ -152,38 +148,38 @@ seed 0: 0 mismatches; it skips 98.9 % (OR10x250-0.50_2), 98.4 % (OR5x500),
 interKP-500-100-2-2's tested candidates.  5-seed panel (6 instances, 30
 seed pairs, all trees identical): probe time OR 0.91-0.96, B&B sgm 0.989.
 
-### Activity updates: per-column parts evaluated once (2026-10-24, no knob)
+### Activity updates: per-column parts evaluated once (no knob)
 
-`updateActivityLbChange` / `updateActivityUbChange` evaluated
-`computeDelta` and `updateThreshold*Change` per matrix entry, although only
-the entry's coefficient varies: the case split on infinite bounds, the
+In `updateActivityLbChange` / `updateActivityUbChange` only the entry's
+coefficient varies per matrix entry: the case split on infinite bounds, the
 HighsCDouble difference `newbound - oldbound` and `boundRange` of the
-column's new range are now evaluated once per call (`BoundMoveDelta`,
-`movethreshold`).  Per entry the same counter step, the same product
+column's new range are evaluated once per call (`BoundMoveDelta`,
+`movethreshold`), not per entry in `computeDelta` and
+`updateThreshold*Change`.  Per entry the same counter step, the same product
 `base * val` and the same `max(threshold, |val| * range, feastol)` are
-computed, so every activity and threshold is bitwise the old one.  Forward
+computed, so every activity and threshold is bitwise the per-entry one.  Forward
 updates and the probe's backtracking both run through these loops.
 
 ### Capacity threshold in the propagation scan
 
-After `propagateRowUpper/Lower`, `propagate()` called
-`recomputeCapacityThreshold(row)`, a second scan of the same row with the
-same column bounds (the scans are const; deductions are applied afterwards).
-The first full scan now evaluates the same expression
+A `recomputeCapacityThreshold(row)` after `propagateRowUpper/Lower` would be
+a second scan of the same row with the same column bounds (the scans are
+const; deductions are applied afterwards). The first full scan instead
+evaluates the same expression
 (`max({cap, |a| * boundRange(ub, lb, feastol, type), feastol})` over unfixed
 columns, starting at `-feastol`) in the same entry order, so the stored
 value is bitwise the recomputed one. Rows where both sides have more than one
 infinite contribution are not scanned and keep the separate pass. Cut rows
-are unchanged.
+keep their own recomputation (`CutpoolPropagation`).
 
 `BEERS_PROP_FUSED_CAPACITY_SHADOW=1` recomputes after every fused scan, keeps
 the recomputed value and counts bitwise differences.
 
-### Both sides of a row in one scan (`propagateRowBoth`, no switch since 2026-11)
+### Both sides of a row in one scan (`propagateRowBoth`)
 
 The dual-block rows are mostly equalities (stationarity), and a queued
-equality usually propagates both sides: `propagate()` then read the row
-twice, once per side.  `propagateRowBoth` reads it once and runs both sides'
+equality usually propagates both sides, which per-side calls read twice.
+`propagateRowBoth` reads it once and runs both sides'
 per-entry code on the same column bounds.  The deductions of a scan are only
 applied after the whole round's scan, so neither side sees the other's
 output; the upper side writes to `boundchgs[0, nup)`, the lower side to
@@ -198,16 +194,16 @@ a shadow runs, keep the separate calls; the shadows therefore check the
 one-scan path against the per-side scans (`beers_lambda_probe_propagation_identity`
 compares the shadow arms with the default arm).
 
-### Anchored scans of long rows (2026-10)
+### Anchored scans of long rows
 
 A model row of at least 1024 entries whose scanned sides each have exactly
-one infinite contribution deduces only on those entries, yet the full scan
-walked the whole row for them and for its capacity threshold (on
+one infinite contribution deduces only on those entries, yet a full scan
+walks the whole row for them and for its capacity threshold (on
 sp98ic_0_100 one 11405-entry row took 96 % of the probe's scanned entries
 and never deduced anything). For such a row the domain keeps, per anchor
 state (stack size `q`, taken just below the last branching), the row's
 capacity threshold, a witness column (an unfixed entry attaining it) and its
-infinite contributions per side (`HighsDomain::AnchoredRow`). **Contract:** a
+infinite contributions per side (`VariableDomain::AnchoredRow`). **Contract:** a
 later scan at stack size `T`, with the stack never below `q` in between,
 differs from the anchor state only in the columns of `stack[q, T)`. The
 threshold is the anchor's maximum extended by those entries (a maximum, so
@@ -226,56 +222,54 @@ check); ctest `beers_policy_gate_anchor` runs it on nexp-150-20-8-5_0_100
 (300 nodes, every lookup equal, solve unchanged). sp98ic_0_100 at 300 nodes:
 8553 lookups, 0 mismatches.
 
-### Reuse of the last candidate scan (2026-10)
+### Reuse of the last candidate scan
 
 With the dual-side pre-filter (below), the probe records the pairs a candidate
-scan left open and watches the domain-change stack (`HighsDomain::
+scan left open and watches the domain-change stack (`VariableDomain::
 watchStack`). **Contract:** while `stackWatchIntact()` holds, the domain is the
 scanned one plus later stack entries, each of which only tightens a bound, so
 a pair the scan ruled out by a tightness rule (dual at zero, primal side
 closed) is ruled out again; the next scan visits only the recorded open
 pairs, and the candidates and their order are those of a full scan. The
 watch is void once the stack shrinks below its position or is rewritten. The
-probe counters and fingerprint of `BEERS_LAMBDA_PROBE_STATS` were unchanged by
-it in the identity arms of 2026-10 (pre-filter off against on).
+probe counters and fingerprint of `BEERS_LAMBDA_PROBE_STATS` are unchanged by
+it (identity arms, pre-filter off against on).
 
-### Survivor skip (2026-11, constants)
+### Survivor skip (constants)
 
 A candidate that survived a deep probe at an ancestor carries a mark (its age
 in generations, 1..250). **Contract:** in a descendant (its domain-change
 stack extends the stack the marks were set at), while deep probing is costly
-here (mean deep work per deep probe >= 700 scan units, 128
-getPropWork units before 2026-11-15), a marked candidate is not probed
+here (mean deep work per deep probe >= 700 scan units), a marked candidate is not probed
 and keeps its mark, aged by one; in a node's re-evaluation after a pin round
 marked candidates are carried unchanged. A skipped candidate can only be a
 missed pin, never a wrong one: the skip changes the search, not its
 soundness. `[lambda-probe-stats]` counts the skips (`survivor-skips`), and
 ctest `beers_policy_gate_survivor` requires them on OR10x100-0.50_10.dat-50
-(general20-20-20-20-20-2 until the 2026-11-15 unit change, where it no longer skips).
+(general20-20-20-20-20-2 skips none: its mean deep work per deep probe stays
+below the threshold).
 
 ### Activity-free candidate pre-filter
 
-The candidate scan now tests the conditions that need no row activity first:
+The candidate scan tests the conditions that need no row activity first:
 the clamped dual value, the dual column's upper bound and whether the pair's
 primal side is still open in the node. It calls
-`complementarityPairValue` (for a row pair, a pass over the row) only for
+`PairValuation::value` (for a row pair, a pass over the row) only for
 pairs that pass. Every condition is a skip in the original loop, so the
 candidate list and its order are unchanged, and the work counter still adds
 one unit per pair.
 
-### Row-side fixpoint and stale capacity (2026-10-25, removed in the first pruning pass)
+### Row-side fixpoint and stale capacity (measured, not part of the propagation)
 
-The opt-in row-side fixpoint (skip a row side none of whose inputs
-changed since its last scan, by per-row dirty flags and a loosening epoch;
-level 2 also a one-infinity side whose cached infinite entry cannot
-tighten) was trajectory-identical but gained nothing outside the batch
-drift, and its class-b companion, the stale capacity cap, was negative at
-campaign scale.  Both were removed in the first pruning pass with their
-template copies of the
-row scans and activity updates; numbers in
-[measured negatives](measured_negatives.md#lambda-probe-propagation-behaviour-levers-2026-10-25).
+A row-side fixpoint (skip a row side none of whose inputs changed since its
+last scan, by per-row dirty flags and a loosening epoch; at its second level
+also a one-infinity side whose cached infinite entry cannot tighten) is
+trajectory-identical but gains nothing outside the batch drift, and its
+companion that changes the trajectory, the stale capacity cap, was negative
+at campaign scale.  The propagation has neither; numbers in
+[measured negatives](measured_negatives.md#lambda-probe-propagation-behaviour-levers).
 
-### Applying and undoing deductions (2026-10-25, measured, nothing shipped)
+### Applying and undoing deductions (measured, not adopted)
 
 On the OR cells the probe's deductions fall mostly on dual columns that
 appear in every stationarity row: on OR10x500-0.50_10 (seed 0) 88.9M forward
@@ -296,14 +290,13 @@ branch-free side select), and a plain-double activity bounds what a
 cheaper arithmetic can save at 1.2-1.8 % of B&B; see
 [measured negatives](measured_negatives.md).
 
-### Row-state layout for the activity updates (2026-10-31, measured, not built)
+### Row-state layout for the activity updates (measured, not built)
 
-The probe apply/undo and node-queue round attributed the remaining apply /
-undo cost to the row state of the long
+A profile of the probe's apply and undo attributed their remaining cost to
+the row state of the long
 dual columns being spread over eight arrays (two HighsCDouble activities, two
 infinity counts, the capacity threshold, the queue flag, model and node row
-bounds).  The probe row-layout study measured this before building anything:
-a throw-away recorder
+bounds).  This was measured before building anything: a throw-away recorder
 wrote real probe passes (a snapshot of the row state, then every activity
 update with its bound move, the scans' queue clears, capacity writes and
 renormalizations, and node row-bound changes), and a stand-alone replay ran
@@ -328,11 +321,10 @@ not built.  What the entry loop spends its 15-33 cycles on is its own
 dependent HighsCDouble update, the side and infeasibility checks and the
 `markPropagate` call.
 
-### Per-call bookkeeping of apply / undo (2026-10-31, bitwise, no knob)
+### Per-call bookkeeping of apply / undo (bitwise, no knob)
 
-The probe row-layout study left 37-47 % of the probe's apply + undo outside
-the entry loop.  The probe call-bookkeeping round
-measured it with a PC sampler on a `-g` build of the release code (same
+The row-layout measurement above leaves 37-47 % of the probe's apply + undo
+outside the entry loop.  It was measured with a PC sampler on a `-g` build of the release code (same
 code generation), the probe's apply and undo phases tagged, every sample
 attributed through its inline chain (`addr2line -i`) to a source component,
 plus counters per probe pass.  Seed 0, `-r lp-lp -j 1`, % of B&B:
@@ -356,7 +348,7 @@ passes (5k-2.2M calls per run), so the forward marks are needed, but an
 undo re-marks pairs that are still dirty unless such a call ran since the
 entry was pushed (9-66 % of the undone entries marked nothing new); the
 changed-column list is read by the next LP flush, and undoing never adds to
-it (0 pushes); the node-queue key study's stack flags are set and cleared
+it (0 pushes); the stack flags of the node-queue keys are set and cleared
 within the pass and
 read only when nodes are queued; no binary column is changed in a pass (0
 implication calls) and the probe's domain has no cut or conflict pools.
@@ -367,26 +359,26 @@ fingerprints and engine counters identical):
   the activity updates (`markPropagateUnqueued`; the loops test the queue
   flag already), and it evaluates the side whose activity the update moved
   first, stopping at the first true side (both sides only read state).
-  Replayed on the row-layout study's recorded passes (678 passes, end states
-  identical): the
-  loop takes 0.85-0.92 of its former cycles.
+  Replayed on the row-layout measurement's recorded passes (678 passes, end
+  states identical): the loop takes 0.85-0.92 of the cycles of the
+  out-of-line predicate evaluating both sides.
 - The objective propagation's update is not called for a column without
   objective coefficient (a no-op there); the threshold range of an update
   is evaluated on the first entry that moves a capacity threshold (a
   tightening moves none); the cut-pool loop skips `deque::size()` when the
   deque is empty.
-- `complMarkRowPairsForCol` reads a per-column list built with the
+- `ComplPropagationQueue::markRowPairsForCol` reads a per-column list built with the
   adjacency (lam pairs, then each of the column's rows' pairs in matrix
   order: the walk's own sequence) instead of walking the column's rows
   (OR30x500: 14.6M rows per direction).
 - `backtrack()` skips the complementarity marks of entries pushed after the
-  last call that could clear dirty flags (`complMarksLivePos_`: the stack
+  last call that could clear dirty flags (`ComplPropagationQueue::marksLivePos`: the stack
   size when `propagateComplementarity` returns or the adjacency is rebuilt,
   lowered with the stack).  A shadow build checked every skipped undo
   (156M over 30 runs, 15 instances x 2 seeds): all of its pairs were
   dirty, and the per-column lists equalled the walk on all 1.29G calls.
 
-Same-conditions census after the changes (seed 0, apply + undo, base -> new):
+Same-conditions census (seed 0, apply + undo, without -> with the changes):
 OR10x500 16.8 -> 15.1 s (0.896), OR5x500 0.923, OR5x250 0.899, OR30x500
 0.902, sento1 0.962, pb6 0.937, sp98ic 0.942; markPropagate 1.56 -> 1.24 s,
 per-call part 1.76 -> 1.36 s, objective propagation 0.37 -> 0.06 s,
@@ -398,20 +390,19 @@ sento1 / pb6 / general30 / h80x6320d 0.985-0.988, controls 0.994-0.997,
 sp98ic 1.003; 43 wins / 5 losses beyond 2 %.
 Not built (ceilings under 1 % of B&B): folding `doChangeBound`'s column path
 into `changeBound` / `backtrack` (its entry and exit are 19-31 % of a
-component worth 0.8-1.0 %), a probe-local skip of the node-queue key
-study's stack flags (0.3 %),
+component worth 0.8-1.0 %), a probe-local skip of the node-queue keys'
+stack flags (0.3 %),
 backtrack's `markPropagateCut` loop (0.1 %), the undo's changed-column test
 (< 0.1 %).  `changeBound`'s own time is the first load of the column's
 bounds; see [measured negatives](measured_negatives.md).
 
-### Row scans of the large KKT models and the candidate scan (2026-10-31, bitwise, no knob)
+### Row scans of the large KKT models and the candidate scan (bitwise, no knob)
 
-The probe call-bookkeeping round left sp98ic_0_100's probe at 15-16 % of B&B
-in row scans.  The probe row-scan round split
-the scans by row (counters per scan: path, entries, deductions, capacity
-outcome, identical inputs) and by component (the call-bookkeeping round's
-sampler with two more
-tags: the candidate scan and the tier-1 test).  Seed 0, `-r lp-lp -j 1`,
+With the bookkeeping changes above, sp98ic_0_100's probe spent 15-16 % of
+B&B in row scans without the two changes below.  The scans were split by row
+(counters per scan: path, entries, deductions, capacity outcome, identical
+inputs) and by component (the sampler above with two more tags: the
+candidate scan and the tier-1 test).  Seed 0, `-r lp-lp -j 1`,
 node caps as below; probe-side figures:
 
 | | sp98ic (100k) | sp97ar (100k) | h80x6320d (40k) | OR10x500-0.50_10 | mod010-0.5 (40k) | nw04-0.1 (8k) | neos-686190 |
@@ -432,8 +423,8 @@ deduce, yet the scan walked all 11405 entries -- two thirds of the time for
 the capacity threshold, the rest for the infinite-contribution test.  Of
 the 15.8 stack entries a probe pass adds (5.8 of them in that row), none
 was ever the column attaining the threshold.  The other instances' scans
-are short stationarity rows (the ground of the 2026-10-24 and 2026-10-25
-rounds).  The candidate scan was
+are short stationarity rows (the ground of the activity-update and
+one-infinity changes above).  The candidate scan was
 3.3 % (sp98ic) and 4.2 % (sp97ar) of B&B without `BEERS_LAMBDA_PROBE_STATS`
 (with it, an atomic increment per ruled-out pair inflated it by a third):
 11.4k / 15.2k pairs per evaluation, 99.5 % of the evaluations descending
@@ -466,7 +457,7 @@ fingerprints and cleanup iterations identical):
   (`setDomainChangeStack`, `backtrackToGlobal`), or the domain is assigned.
 - **Open-pair candidate scan.**  The probe worker keeps the pairs, in index
   order, that its last scan did not rule out by a tightness rule, and
-  `HighsDomain::watchStack` marks that scan's stack size (void once the
+  `VariableDomain::watchStack` marks that scan's stack size (void once the
   stack shrinks below it or is rewritten).  While the watch holds, the
   domain is the scanned one plus tightening stack entries, so the skipped
   pairs are ruled out again: the scan visits the kept list only, with the
@@ -480,13 +471,13 @@ length threshold lowered to 8 to drive the path through short rows with
 deductions: 19 instances, 3.7M anchored scans, 73k deductions, 0
 mismatches); a second shadow re-ran the full pair loop after every
 candidate scan (18 instances, 1.7G skipped pairs, 0 candidate-list or
-count mismatches).  Base vs final: lp-lp runs with probe fingerprints 55/55
+count mismatches).  Without vs with the changes: lp-lp runs with probe fingerprints 55/55
 identical (11 instances x seeds 0-4), `-r mip-lp` and plain HiGHS check
 models 30/30, plain HiGHS on six HPR models 6/6.
 
-Same-conditions census (seed 0, base -> new): sp98ic B&B 212.8 -> 173.8 s,
+Same-conditions census (seed 0, without -> with the changes): sp98ic B&B 212.8 -> 173.8 s,
 probe 42.4 -> 12.2 s, row scans 31.4 -> 4.1 s, candidate scan 7.1 -> 2.8 s;
-sp97ar candidate scan 10.2 -> 7.1 s (the scan now visits 7.9 % / 13.6 % of
+sp97ar candidate scan 10.2 -> 7.1 s (the scan visits 7.9 % / 13.6 % of
 the pairs; the rest of its time is those pairs' loads); the other five
 instances unchanged within 0.1 s.  Panel on same-L3 CPU pairs, every
 (instance, seed) in both launch orders, seeds 0-4, 35/35 trees identical:
@@ -498,34 +489,32 @@ runs per code it gave sp98ic 0.773, all 11 instances 0.980, 55/55
 identical.)  Not built: see
 [measured negatives](measured_negatives.md).
 
-### The acceptance window in the range pre-test (2026-10-31, bitwise, measured neutral, not merged)
+### The acceptance window in the range pre-test (bitwise, measured neutral, not built)
 
-**Verdict.** The change below (commit `63b1906cc` on branch
-`feat/pin-node-lp-r74`) is bitwise and knob-free, but wall-neutral: B&B
-1.000 on sp98ic over 20 seeds and 1.005 on sp97ar, within the control's
-noise. Under the programme's rule that a lever is kept only when it adds
-value it is not merged; the census and the panel are kept here because
+**Verdict.** The window clause below is bitwise and knob-free, but
+wall-neutral: B&B 1.000 on sp98ic over 20 seeds and 1.005 on sp97ar, within
+the control's noise. A lever is kept only when it adds value, so the
+pre-test does not have it; the census and the panel are kept here because
 they bound what any arithmetic-only scan lever can buy on these models
 (the scans are load-bound per visited entry, so only visiting fewer
 entries pays).
 
-After the probe row-scan round the probe was about 7 % of sp98ic's B&B and
-6-7 % of sp97ar's.  The probe scan-arithmetic round measured what is left of
-it with the row-scan round's sampler (phase tags, inline
-chains; `-g` build of the release code, seed 0, no
+With the row-scan changes above the probe is about 7 % of sp98ic's B&B and
+6-7 % of sp97ar's.  What is left of it was measured with the same sampler
+(phase tags, inline chains; `-g` build of the release code, seed 0, no
 `BEERS_LAMBDA_PROBE_STATS`, node caps 80k / 60k) and per-entry outcome
-counters in the row scans (`mkcnt74.py`):
+counters in the row scans:
 
 | seconds (share of B&B) | sp98ic (B&B 121.7 s) | sp97ar (B&B 145.5 s) |
 |---|---|---|
 | row scans (`propagateRow*`, pre-tests, `adjustedUb/Lb`) | 3.34 (2.7 %) | 2.35 (1.6 %) |
 | of which HighsCDouble arithmetic | 1.15 | 0.48 |
-| anchored long-row lookup + re-anchors (row-scan round) | 1.06 (0.9 %) | - |
-| candidate scan (open pairs, `complementarityPairValue`) | 1.88 (1.5 %) | 2.82 (1.9 %) |
+| anchored long-row lookup + re-anchors | 1.06 (0.9 %) | - |
+| candidate scan (open pairs, `PairValuation::value`) | 1.88 (1.5 %) | 2.82 (1.9 %) |
 | complementarity propagation incl. its heap | 0.71 (0.6 %) | 1.09 (0.7 %) |
 | apply / undo entry loops | 0.70 (0.6 %) | 1.10 (0.8 %) |
 | tier-1 test | 0.12 (0.1 %) | 0.34 (0.2 %) |
-| queue predicate `markPropagate` (the call-bookkeeping round's open item) | 0.08 (0.1 %) | 0.14 (0.1 %) |
+| queue predicate `markPropagate` | 0.08 (0.1 %) | 0.14 (0.1 %) |
 
 None of the models' scanned columns is integral.  Of the entries the
 range pre-test passed to the HighsCDouble evaluation in probe passes,
@@ -534,15 +523,15 @@ then rejected by `adjustedUb` / `adjustedLb`'s 1000-feastol window** (the
 candidate does not move the bound by more than 1000 feastol), another
 0.5M / 1.3M by the relative-improvement rule; the rest were accepted.  On
 OR10x500-0.50_10 and h80x6320d nearly every evaluated entry is a
-deduction (108.5M of 108.5M, 26.6M of 27.1M).  The pre-test only proved
-rejections for moves that reach the opposite bound (and, with the 2026-10-24
+deduction (108.5M of 108.5M, 26.6M of 27.1M).  The pre-test proves
+rejections only for moves that reach the opposite bound (and, with the
 relative clause, moves above 70 % of the range, which needs the move to
 exceed `epsilon` first): an entry inside the window whose column's range
 is below about 3.3 windows (where 70 % of the range is not reached) or
 whose move is within `epsilon` (the candidate snaps to the opposite
-bound) was always evaluated.
+bound) is always evaluated.
 
-**Change.**  `propRowEntryCannotTighten` also proves the window rejection
+**The clause.**  `propRowEntryCannotTighten` would also prove the window rejection
 for continuous columns with finite range: a margin-reduced slack of at
 least `|a_j| (range - 1000 feastol)` puts the candidate within the window
 of the bound it would tighten (`c + 1000 feastol >= ub` in exact
@@ -559,7 +548,7 @@ work counter are unchanged.  Integral columns keep the range test.
 
 **Verification.**  `BEERS_PROP_ROW_SKIP_SHADOW=1` (21 instances, seed 0):
 0 mismatches; would-skip sp98ic 53.4M -> 71.4M of 73.1M tests, sp97ar
-31.8M -> 39.0M of 40.3M, the other 19 instances +0-0.28M.  Base vs W:
+31.8M -> 39.0M of 40.3M, the other 19 instances +0-0.28M.  Without vs with the clause:
 lp-lp with probe fingerprints 75/75 identical (15 instances x seeds 0-4),
 `-r mip-lp` 14/14, plain HiGHS check models 16/16, plain HiGHS on six HPR
 models 6/6.  Same-conditions census (seed 0, both on one CCD): sp98ic row
@@ -571,22 +560,22 @@ scans 3.34 -> 2.07 s (HighsCDouble, `adjustedUb/Lb` and contributions
 (seeds 0-9), OR10x500-0.50_10 0.990, OR5x250-0.25_2 1.003,
 interKP-500-100-2-2 0.995, mod010-0.5 1.004, h80x6320d 1.000, neos-686190
 0.999 (seeds 0-4); a same-binary control pair gave 0.999 (sp98ic per seed
-1.020 / 0.983).  The 1.27 s of scan samples the census no longer sees do
+1.020 / 0.983).  The 1.27 s of scan samples the clause removes from the census do
 not show up in B&B: the scans wait on the column-bound loads of the
-entries they visit, and the arithmetic that went ran in their shadow.
+entries they visit, and the arithmetic the clause saves runs in their shadow.
 What is left of the scans is load latency per visited entry; a further
 scan lever has to visit fewer entries, not compute less per entry.
 Not built: see [measured negatives](measured_negatives.md).
 
 ## Evidence
 
-All on a Mac (arm64, 8 cores) on 2026-10-15/16, `-t 300 -j 1 -r lp-lp
---highs-option mip_max_nodes=300` unless noted, one solver process at a time.
+All on a Mac (arm64, 8 cores), `-t 300 -j 1 -r lp-lp
+-o mip_max_nodes=300` unless noted, one solver process at a time.
 The machine was shared with other jobs (load average 14-150 during the
 runs), so the timings below are local diagnostics, not a benchmark claim.
 
-**Identity.** Arms (2026-10-15/16, when the gates were switches): all gates
-on (default), all three off, row-skip shadow, fused-capacity shadow. Compared: status, primal and dual bound, nodes, LP
+**Identity.** Arms (in a build with a switch per gate): all gates on (the
+default), all three off, row-skip shadow, fused-capacity shadow. Compared: status, primal and dual bound, nodes, LP
 iterations, synthetic ticks and every `BEERS_LAMBDA_PROBE_STATS` counter
 including the order-sensitive probe fingerprint.
 
@@ -611,13 +600,13 @@ fingerprint included, are equal in all of its runs. xuLarge1000-1 likewise
 drifts under heavy load (its root heuristics and complementarity probe have
 deadlines; one all-off run at load ~80 ended with 76 nodes, two reruns with
 72), so identity comparisons on it need matched load or a same-arm control.
-The plain MIP `bell5` (`highs` binary) is identical in all arms (316 nodes,
+On the plain MIP `bell5` the arms are identical (316 nodes,
 1936 LP iterations). The registered test `beers_lambda_probe_propagation_identity`
-repeats the comparison on general20-20-10-20-20-4, bmilplib_110_10, T1-6-2
-(`mip-lp`) and bell5; since the switches were retired (2026-11-14) its arms
-are the default and the two shadows, which must find no mismatch. It failed
-when the pre-test was weakened to half the range or the fused threshold was
-perturbed by one part in 10^15 (both checked once by hand, 2026-10).
+repeats the comparison on general20-20-10-20-20-4, bmilplib_110_10 and T1-6-2
+(`mip-lp`); its arms are the default and the two shadows, which must find
+no mismatch. It fails when the pre-test is weakened to half the range or the
+fused threshold is perturbed by one part in 10^15 (both checked once by
+hand).
 
 `-j 4` full solves (no node cap) agree on status and bounds: xuLarge1000-1
 Optimal, 72 nodes in both arms; interKP-300-100-2-1 Optimal 1585.58553719 in
@@ -645,10 +634,3 @@ interKP's) and the pre-test itself. The pre-test leaves little to a stronger
 test: on OR30x250 only 0.2M of 14.95M examined entries were neither skipped
 nor accepted, so a test that also used `adjustedUb/Lb`'s 30 % relative
 improvement rule could skip at most 1.4 % more entries.
-
-## Propagation lever evidence (2026-10-25)
-
-Moved to [measured negatives](measured_negatives.md#lambda-probe-propagation-behaviour-levers-2026-10-25)
-with the removal of the λ-probe propagation lever round's knobs in the first
-pruning pass.
-

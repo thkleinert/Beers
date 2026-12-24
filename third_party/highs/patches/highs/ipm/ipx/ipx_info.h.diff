@@ -1,0 +1,11 @@
+--- a/highs/ipm/ipx/ipx_info.h
++++ b/highs/ipm/ipx/ipx_info.h
+@@ -62,6 +62,8 @@
+     ipxint updates_start;       /* # basis updates for starting basis */
+     ipxint updates_ipm;         /* # basis updates in IPM */
+     ipxint updates_crossover;   /* # basis updates in crossover */
++    double work_tableau_row;    /* # entries visited computing tableau rows */
++    double work_lu;             /* # operations in LU factorizations, solves */
+ 
+     /* major computation times */
+     double time_total;          /* total runtime (wallclock) */

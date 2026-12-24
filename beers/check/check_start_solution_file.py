@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
+# Beers: Bilevel Exact and Extensible Research Solver
+# Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+# Available under the MIT License; see the top-level LICENSE.txt.
+# SPDX-License-Identifier: MIT
+
 """
-CTest helper: a start solution through the HiGHS option read_solution_file
-on a bilevel model (issue #273), under -r lp-lp and -r mip-lp.
+CTest helper: a start solution through the option read_solution_file on a
+bilevel model, under -r lp-lp and -r mip-lp.
 
   * the solver writes its optimal point (solution_file); handed back
     through read_solution_file, the MIP solver takes it as a feasible start
@@ -17,10 +22,11 @@ import re
 import subprocess
 import sys
 
+from beers_check_lib import environ_without
+
 solver, instance, work = sys.argv[1], sys.argv[2], sys.argv[3]
 os.makedirs(work, exist_ok=True)
-ENV = {k: v for k, v in os.environ.items() if not k.startswith("BEERS_")}
-ENV["BEERS_ALLOW_MIP_LP"] = "1"
+ENV = environ_without("BEERS_")
 NOT_USED = ("WARNING: User-supplied solution is infeasible and is not used: "
             "a model with complementarity pairs takes only a complete point "
             "that satisfies the bounds, rows and integrality")

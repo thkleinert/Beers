@@ -1,70 +1,19 @@
-# Consolidating the lambda bound tightenings
+# Lambda bound tightenings
 
-Status: design note. Steps 1 and 2 are implemented; see "What was built, and
-what the measurements retired" at the bottom, which CORRECTS several claims
-made below. Read that section before acting on the plan in this one.
+Upper bounds on the lower-level row duals (lambda) come from several
+mechanisms. All of them write upper bounds on the same dual columns, and all
+are tighten-only. Code keeps the contracts; this file keeps the why.
 
-Written 2026-08-02 after the full 434-instance paired ON/OFF study.
-
-## The problem
-
-Upper bounds on the lower-level row duals (lambda) are currently derived in
-**two unrelated places, with different interfaces, different gating, and
-different lifetimes**, and a third set of tightenings sits next to them with no
-shared owner:
+One mechanism writes lower bounds: the root's minima under the cutoff
+([below](#lower-bounds-under-the-cutoff-at-the-root)).
 
 | tightening | where | interface | rounds? | flag |
 |---|---|---|---|---|
 | `ll_presolve` dual zeroing (C1/C2) | bilevel build (`derive_dual_facts`, facts table) | `DualColumnFacts` | one-off | `bilevel_presolve_lower_level` |
-| C3 stationarity FBBT | **`HPresolve::complementarityBoundTighten`** (member-ub commit from the scratch pass) and **`HPresolve::complFreeDualUbPass`** (free duals of '=' rows, before the initial sweep); moved from the front end, internal/presolve_ownership_brief.md | hard bounds on dual members and free duals | **yes** (every tighten call; the free-dual pass once per presolve round) | `BEERS_COMPL_FBBT_ROUNDS` |
-| closed form (`lambda_bound_derivation.h`) | bilevel build (`derive_dual_facts`, facts table) | `Result{bound[]}` | **one-off** | `bilevel_derived_dual_bounds` |
-| structural providers (`dual_bound_provider.h`) | inside `enable_sd_exact_mode()` | `DualBoundProvider::M()` | one-off | `bilevel_sd_exact_row` |
-| `complementarityBoundTighten`, probing, pair release | **inside `HPresolve::fastPresolveLoop`** | in-engine | **yes** | — |
-
-All five write upper bounds on the same dual columns, all are tighten-only, and
-nothing coordinates them.
-
-### Removed: complementarity-aware bound-dual ubs (C3b)
-
-Added 2026-08-09 as a sixth channel (inside C3, alternating with the generic
-fixpoint), measured, and **removed 2026-08-11**.  Implementation is in git
-history at `01b0ded47`; the reason it cannot work is worth keeping here.
-
-The pass derived finite upper bounds for bound-duals whose ub the
-complementarity-BLIND fixpoint necessarily leaves at `+inf`, and it fired
-exactly as designed: over the 434-instance curated set it committed **601,302**
-tightenings on 168 instances (up to 116k on `neos-787933_50_50`).  Every one of
-them was newly finite, so `committed == derived == newly_finite` on every
-instance -- the pass only ever turns `+inf` finite, never sharpens a finite ub.
-
-It was nonetheless **inert**: geomean time ratio 0.988 / 1.004 across two full
-sweeps (sign flipping), median delta exactly 0s, and identical
-opt/infeas/TL splits.  The reason is structural, not statistical:
-
-* **Every tightening is a `mu` (bound-dual), never a `lambda` (row dual).**
-  Measured: `mu` ubs 4,229 -> 479,327 with the flag on, `lambda` ubs 156,105 in
-  BOTH arms, with **zero** instances changing their lambda count.
-* The main consumer of a finite dual ub is the **-R SD coverage gate**
-  (`first_uncovered_sd_link`), which needs `vi_lam_hi_[p] < inf` -- a **row
-  dual**, read from `hgs_ub(model_, num_primal_vars + p)`.  C3b never writes
-  one, so the gate cannot move: `-R` was skipped on the same **154** instances
-  with the flag on and off, **zero** flips either way, and the overestimator
-  count was unchanged on all 270 instances where the block is built -- despite
-  C3b firing on 43 of the 154 skipped ones.
-* The one consumer that *did* react to the newly finite `mu` ubs was the
-  bound-product-cut path, whose shifted-apex globalization pooled a
-  non-globally-valid cut and produced a **wrong** `Optimal` on
-  `general20-20-10-20-20-4 -X` (-197.361653272 vs the true -201.513513514;
-  `bilevel_bound_product_cuts=off` or `bilevel_node_cut_globalization=off` restored it).  That failure
-  did not reproduce in the 2026-08-11 sweeps under the default `-R`, nor on a
-  single `-X` seed, so it may have been fixed by the later cut-sense work --
-  unconfirmed, and moot once the producer is gone.
-
-So a finite bound-dual ub is a liability rather than the "interdiction lever"
-it was expected to be: the quantity it produces is not the quantity any
-consumer needs, and the only consumer that noticed it was unsound.  Reviving
-this idea requires deriving **row-dual** bounds, which is a different
-derivation, not a different flag.
+| C3 stationarity FBBT | **`Presolver::complementarityBoundTighten`** (member-ub commit from the scratch pass) and **`Presolver::complFreeDualUbPass`** (free duals of '=' rows, before the initial sweep) | hard bounds on dual members and free duals | **yes** (every tighten call; the free-dual pass once per presolve round) | `BEERS_COMPL_FBBT_ROUNDS` |
+| closed form (`lambda_bound_derivation.h`) | bilevel build (`derive_and_apply_lambda_bounds`, inside `derive_dual_facts`), committed to the facts table | `DualBoundProvider` (`ClosedFormLambdaProvider`) behind `LambdaBoundOracle` | **one-off** | `bilevel_derived_dual_bounds` |
+| structural providers (`dual_bound_provider.h`: the reachability bound) | registered with the oracle at the build, committed only by `enable_sd_exact_mode()` | `DualBoundProvider::M()` behind `LambdaBoundOracle` | one-off | `bilevel_sd_exact_row` |
+| `complementarityBoundTighten`, probing, pair release | **inside `Presolver::fastPresolveLoop`** | in-engine | **yes** | — |
 
 ## Two derivations, one contract
 
@@ -79,107 +28,167 @@ bound, not in *what* they deliver:
 * **providers** — whole-instance structural fingerprint (`consensus()`),
   `certified()` then `M(row)`.
 
-Both deliver "a valid upper bound on lambda_r over the whole tree". They should
-share the `DualBoundProvider` interface, and the closed form should be another
-implementation of it. There is no reason for it to sit in a separate file with
-a bespoke return type.
+Both deliver "a valid upper bound on lambda_r over the whole tree", so they
+share one interface. `core/lambda_bound_oracle.hpp` holds the closed form as a
+`DualBoundProvider` (`ClosedFormLambdaProvider`); `LambdaBoundOracle` is the
+single entry point, min over every certified source whose scope the consumer
+meets, tighten-only. The reachability bound of the gated-network fingerprint
+is a registered source with the scope "binary linking columns": the exact
+strong-duality builder `enable_sd_exact_mode` is its only consumer and
+commits it to the dual columns when it builds the rows. The builder's column
+bound comes from the oracle (`KktModel::sd_dual_box`, the minimum of the live
+column bound and the oracle).
 
-## The gap this closes
+`bilevel_derived_dual_bounds=off` switches the closed form off for every
+model; the reachability bound stays a source of the oracle, so the exact
+strong-duality rows are built from it alone where it suffices. There is no
+split into "mandatory" tightenings that the flag cannot suppress: such a
+split would only be free of the harm channel measured below on models
+without complementarity pairs, and the exact rows keep the pairs.
 
-`enable_sd_exact_mode()` gates in this order:
+## Oracle validity note
 
-```
-bilevel_sd_exact_row != 0
-leader_binarization_certified()          <- can the leader be binarized?
-zero_sum_interdiction_certificate().ok   <- is it zero-sum?
-provider->certified()                    <- IS THERE A VALID LAMBDA BOUND?
-build_sd_row_spec(...).ok                <- can we describe the whole LL?
-    -> add_exact_sd_row() applies the bound
-```
+The oracle is `LambdaBoundOracle` in `lambda_bound_oracle.hpp`.
 
-The bound is applied **only inside `add_exact_sd_row`**. An instance that
-certifies a provider bound but then fails binarization, zero-sum, or
-spec-completeness **discards a valid bound**. Under a unified interface it
-would not.
+Validity is each source's own claim: a source may register
+OPTIMALITY-VALID, NOT GLOBALLY VALID bounds, and a consumer that needs
+global validity must qualify the sources itself. Registration order is
+irrelevant (min is commutative), so sources register without any ordering
+contract between them.
 
-Unknown, and worth measuring before assuming it matters: how many instances
-certify a provider and then fail one of the other gates. If zero, this part of
-the refactor is cosmetic.
+## Closed-form singleton bound: the proof
 
-## The constraint that actually shapes the design
+The rule and its guards are in `lambda_bound_derivation.h` (file header).
 
-These tightenings run at build time **not because they cannot iterate, but
-because their consumers snapshot bounds at build time**. From the call site of
-`derive_and_apply_lambda_bounds()`:
+THE ARGUMENT. Let row r be leader-coupled with D_r = {(j, a)}, a > 0, sense
+'<='. Suppose some optimal dual has lambda_r > dl_j / a. Then
+a\*lambda_r > dl_j, so stationarity for j forces
+lambda_lb_j >= a\*lambda_r - dl_j > 0 PROVIDED every other term on the left is
+>= 0 -- that is, provided dl_j >= 0 and every other row containing j has
+D_r'j >= 0. Now lower lambda_r to dl_j / a and lower lambda_lb_j by
+a\*delta: stationarity for j is preserved, lambda_lb_j stays >= 0, and no
+other stationarity constraint mentions lambda_r (the row is a singleton).
+The dual objective changes by
 
-> Applied here, before `setup_separation_model()` mirrors the dual bounds and
-> before any McCormick/OBBT/SD machinery reads them, so every consumer sees
-> them.
+    -rhs_eff_r * delta  +  lb_j * a * delta
 
-The separation model, the McCormick envelopes, the lambda-OBBT skip and
-`sd_exact`'s `M` all read during construction. HPresolve runs afterwards.
+where rhs_eff_r = b_r - C_r . x. With lb_j = 0 and rhs_eff_r >= 0 that is
+<= 0, so the modified solution is feasible and no worse -- still optimal.
+Hence SOME optimal dual satisfies lambda_r <= M_r := dl_j / a for EVERY
+leader assignment x in the box, which is exactly the property needed to
+impose M_r as a hard column bound over the whole branch-and-bound tree: no
+(x, y) loses its KKT certificate, so no bilevel-feasible point is cut off.
+Complementary slackness is not an obstacle -- it holds for every optimal
+dual paired with an optimal primal, including the modified one.
 
-### There is no bound sync today
+## Why the guards are not optional: trap families
 
-`presolve_sep_model()` (default on; since removed with the separation models) presolves each separation
-model **independently**, from whatever bounds it was built with, and builds an
-affine map so `optimize_over` can push objectives onto the reduced columns.
-Nothing propagates the MAIN model's post-presolve bound tightening into the
-separation models. They are frozen at their build-time bounds.
+Each guard is load-bearing, and well-known families are traps that violate
+exactly one of them (measured):
 
-### SEQUENCING HAZARD -- sync is a prerequisite, not an extra
+- singleton (|D_r| == 1): otherwise lambda_r sits in several stationarity
+  constraints and lowering it breaks a sibling's. (bcpins' rows are arity-2,
+  so the closed form does not apply; only the Slater exists-bounds below
+  would bound them, and the solver does not derive those.)
+- every OTHER row containing j has D_r'j >= 0: inter-fire's a_v appears at
+  -1 in the gate rows, so the forcing step fails. It is a singleton row and
+  the rule still must NOT fire -- that family needs the reachability bound
+  instead.
+- dl_j >= 0: assignment-interdiction has dl in [-19, -1].
+- rhs_eff_r >= 0 over the whole leader box, and lb_j == 0: otherwise the
+  objective step can go the wrong way (generalized-interdiction's big-M
+  rows).
 
-Moving a currently-one-off tightening into `fastPresolveLoop` **without** a sync
-step is a strict REGRESSION for every build-time consumer. The closed form runs
-today *before* `setup_separation_model()` mirrors the duals; move it into the
-loop and the mirror is taken from the pre-closed-form state instead. On the 80
-gated instances that is not marginal -- those are precisely the rows where the
-closed form supplies a finite `M` and the lambda-OBBT LP returns UNBOUNDED, so
-the mirrored bound would go from finite to `+inf`.
+NOTE ON PARTIAL FIRING. Declining a FAMILY is not the same as declining
+every row in it. On inter-fire the rule fires on exactly the isolated
+single-node components -- those a_v sit in no gate row, so they have no
+negative coefficient and the argument does apply -- and it yields
+M_v = dl_v = 1, which is precisely what the reachability bound |R(v)| gives
+for a singleton component. A negative control that capped ALL 24 coupled
+rows at dl_j/a fails; guarded, the rule caps only the 3 that qualify.
+Per-row guards, not per-family verdicts.
 
-Two ways out, not equivalent:
+## Validation
 
-* **Run it in both places.** The derivation is cheap (no LPs) and tighten-only,
-  so a build-time run plus a loop run is idempotent and safe. Strict
-  non-regression -- but consumers still see only the build-time result, so it
-  captures none of the loop's extra tightening.
-* **Sync after presolve.** The only version that delivers the gain.
+Validated by random-leader sampling against the follower primal (see the
+probe methodology in beers/check/TestSdBound.cpp): the rule fires and is
+TIGHT on multidimensional-knapsack (halving M breaks 9 of 10 samples), fires
+on knapsack-interdiction kp / inter-kp / cclw, and correctly DECLINES on
+inter-fire, assignment-interdiction and generalized-interdiction.
 
-**Therefore: build the sync step FIRST, then move tightenings into the loop.**
-Reversing that order regresses the separation models.
+## Why the tightenings run at build time
 
-### What the sync should cover
+The build-time tightenings run before the dual block exists, because the
+block is created with the final boxes of the facts table
+(`derive_dual_facts`, then `ModelBuilder::dual_lower_level`). The
+strong-duality template is installed later, in the solver's root-cut phase,
+because `prepare_sd_corners` snapshots the dual columns' bounds and has to
+come after every dual-bound writer.
 
-Split by risk, because the two halves are not alike:
+A hard column bound that presolve commits reaches the root strong-duality
+rows without a sync step: `sdLinkBoxes` (`SdRootAggregate.cpp`) reads the
+presolved model's column boxes and intersects them with the template's
+static bounds by plain max/min, after mapping the box into ORIGINAL lambda
+space (`u = u_scale * w[u_col] + u_shift`, or the multi-column u-form). A
+post-presolve payload refresh of the template is therefore a provable no-op:
+for `u_ub` it would compute the post-presolve bound on `u_col` mapped through
+`u_scale`/`u_shift`, which `sdLinkBoxes` computes before taking the min with
+`u_ub`; for `expr_lb/ub` it would compute the interval of the column-list
+form over post-presolve column bounds plus `expr_shift`, which `sdLinkBoxes`
+computes too. The only zero-LP source that would NOT be dominated is
+presolve's *implied* column bounds (`implColLower/Upper`), which are never
+committed as hard bounds -- but they are deliberately not recorded for
+complementarity members, which is exactly what the lambda columns are.
+Unexplored for the leader columns of the expr forms; that is a real
+candidate, with its own soundness question, not a refresh.
 
-* **Safe -- refresh what is a bound.** The separation models are separate
-  objects used only for cut generation; re-mirroring their dual bounds (or
-  rebuilding them) after presolve cannot affect the main model's reductions.
-  `sd_exact`'s `hgs_ub(model_, h_col, Mv)` is likewise just a column bound.
-  The remap infrastructure already exists for this class of thing -- see
-  `39ba70e8f` (product triples), `05ef5b30e` (capacity-bound links),
-  `6aeb871cc` (complementarity pairs), all remapped through presolve.
-* **Risky -- do NOT move rows.** `sd_exact`'s static McCormick rows live in
-  `model_`, which presolve operates on. Adding them after presolve means
-  presolve reduced a WEAKER model, and a reduction that preserves an optimum of
-  the weaker model need not preserve one of the tighter model -- presolve may
-  have fixed a variable on reasoning the added rows invalidate. That is the
-  same class of trap as the dual-reduction bugs fixed in c2dfe2e4b/eb858a0fe
-  and needs a real soundness argument, not just remapping.
+Two contract facts of that consumer:
 
-So the ordering is: **(1) sync bounds post-presolve, (2) then iterate.** Not
-the reverse.
+* **Static bounds compose by max/min only.** No selection, no averaging:
+  the box is `max(live lo, static lb)`, `min(live hi, static ub)`, except
+  when the two boxes do not intersect (lower above upper + 1e-9): then the
+  stored box is used as it is (`intersectBox` in `SdRootAggregate.cpp`). A tighter
+  static bound composes safely and monotonically. The one real constraint is
+  that a static bound must be valid for the MODEL, not merely "some optimal
+  dual satisfies it" -- which holds here only because
+  `derive_and_apply_lambda_bounds` also commits it as a hard column bound.
+* **`expr_shift` semantics.** `remapSdTemplate` sets it to
+  `sum_k val[k] * amap.constant_k`, so `original = presolved form + shift`.
+  The consumer applies it consistently to the box and to the assembled row
+  constant.
 
-## Should the closed form move into `HPresolve::fastPresolveLoop`?
 
-Arguments for, which are stronger than they first appear:
+Rows are another matter. The exact strong-duality rows live in `model_`,
+which presolve operates on. Adding rows after presolve would mean presolve
+reduced a WEAKER model, and a reduction that preserves an optimum of the
+weaker model need not preserve one of the tighter model -- presolve may have
+fixed a variable on reasoning the added rows invalidate. That is the same
+class of trap as the dual-reduction bugs of presolve and needs a real
+soundness argument, not just remapping. Bound tightenings may move; model
+rows may not.
+
+The template's CONSTRUCTION stays before presolve. `postSolveStack` is
+anchored ONCE to the ORIGINAL model (`BranchAndBoundData::init()` calls
+`initializeIndexMaps(numRow, numCol)` before any presolve, and captures
+`orig_model_` there), and `remapSdTemplate` always transforms FROM
+`orig_model_->bilevel_.sd_template` through that cumulative stack, at the root
+and at every restart. A template built in root-presolved space would be fed to
+`buildAffinePrimalMap` as if its columns were ORIGINAL columns, addressing
+unrelated columns at the first restart. It would need its own map anchored at
+the root-presolved model, plus a source for the base form (built from
+`data_.dl`, `data_.b` and LL var bounds, all reformulation-space). Not a
+relocation -- a second mapping layer.
+
+## The closed form stays out of `Presolver::fastPresolveLoop`
+
+Arguments for moving it in:
 
 * It is a per-row algebraic rule -- exactly the shape of what that loop already
   runs.
 * Precedent exists: `complementarityBoundTighten` is bilevel-aware, lives in
-  the loop, and has a dedicated `complTightenProgress` flag with a written
+  the loop, and has a dedicated progress counter (`ComplPresolveState::tightenProgress`) with a written
   rationale for alternating with the generic passes.
-* **Two of its five guards are bound-dependent** -- `rhs_eff_r >= 0` over the
+* **Two of its guards are bound-dependent** -- `rhs_eff_r >= 0` over the
   leader box, and `lb_j == 0`. Presolve tightening the leader box or fixing
   `lb_j` can flip a declined row into a qualifying one, so later rounds could
   fire on **more** rows. Frozen at build time, that can never happen.
@@ -187,7 +196,7 @@ Arguments for, which are stronger than they first appear:
 Arguments against:
 
 * The guards reference the LL/UL split, stationarity-row identity, `dl` in the
-  maximize convention, and leader-coupling. `HPresolve` sees a flat MIP plus
+  maximize convention, and leader-coupling. `Presolver` sees a flat MIP plus
   `bilevel_.pairs`.
 * The validity proof is stated over the KKT system **as built** ("no other
   stationarity constraint mentions lambda_r"). After substitution or row
@@ -196,40 +205,18 @@ Arguments against:
   pulled lambda from ~499 to ~0.78 (multi-round tightening), then pinned 99 mu
   columns to zero and the instance stopped closing. Adding a bound source there
   needs a paired measurement, not just a soundness argument.
-
-**Recommendation:** move it in, but only with per-round guard re-checks against
-the current model -- never trusting build-time premises -- and measure paired.
-The structural providers stay one-off: they certify against a whole-instance
-fingerprint that reductions do not improve.
-
-## Flag semantics after the refactor
-
-`bilevel_derived_dual_bounds=off` currently disables the closed form and, by accident of
-call order rather than by design, leaves `sd_exact`'s provider bound intact
-(`add_exact_sd_row` applies its own `M`). That accident is the correct
-behaviour and should be made explicit:
-
-* **Mandatory tightening** -- any bound a consumer's validity or tightness
-  depends on. `sd_exact` binarizes the leader and McCormicks `lambda * x`;
-  `M` is a big-M there and smaller is *strictly* better with no downside,
-  because `sd_exact` leaves `compl_pairs_` / `compl_row_pairs_` **empty**
-  (`add_complementarity_pairs` returns early on `sd_exact_mode_`), so the
-  harm channel measured below does not exist on those instances. Never
-  suppressed by the flag.
-* **Discretionary tightening** -- instances with live complementarity pairs,
-  where the bound is a genuine two-sided trade. This is what the flag governs.
+* The closed form is a FOLLOWER-STRUCTURE certificate (singleton
+  leader-coupled row, sign guards, free-dual guard, lb_j == 0, rhs over the
+  leader box) whose value dl_j/a is box-independent and only
+  REPRESENTATIVE-valid, and C1.d's absorption decision is keyed on exactly
+  that validity class (the facts table's stamp). Moving it would re-derive
+  a follower certificate against a transformed system for no tighter value.
 
 ## Why "discretionary": the measured trade
 
-Full 434-instance paired study, same binary, `-r lp-lp -V -t 600 -j 1`:
-
-| | opt | infeas | TL | other | solved | common-geo | common-sgeo |
-|---|---|---|---|---|---|---|---|
-| OFF | 258 | 51 | 107 | 18 | **309** | 1.85 | 6.41 |
-| ON | 253 | 51 | 112 | 18 | 304 | 1.68 | 6.21 |
-
-10 instances OFF solves and ON does not; 5 the reverse. Objective checks clean
-(0 disagreements, 0 primal-beats-proven-dual).
+`bilevel_derived_dual_bounds` governs a genuine two-sided trade. In a paired
+study on the benchmark set (same binary, `-r lp-lp -V -t 600 -j 1`) each
+setting solves instances the other does not, with no objective disagreement.
 
 Among instances both solve, 82-87% are neutral, but the tails are large and
 asymmetric: 29 helped >=1.25x (best 292.8x on interKP-200-100-1-4), 11 hurt
@@ -264,82 +251,60 @@ cuts. The two cannot be separated -- a cut is only useful if it cuts off the
 *current* LP point, so cuts derived at a differently-bounded vertex would not
 bind.
 
-## Proposed work, in order
+## Complementarity-aware bound-dual bounds: measured inert
 
-1. **Refactor, behaviour-preserving.** One `DualBoundProvider` interface; the
-   closed form becomes an implementation. Single entry point, min over
-   certified sources, tighten-only. Mandatory vs discretionary made explicit.
-2. **Post-presolve bound sync.** PREREQUISITE for anything in (5). Refresh the
-   separation models' dual bounds (and any other refreshable consumer) from the
-   main model's post-presolve state. Without this, moving tightenings into the
-   loop regresses them. Bounds only -- never relocate model rows.
-2b. **Build-time fixpoint.** Iterate the phase to convergence before consumers
-   read, which fixed C3 being one-shot.  Superseded: C3 now runs inside
-   HPresolve's tighten loop and re-derives on every call.
-3. **Decline-reason census.** Of the rows the closed form declines, how many
-   fail on the two bound-dependent guards versus the three static ones? Sizes
-   the gain from (2) and from moving into the presolve loop; if declines are
-   overwhelmingly static, both are moot.
-4. **Coverage extension, measured separately.** Apply certified provider bounds
-   even when `sd_exact`'s other gates fail. Paired 434 run -- more bounds is
-   *not* automatically better, per the trade above.
-5. **Optional: closed form into `fastPresolveLoop`** with per-round guard
-   re-checks. Paired measurement required.  STAYS PARKED after the
-   presolve-ownership rework, which moved C3 but deliberately not this: the
-   closed form is a FOLLOWER-STRUCTURE certificate (singleton leader-coupled
-   row, sign guards, free-dual guard, lb_j == 0, rhs over the leader box) whose
-   value dl_j/a is box-independent and only REPRESENTATIVE-valid, and C1.d's
-   absorption decision is keyed on exactly that validity class (the facts
-   table's stamp).  Moving it would re-derive a follower certificate against a
-   transformed system for no tighter value.
+A pass that derives finite upper bounds for bound-duals whose ub the
+complementarity-BLIND fixpoint necessarily leaves at `+inf` (a sixth channel
+inside C3, alternating with the generic fixpoint) fires exactly as designed:
+over the 434-instance curated set it committed **601,302** tightenings on
+168 instances (up to 116k on `neos-787933_50_50`).  Every one of them was
+newly finite, so `committed == derived == newly_finite` on every
+instance -- the pass only ever turns `+inf` finite, never sharpens a finite ub.
 
-## Open, not addressed here
+It is nonetheless **inert**: across two full sweeps the time ratio flips
+sign around 1, the median delta is exactly 0 s, and the opt/infeas/TL splits
+are identical.  The reason is structural, not statistical:
 
-* Whether the phase should re-run at **restarts**. HPresolve does; the bilevel
-  derivation does not. Restarts are where the OR30x100 damage landed, so the
-  default should stay build-time-only until measured.
-* (settled) Whether C3 duplicated HPresolve's FBBT: it now IS HPresolve's
-  scratch FBBT, committing on dual members (tighten call) and on the free
-  duals of '=' rows (complFreeDualUbPass, before the initial sweep).
-* 18 instances per run are SIGKILLed at 720s (600s limit + grace) and yield no
-  result at all, not even a dual bound. 17 are common to both arms, so this is
-  not a lambda effect. Pre-existing, unfixed, separate defect.
+* **Every tightening is a `mu` (bound-dual), never a `lambda` (row dual).**
+  Measured: `mu` ubs 4,229 -> 479,327 with the flag on, `lambda` ubs 156,105 in
+  BOTH arms, with **zero** instances changing their lambda count.
+* The consumer of a finite dual ub in the measured configuration, the
+  coverage gate of the static strong-duality block (the flag `-R` of the
+  measured build; the root SD block, `bilevel_sd_root_block`, is its present
+  form), needs a finite bound on a **row dual**.  The block's coverage gate,
+  `sdLinkCovered` in `SdRootAggregate.cpp`, reads the boxes of the row duals
+  that multiply a leader expression; a bound-dual bound never enters it.
+  The pass never writes a row-dual bound, so the gate cannot move: the
+  block was skipped on the same **154** instances with the flag on and off,
+  **zero** flips either way, and the overestimator count was unchanged on
+  all 270 instances where the block is built -- despite the pass firing on
+  43 of the 154 skipped ones.
+* The one consumer that *did* react to the newly finite `mu` ubs was the
+  bound-product-cut path, whose shifted-apex globalization pooled a
+  non-globally-valid cut and produced a **wrong** `Optimal` on
+  `general20-20-10-20-20-4` with the static block switched off in favour
+  of the lazy SD separator (`-X`), which the solver does not have
+  (-197.361653272 vs the true -201.513513514;
+  `bilevel_bound_product_cuts=off` or `bilevel_node_cut_globalization=off`
+  restored it).  That failure did not reproduce in the full sweeps under
+  the static block, nor on a single seed with the lazy separator after the
+  sense of its node-local cuts was corrected; whether that correction cured
+  it is unconfirmed.
 
----
+So a finite bound-dual ub is a liability rather than the "interdiction lever"
+it was expected to be: the quantity it produces is not the quantity any
+consumer needs, and the only consumer that noticed it was unsound.  The
+solver therefore derives no such bounds.  Reviving this idea requires
+deriving **row-dual** bounds, which is a different derivation, not a
+different flag.
 
-## What was built, and what the measurements retired
+## The loop run inside presolve: measured and ruled out
 
-Implemented 2026-08-02. This section overrides anything above it.
-
-### Built
-
-**(1) One interface.** `core/lambda_bound_oracle.hpp`. The closed form is now
-a `DualBoundProvider` (`ClosedFormLambdaProvider`); `LambdaBoundOracle` is the
-single entry point, min over every certified source, tighten-only. Mandatory
-vs discretionary is explicit: `sd_exact_gates_pass()` overrides
-`bilevel_derived_dual_bounds=off` where the structural certificate chain fires, since
-`sd_exact` uses `M` as a McCormick big-M coefficient and leaves
-`compl_pairs_` empty, so the measured harm channel does not exist there.
-`add_exact_sd_row`'s COLUMN bound now comes from the oracle; its McCormick
-COEFFICIENT deliberately does not (that number is part of the row, and the
-envelope's exactness argument is stated for the M it was built with).
-Behaviour-identical at default, measured on 36 instances.
-
-That is the ONLY thing that shipped. Item (2) below was built, measured, and
-parked; items (3)-(5) of the proposed work were not built at all.
-
-### Built, measured, and PARKED: the loop run
-
-`HPresolve::lambdaDerivedTighten`, called from `fastPresolveLoop`, rules
-travelling on `HighsLp::bilevel_.lambda_derived`, both bound-dependent guards
-re-evaluated from live bounds every round. ADDED alongside the build-time run,
-never moved -- non-regressing by construction.
-
-It is not on this branch. It is preserved under the tag
-`parked/lambda-presolve-loop` (`ee2622ce5` builds the pass, `dc2de0e0b` adds
-the three-way census, the single guard body and the opt-in gate); recover it
-with `git checkout -b <name> parked/lambda-presolve-loop`. Three independent
-findings killed it; any of them alone is sufficient.
+The loop run was built and measured: a `Presolver` pass called from
+`fastPresolveLoop`, with the rules travelling on `HighsLp::bilevel_` and
+both bound-dependent guards re-evaluated from live bounds every round,
+ADDED alongside the build-time run (non-regressing by construction). Three
+independent findings rule it out; any of them alone is sufficient.
 
 **(a) The opportunity does not exist.** A three-way split of the `d_box`
 decline counter, over the 109 rule-carrying instances (per-instance maxima
@@ -353,30 +318,45 @@ across rounds):
 | leader column left only by FIXING | 3 | 1 |
 | genuinely INFINITE bound | 8 | 2 |
 
-The split matters because `d_box` originally conflated "leader column deleted"
-with "leader column unbounded on the needed side", and fixing a column is the
-LIMIT CASE of tightening its box -- zero width, maximal shrink of
-`max C_r.x`, exactly the state where guard 5 is most likely to pass, and
-exactly the state the code discarded. So the payoff was anti-correlated with
-the recording. Once separated: fixings are 3 rules on one instance. Folding
-`a_c * v` into `rhs` instead of dropping the rule was simulated rather than
-inferred, and would commit those same 3 rules. Substituted cases are not
-recoverable by folding -- the remaining entries no longer span `C_r`, so
-summing them under-estimates `max C_r.x` and would pass guard 5 unsoundly.
+The split matters because a single `d_box` counter conflates "leader column
+deleted" with "leader column unbounded on the needed side", and fixing a
+column is the LIMIT CASE of tightening its box -- zero width, maximal shrink
+of `max C_r.x`, exactly the state where guard 5 is most likely to pass.
+Separated, fixings are 3 rules on one instance. Folding `a_c * v` into `rhs`
+instead of dropping the rule was simulated rather than inferred, and would
+commit those same 3 rules. Substituted cases are not recoverable by folding
+-- the remaining entries no longer span `C_r`, so summing them
+under-estimates `max C_r.x` and would pass guard 5 unsoundly.
+
+The decline-reason census over all 434 curated instances says the same:
+declines are overwhelmingly STATIC. 109 instances have any candidate row,
+only **12** have `candidates > derived` (i.e. any row a tighter box could
+add at all), and presolve closes the box enough on only **2**
+(`neos-4722843-widden_{0_100,50_50}`, 4 bounds each). On those two, root
+dual bound and root LP iteration count are bit-identical with and without
+the pass.
 
 **(b) The rules do not survive a restart.** `performRestart()` replaces
-`presolvedModel` with the B&B LP relaxation, which clears `bilevel_` wholesale,
-and restores only `pairs` and `row_pairs`. The pass is dead after the first
-restart regardless of what it would otherwise find.
+`presolvedModel` with the B&B LP relaxation; a payload on `bilevel_`
+survives only if the restart restores it explicitly, and the rules were
+not restored. The pass is dead after the first restart regardless of what
+it would otherwise find.
 
-**(c) It is not free.** `lambdaDerivedTighten` ends in `checkLimits`, which
-polls the time limit; the poll plus the pass's own wall time perturbs how far
-presolve gets. `interKP-200-100-3-1` (`-t 60 -j 1`, same binary, same proven
-optimum 1287.80610022): **15387 nodes in 4/4 runs with the pass off**, versus
+**(c) It is not free.** The pass ends in `checkLimits`, which polls the time
+limit; the poll plus the pass's own wall time perturbs how far presolve
+gets. `interKP-200-100-3-1` (`-t 60 -j 1`, same binary, same proven optimum
+1287.80610022): **15387 nodes in 4/4 runs with the pass off**, versus
 15387/15387/15971/15387 and an earlier 16633 x3 with it on. Up to +8% search
 for nothing.
 
-### A latent unit hazard, found while checking (c)
+Whether the closed form should re-run at **restarts** is open: `Presolver`
+does, the bilevel derivation does not. Restarts are where the OR30x100
+damage landed, so the derivation stays build-time-only until measured.
+C3 is `Presolver`'s scratch FBBT, committing on dual members (tighten call)
+and on the free duals of '=' rows (`complFreeDualUbPass`, before the initial
+sweep).
+
+### A unit hazard for anything that re-derives inside presolve
 
 `scaleMIP` does NOT only scale rows. Its second loop calls `transformColumn`
 on every CONTINUOUS column, and `transformColumn` rescales the column bounds:
@@ -389,200 +369,186 @@ column is transformed on **81 of 106** rule-carrying instances, at scales from
 **4 to 1024**. Any consumer that mixes pre-presolve constants (`m = dl_j / a`,
 `rhs = b_r`) with live column bounds is therefore mixing units.
 
-It never bit, but only by an accident of ordering: `scaleMIP` runs once from
-`presolveReturn`, after the last `fastPresolveLoop`, and (b) means nothing
-reads the rescaled bounds afterward. Three other `transformColumn` call sites
-fire mid-loop, two of them with a NONZERO constant, which shifts the variable
-and invalidates the stored `rhs` as well as the coefficients. Reachability was
-established with a temporary kill-switch, not by reasoning. Anything that
-revives the parked pass must re-establish this guard first.
+The loop pass above escaped it only by an accident of ordering: `scaleMIP`
+runs once from `presolveReturn`, after the last `fastPresolveLoop`, and (b)
+means nothing reads the rescaled bounds afterward. Three other
+`transformColumn` call sites fire mid-loop, two of them with a NONZERO
+constant, which shifts the variable and invalidates the stored `rhs` as well
+as the coefficients. Reachability was established with a temporary
+kill-switch, not by reasoning. Any pass that re-derives a closed-form rule
+inside presolve must guard against this first.
 
-### Retired by measurement
+## Why there is no lambda-OBBT LP
 
-**The decline-reason census (item 3 above) is answered: declines are
-overwhelmingly STATIC, so item 5 is nearly moot.** Over all 434 curated
-instances, 109 have any candidate row, only **12** have `candidates >
-derived` (i.e. any row a tighter box could add at all), and presolve closes
-the box enough on only **2** (`neos-4722843-widden_{0_100,50_50}`, 4 bounds
-each). On those two, root dual bound and root LP iteration count are
-bit-identical with and without the pass.
+Where the closed form fires, the lambda-OBBT LP (max lambda_r over the
+dual-feasibility relaxation) is REDUNDANT: measured across every family where
+the rule fires -- multidimensional-knapsack 100/100, knapsack-interdiction kp
+100/100, inter-kp 10/10, cclw 35/35, inter-fire 3/3 -- that LP comes back
+UNBOUNDED on the raw polytope, so it can never be tighter. Once the derived
+bound is committed to the model, the same LP would merely rediscover the
+number already held, at one full solve per row. The solver has no such LP:
+the strong-duality corners and the exact rows read the dual column box and
+the oracle directly (`KktModel::sd_dual_box`).
 
-**The SEQUENCING HAZARD section is wrong for the default configuration, and
-the "sync must come first" ordering with it.** It assumed consumers snapshot
-bounds and never re-read them. `HighsSdProjectedCuts` re-reads the LIVE
-domain box on every separation call and intersects it with the template's
-static bounds by plain min/max (`HighsSdProjectedCuts.cpp:641-652` for the u
-corner, `:577-598` for the expr corner). A hard column bound committed inside
-presolve therefore reaches the separator through the domain automatically --
-no sync step, no template refresh. That is why (2) could be added without
-(2)-the-prerequisite, and why moving a tightening into the loop is only a
-regression for the consumers that genuinely freeze (the separation models'
-mirrored dual bounds, which feed the OBBT LPs).
+`sd_dual_box` takes the minimum of two sources, and both are needed --
+neither dominates:
 
-**A post-presolve payload refresh of the SD template is a provable no-op, and
-was NOT built.** The proposed refresh computes, for `u_ub`, the post-presolve
-bound on `u_col` mapped through `u_scale`/`u_shift`; the separator already
-computes exactly that expression at `:639-650` before taking the min with
-`u_ub`. For `expr_lb/ub` it computes the interval of the column-list form
-over post-presolve column bounds plus `expr_shift`; the separator already
-computes exactly that at `:577-595`. Both are identities, not empirical
-claims, and at NODES the separator uses local bounds, which are strictly
-tighter. The only zero-LP source that would NOT be dominated is presolve's
-*implied* column bounds (`implColLower/Upper`), which are never committed as
-hard bounds -- but they are deliberately not recorded for complementarity
-members, which is exactly what the lambda columns are. Unexplored for the
-leader columns of the expr forms; that is a real candidate, with its own
-soundness question, not a refresh.
+- The oracle knows every certified mechanism, including a structural provider whose scope only the exact strong-duality builder meets. It does NOT know what the model already proves by other means.
+- The live column ub is the EFFECTIVE bound: the accumulated min of every mechanism that COMMITTED, so where ll_presolve's dual-side zeroing or the FBBT commit was stronger (a dead row pins the ub to 0) it holds that smaller value. It does not reflect a source that registered without committing.
 
-**Consequently the build-time bound COMPUTATION cannot be removed.** The
-`optimize_over` calls in `setup_lazy_sd_projected` (reached only with the
-lazy SD sweep switched on) and in `register_product_triples(tight_cix=true)`
-produce LP-optimal bounds over the whole HPR / dual-feasibility relaxation,
-strictly tighter than any interval evaluation. Nothing reproduces them
-without LPs, so removing them would be a regression on those paths --
-including the ~80 instances where the closed form is the only finite source
-of `M`.
+## Lower bounds under the cutoff at the root
 
-### Two contract questions, answered by inspection
+`BranchAndBoundData::rootPairDualLowerBounds` (`bnb/RootDualBounds.cpp`,
+switch `bilevel_root_dual_bounds`, off in the `literature` preset) runs
+once per solve, in `evaluateRootNode` after the first-LP heuristics and
+before `evaluateRootLp`.  It runs only in the main MIP, only when an
+incumbent exists at that point (found by the first-LP heuristics, or in an
+earlier round before a restart), and only when the root LP lies below the
+cutoff, its bound does not close the gap to the incumbent within the
+tree's optimality tolerances (the root is pruned then), and some candidate
+exists; a pass that has run is not repeated
+after a restart, and its bounds survive the restart.  `evaluateRootLp`
+propagates the raised bounds and re-solves the root LP.
 
-* **How the separator combines static `u_lb/u_ub` with the refiner.** Purely
-  by max/min into one box, after the domain box has been mapped into ORIGINAL
-  lambda space (sign-swapped for `u_scale < 0` at `:643-645`). No selection,
-  no averaging: `ulo = max(domain_lo, u_lb, refiner.uLb)`, `uhi =
-  min(domain_hi, u_ub, refiner.uUb)`. A tighter static bound composes safely
-  and monotonically. The one real constraint is that a static bound must be
-  valid for the MODEL, not merely "some optimal dual satisfies it" -- which
-  holds here only because `derive_and_apply_lambda_bounds` also commits it as
-  a hard column bound.
-* **`expr_shift` semantics.** Exactly as the header claims.
-  `remapSdTemplate` sets it to `sum_k val[k] * amap.constant_k`, so
-  `original = presolved form + shift`. The consumer applies it consistently to
-  the box, the point value and the assembled cut constant. (The row-carried
-  mode that accumulated the same identity through `sdCarrierShift` is deleted.)
+The candidates are the continuous dual columns of the complementarity
+pairs.  A raised dual bound acts through its pair: it forces the primal
+residual to zero.  At a pair the root point violates (both sides
+positive), that cuts the root point off.  At a pair the root point
+satisfies, the root point stays feasible, and the bound acts only through
+propagation and the cuts that read the duals' bounds.  The duals of the
+violated pairs therefore come first, and the others run only after a
+raise at a violated pair (see the stop rule below).  For each candidate
+the pass minimises the column over the root LP with the global domain's
+column bounds and the cutoff row `c^T x <= upper_limit`.  The bound comes from the LP's row duals `y`, not
+from its objective value: with `d = e_j - A^T y` recomputed from the
+matrix, `x_j = y^T A x + d^T x` is bounded below by the sum of
+`y_i` times row `i`'s side that `y_i`'s sign selects and `d_k` times
+column `k`'s domain bound that `d_k`'s sign selects.  This holds for any
+`y`; a multiplier on an infinite row side is dropped.  A `d_k` on an
+infinite column bound is taken as zero when `|d_k|` is at most the dual
+feasibility tolerance, a tolerance-based claim; a larger one leaves no
+bound, which the `-V` line counts as a proof refused for an infinite
+bound.  Without the tolerance, round-off alone refuses 4686 of the 6587
+proofs on nexp-150-20-8-5_0_100 (lp-lp; every offending `|d_k|` below
+1e-9), and the kept bounds depend on the simplex path.  The lower bound becomes that value less the
+feasibility tolerance.  An LP that ends unbounded (a free dual with no
+finite minimum) or stops early gives no bound and the pass goes on.
 
-### Open, and deliberately not attempted
+The LPs run on one auxiliary LP from the root basis (the cutoff row's
+slack basic), each from the previous optimum.  A known point of the same
+polytope bounds the minimum from above, and a raise needs a proof `v` with
+`v - feastol * max(1, |v|)` above `lb + feastol * max(1, |lb|)`.  A
+candidate is therefore skipped without an LP when a known point has it
+within these two margins of its lower bound: the root point while it lies
+within the domain (then it is not a candidate; the domain can tighten
+after the root LP solve) or the optimum of an earlier minimisation whose
+primal infeasibility is within the feasibility tolerance.  The pass ends
+when the cutoff makes the LP infeasible, at the time limit, when it
+reaches the satisfied pairs' duals without a raise at a violated pair, or
+when the LPs since the last raise at a violated pair (or since the start)
+have taken three times the root LP's work (`root_lp_.firstlp_ticks_`).
+An LP's work counts its own simplex work and a set-up charge of 3 ticks
+per matrix entry, row and column, and each LP's work deadline is what is
+left of that allowance.  The charge is measured:
+a solve that takes no simplex iteration costs 2.5 to 4.5 ticks per entry
+in wall time (nexp-150-20-8-5_0_100, interKP-500-100-2-4,
+interKP-400-100-4-3), and the simplex work counts none of it.  Without it
+the 6587 LPs of nexp-150-20-8-5_0_100 (lp-lp) book a third of their wall
+time.  The work is booked as "root bounds" in the work report; `-V`
+prints the candidates and those at violated pairs, the LPs, the skipped
+candidates, the refused proofs, the raised bounds and those at violated
+pairs, and the work.
 
-Moving template CONSTRUCTION past presolve. `postSolveStack` is anchored ONCE
-to the ORIGINAL model (`HighsMipSolverData::init()` calls
-`initializeIndexMaps(numRow, numCol)` before any presolve, and captures
-`orig_model_` there), and `remapSdTemplate` always transforms FROM
-`orig_model_->bilevel_.sd_template` through that cumulative stack, at the root
-and at every restart. A template built in root-presolved space would be fed to
-`buildAffinePrimalMap` as if its columns were ORIGINAL columns, addressing
-unrelated columns at the first restart. It would need its own map anchored at
-the root-presolved model, plus a source for the base form (built from
-`data_.dl`, `data_.b` and LL var bounds, all reformulation-space). Not a
-relocation -- a second mapping layer.
+Why the satisfied pairs wait for a violated raise: where the cutoff raises
+no violated pair's dual, it is too loose for the others to matter.  On the
+xuLarge and bmilplib instances the cutoff raises at most one violated
+pair's dual.  Without the wait, and with a stall count that any raise
+restarts, the pass takes 10 to 14 root LPs there and leaves the trees
+about the same.  On nexp-150-20-8-5_0_100 the same pass raises 5858
+satisfied pairs' duals over 25 root LPs, and a part of them makes every
+node dearer: with 1228 of them the open nodes store 228 domain changes
+each instead of 9, and the clean-up LP takes 63 iterations per solve
+instead of 6.  On OR30x250-0.50_7.dat-0 (mip-lp) the satisfied pairs'
+duals close the root: 57 violated and 91 satisfied raised bounds give a
+root bound of 51382 at the incumbent 51386, the violated ones alone 49005.
 
----
+The factor three comes from the per-LP traces of the instances on which
+the pass raises bounds (`-r mip-lp` and `-r lp-lp`, seed 0, 134 runs): the
+longest run of LPs before a raise at a violated pair takes 2.71 root LPs
+of work (interKP-100-100-1-4, mip-lp, one raising LP), at most 2.63 on the
+others (OR5x250-0.50_9.dat-50, mip-lp).  Where no bound rises and one LP
+is long, the pass ends with its first LP, which the work deadline stops at
+three root LPs: eil33-2_0_100, irp_0_100,
+nursesched-medium-hint03_0_100 and nw04-0.100000 (both relaxations).  On
+opm2-z10-s4_0_100 the root LP is long, so the pass reaches the end of the
+violated pairs' duals within 0.5 to 1.3 root LPs and raises none (lp-lp:
+1375 of 141075 candidates at violated pairs, 135 LPs; mip-lp: 1376 of
+3087, 101 LPs).  On nexp-150-20-8-5_0_100 it runs the 8 violated pairs'
+duals, 0.03 root LPs, and raises none.  On the xuLarge and bmilplib
+instances it takes 0.2 to 1.6 root LPs where no violated pair's dual
+rises and 3.2 to 4.2 where one does.
 
-# Migrated from source comments (2026-08-14)
+Why the minimum: the root probe also raises dual lower bounds, through the
+dual proofs of its refuted probe LPs (`applyProbeProofFBBT`).  A proof is
+the dual the simplex returned at the probe's cutoff exit, so its bound
+depends on the solve's path.  On interKP-300-100-5-2 one such bound, on the
+dual of the follower knapsack row, comes out at 0.36 or 0.62 depending on
+the simplex path, and that one bound moves the root bound between 3402 and
+3442: the path-aggregation c-MIR cuts read it.  The LP minimum is the
+strongest bound the root LP and the cutoff prove, and the minimum is the
+same for every optimal vertex; the proof row recovers it up to the dual
+feasibility tolerance.
 
-# Staged: lambda bound tightening (from source comments)
+Why only lower bounds: the duals that matter are basic at an interior
+value.  The c-MIR transformation (`HighsTransformedLp`) substitutes a
+continuous column by its closer bound; an upper bound tightened to near the
+value takes the substitution, and the cut loses the lower bound.  On
+interKP-300-100-5-2 tightening both sides gives a root bound of 3371,
+upper bounds alone 3374, lower bounds alone 3495.
 
-## Closed-form singleton bound: the proof (from lambda_bound_derivation.h, file header)
+Root bounds on the interKP instances of the espresso set that do not
+close at the root with the minima (mip-lp, `-j 1`, seed 0,
+`mip_max_nodes=1`; switch off and on):
 
-THE ARGUMENT. Let row r be leader-coupled with D_r = {(j, a)}, a > 0, sense
-'<='. Suppose some optimal dual has lambda_r > dl_j / a. Then
-a\*lambda_r > dl_j, so stationarity for j forces
-lambda_lb_j >= a\*lambda_r - dl_j > 0 PROVIDED every other term on the left is
->= 0 -- that is, provided dl_j >= 0 and every other row containing j has
-D_r'j >= 0. Now lower lambda_r to dl_j / a and lower lambda_lb_j by
-a\*delta: stationarity for j is preserved, lambda_lb_j stays >= 0, and no
-other stationarity constraint mentions lambda_r (the row is a singleton).
-The dual objective changes by
+| instance | off | on |
+|---|---|---|
+| interKP-200-100-3-2 | 2245 | 2307 |
+| interKP-200-100-4-1 | 961 | 979 |
+| interKP-200-100-4-3 | 2513 | 2552 |
+| interKP-300-100-2-1 | 1559 | 1584 |
+| interKP-300-100-2-2 | 2727 | 2860 |
+| interKP-300-100-3-2 | 3497 | 3579 |
+| interKP-300-100-3-3 | 4992 | 4998 |
+| interKP-300-100-5-2 | 3402 | 3495 |
+| interKP-400-100-4-1 | 1974 | 2012 |
+| interKP-400-100-4-3 | 4983 | 5299 |
+| interKP-400-100-8-3 | 6716 | 6731 |
+| interKP-500-100-2-4 | 6453 | 6671 |
+| interKP-500-100-4-2 | 4117 | 4645 |
+| interKP-500-100-4-3 | 5984 | 6053 |
 
-    -rhs_eff_r * delta  +  lb_j * a * delta
+With the minima interKP-200-100-3-1, interKP-300-100-3-1,
+interKP-500-100-1-2 and interKP-500-100-3-1 also close at the root.  The
+bounds themselves do not depend on the root LP's vertex, but the root
+bound still depends on the rest of the root: the work the root has booked
+before the minima changes the later separation rounds.  The minima take
+1.2x to 5.7x the work of the root LP on these instances, set-up included.
+Seeds 1-3 on interKP-300-100-5-2 give 3495.1 to 3497.3 with the minima
+and 3399 to 3402 without.
 
-where rhs_eff_r = b_r - C_r . x. With lb_j = 0 and rhs_eff_r >= 0 that is
-<= 0, so the modified solution is feasible and no worse -- still optimal.
-Hence SOME optimal dual satisfies lambda_r <= M_r := dl_j / a for EVERY
-leader assignment x in the box, which is exactly the property needed to
-impose M_r as a hard column bound over the whole branch-and-bound tree: no
-(x, y) loses its KKT certificate, so no bilevel-feasible point is cut off.
-Complementary slackness is not an obstacle -- it holds for every optimal
-dual paired with an optimal primal, including the modified one.
+On a mip-lp seed panel (seeds 0-3, switch on against off)
+interKP-200-100-4-1, interKP-300-100-3-2, interKP-300-100-5-2 and
+OR30x250-0.50_7.dat-0 solve on every seed with the minima and time out without; the
+interKP instances take 0.65x the time.  Under lp-lp xuLarge takes 1.04x
+the time and bmilplib 1.03x; the other trees stay about the same.
 
-## Why the guards are not optional: trap families (from lambda_bound_derivation.h, file header)
+## Slater "exists" bounds: valid, but they slow the search
 
-Each guard is load-bearing, and well-known families are traps that violate
-exactly one of them (measured):
-
-- singleton (|D_r| == 1): otherwise lambda_r sits in several stationarity
-  constraints and lowering it breaks a sibling's. (bcpins' rows are arity-2
-  -- no closed form, only Slater.)
-- every OTHER row containing j has D_r'j >= 0: inter-fire's a_v appears at
-  -1 in the gate rows, so the forcing step fails. It is a singleton row and
-  the rule still must NOT fire -- that family needs the reachability bound
-  instead.
-- dl_j >= 0: assignment-interdiction has dl in [-19, -1].
-- rhs_eff_r >= 0 over the whole leader box, and lb_j == 0: otherwise the
-  objective step can go the wrong way (generalized-interdiction's big-M
-  rows).
-
-NOTE ON PARTIAL FIRING. Declining a FAMILY is not the same as declining
-every row in it. On inter-fire the rule fires on exactly the isolated
-single-node components -- those a_v sit in no gate row, so they have no
-negative coefficient and the argument does apply -- and it yields
-M_v = dl_v = 1, which is precisely what the reachability bound |R(v)| gives
-for a singleton component. The earlier negative control failed because it
-capped ALL 24 coupled rows at dl_j/a; guarded, it caps only the 3 that
-qualify. Per-row guards, not per-family verdicts.
-
-## Validation (from lambda_bound_derivation.h, file header)
-
-Validated by random-leader sampling against the follower primal (see the
-probe methodology in beers/check/TestSdBound.cpp): the rule fires and is
-TIGHT on multidimensional-knapsack (halving M breaks 9 of 10 samples), fires
-on knapsack-interdiction kp / inter-kp / cclw, and correctly DECLINES on
-inter-fire, assignment-interdiction and generalized-interdiction.
-
-## Oracle unification history + the bilevel_derived_dual_bounds trade (from lambda_bound_oracle.hpp, file header)
-
-Before this header the two derivations lived apart: the closed form
-(lambda_bound_derivation.h) returned a bespoke `Result{bound[]}` and was
-consumed by derive_and_apply_lambda_bounds(); the structural providers
-(dual_bound_provider.h) spoke `DualBoundProvider` and were consumed only
-inside enable_sd_exact_mode(). They establish a bound by different means but
-deliver the same contract, so they belong behind one interface.
-
-bilevel_derived_dual_bounds governs a genuine two-sided trade: on the 434-instance
-paired study, bounds ON solved 304 vs OFF 309 -- hence DISCRETIONARY. Where
-the structural certificate chain fires, sd_exact binarizes the leader and
-McCormicks lambda\*x with M as the big-M COEFFICIENT: a looser M there is
-strictly worse and has no harm channel, because add_complementarity_pairs()
-returns early on sd_exact_mode_ and leaves compl_pairs_ empty. So on those
-instances the closed form is MANDATORY and the flag must not suppress it;
-KktReformulation::sd_exact_gates_pass() implements that override.
-
-## Oracle validity note (from lambda_bound_oracle.hpp, LambdaBoundOracle)
-
-Validity is each source's own claim: the eager CapacityBoundProvider
-(removed 2026-10-25) registered OPTIMALITY-VALID, NOT GLOBALLY
-VALID bounds here, and a consumer that needs global validity must qualify the
-sources itself. Registration
-order is irrelevant (min is commutative), which is what lets the closed form
-register during build_model() and a structural provider register later
-inside enable_sd_exact_mode() without any ordering contract between them.
-# Staged from kkt_reformulation.h -> lambda_bound_tightening.md
-
-## Closed-form lambda bound makes the OBBT LP redundant (from kkt_reformulation.h, derived_lambda_ub)
-
-The closed-form derivation lives in lambda_bound_derivation.h, together with why each guard is load-bearing: inter-fire, assignment-interdiction and generalized-interdiction each violate exactly one guard and are correctly declined.
-
-Where derived_lambda_ub() >= 0, the lambda-OBBT LP (max lambda_r over the dual-feasibility relaxation) is REDUNDANT: measured across every family where the rule fires -- multidimensional-knapsack 100/100, knapsack-interdiction kp 100/100, inter-kp 10/10, cclw 35/35, inter-fire 3/3 -- that LP comes back UNBOUNDED on the raw polytope, so it can never be tighter. Once the derived bound is committed to model_ and mirrored into sep_dual_model_, the same LP would merely rediscover the number already held, at one full solve per row. So the call sites take this value and skip. Per-row, never per-family: OBBT still runs wherever the rule declined, where it may well be tighter.
-
-Two sources feed the accessor, and both are needed -- neither dominates:
-
-- The oracle knows every certified mechanism, including a structural provider that registers late (enable_sd_exact_mode runs AFTER derive_and_apply_lambda_bounds). It does NOT know what the model already proves by other means.
-- The live column ub is the EFFECTIVE bound: the accumulated min of every mechanism that COMMITTED, so where ll_presolve's dual-side zeroing or the FBBT commit was stronger (a dead row pins the ub to 0) it holds that smaller value. It does not reflect a source that registered without committing -- exactly the window where a certified provider is followed by `!spec.ok`.
-
-## Slater "exists" bounds: valid but off by default (from kkt_reformulation.h, compute_slater_dual_bounds; pipeline removed 2026-10-25)
-
-**Status 2026-09-11: DISABLED, not merely opt-in.** The switch was
-deleted and `exists_enabled` is now a hardwired `false`. The derivation code is
-kept (it is the expensive part to re-derive) but nothing reaches it: the knob's
-stated consumer below is `-R`, and `-R` no longer exists. Re-enabling means
-flipping that constant and supplying a consumer.
-
-The interdiction-type exists-bounds (formerly switched on by an environment variable) are valid -- gen-10-4 converges to the exact optimum with them -- and close the coverage gap to 80/80 interdiction duals (magnitudes ~1e5-1.6e6). But they SLOW the complementarity B&B 3-6x: tighter dual boxes make propagation force duals positive more often -> more violated pairs -> more branching. Their intended consumer is the VI/McCormick machinery (-R), which needs finite dual bounds, not the plain B&B. Hence opt-in.
+The interdiction-type exists-bounds (Slater) are valid -- gen-10-4 converges
+to the exact optimum with them -- and close the coverage gap to 80/80
+interdiction duals (magnitudes ~1e5-1.6e6). But they SLOW the
+complementarity B&B 3-6x: tighter dual boxes make propagation force duals
+positive more often -> more violated pairs -> more branching. Their intended
+consumer was a VI/McCormick strong-duality block that needs finite dual
+bounds, not the plain B&B, and the solver has no such consumer, so it
+derives no exists-bounds.

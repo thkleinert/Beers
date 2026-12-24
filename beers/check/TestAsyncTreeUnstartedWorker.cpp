@@ -1,18 +1,23 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  The asynchronous tree ends when a spawned worker task never
-///         starts (issue #151).
+///         starts.
 ///
 ///         beers-test-async-tree-unstarted-worker <instance> <lp-lp|mip-lp>
 ///                                                <optimum>
 ///
 ///         The main thread runs worker 0 itself and joins the other worker
-///         tasks only after the loop.  HiGHS's scheduler hands a spawned
+///         tasks only after the loop.  The task scheduler hands a spawned
 ///         task to an idle thread only if the push finds that thread on the
 ///         sleeper stack, so under load a worker task can stay queued for
-///         the whole tree.  The loop used to end only once all k workers had
-///         reported idle, and such a run polled until its time limit with
-///         the tree long finished.
+///         the whole tree.  The loop therefore ends without waiting for all
+///         k workers to report idle; a loop that waited for them would poll
+///         until its time limit with the tree long finished.
 ///
 ///         The test forces that state deterministically: the only other
 ///         scheduler thread is kept busy by a task of its own for the whole
@@ -21,14 +26,15 @@
 ///         the asynchronous tree having run (its -V line, workers=2).
 ///
 ///         The instance must reach the asynchronous tree at -j 2 under the
-///         given relaxation (mip-lp needs BEERS_ALLOW_MIP_LP=1).
+///         given relaxation.
 // -----------------------------------------------------------------------------
 
 #include <beers/core/kkt_reformulation.h>
 #include <beers/core/solver.h>
 #include <beers/data/file_handling.hpp>
 
-#include "Highs.h"
+#include "beers/lp_data/Highs.h"
+#include "SolveTestSupport.hpp"
 #include "TestUtil.hpp"
 #include "parallel/HighsParallel.h"
 
@@ -52,28 +58,6 @@ constexpr int kThreads = 2;
 // Far above the solve's seconds (also under ThreadSanitizer): a run that
 // waits on the unstarted worker ends here, as a time limit.
 constexpr double kTimeLimit = 300.0;
-
-// min x + y  s.t.  x + y >= 1: attaches the scheduler with kThreads threads.
-void attachScheduler() {
-  HighsLp lp;
-  lp.num_col_ = 2;
-  lp.num_row_ = 1;
-  lp.col_cost_ = {1.0, 1.0};
-  lp.col_lower_ = {0.0, 0.0};
-  lp.col_upper_ = {10.0, 10.0};
-  lp.row_lower_ = {1.0};
-  lp.row_upper_ = {kHighsInf};
-  lp.a_matrix_.format_ = MatrixFormat::kColwise;
-  lp.a_matrix_.start_ = {0, 1, 2};
-  lp.a_matrix_.index_ = {0, 0};
-  lp.a_matrix_.value_ = {1.0, 1.0};
-  Highs h;
-  h.resetGlobalScheduler(true);
-  h.setOptionValue("output_flag", false);
-  h.setOptionValue("threads", kThreads);
-  h.passModel(lp);
-  h.run();
-}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -89,7 +73,7 @@ int main(int argc, char** argv) {
                               : beers::core::RelaxationMode::LP_LP;
   const double optimum = std::strtod(argv[3], nullptr);
 
-  attachScheduler();
+  beers_test::attach_scheduler(kThreads);
   check(highs::parallel::attached_num_threads() == kThreads,
         "scheduler attached with " + std::to_string(kThreads) + " threads");
 
@@ -127,45 +111,40 @@ int main(int argc, char** argv) {
   }
 
   // The solve, its stdout (the -V lines) captured in a file.
-  char path[] = "/tmp/beers-async-unstarted-XXXXXX";
-  const int fd = mkstemp(path);
-  check(fd >= 0, "a temporary file for the solve's output");
-  if (fd < 0) {
+  beers_test::VerboseCapture capture("/tmp/beers-async-unstarted-XXXXXX");
+  check(capture.fd() >= 0, "a temporary file for the solve's output");
+  if (capture.fd() < 0) {
     release.store(true);
     tg.taskWait();
     return 1;
   }
-  std::fflush(stdout);
-  const int saved = dup(1);
-  dup2(fd, 1);
-  setenv("BEERS_VERBOSE", "1", 1);
+  capture.begin(false);
   beers::core::KktReformulation problem(
       beers::util::FileHandling::get_mps_filename(instance),
       beers::util::FileHandling::get_aux_filename(instance),
       relaxation);
   beers::core::Solver solver(problem);
-  beers::core::Options options;
-  options.time_limit(kTimeLimit);
-  options.threads(kThreads);
+  beers::core::Solver::Options options;
+  beers_test::set_option(options, "time_limit", double(kTimeLimit));
+  beers_test::set_option(options, "threads", HighsInt(kThreads));
+  // The pair tree is under test: without this a mip-lp instance with a
+  // declared-binary leader and bounded duals gets the exact
+  // strong-duality formulation.  (Under lp-lp the structural exact mode
+  // stays as the solver sets it.)  Nor its heuristics: their early
+  // incumbents end the tree before the second worker starts.
+  if (relaxation == beers::core::RelaxationMode::MIP_LP)
+    beers_test::add_pair_tree_options(options);
   const auto t0 = std::chrono::steady_clock::now();
   solver.solve(options);
   const double secs = std::chrono::duration<double>(
                           std::chrono::steady_clock::now() - t0)
                           .count();
-  unsetenv("BEERS_VERBOSE");
-  std::fflush(stdout);
-  dup2(saved, 1);
-  close(saved);
-  close(fd);
+  capture.end();
 
   release.store(true, std::memory_order_release);
   tg.taskWait();
 
-  std::ifstream in(path);
-  std::stringstream buf;
-  buf << in.rdbuf();
-  std::remove(path);
-  const std::string out = buf.str();
+  const std::string out = capture.text();
 
   check(out.find("[async-tree] workers=2 ") != std::string::npos,
         "the solve ran the asynchronous tree with two workers");
