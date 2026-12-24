@@ -1401,6 +1401,8 @@ DERIVED_FILES = (
      "check/TestMipSolver.cpp", False),
     ("beers/check/TestSearchStartIpx.cpp", "portions", "1.16.0",
      "check/TestCallbacks.cpp", False),
+    ("beers/check/TestSparseGraphUtils.cpp", "whole", "1.16.1",
+     "check/TestSparseGraphUtils.cpp", False),
     ("beers/check/TestSquareHessian.cpp", "portions", "1.15.1",
      "check/TestQpSolver.cpp", False),
     ("beers/check/UpstreamTestHelpers.cpp", "portions", "1.15.1",
@@ -1484,7 +1486,8 @@ DERIVATION_RE = re.compile(
     r"^[ \t]*(?://+|#+|/\*+|\*+)[ \t]*(?:portions[ \t]+)?derived[ \t]+from"
     r"[ \t]+highs\b", re.M | re.I)
 # The releases a DERIVED_FILES entry may name, with the tag that holds it.
-RELEASE_TAGS = {F_RELEASE: BASE_TAG, PORT_TAG[1:]: PORT_TAG}
+RELEASE_TAGS = {F_RELEASE: BASE_TAG, PORT_TAG[1:]: PORT_TAG,
+                "1.16.1": "v1.16.1"}
 DERIVATION_SCAN_EXT = (".c", ".cc", ".cpp", ".h", ".hh", ".hpp", ".py",
                        ".sh", ".cmake", ".in")
 
