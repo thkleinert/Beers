@@ -48,6 +48,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   1e12 s no longer overflows the deadline's nanosecond count (#730).
 - A root completion called after the wall deadline shows in the
   Heuristics table as a skip, not as a run that found nothing (#730).
+- At tree nodes the lambda probe's undone trials no longer leave their rows
+  pending for the LP, and a node is evaluated again, or its separation
+  re-solves, when only row bounds changed, as at the root. Global row pins
+  found in the tree reach the local domains without waiting for a column
+  change. On curated-espresso the trees change on 18 of 75 solved instances
+  under `-r mip-lp` and 3 of 133 under `-r lp-lp`, by the unchanged row
+  sides no longer written to the LP; no status or objective changes (#731).
 
 ## beers-v1.0.0 - 2026-12-24
 

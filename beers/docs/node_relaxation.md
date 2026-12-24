@@ -69,12 +69,12 @@ the outcome.
 
 The domain's changed-column and changed-row lists name the bounds changed since the last
 `syncDomain` or `evaluate`. Read them (as the default does through `flushDomain`) or read the
-full bounds; the search clears both lists once `syncDomain` or `evaluate` returns. After a
-node's solve, a non-empty changed-column list means "the domain changed since, evaluate
-again". Changed rows do not trigger a second evaluation at a node: a row the lambda probe
-pinned stays on the list after the probe undoes the pin, so the list can name rows whose sides
-the relaxation already holds, and the rows on it reach the relaxation at the next solve. At the
-root, changed columns and changed rows both make `evaluateRootLp` re-solve the root LP.
+full bounds; the search clears both lists once `syncDomain` or `evaluate` returns. The lambda
+probe undoes each of its trial changes on both lists as well, so a bound the relaxation
+already holds from before a probe trial is not named again. After a node's solve, the
+search evaluates the node again when a bound, of a column or of a row, was tightened since the
+solve, which it reads from the growth of the domain's change stack, not from the lists. Node
+separation re-solves while a list is non-empty, and at the root `evaluateRootLp` does.
 
 `commitSolve()` is called when the search accepts the solve as the node's evaluation; it
 returns the start (`NodeStartHandle`) the node keeps for its children. `setStart` and

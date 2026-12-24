@@ -980,10 +980,17 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
     const auto _lpp_c0 = _lpp_stats ? std::chrono::steady_clock::now()
                                     : std::chrono::steady_clock::time_point();
     const beers::NodeSolveOutcome& outcome = solveNodeRelaxation(tight_retry);
-    // The relaxation has seen every bound on the changed lists; from here
-    // on a non-empty list means "changed since the solve, evaluate again".
+    // The relaxation has seen every bound on the changed lists.
     localdom.clearChangedCols();
     localdom.clearChangedRows();
+    // A bound tightened after the solve is pushed on the domain stack past
+    // this size.  The node is evaluated again only when the stack grew, so
+    // every further evaluation follows a strict tightening, whatever the
+    // changed lists hold, and the re-evaluations end.
+    const size_t solvedStackSize = domchgstack.size();
+    auto tightenedSinceSolve = [&]() {
+      return domchgstack.size() > solvedStackSize;
+    };
     const beers::NodeSolveStatus status = outcome.status;
     if (lprobe)
       tallyLambdaProbeLpWork(outcome, lprobe_reeval, _lpp_stats, _lpp_c0);
@@ -1124,7 +1131,7 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
 
               localdom.conflictAnalysis(
                   getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
-            } else if (!localdom.getChangedCols().empty()) {
+            } else if (tightenedSinceSolve()) {
               return evaluateNode();
             }
           } else {
@@ -1148,7 +1155,7 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
 
                 localdom.conflictAnalysis(
                     getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
-              } else if (!localdom.getChangedCols().empty()) {
+              } else if (tightenedSinceSolve()) {
                 return evaluateNode();
               }
             }
