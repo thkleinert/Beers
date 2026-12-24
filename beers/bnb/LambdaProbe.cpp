@@ -412,8 +412,11 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
                 LambdaProbeWorker::kDeepExploreLps * worker.meanLpWork());
   };
   // Tentatively apply chg, propagate, undo; true when the propagation proved
-  // the domain infeasible.
+  // the domain infeasible.  The undo restores the changed lists as well: a
+  // column or row the trial put on them holds its earlier bound again, the
+  // one the LP holds.
   auto refuted = [&](const DomainChange& chg) {
+    const VariableDomain::ChangedListsMark mark = localdom.changedListsMark();
     localdom.changeBound(chg, VariableDomain::Reason::branching());
     if (!localdom.infeasible()) localdom.propagate();
     if (!localdom.infeasible() && deepNow()) {
@@ -442,6 +445,7 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
     }
     const bool inf = localdom.infeasible();
     localdom.backtrack();
+    localdom.restoreChangedLists(mark);
     return inf;
   };
   // The probes leave the domain as they found it, so the pins wait until the

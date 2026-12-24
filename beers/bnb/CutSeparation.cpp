@@ -119,13 +119,8 @@ HighsInt CutSeparation::separationRound(VariableDomain& propdomain,
 
     int numBoundChgs = (int)propdomain.getChangedCols().size();
 
-    // In the global domain a batch of row pins is a change for the LP as
-    // well.  A node's local domain also keeps the rows of backtracked trial
-    // pins on its list (the lambda probe's, whose sides the LP already
-    // holds); the next node solve flushes them.
-    const bool global = &propdomain == &mipdata.getDomain();
-    while (global ? propdomain.hasChangesForLp()
-                  : !propdomain.getChangedCols().empty()) {
+    // A batch of row pins is a change for the LP as well.
+    while (propdomain.hasChangesForLp()) {
       lp->setObjectiveLimit(mipworker_.upper_limit);
       status = lp->resolveLp(&propdomain);
       if (!lp->scaledOptimal(status)) return -1;

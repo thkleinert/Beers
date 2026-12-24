@@ -17,6 +17,7 @@
 #define BEERS_BNB_VARIABLE_DOMAIN_H_
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -695,6 +696,34 @@ class VariableDomain {
     changedrows_.clear();
   }
 
+  // Drops the rows put on the list after its first start entries.
+  void clearChangedRows(size_t start) {
+    assert(start <= changedrows_.size());
+    for (size_t i = start; i != changedrows_.size(); ++i)
+      changedrowsflags_[changedrows_[i]] = 0;
+    changedrows_.resize(start);
+  }
+
+  // The sizes of both changed lists, taken before a trial change that is
+  // backtracked afterwards (restoreChangedLists).
+  struct ChangedListsMark {
+    size_t cols;
+    size_t rows;
+  };
+  ChangedListsMark changedListsMark() const {
+    return {changedcols_.size(), changedrows_.size()};
+  }
+
+  // After the trial's backtrack: drops the columns and rows the trial put
+  // on the lists.  Each of them holds its bound from before the trial again,
+  // the bound the LP holds, so the lists are as they were before the trial.
+  // Exact when nothing is flushed to the LP between the mark and the
+  // backtrack.
+  void restoreChangedLists(const ChangedListsMark& mark) {
+    clearChangedCols(mark.cols);
+    clearChangedRows(mark.rows);
+  }
+
   // True while a column or a row bound changed since the last flush to the
   // LP, so the LP no longer holds the domain's bounds.  A batch of row pins
   // can arrive without any column change.
@@ -805,6 +834,7 @@ class VariableDomain {
   }
 
   void clearChangedCols(size_t start) {
+    assert(start <= changedcols_.size());
     for (size_t i = start; i != changedcols_.size(); ++i)
       changedcolsflags_[changedcols_[i]] = 0;
 

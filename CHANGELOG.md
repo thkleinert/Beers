@@ -48,6 +48,19 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   1e12 s no longer overflows the deadline's nanosecond count (#730).
 - A root completion called after the wall deadline shows in the
   Heuristics table as a skip, not as a run that found nothing (#730).
+- A backtracked trial change no longer leaves the rows it pinned pending
+  for the LP: a lambda probe trial, a strong-branching trial that its own
+  propagation proves infeasible, the analysis of a strong-branching trial
+  point, the sibling child a backtrack prunes or queues, the probing of a
+  binary column and the enumeration of a presolve row restore both changed
+  lists. A node is evaluated again, or its separation re-solves, when only
+  row bounds changed, as at the root; the node's re-evaluation follows the
+  growth of the domain's change stack. Global row pins found in the tree
+  reach the local domains without waiting for a column change. On
+  curated-espresso the trees change on 18 of 75 solved instances under
+  `-r mip-lp` and 3 of 134 under `-r lp-lp`, because the rows the lambda
+  probe's trials left pending are no longer written to the LP; no status or
+  objective changes (#731).
 
 ## beers-v1.0.0 - 2026-12-24
 
