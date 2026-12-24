@@ -356,10 +356,12 @@ void TreeSearchDriver::doResetWorkerDomain(HighsInt i) {
     // propagationDomains of main pool)
     worker.search_ptr_->resetLocalDomain();
     worker.getGlobalDomain().clearChangedCols();
+    worker.getGlobalDomain().clearChangedRows();
 }
 void TreeSearchDriver::resetGlobalDomain(bool force, bool resetWorkers) {
-    // if global propagation found bound changes, we update the domain
-    if (!mipdata_->getDomain().getChangedCols().empty() || force) {
+    // if global propagation found bound changes (row pins included), we
+    // update the domain
+    if (mipdata_->getDomain().hasChangesForLp() || force) {
       profiling_->start(kMipClockUpdateLocalDomain);
       highsLogDev(options_mip_->log_options, HighsLogType::kInfo,
                   "added %" HIGHSINT_FORMAT " global bound changes\n",
@@ -379,6 +381,7 @@ void TreeSearchDriver::resetGlobalDomain(bool force, bool resetWorkers) {
       if (!mipdata_->hasMultipleWorkers())
         master_worker.search_ptr_->resetLocalDomain();
       mipdata_->getDomain().clearChangedCols();
+      mipdata_->getDomain().clearChangedRows();
       mipdata_->removeFixedIndices();
       profiling_->stop(kMipClockUpdateLocalDomain);
     }
