@@ -19,16 +19,29 @@
 #include "beers/bnb/RootDualBounds.h"
 #include "beers/bnb/VariableDomain.h"
 #include "beers/lp_iface/BeersObjectLp.h"
+#include "beers/util/det_effort.hpp"
 #include "beers/util/env_flag.hpp"
 
 namespace {
 
 // The pass ends once the LPs since the last raise at a violated pair (or
-// since its start) have taken this many times the work of the root LP.  On
-// the instances where the pass raises bounds (both relaxations, seed 0)
-// the longest such run before a raise is 2.71 root LPs
-// (interKP-100-100-1-4, -r mip-lp, a single LP).
-constexpr double kRootDualBoundsStallRootLps = 3.0;
+// since its start) have taken this many times its unit: before the cut
+// loop the first root LP's work, after it the root LP's work since the
+// call before the cut loop.  On the instances where a pass raises bounds
+// (both relaxations, seed 0) the longest such run before a raise is 2.71
+// units before the cut loop (interKP-100-100-1-4, -r mip-lp, a single
+// LP).  After it, the longest is 2.75 units (OR10x100-0.50_1.dat-50,
+// -r mip-lp) except on K5020W01.KNP (3.40) and interKP-500-100-3-1 (5.59),
+// each with a single raise at a violated pair.
+constexpr double kRootDualBoundsStallUnits = 3.0;
+// The unit is at most this many effort seconds, in both passes.  Where the
+// root LP or the cut loop is long, one LP of the pass is as long, and a
+// pass that raises nothing would cost three units: 2164 effort-s after the
+// cut loop on neos-848589_0_100, 207 before it on square47_0_100, neither
+// with a raise.  On the instances where a pass raises a bound the unit is
+// at most 2.7 effort-s (interKP-400-100-4-1, -r mip-lp, after the cut
+// loop); 5 leaves those passes as they are.
+constexpr double kRootDualBoundsUnitCapSecs = 5.0;
 
 // The set-up of one minimisation, in ticks per matrix entry, row and
 // column: a solve that takes no simplex iteration costs 2.5 to 4.5 of them
@@ -78,15 +91,38 @@ double beers::bnb::proofLowerBound(const HighsLp& lp, HighsInt j,
   return v;
 }
 
-HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
-  if (mipsolver.submip || root_dual_bounds_done_ ||
-      !mipsolver.options_mip_->bilevel_root_dual_bounds ||
+HighsInt BranchAndBoundData::rootPairDualLowerBounds(bool after_cuts) {
+  if (mipsolver.submip || !mipsolver.options_mip_->bilevel_root_dual_bounds)
+    return 0;
+  LpRelaxation& lp = getLp();
+  if (!after_cuts) {
+    // Where the cut loop starts from, for the pass after it.
+    root_dual_bounds_site_work_ = lp.effort();
+    root_dual_bounds_site_objective_ =
+        lp.scaledOptimal(lp.getStatus()) ? lp.getObjective() : kHighsInf;
+  }
+  if ((after_cuts ? root_dual_bounds_cut_done_ : root_dual_bounds_done_) ||
       !(upper_limit < kHighsInf))
     return 0;
   const auto& bilevel = mipsolver.model_->bilevel_;
   if (!bilevel.hasComplementarityPairs()) return 0;
-  LpRelaxation& lp = getLp();
   if (!lp.scaledOptimal(lp.getStatus())) return 0;
+  // After the cut loop: its unit is the root LP's work since this root's
+  // call before the cut loop, and it runs only where the root LP's
+  // objective has risen since then.  Where the cut loop leaves the bound
+  // where it was, its rows raise no minimum that matters (xuLarge,
+  // -r lp-lp).
+  double unit = root_lp_.firstlp_ticks_;
+  if (after_cuts) {
+    if (!(root_dual_bounds_site_objective_ < kHighsInf)) return 0;
+    unit = lp.effort() - root_dual_bounds_site_work_;
+    const double base = root_dual_bounds_site_objective_;
+    if (!(unit > 0.0) ||
+        !(lp.getObjective() > base + feastol * std::max(1.0, std::fabs(base))))
+      return 0;
+  }
+  unit = std::min(unit, kRootDualBoundsUnitCapSecs *
+                            ::beers::util::det_ticks_per_sec());
   // A root LP at the cutoff, or with a bound that closes the gap to the
   // incumbent within the tree's optimality tolerances, is pruned: nothing
   // to tighten.
@@ -156,16 +192,24 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
     }
   if (cols.empty()) return 0;
 
-  root_dual_bounds_done_ = true;
+  (after_cuts ? root_dual_bounds_cut_done_ : root_dual_bounds_done_) = true;
   root_dual_bounds_stats_.lp_work.clear();
 
-  // The root LP over the global domain's bounds, with a zero objective and
-  // the cutoff row c^T x <= U.
+  // The root LP (with its cut rows, all globally valid) over the global
+  // domain's bounds, with a zero objective and the cutoff row c^T x <= U.
   HighsLp aux_lp;
   lp.exportLp(aux_lp);
   for (HighsInt k = 0; k < nmodel; ++k) {
     aux_lp.col_lower_[k] = dom.col_lower_[k];
     aux_lp.col_upper_[k] = dom.col_upper_[k];
+  }
+  // The model rows' sides likewise (the first rows of the LP).
+  const HighsInt nmodelrow =
+      std::min<HighsInt>({aux_lp.num_row_, lp.getNumModelRows(),
+                          (HighsInt)dom.row_lower_.size()});
+  for (HighsInt i = 0; i < nmodelrow; ++i) {
+    aux_lp.row_lower_[i] = dom.row_lower_[i];
+    aux_lp.row_upper_[i] = dom.row_upper_[i];
   }
   std::vector<LpIndex> cut_start{0}, cut_index;
   std::vector<double> cut_value;
@@ -210,11 +254,11 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
              proof_lp.num_col_);
 
   // The pass ends once the LPs since the last raise at a violated pair (or
-  // since the start) have taken kRootDualBoundsStallRootLps times the root
-  // LP's work (root_lp_.firstlp_ticks_), set-up included.  The satisfied
-  // pairs' duals run only after such a raise: where the cutoff raises no
-  // violated pair's dual, it is too loose for the others to matter.
-  const double stall_work = kRootDualBoundsStallRootLps * root_lp_.firstlp_ticks_;
+  // since the start) have taken kRootDualBoundsStallUnits times its unit,
+  // set-up included.  The satisfied pairs' duals run only after such a
+  // raise: where the cutoff raises no violated pair's dual, it is too loose
+  // for the others to matter.
+  const double stall_work = kRootDualBoundsStallUnits * unit;
   double since_raise = 0.0, spent = 0.0;
   HighsInt raised = 0, raised_violated = 0, solves = 0, skipped = 0,
            refused = 0;
@@ -228,7 +272,10 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
       ++skipped;
       continue;
     }
-    if (since_raise >= stall_work || mipsolver.timer_.read() >= time_limit ||
+    // An LP whose set-up alone uses up what is left of the allowance is
+    // not started.
+    if (since_raise + setup >= stall_work ||
+        mipsolver.timer_.read() >= time_limit ||
         (!violated[c] && raised_violated == 0))
       break;
     const double one = 1.0, zero = 0.0;
@@ -292,12 +339,13 @@ HighsInt BranchAndBoundData::rootPairDualLowerBounds() {
   root_dual_bounds_stats_.raised_violated = raised_violated;
   if (beers::util::beers_verbose())
     highsLogUser(mipsolver.options_mip_->log_options, HighsLogType::kInfo,
-                 "Root dual lower bounds: %d candidates (%d at violated "
+                 "Root dual lower bounds%s: %d candidates (%d at violated "
                  "pairs), %d LPs, %d skipped at a known point, %d proofs "
                  "refused for an infinite bound, %d raised (%d at violated "
-                 "pairs), work %.0f (root LP %.0f)\n",
+                 "pairs), work %.0f (unit %.0f)\n",
+                 after_cuts ? " after the cut loop" : "",
                  (int)cols.size(), (int)root_dual_bounds_stats_.violated,
                  (int)solves, (int)skipped, (int)refused, (int)raised,
-                 (int)raised_violated, spent, root_lp_.firstlp_ticks_);
+                 (int)raised_violated, spent, unit);
   return raised;
 }

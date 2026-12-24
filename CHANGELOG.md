@@ -15,6 +15,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ## Unreleased
 
+### Changed
+
+- `bilevel_root_dual_bounds` runs a second pass after the root cut loop,
+  once per solve, over the root LP with the cut rows and the cutoff, when
+  the root LP's objective has risen since the pass before the cut loop.
+  Each pass's work allowance is three times its unit, the first root LP's
+  work before the cut loop and the root LP's work since then after it,
+  and in both passes the unit is at most 5 effort seconds. On
+  interKP under `-r mip-lp` (seeds 0-3) the family takes 0.84x the time
+  and solves 116 of 148 runs against 112; under `-r lp-lp` no family moves
+  by more than 0.5 % (#720).
+
 ### Fixed
 
 - At `-j >= 2` a tree worker measures the gain of a point against the best
