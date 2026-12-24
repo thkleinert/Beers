@@ -8,18 +8,11 @@
 
 <p align="center"><a href="https://beers-solver.com"><b>beers-solver.com</b></a>: documentation, options, benchmarks and citation</p>
 
-Beers is a solver for **linear bilevel optimization problems**. It solves the KKT
-reformulation with a **complementarity branch-and-bound** — no binary indicators and no big-M
-constants — supported by bilevel-specific presolve, cutting planes, and primal heuristics.
-
-Beers derives from [HiGHS](https://github.com/ERGO-Code/HiGHS): it is a hard fork of HiGHS
-1.15.1 that ports single upstream fixes ([`third_party/highs/PORTS.md`](third_party/highs/PORTS.md)).
-HiGHS's presolve, its MIP framework (domain propagation, cuts, the search infrastructure) and
-the IPX interior point solver run underneath Beers; they are HiGHS's work, extended for
-complementarity. Beers' own are the bilevel layer in `beers/` (reformulation, bilevel presolve,
-complementarity branching and cuts, heuristics) and Beers LP, its dual simplex, which solves
-every simplex LP by default; the HiGHS simplex is the alternative
-`bilevel_simplex_solver=highs`, which the literature preset selects.
+Beers is a solver for **linear bilevel optimization problems**, built on a hard fork of
+[HiGHS](https://github.com/ERGO-Code/HiGHS). It solves the KKT reformulation with a
+**complementarity branch-and-bound** — no binary indicators and no big-M constants — supported
+by bilevel-specific presolve, cutting planes, primal heuristics and Beers LP, its own dual
+simplex.
 
 The build produces the library `libbeers` and the executable `beers`. Beers is not a general
 LP or MIP solver: `beers` reads bilevel instances only.
@@ -136,24 +129,19 @@ no optimum rather than merely not to crash.
 |---|---|
 | **How the solver works** | [`beers/docs/solver_flow.md`](beers/docs/solver_flow.md) — the flow through the solver, in the order it runs. Start here |
 | **Module map and documentation index** | [`beers/README.md`](beers/README.md) — one line per module, plus the index of the design and specification documents |
-| **Relation to HiGHS** | [`third_party/highs/VENDORED.md`](third_party/highs/VENDORED.md) — the base and the ports, what is bilevel-gated and what is not, every patched HiGHS file |
+| **Relation to HiGHS** | [`third_party/highs/VENDORED.md`](third_party/highs/VENDORED.md) — what Beers takes from HiGHS and what it changed |
 | **Changes below the MIP layer** | [`beers/docs/lp_groundwork.md`](beers/docs/lp_groundwork.md) — LP/simplex work that affects *every* model, bilevel or not |
-| **HiGHS itself** | [`third_party/highs/README.md`](third_party/highs/README.md) — upstream's README: what HiGHS is, where its documentation lives, how to cite it |
 
 ## Repository layout
 
-Every file Beers adds is under `beers/`, apart from the repository's meta files. Upstream HiGHS
-lives in `third_party/highs/`, in upstream's own layout: verbatim files, files with a recorded patch, and
-upstream's tests and instances. The HiGHS files Beers changed most are Beers code under
-`beers/lp_data/`, `beers/presolve/` and `beers/bnb/`, because complementarity has to be understood by the MIP
-layer itself; their classes are named by the rule in `VENDORED.md` ("Names of the classes of HiGHS origin"); `VENDORED.md` also says which of Beers' changes to HiGHS code are bilevel-specific.
+The solver's code is under `beers/`; the HiGHS code it builds on is in `third_party/highs/`.
 The build is the top-level `CMakeLists.txt` with `cmake/`, `beers/CMakeLists.txt` (the library)
 and `beers/app/CMakeLists.txt`.
 
 | Path | Contents |
 |---|---|
 | `beers/core/`, `beers/data/`, `beers/padm/` | The bilevel solver: instance loading, KKT reformulation, bilevel presolve, λ bounds, strong-duality machinery, heuristics, PADM. Its bodies compile into `libbeers` |
-| `beers/bnb/` | The branch-and-bound layer: the HiGHS MIP files Beers owns (complementarity propagation and branching hooks, pair remapping) with the cut helpers `CutSafety` and `CutSense`, and Beers' own MIP-layer units (complementarity branching and cuts, λ-cleanup and λ-probe, the root aggregate, the root primal heuristics, the tree-search driver) |
+| `beers/bnb/` | The branch-and-bound layer: the MIP framework with complementarity propagation, branching hooks and pair remapping, the cut helpers `CutSafety` and `CutSense`, and the MIP-layer units (complementarity branching and cuts, λ-cleanup and λ-probe, the root aggregate, the root primal heuristics, the tree-search driver) |
 | `beers/lp/` | Beers LP, the project's own dual simplex and the default simplex solver |
 | `beers/node/` | The node relaxation of the tree search |
 | `beers/lp_iface/`, `beers/util/` | The solver-neutral LP interface; small utilities |
@@ -163,7 +151,7 @@ and `beers/app/CMakeLists.txt`.
 | `beers/examples/`, `beers/cmake/`, `beers/tools/` | The user-heuristic example; build helpers (version, pristine-LP reference); maintenance scripts |
 | `beers/presolve/` | Presolve: the driver in `Presolver.cpp`, a file per presolve concern beside it, the complementarity-aware rules in `PresolveCompl*.cpp`, and the postsolve stack |
 | `beers/lp_data/BilevelAnnotations.h` | `BilevelAnnotations` — how bilevel structure reaches the solver (held by `HighsLp` in `beers/lp_data/HighsLp.h`) |
-| `third_party/highs/` | Upstream HiGHS 1.15.1, verbatim or with the patches recorded in `VENDORED.md` |
+| `third_party/highs/` | The HiGHS code Beers builds on, with the patches recorded in `VENDORED.md` |
 
 ## Conventions that will bite you
 
@@ -195,19 +183,9 @@ branches, commits and pull requests.
 
 ## Licence and attribution
 
-MIT, as upstream HiGHS — see [`LICENSE.txt`](LICENSE.txt); [`NOTICE`](NOTICE) says which code
-derives from HiGHS and where its licence is. Beers is by Thomas Kleinert,
-Henri Lefebvre and Martin Schmidt ([`AUTHORS`](AUTHORS)). HiGHS is by Julian Hall,
-Ivet Galabova, Qi Huangfu, Leona Gottwald, Michael Feldmeier and contributors — see
-[`third_party/highs/AUTHORS`](third_party/highs/AUTHORS) and
-[`third_party/highs/README.md`](third_party/highs/README.md). Upstream's licence and third-party notices are in
-[`third_party/highs/LICENSE.txt`](third_party/highs/LICENSE.txt) and
-[`third_party/highs/THIRD_PARTY_NOTICES.md`](third_party/highs/THIRD_PARTY_NOTICES.md);
-the LP file reader inside HiGHS has its own licence in
-[`third_party/highs/highs/io/filereaderlp/LICENSE`](third_party/highs/highs/io/filereaderlp/LICENSE).
-IPX and BASICLU inside HiGHS are Copyright ERGO-Code and are distributed as part of HiGHS
-under HiGHS's licence terms as HiGHS states them; [`NOTICE`](NOTICE) quotes their copyright
-lines and the facts.
+MIT — see [`LICENSE.txt`](LICENSE.txt). Beers is by Thomas Kleinert, Henri Lefebvre and
+Martin Schmidt ([`AUTHORS`](AUTHORS)). [`NOTICE`](NOTICE) lists the code that derives from
+HiGHS and the licences and notices that come with it.
 
 If you use Beers in an academic context, please cite the Beers preprint
 ([`CITATION.cff`](CITATION.cff)):
