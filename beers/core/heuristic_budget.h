@@ -26,9 +26,9 @@
 
 namespace beers { namespace core {
   // ---- The heuristic ledger ----------------------------------------------
-  // Lives for one solve; nothing in it is reset per pass or at a restart.  Unit:
-  // effort seconds, what the engines charge (BEERS_TICKS_PER_SEC work units
-  // under BEERS_DETERMINISTIC, wall seconds otherwise).  Reference: W, the
+  // Lives for one solve; nothing in it is reset per pass or at a restart.
+  // Unit: effort seconds, what the engines charge (BEERS_TICKS_PER_SEC work
+  // units under BEERS_DETERMINISTIC, wall seconds otherwise).  Reference: W, the
   // solve's own work so far with every heuristic excluded (beers/bnb/
   // SolveWork.h), handed over by the MIP solver before every heuristic call
   // (MipHeuristicHook::noteSolveWork), in effort seconds of ticks in both

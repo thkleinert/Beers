@@ -33,7 +33,15 @@ from their -V and BEERS_PADM_DEBUG lines).  After the root a no-point run
 may draw N only from the tree's share: the tree's N spend is at most
 q W (the allowance at the end less the root's spend, counted at most N)
 plus overshoot; the point account is never overdrawn beyond overshoot.
-The line's forgiven root N excess is the root's N spend above its printed
+Mode `lanes`: the root PADM lanes draw a ledger of their own.  With
+BEERS_TEST_PADM_LANES_SEQUENTIAL they run at -j 1, so the run is
+deterministic: their rows charge the lane ledger, whose rows add up to its
+spend, the join leaves the serial chain's ledger as it was (the -V line of
+each lane prints what both ledgers have left), and every engine that runs
+before the join has the row it has without lanes.  At -j 3 the lanes run
+beside the chain and both ledgers' rows add up as well.
+
+In mode `nopoint` the line's forgiven root N excess is the root's N spend above its printed
 allowance, and each account's left is max(0, allowance - spent + forgiven).
 """
 import os
@@ -45,11 +53,13 @@ from beers_check_lib import solving_report_values
 
 mode, solver, instances = sys.argv[1:4]
 
-LEDGER = re.compile(r"^ +ledger (?:at the end of the root: (?P<root>.*); )?"
-                    r"at the end: P (?P<pa>\S+) / spent (?P<ps>\S+) / left "
-                    r"(?P<pl>\S+), N (?P<na>\S+) / spent (?P<ns>\S+) / left "
-                    r"(?P<nl>\S+) \(rows (?P<pr>\S+) \+ (?P<nr>\S+)\); "
-                    r"N forgiven (?P<nf>\S+)$", re.M)
+LEDGER, LANE_LEDGER = (
+    re.compile(r"^ +" + name + r" (?:at the end of the root: (?P<root>.*); )?"
+               r"at the end: P (?P<pa>\S+) / spent (?P<ps>\S+) / left "
+               r"(?P<pl>\S+), N (?P<na>\S+) / spent (?P<ns>\S+) / left "
+               r"(?P<nl>\S+) \(rows (?P<pr>\S+) \+ (?P<nr>\S+)\); "
+               r"N forgiven (?P<nf>\S+)$", re.M)
+    for name in ("ledger", "lane ledger"))
 ROW = re.compile(
     r"^    (?P<name>\S.{0,19}?) +(?P<calls>\d+) +(?P<pt0>\d+) +(?P<found>\d+)"
     r" +(?P<acc>\d+) +(?P<effort>[0-9.]+|-) +(?P<wall>[0-9.]+)  "
@@ -66,6 +76,27 @@ def solve(instance, relaxation, time_limit, extra_env=None, extra_args=(),
                          stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, timeout=900)
     return run.returncode, run.stdout
+
+
+def check_sums(out, pattern, account):
+    """The rows charging `account` add up to its ledger's spend, and what is
+    left is the allowance less the spend plus the forgiven root N excess
+    (each printed to 1e-6).  Returns the ledger line."""
+    line = pattern.search(out)
+    assert line, (account, out[-4000:])
+    v = {k: float(x) for k, x in line.groupdict().items() if k != "root"}
+    assert abs(v["ps"] - v["pr"]) <= 3e-6, line.group(0)
+    assert abs(v["ns"] - v["nr"]) <= 3e-6, line.group(0)
+    assert abs(v["pl"] - max(0.0, v["pa"] - v["ps"])) <= 3e-6, line.group(0)
+    assert abs(v["nl"] - max(0.0, v["na"] - v["ns"] + v["nf"])) <= 4e-6, (
+        line.group(0))
+    charged = sum(float(r["effort"]) for r in ROW.finditer(out)
+                  if r["rest"].split("  ")[0].split(",")[0] == account
+                  and r["effort"] != "-")
+    n_rows = len(ROW.findall(out))
+    assert abs(charged - v["ps"] - v["ns"]) <= 0.0005 * n_rows + 3e-6, (
+        account, "table rows", charged, line.group(0))
+    return line
 
 
 if mode == "limits":
@@ -134,13 +165,9 @@ elif mode == "nopoint":
 elif mode == "stock":
     def rows_of(out):
         rows = {r["name"].strip(): r for r in ROW.finditer(out)}
-        ledger = LEDGER.search(out)
-        assert ledger, out
         # the charging rows, the stock ones included, add up to the
-        # ledger's spend (printed to 1e-6 each)
-        p_rows, n_rows = float(ledger["pr"]), float(ledger["nr"])
-        assert abs(float(ledger["ps"]) - p_rows) <= 3e-6, ledger.group(0)
-        assert abs(float(ledger["ns"]) - n_rows) <= 3e-6, ledger.group(0)
+        # ledger's spend
+        check_sums(out, LEDGER, "ledger")
         return rows
 
     def stops(r):
@@ -196,6 +223,57 @@ elif mode == "stock-gap":
         assert not late, ("stock calls started with a point", late)
         print(f"rndgraph-80_3-3-3_002 lp-lp -j {threads}, mip_abs_gap = 1e9:",
               ", ".join(f"{n} {r['calls']} call(s)" for n, r in stock.items()))
+elif mode == "lanes":
+    LANES = ("PADM (dual seed)", "PADM (penalty)")
+    BEFORE_JOIN = ("Completion", "Polish", "PADM", "PADM (alt)")
+    JOIN = re.compile(r"^\[padm-lanes\] \S+ secs=\S+ effort=(\S+) .*"
+                      r" ledger_left=(\S+)/(\S+)"
+                      r" lane_ledger_left=(\S+)/(\S+)", re.M)
+
+    def row_table(out):
+        return {r["name"].strip(): r for r in ROW.finditer(out)}
+
+    for instance, relaxation in (
+            # PADM without a point in hand (account N), a MIP first block
+            ("benchmark-mixed-integer/bmilplib_110_10", "mip-lp"),
+            # the completion's point in hand (account P)
+            ("benchmark-interdiction/general20-20-10-20-20-4", "lp-lp")):
+        # one node: the table is the root's
+        args = ("-o", "mip_max_nodes=1")
+        rc, plain = solve(instance, relaxation, 120, extra_args=args)
+        assert rc in (0, 8), plain[-4000:]
+        assert not LANE_LEDGER.search(plain), "a lane ledger without lanes"
+        rc, seq = solve(instance, relaxation, 120,
+                        {"BEERS_TEST_PADM_LANES_SEQUENTIAL": "1"}, args)
+        assert rc in (0, 8), seq[-4000:]
+        rows, base = row_table(seq), row_table(plain)
+        for name in LANES:
+            r = rows.get(name)
+            assert r and int(r["calls"]) == 1 and float(r["effort"]) > 0.0, (
+                name, "did not run", seq[-4000:])
+            assert r["rest"].startswith("lane ledger"), r.group(0)
+        check_sums(seq, LEDGER, "ledger")
+        lane = check_sums(seq, LANE_LEDGER, "lane ledger")
+        # the join: the chain's ledger does not move, the lanes' does
+        joins = [tuple(map(float, m)) for m in JOIN.findall(seq)]
+        assert len(joins) == 2, seq[-4000:]
+        (_, p1, n1, lp1, ln1), (e2, p2, n2, lp2, ln2) = joins
+        assert (p1, n1) == (p2, n2), ("a lane charged the chain", joins)
+        assert e2 > 0.0 and lp2 + ln2 < lp1 + ln1, joins
+        # what ran before the join is what runs without lanes
+        for name in BEFORE_JOIN:
+            assert (name in rows) == (name in base), name
+            if name in rows:
+                a, b = rows[name], base[name]
+                assert (a["calls"], a["effort"], a["stops"]) == (
+                    b["calls"], b["effort"], b["stops"]), (
+                        a.group(0), b.group(0))
+        rc, par = solve(instance, relaxation, 120, extra_args=args, threads=3)
+        assert rc in (0, 8), par[-4000:]
+        check_sums(par, LEDGER, "ledger")
+        check_sums(par, LANE_LEDGER, "lane ledger")
+        print(f"{instance} {relaxation}: chain left {p1}/{n1} at the join;",
+              lane.group(0).strip())
 else:
     sys.exit(f"unknown mode {mode}")
 print("PASS")

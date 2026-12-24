@@ -47,7 +47,7 @@ namespace {
     expect(g.admitted && g.account == A::kN && near(g.cap, 45)
              && near(g.p_left, 7), "N grant");
     // a run that found a point: the part before it on N, the rest on P
-    l.charge_split(42, 2);
+    expect(near(l.charge(g, 44, 42), 42), "the part on N");
     expect(near(l.spent(A::kN), 42) && near(l.spent(A::kP), 5), "split");
     // N below the floor: a no-point call draws P
     g = l.admit(false, 4, inf);
@@ -85,9 +85,9 @@ namespace {
     // plus q W
     expect(near(o.allowance(A::kN), 5 + 0.05 * 100) && near(o.left(A::kN), 10),
            "N lapses in the tree, down to O");
-    // the root's N spend counts at most N in the tree (PADM lanes at
-    // -j >= 2 overdraw the root): a root spend of 135 leaves the tree as a
-    // spend of 45 does
+    // the root's N spend counts at most N in the tree (a run is charged
+    // past its cap when it overshoots it): a root spend of 135 leaves the
+    // tree as a spend of 45 does
     HeuristicLedger r, s;
     for (HeuristicLedger* x : {&r, &s}) x->note_work(0);
     r.charge(r.admit(false, 0.0, inf), 135);
@@ -115,16 +115,54 @@ namespace {
     u.charge(gu, 7.0);
     expect(near(u.spent(A::kP), 9) && near(u.left(A::kP), 0),
            "the whole effort charged, overdraw included");
-    // lanes: admitted together at launch (each with the account left then),
-    // charged at the join -- the root can overdraw by their caps
-    HeuristicLedger v;
-    const auto l1 = v.admit(false, 1.0, inf), l2 = v.admit(false, 1.0, inf);
-    expect(near(l1.cap, 45) && near(l2.cap, 45), "lanes admitted at launch");
-    v.charge(l1, 40);
-    v.charge(l2, 40);
-    expect(near(v.spent(A::kN), 80) && near(v.left(A::kN), 0),
-           "lanes charged at the join");
     std::cout << "heuristic ledger: allowances, admission, N -> P, lapse\n";
+  }
+
+  // The PADM lanes' ledger: admitted together at launch (each with the
+  // account left then), charged at the join.  The lanes can overdraw their
+  // own ledger, never the serial chain's; both obey the same rule.
+  void lane_ledger_checks() {
+    using A = HeuristicLedger::Account;
+    const double inf = std::numeric_limits<double>::infinity();
+    HeuristicBudget b;
+    for (HeuristicLedger* x : {&b.ledger, &b.lane_ledger}) x->note_work(20);
+    // with a point in hand: each lane gets all of P, as the chain does
+    const auto l1 = b.lane_ledger.admit(true, 1.0, inf);
+    const auto l2 = b.lane_ledger.admit(true, 1.0, inf);
+    expect(near(l1.cap, 6) && near(l2.cap, 6), "lanes admitted at launch");
+    b.ledger.charge(b.ledger.admit(true, 1.0, inf), 2);
+    b.lane_ledger.charge(l1, 2);
+    b.lane_ledger.charge(l2, 5);
+    expect(near(b.ledger.spent(A::kP), 2) && near(b.ledger.left(A::kP), 4),
+           "the lanes' charges leave the chain's account alone");
+    expect(b.ledger.admit(true, 1.0, 1.0).admitted,
+           "a call after the join is admitted");
+    expect(near(b.lane_ledger.spent(A::kP), 7)
+             && near(b.lane_ledger.left(A::kP), 0)
+             && !b.lane_ledger.admit(true, 1.0, inf).admitted,
+           "the lanes overdraw their own ledger");
+    // the tree: each ledger continues from its own root spend
+    for (HeuristicLedger* x : {&b.ledger, &b.lane_ledger}) {
+      x->end_root();
+      x->note_work(100);
+    }
+    expect(near(b.ledger.allowance(A::kP), 2 + 5)
+             && near(b.ledger.left(A::kP), 5), "the chain's tree account");
+    expect(near(b.lane_ledger.allowance(A::kP), 5 + 5)
+             && near(b.lane_ledger.left(A::kP), 3), "the lanes' tree account");
+    // without a point: the lanes draw N, split at their first point
+    HeuristicBudget c;
+    const auto n1 = c.lane_ledger.admit(false, 1.0, inf);
+    const auto n2 = c.lane_ledger.admit(false, 1.0, inf);
+    expect(near(n1.cap, 45) && near(n2.cap, 45), "no-point lanes on N");
+    expect(near(c.lane_ledger.charge(n1, 40), 40)
+             && near(c.lane_ledger.charge(n2, 40, 38), 38), "part on N");
+    expect(near(c.lane_ledger.spent(A::kN), 78)
+             && near(c.lane_ledger.spent(A::kP), 2)
+             && near(c.lane_ledger.left(A::kN), 0), "lanes charged at the join");
+    expect(near(c.ledger.left(A::kN), 45) && near(c.ledger.left(A::kP), 5),
+           "the chain keeps N and P");
+    std::cout << "heuristic ledger: the lanes draw a ledger of their own\n";
   }
 
   // The ledger is drawn from several threads at -j >= 2 (the
@@ -174,6 +212,7 @@ int main() {
       throw std::runtime_error("hard wall allowance did not shrink");
     std::cout << "nominal work allowance and hard deadline are independent\n";
     ledger_checks();
+    lane_ledger_checks();
     ledger_thread_checks();
 
     // INVERT work is counted apart from the update ticks (PADM adds it to
