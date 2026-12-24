@@ -34,6 +34,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Six presolve and arithmetic fixes of HiGHS after 1.16 and part of a
+  seventh are ported: a substitution with scale 0 no longer stores zero
+  coefficients, scaling by a factor that is not a power of two rebuilds the
+  activity bounds, a relaxed column bound resets the implied bounds derived
+  with it, probing applies clique-table substitutions before it removes fixed
+  columns, `HighsCDouble` division renormalises its operands, the
+  doubleton-equation loop no longer skips a row that shrank, and a row scaled
+  by a negative factor gets negated row-dual bounds (#732).
 - At `-j >= 2` a tree worker measures the gain of a point against the best
   incumbent any worker found, not its own, so a gain within the feasibility
   tolerances no longer lowers the shared cutoff; the sync accepts the
