@@ -64,7 +64,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - Complementarity RINS charges its budget only for points it takes to the
   original space, not for the rounded LP points that the pair check refuses
   at once; under `mip-lp` such points could use up its budget after a few
-  nodes and the ledger's no-point account with it (#PRNUM).
+  nodes and the ledger's no-point account with it (#726).
 
 ## beers-v1.0.0 - 2026-12-24
 
