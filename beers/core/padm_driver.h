@@ -319,13 +319,6 @@ namespace beers
       static constexpr double kLaneWallFactor = 2.0;
 
     public:
-      // The ledger's charge of a run (HeuristicBudget::ledger), split
-      // between the no-point and the point account where it started
-      // without a point and found one; returns the part on the no-point
-      // account.  Public: the root pass charges its lanes at the join.
-      Real charge_ledger(const HeuristicLedger::Grant& grant, Real effort,
-                         Real effort_at_point);
-
       // A root PADM LANE: a COLD run on its own instance, from the root LP
       // point alone -- no greedy warm start, no objective cut, no warm
       // bases.  `seed_duals` seeds the root duals (warmstart_2nd, the

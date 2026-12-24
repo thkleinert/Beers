@@ -435,7 +435,8 @@ namespace beers
         cand.effort = res.effort;
         // res.effort is the run's charge in either mode (padm_run_core:
         // ticks under BEERS_DETERMINISTIC, wall seconds otherwise).
-        const Real to_n = charge_ledger(grant, res.effort, res.effort_at_point);
+        const Real to_n =
+          budget_.ledger.charge(grant, res.effort, res.effort_at_point);
         if (res.gave_up)
           {
             results_.record_heur_result({row, false, Real(0), res.secs});
@@ -474,24 +475,6 @@ namespace beers
         cand.xy    = std::move(res.xy);
         cand.duals = std::move(res.duals);
         return cand;
-      }
-
-      PadmDriver::Real
-      PadmDriver::charge_ledger(const HeuristicLedger::Grant& grant,
-                                Real effort, Real effort_at_point)
-      {
-        // A run on the no-point account that found a point: the effort up
-        // to that point on N, the rest on P.
-        if (grant.account == HeuristicLedger::Account::kN
-            && effort_at_point >= Real(0))
-          {
-            const Real to_n = std::min(effort, effort_at_point);
-            budget_.ledger.charge_split(to_n, effort - to_n);
-            return to_n;
-          }
-        budget_.ledger.charge(grant, effort);
-        return grant.account == HeuristicLedger::Account::kN ? effort
-                                                             : Real(0);
       }
 
       std::function<bool(PadmDriver::Real)>
@@ -746,12 +729,12 @@ namespace beers
         L.scale_aware = scale_aware;
         L.tag = tag;
         L.root_point = &root_point;
-        // The ledger's admission at launch: the account left now, clamped
-        // like every engine to the effort and wall left.  The lanes run
-        // beside the serial chain and are charged at the join, so the chain
-        // does not see their charges before it (docs/heuristics.md, "The
-        // heuristic ledger").
-        L.grant = budget_.ledger.admit(
+        // The lane ledger's admission at launch: the account left now,
+        // clamped like every engine to the effort and wall left.  The lanes
+        // run beside the serial chain and are charged at the join, on a
+        // ledger of their own, so the chain never pays for them
+        // (docs/heuristics.md, "The heuristic ledger").
+        L.grant = budget_.lane_ledger.admit(
           point_in_hand, options_.limits.padm_floor, std::numeric_limits<Real>::infinity());
         L.time_cap =
           budget_.heur_budget(L.grant.cap, options_.limits.padm_floor, data_out);
@@ -1020,7 +1003,7 @@ namespace beers
             const Real padm_secs = res.gave_up
               ? std::max(Real(0), std::min(res.effort, padm_budget_secs))
               : res.effort;
-            const Real padm_n = charge_ledger(
+            const Real padm_n = budget_.ledger.charge(
               grant, padm_secs, res.gave_up ? Real(-1) : res.effort_at_point);
             padm_.padm_node_.secs += padm_secs;
             ++padm_.padm_node_.runs;
