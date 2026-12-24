@@ -8,6 +8,18 @@
 // Items are HTML (<code> for option names).
 
 export const notes = {
+  "beers-v1.0.0": [
+    "Beers stands on its own: a hard fork of HiGHS 1.15.1 without the general LP, MIP and QP parts a bilevel solver does not need. Fixes for wrong optima, invalid cuts and presolve errors from HiGHS up to 1.16 are ported.",
+    "<code>-r mip-lp</code> keeps the leader's integer variables integer; the default <code>-r lp-lp</code> relaxes them. Under it the bilevel heuristics also run with integer leader columns, and models whose linking leader variables are binary get exact strong-duality rows.",
+    "All built-in primal heuristics share one budget sized from the solve's own work, and none runs on once the incumbent is optimal within the gap. The guessed-cutoff sub-MIP is gone.",
+    "New root bounds for follower duals: with an incumbent at hand, the root LP raises the lower bounds of the pair duals once per solve (<code>bilevel_root_dual_bounds</code>).",
+    "Beers LP solves large cold root LPs much faster with a long-step ratio test and row-wise pricing (supportcase19_50_50: about 3 s instead of 130 s).",
+    "PADM no longer repeats a round that only confirms its point: 0.94 of the time under <code>-r mip-lp</code>, 0.77 on bmilplib.",
+    "Network-interdiction models with exact strong-duality rows keep their complementarity pairs, so probing, restarts and the parallel tree work on them. Models without pairs are searched depth-first.",
+    "The branching point is chosen once, on the root LP; where the canonical point of the optimal face is used, the root skips the complementarity cuts.",
+    "An incumbent is no longer replaced by a point that is better only by the feasibility tolerance, LP answers and incumbents with a NaN or infinite value are refused, a MIP start is reported with a matching solution and objective, and the time limit holds in the root heuristics and presolve steps that ran past it.",
+    "Model files with malformed numbers or undefined rows and columns are refused with the line, and one reader handles free and fixed MPS files alike.",
+  ],
   "beers-v0.5.3": [
     "Presolve no longer turns certain models with complementarity pairs into a wrong <code>Infeasible</code> or <code>Optimal</code>: derived bounds on follower duals are kept exact, implied row-dual bounds are dropped once the last pair is released, pair propagation reads the row's current bound, simple probing reads implied bounds before it removes a column, and complementarity rows stay out of integral scaling and Chvátal-Gomory strengthening.",
     "The strong-duality root block keeps the presolved matrix column-wise when it appends its rows, and the serial root probe no longer starts a nested pass; both could crash the solve, the first also end in a wrong <code>Infeasible</code>.",

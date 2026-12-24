@@ -621,8 +621,11 @@ struct BranchAndBoundData {
   void traceSetupInfeasibility();
   bool bilevelRulesOutSymmetry() const;
   void logSetupModel(const beers::bnb::SetupColumnCounts& counts) const;
+  bool toleranceSizedGain(const HighsSolution& solution, double solobj,
+                          double ub) const;
   // `rejected`, when given, is set to true iff the point was transformed and
-  // failed the original-space check AS IS (before any repair LP).
+  // failed the original-space check AS IS (before any repair LP), or its gain
+  // is tolerance-sized (toleranceSizedGain) and the repair LP gave no point.
   double transformNewIntegerFeasibleSolution(
       const std::vector<double>& sol,
       const bool possibly_store_as_new_incumbent = true,

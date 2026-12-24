@@ -755,8 +755,8 @@ UNDECIDED = ('Unbounded relaxation', 'Time limit reached',
 
 # Panels. The suite panel (ctest) holds seeds 1-20 of every shape with an
 # exact reference, plus the instances below: each ends in a wrong answer or
-# a crash on beers-v0.5.2 through a defect fixed since. The docs list which
-# instance shows which defect.
+# a crash through a defect that is fixed. The docs list which instance shows
+# which defect.
 SUITE_SHAPES = ['bin', 'mix', 'lb', 'ub', 'tall', 'coup',
                 'feq', 'irow', 'fix', 'stat', 'big']
 SUITE_SEEDS = (1, 20)
@@ -774,6 +774,8 @@ SUITE_EXTRA = [
     'ub02086', 'ub03936',                # row-wise presolved matrix
     'feq21487',                          # margined dual bound moved by a
                                          # doubleton equation
+    'stat00578',                         # incumbent improved by the
+                                         # feasibility tolerance only
 ]
 RELEASE_SEEDS = (1, 1700)
 
