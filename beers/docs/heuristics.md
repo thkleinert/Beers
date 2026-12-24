@@ -1009,12 +1009,14 @@ the incumbent, so a point can pass it by using the tolerances of its rows and
 pairs. It becomes the incumbent only if the repaired point is still better.
 Without a repaired point it is dropped, and a tree leaf that offered it is
 re-solved once at a tight tolerance. A tree worker at `-j >= 2` cannot run the
-repair. It measures the gain against the worker's own incumbent, which can be
-older than another worker's until the next sync: a point with a
-tolerance-sized gain by that measure does not move the worker's cutoff, and
-its leaf is re-solved the same way. The point is buffered for the acceptance
-at the sync if it improves the worker's own incumbent as given; a gain that
-only the candidate one-opt's moved point has is not buffered. Each
+repair. It measures the gain against the best incumbent any worker took
+(`async_limits_`, [parallel_tree_search.md](parallel_tree_search.md)): a point
+with a tolerance-sized gain does not move the cutoff, and its leaf is
+re-solved the same way. That solve proves that the node holds nothing better
+or offers a point again, so the leaf's first point is not buffered. Every
+other point of such a gain (a heuristic's, the re-solved leaf's, or one that
+gains only through the candidate one-opt's move) is buffered for the
+acceptance at the sync, which runs the repair. Each
 `BranchAndBoundData` keeps one such LP (`repair_.lp_`, `beers/bnb/RepairLp.h`),
 built on the first repair; each later repair sets all column and row bounds
 and re-solves warm from the held basis. It is safe to keep: the original
@@ -1063,8 +1065,9 @@ binary at 1 its row does not need arrives a whole unit too high.
   as they are, so it stays feasible for the single-level model when its rows
   hold; it is offered through `addIncumbent`, which re-checks it. When the
   acceptance rejects it, the point as given is offered after it (`-V` logs
-  `[one-opt] ... rejected by the acceptance`); at `-j >= 2` a worker buffers
-  the moved point and the point as given behind it. `-V` logs a moved point
+  `[one-opt] ... rejected by the acceptance`); at `-j >= 2` a worker lowers
+  its limits by the moved point and buffers the point as given, from which the
+  acceptance at the sync rebuilds the moved one. `-V` logs a moved point
   that is taken as `[one-opt] objective a -> b at node n`.
 - **Known cost.** A move at node 0 can hold an incumbent from which the
   incumbent restart trigger has no improvement to fire on

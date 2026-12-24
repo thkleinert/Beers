@@ -108,7 +108,17 @@ class TreeWorker {
   // The call has used up its cap: it starts no further sub-MIP.
   bool heurCallCapUsed() const { return heur_call_tick_cap <= 0.0; }
 
-  std::vector<std::tuple<std::vector<double>, double, int>> solutions_;
+  // The points for the serial acceptance at the next sync
+  // (BranchAndBoundData::syncSolutions).  taken_objective: the objective of a
+  // point that lowered this worker's limits; -inf for a point that did not
+  // and is buffered because only the serial acceptance can repair it.
+  struct BufferedSolution {
+    std::vector<double> point;
+    double objective;
+    int source;
+    double taken_objective;
+  };
+  std::vector<BufferedSolution> solutions_;
 
   HighsRandom randgen;
 
@@ -154,15 +164,23 @@ class TreeWorker {
 
   void setLpRelaxation(LpRelaxation* lp) { lp_ = lp; }
 
+  // `rejected`, when given, is set to true when the point improves but the
+  // worker does not take it.  leaf_retried: the point is a tree leaf's,
+  // and the caller re-solves a rejected one at a tight tolerance.
   bool addIncumbent(const std::vector<double>& sol, double solobj,
-                    int solution_source, bool* rejected = nullptr);
-  // Lowers this worker's limits to a point that improves on them and passes
-  // the original-space check; sets *rejected when the check fails.
-  void lowerLimits(const std::vector<double>& sol, double solobj,
-                   bool* rejected);
+                    int solution_source, bool* rejected = nullptr,
+                    bool leaf_retried = false);
 
-  std::pair<bool, double> transformNewIntegerFeasibleSolution(
-      const std::vector<double>& sol) const;
+  // What a worker makes of a point: taken as its incumbent; no better than
+  // the reference objective; infeasible in the original space; or better only
+  // by a tolerance-sized gain (BranchAndBoundData::toleranceSizedGain).
+  enum class PointVerdict { kTaken, kNotImproving, kInfeasible, kToleranceSized };
+  // Lowers this worker's limits, and publishes them, when the point is taken.
+  // The caller holds async_limits_.offer_mutex_.
+  PointVerdict lowerLimits(const std::vector<double>& sol, double solobj,
+                           double reference);
+  PointVerdict judgePoint(const std::vector<double>& sol, double reference,
+                          double& transformed_solobj) const;
 
   bool trySolution(const std::vector<double>& solution, int solution_source);
 

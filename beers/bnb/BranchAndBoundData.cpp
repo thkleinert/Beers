@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <random>
@@ -1764,6 +1765,30 @@ void BranchAndBoundData::basisTransfer() {
 
 const std::vector<double>& BranchAndBoundData::getSolution() const {
   return incumbent;
+}
+
+// The barrier loop's workers judge a point against their own incumbent, and
+// their points are offered worker by worker.  The asynchronous tree's workers
+// judge against the best incumbent any of them took, so the points they took
+// form a chain of falling objectives: offered in that order, each meets the
+// incumbent its worker judged it against and gets the same verdict, which
+// confirms every published limit.  The points no worker took follow.
+void BranchAndBoundData::syncSolutions() {
+  std::vector<TreeWorker::BufferedSolution> buffered;
+  for (TreeWorker& worker : workers) {
+    std::move(worker.solutions_.begin(), worker.solutions_.end(),
+              std::back_inserter(buffered));
+    worker.solutions_.clear();
+  }
+  if (async_limits_.live_)
+    std::stable_sort(buffered.begin(), buffered.end(),
+                     [](const TreeWorker::BufferedSolution& a,
+                        const TreeWorker::BufferedSolution& b) {
+                       return a.taken_objective > b.taken_objective;
+                     });
+  // Note: Upper bound / limit of workers updated via addIncumbent
+  for (const TreeWorker::BufferedSolution& s : buffered)
+    addIncumbent(s.point, s.objective, s.source);
 }
 
 bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,

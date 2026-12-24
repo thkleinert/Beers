@@ -506,7 +506,7 @@ void AsyncTreeSearch::pauseAndSync() {
   mipdata_->syncSolveWork();
   // Solutions first: addIncumbent broadcasts the bounds to every worker
   // and runs the root reduced-cost tightenings into the master domain.
-  driver_.syncSolutions();
+  mipdata_->syncSolutions();
   // The heuristic hook (node PADM & co.) on the node points the workers
   // deferred since the last pause (possiblyQueryExternalSolutionAtNode):
   // after the buffered solutions, so its objective cut is the synced
@@ -690,7 +690,7 @@ bool AsyncTreeSearch::finish() {
   // global queue (a time limit leaves some), bound and display.  Every
   // worker has left its loop: the last sync point of W.
   mipdata_->syncSolveWork();
-  driver_.syncSolutions();
+  mipdata_->syncSolutions();
   if (st.restart) {
     // Every worker has left its loop (the taskWait of runWorkers), so
     // nothing touches worker state any more.  The buffered solutions are

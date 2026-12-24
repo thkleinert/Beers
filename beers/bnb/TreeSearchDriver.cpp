@@ -182,8 +182,8 @@ TreeSearchDriver::TreeSearchDriver(BranchAndBound& mipsolver,
   // upper_limit/optimality_limit by the presolve offset (runSetup /
   // performRestart), and a stale atomic below the true limit would prune
   // nodes holding the optimum.  Re-based again after every sync below.
-  mipdata_->async_limits_.upper_.store(mipdata_->upper_limit);
-  mipdata_->async_limits_.optimality_.store(mipdata_->optimality_limit);
+  mipdata_->async_limits_.rebase(mipdata_->upper_bound, mipdata_->upper_limit,
+                                 mipdata_->optimality_limit);
 }
 
 // After the serial acceptance ran: every worker copy and the lock-free
@@ -197,8 +197,8 @@ void TreeSearchDriver::rebaseWorkerLimits() {
     w.upper_limit = mipdata_->upper_limit;
     w.optimality_limit = mipdata_->optimality_limit;
   }
-  mipdata_->async_limits_.upper_.store(mipdata_->upper_limit);
-  mipdata_->async_limits_.optimality_.store(mipdata_->optimality_limit);
+  mipdata_->async_limits_.rebase(mipdata_->upper_bound, mipdata_->upper_limit,
+                                 mipdata_->optimality_limit);
 }
 
 void TreeSearchDriver::destroyOldWorkers() {
@@ -298,16 +298,6 @@ void TreeSearchDriver::constructAdditionalWorkerData(TreeWorker& worker) {
     worker.resetSepa();
     worker.nodequeue.clear();
     worker.nodequeue.setNumCol(mip_.numCol());
-}
-void TreeSearchDriver::syncSolutions() {
-    // Note: Upper bound / limit of workers updated via addIncumbent
-    for (TreeWorker& worker : mipdata_->workers) {
-      for (auto& sol : worker.solutions_) {
-        mipdata_->addIncumbent(std::get<0>(sol), std::get<1>(sol),
-                               std::get<2>(sol));
-      }
-      worker.solutions_.clear();
-    }
 }
 void TreeSearchDriver::syncPools(std::vector<HighsInt>& indices) {
     if (!mipdata_->hasMultipleWorkers() || mipdata_->parallelLockActive())
@@ -499,8 +489,7 @@ void TreeSearchDriver::performRestart() {
     // search of the restarted root must not read them before the next
     // driver re-bases them (its constructor sets both again).
     mipdata_->async_limits_.live_ = false;
-    mipdata_->async_limits_.upper_.store(kHighsInf);
-    mipdata_->async_limits_.optimality_.store(kHighsInf);
+    mipdata_->async_limits_.rebase(kHighsInf, kHighsInf, kHighsInf);
     mipdata_->performRestart();
     profiling_->stop(kMipClockSearch);
 }
@@ -1014,7 +1003,7 @@ bool TreeSearchDriver::run() {
       mipdata_->display_.display_open_nodes_override_ =
           mipdata_->nodequeue.numActiveNodes() + abandoned_open;
 
-    syncSolutions();
+    mipdata_->syncSolutions();
     rebaseWorkerLimits();
 
     // Nodes were dropped only because a limit fired inside the flush (which
@@ -1126,7 +1115,7 @@ bool TreeSearchDriver::run() {
     if (async_search.run()) return true;
   }
 
-  syncSolutions();
+  mipdata_->syncSolutions();
   profiling_->stop(kMipClockSearch);
   return false;
 }

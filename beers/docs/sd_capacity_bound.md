@@ -987,8 +987,11 @@ from any thread, once four things hold:
 * **(P2)** every presolve and every other existence-based reduction runs
   on the main thread with no worker running;
 * **(P3)** every limit a worker prunes against is the objective of a point
-  of `M` that the serial acceptance records, or beats, by the end of the
-  search.
+  of `M` that the final incumbent matches or beats, up to the
+  tolerance-sized window (`toleranceSizedGain`: 1e-5, relative to an
+  objective above 1); item 1 of
+  [(P3)](#p3-the-limits-of-the-workers) names the one case that is bounded
+  in practice only.
 
 ### (P2): existence-based reductions never run beside the workers
 
@@ -1016,15 +1019,33 @@ values change in three ways:
 
 1. `TreeWorker::lowerLimits` lowers the worker's copies, and in the
    asynchronous loop CAS-mins the lock-free limits, only for a point that
-   passes `complementarityFeasible` on the presolved vector and
-   `solutionFeasible` on the postsolved vector: the tests the serial
+   passes `complementarityFeasible` on the presolved vector,
+   `solutionFeasible` on the postsolved vector and the test for a
+   tolerance-sized gain (`toleranceSizedGain`): the tests the serial
    acceptance (`BranchAndBoundData::addIncumbent`) applies first, with the
-   same postsolve map. Under (A1) such a point is a point of `M`, and the
-   serial acceptance takes it unless its upper bound is already at or below
-   it (the two objective values agree up to roundoff inside the feasibility
-   tolerance). The point is buffered (`solutions_`) whenever it improves
-   the worker's bound; with candidate one-opt the point as given is
-   buffered and the serial acceptance rebuilds the same moved point.
+   same postsolve map. Under (A1) such a point is a point of `M`. In the
+   asynchronous loop the gain is measured against the best point any worker
+   took since the last sync (`async_limits_.incumbent_`, one worker at a
+   time), so the points taken form a chain of falling objectives.
+   `BranchAndBoundData::syncSolutions` offers the chain in that order and
+   before every other buffered point, so each point meets the incumbent it
+   was judged against and the serial acceptance takes it (the two objective
+   values agree up to roundoff inside the feasibility tolerance). Every
+   point taken is buffered (`solutions_`); with candidate one-opt the point
+   as given is buffered and the serial acceptance rebuilds the same moved
+   point. In two cases the serial acceptance does not record a taken point:
+   * The acceptance of an earlier point found a better incumbent (the probe
+     after an improvement). A point that is then refused gained at most the
+     tolerance-sized window on that incumbent.
+   * The worker finds the one-opt moved point infeasible in the original
+     space and takes the point as given. The serial acceptance offers the
+     moved point first; if its repair succeeds, `addIncumbent` returns
+     without offering the point as given. The repaired point is compared
+     with the old incumbent only, so it can be worse than the point whose
+     limit the worker published. No bound on that loss is proven. It is
+     small in practice: the one-opt move leaves the rows a slack of 1e-9
+     only, and the repair LP optimizes again over the columns it does not
+     fix.
 2. The serial acceptance at a sync writes mipdata's limits and every worker
    copy, and `rebaseWorkerLimits` sets the lock-free limits from them.
 3. A restart sets the lock-free limits to `+inf` and switches them off
@@ -1034,11 +1055,13 @@ values change in three ways:
 The buffered solutions are synced at every pause and barrier round, after
 the asynchronous loop ends, and at the end of `run`. So every limit `L` any
 thread uses is `computeNewUpperLimit` of the objective of a point of `M`
-that the final incumbent matches or beats. A cutoff-based fact derived
+that the final incumbent matches or beats, up to the tolerance-sized
+window and the one-opt case of item 1. A cutoff-based fact derived
 under `L` above the optimum spares the points of `W` whatever another
 worker's limit is, and a later rebase does not invalidate it; if `L` is at
-or below the optimum, the point that set it is within the tolerances and is
-recorded by the end of the search.
+or below the optimum, the point that set it is within the tolerances, and by
+the end of the search the incumbent is that point or one as good, up to the
+same two exceptions.
 
 ### (P1): the channels
 
@@ -1164,8 +1187,8 @@ public queue, or in the global queue). The two ways the asynchronous loop
 ends naturally (every entered worker idle with every public queue empty; an
 infeasible `G_i` or master domain) and the barrier loop's (an empty global
 queue; an infeasible domain) then need some limit at or below the optimum,
-and (P3) puts a point within the tolerances of the optimum into the final
-incumbent. A restart ends the round as in the Theorem: the pause or the
+and (P3) puts a point within the tolerances of the optimum, up to its
+tolerance-sized window, into the final incumbent. A restart ends the round as in the Theorem: the pause or the
 barrier round has synced the domains, pools and solutions before it, the
 facts a worker had not yet synced are lost (a weaker `B_{k+1}`, which the
 Theorem allows), and the round after the restart starts from `B_{k+1}`
