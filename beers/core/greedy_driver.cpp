@@ -477,6 +477,14 @@ namespace beers
                                    const char* tag, const char* row,
                                    const RoundPoints& round)
       {
+        // Past the wall deadline the engine declines before any solve
+        // (BilevelGreedy::set_wall_deadline), so the call is a skip, not a
+        // run: no ledger admission and no run in the Heuristics table.
+        if (budget_.wall_left(seed) <= Real(0))
+          {
+            results_.tally_skip(row, MipHeuristicTally::kLedger);
+            return std::nullopt;
+          }
         if (!admit_completion(round, row))
           return std::nullopt;
         // fresh thread: aux solves must not run on the engine thread
@@ -499,7 +507,8 @@ namespace beers
           run_completion(seed, tag, row, round);
         if (gc)
           return std::move(*gc);
-        // refused by the ledger: an empty candidate and no table row
+        // refused by the deadline or the ledger: an empty candidate, a
+        // skip in the table and no run
         HeurCandidate none;
         none.tag = tag;
         none.producer = HeurCandidate::Producer::kGreedy;

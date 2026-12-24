@@ -180,7 +180,8 @@ namespace beers
         /// break the contract anyway is the right trade.
         ///
         /// A secs_left <= 0 is a deadline that has passed: run() then returns
-        /// false before any solve.
+        /// false before any solve.  An infinite, NaN or very large secs_left
+        /// (1e9 s or more) is no deadline.
         void set_wall_deadline(Real secs_left);
 
 

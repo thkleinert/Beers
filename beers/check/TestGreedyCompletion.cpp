@@ -348,6 +348,20 @@ TEST_CASE("completion-after-the-wall-deadline", "[greedy][budget]") {
   CHECK(h->tally(0).solves == 1);
 }
 
+TEST_CASE("completion-with-a-huge-wall-left", "[greedy][budget]") {
+  // A finite wall left too large for the clock's nanosecond ticks (a library
+  // caller's time limit of 1e12 s) is no deadline, like an infinite one: the
+  // run solves instead of reading an overflowed deadline as passed.
+  for (const double left : {1e12, std::numeric_limits<double>::infinity()}) {
+    CAPTURE(left);
+    auto g = completion(bard());
+    g->set_tick_budget(1e9);
+    g->set_wall_deadline(left);
+    REQUIRE(g->run({3.0}, kCap));
+    CHECK(g->tally(0).solves == 1);
+  }
+}
+
 // ---------------------------------------------------------------------------
 // The polish: decode the pattern of a KKT point, re-optimise its LP.
 // ---------------------------------------------------------------------------
@@ -509,6 +523,31 @@ TEST_CASE("driver-completion-after-the-wall-deadline", "[greedy][driver]") {
   h.out.running_time = 150.0;  // bnb_time_limit is 100
   CHECK_FALSE(h.driver.greedy_compute_root(&h.out, h.points()));
   CHECK(h.greedy.engine->tally(0).solves == 0);
+}
+
+TEST_CASE("driver-completion-skipped-at-the-wall-deadline", "[greedy][driver]") {
+  // A completion called with no wall time left is a skip in the Heuristics
+  // table, not a run that found nothing: no call, no result row, no solve.
+  // With wall time left the same call is a run.
+  using T = beers::core::HeuristicResults::Tally;
+  for (const double running_time : {150.0, 0.0}) {
+    CAPTURE(running_time);
+    const bool late = running_time > 100.0;  // bnb_time_limit is 100
+    GreedyHarness h(bard());
+    h.out.mip_solution = {3.0, 6.0, 0, 0, 0, 0, 0};
+    h.out.running_time = running_time;
+    const HeurCandidate c = h.driver.complete_from(
+        &h.out, "[greedy-root]", "greedy-root", h.points());
+    CHECK(c.found == !late);
+    CHECK(c.producer == HeurCandidate::Producer::kGreedy);
+    REQUIRE(h.results.tallies_.size() == 1);
+    const T& t = h.results.tallies_[0];
+    CHECK(t.name == "greedy-root");
+    CHECK(t.calls == (late ? 0 : 1));
+    CHECK(t.stops[T::kSkipped] == (late ? 1 : 0));
+    CHECK(h.results.heur_results_.size() == (late ? 0u : 1u));
+    CHECK(h.greedy.engine->tally(0).solves == (late ? 0 : 1));
+  }
 }
 
 TEST_CASE("driver-returns-a-completion-that-does-not-beat-the-incumbent",
