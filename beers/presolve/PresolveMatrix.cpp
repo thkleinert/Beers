@@ -560,18 +560,8 @@ void Presolver::scaleStoredRow(HighsInt row, double scale, bool integral) {
   implRowDualLower[row] /= scale;
   implRowDualUpper[row] /= scale;
 
-  if (integral) {
-    if (model->row_upper_[row] != kHighsInf)
-      model->row_upper_[row] = std::round(model->row_upper_[row]);
-    if (model->row_lower_[row] != -kHighsInf)
-      model->row_lower_[row] = std::round(model->row_lower_[row]);
-  }
-
-  for (size_t j = 0; j < rowpositions.size(); ++j) {
+  for (size_t j = 0; j < rowpositions.size(); ++j)
     Avalue[rowpositions[j]] *= scale;
-    if (std::abs(Avalue[rowpositions[j]]) <= options->small_matrix_value)
-      unlink(rowpositions[j]);
-  }
 
   impliedRowBounds.sumScaled(row, scale);
   if (scale < 0) {
@@ -588,6 +578,31 @@ void Presolver::scaleStoredRow(HighsInt row, double scale, bool integral) {
     if (isComplRow(row))
       for (auto& rpair : model->bilevel_.row_pairs)
         if (rpair.first == row) rpair.at_upper = !rpair.at_upper;
+  }
+
+  // remove tiny coefficients only after the row is completely scaled, since
+  // removing a non-zero updates the activities with the scaled coefficient
+  for (size_t j = 0; j < rowpositions.size(); ++j)
+    if (std::abs(Avalue[rowpositions[j]]) <= options->small_matrix_value)
+      unlink(rowpositions[j]);
+
+  // rounding the sides of a row with integral coefficients may relax them
+  // within the tolerance; a relaxed side invalidates the implied column
+  // bounds derived from the row (of both sides, since an implied equation
+  // uses one side for both)
+  if (integral) {
+    bool relaxed = false;
+    if (model->row_upper_[row] != kHighsInf) {
+      const double rounded = std::round(model->row_upper_[row]);
+      relaxed = relaxed || rounded > model->row_upper_[row];
+      model->row_upper_[row] = rounded;
+    }
+    if (model->row_lower_[row] != -kHighsInf) {
+      const double rounded = std::round(model->row_lower_[row]);
+      relaxed = relaxed || rounded < model->row_lower_[row];
+      model->row_lower_[row] = rounded;
+    }
+    if (relaxed) resetColImpliedBoundsDerivedFromRow(row);
   }
 }
 

@@ -9,7 +9,7 @@
 
 // Presolve and postsolve fixes for wrong results (HiGHS #3234,
 // #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313,
-// #3714).
+// #3714, #3786).
 //
 // Each case is a model from HiGHS's regression tests, or one of the same
 // defect found on Beers' own instances (simple-probing-implied-bounds), on
@@ -483,6 +483,67 @@ int main() {
                    std::fabs(obj - (2 - 0.5 * tol)) < 1e-8),
               name + " with " + simplex + ", presolve " + presolve);
           highs.resetGlobalScheduler(true);
+        }
+      }
+    }
+  }
+
+  // #3786: relaxing the bound of a column singleton left the implied bounds
+  // of the other columns of its row, derived with the old bound, in place
+  // (HiGHS issue 3618, model from the discussion in HiGHS #3772). Presolve
+  // relaxes the bound of s (lower or upper, positive or negative coefficient
+  // over the eight sign variants of s, x and r), which makes the implied
+  // bound of x derived from r invalid. The optimum is 0.1 in every variant
+  // (s = +-1, x = +-3, y = 2, w = 1), with presolve on and off.
+  //   min 2 s - x + 0.5 y + 0.1 w
+  //   r: 5 <= s + x + w <= 5 + 5e-8
+  //   q: x - y <= 1
+  //   1 <= s <= 10, x <= 3, y >= 0, 1 <= w <= 1 + 5e-8
+  {
+    const double range = 5e-8;
+    for (int signS : {1, -1}) {
+      for (int signX : {1, -1}) {
+        for (int signR : {1, -1}) {
+          HighsLp lp;
+          lp.num_col_ = 4;
+          lp.num_row_ = 2;
+          lp.col_cost_ = {2.0 * signS, -1.0 * signX, 0.5, 0.1};
+          lp.col_lower_ = {signS == 1 ? 1.0 : -10.0, signX == 1 ? -kInf : -3.0,
+                           0.0, 1.0};
+          lp.col_upper_ = {signS == 1 ? 10.0 : -1.0, signX == 1 ? 3.0 : kInf,
+                           kInf, 1 + range};
+          lp.row_lower_ = {signR == 1 ? 5.0 : -5.0 - range, -kInf};
+          lp.row_upper_ = {signR == 1 ? 5.0 + range : -5.0, 1.0};
+          lp.a_matrix_.format_ = MatrixFormat::kColwise;
+          lp.a_matrix_.start_ = {0, 1, 3, 4, 5};
+          lp.a_matrix_.index_ = {0, 0, 1, 1, 0};
+          lp.a_matrix_.value_ = {static_cast<double>(signS * signR),
+                                 static_cast<double>(signX * signR),
+                                 static_cast<double>(signX), -1.0,
+                                 static_cast<double>(signR)};
+          const std::string name =
+              "stale-implied-col-bounds " + std::to_string(signS) + " " +
+              std::to_string(signX) + " " + std::to_string(signR);
+          for (const char* simplex : {"highs", "beers-lp"}) {
+            for (const char* presolve : {"off", "on"}) {
+              Highs h;
+              h.setOptionValue("output_flag", false);
+              h.setOptionValue("bilevel_simplex_solver", std::string(simplex));
+              h.setOptionValue("presolve", std::string(presolve));
+              pass_lp(h, lp);
+              h.run();
+              const double obj = h.getInfo().objective_function_value;
+              std::printf("%s %s presolve %s: %s, objective %.12g\n",
+                          name.c_str(), simplex, presolve,
+                          h.modelStatusToString(h.getModelStatus()).c_str(),
+                          obj);
+              beers_test::check(
+                  h.getModelStatus() == HighsModelStatus::kOptimal &&
+                      std::fabs(obj - 0.1) <= 1e-6,
+                  name + " with " + simplex + ", presolve " + presolve);
+              h.resetGlobalScheduler(true);
+            }
+          }
         }
       }
     }
