@@ -420,7 +420,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/mip/HighsCutGeneration.h` | 21 | 3 | skipTinyDrop option for cut postprocessing and the finalized cut |
 | `highs/mip/HighsCutPool.cpp` | 67 | 3 | deferred cut retraction and slot generations; addCut takes the cut's sense (a >= cut is negated); counts of a cut family's additions and deletions |
 | `highs/mip/HighsCutPool.h` | 64 | 8 | cut retraction, slot generations and cut-family counters; addCut takes the cut's sense (CutSense); agelim clamped to at least 1 in the ageDistribution resize; removed getRowNormalization (no caller) |
-| `highs/mip/HighsImplications.cpp` | 95 | 18 | debug-solution check of probing implications; row entries skipped when harvesting implications; best variable bounds from plain LP value and dual vectors; cuts carry their sense |
+| `highs/mip/HighsImplications.cpp` | 99 | 21 | debug-solution check of probing implications; row entries skipped when harvesting implications; a probe restores both changed lists after its backtrack; best variable bounds from plain LP value and dual vectors; cuts carry their sense |
 | `highs/mip/HighsImplications.h` | 8 | 8 | best variable bound lookups take plain LP value/dual vectors |
 | `highs/mip/HighsLpAggregator.cpp` | 11 | 7 | LP aggregator reads the relaxation's views and drops a term only when it is negligible over the column's global bounds |
 | `highs/mip/HighsLpAggregator.h` | 5 | 1 | LP aggregator holds the global domain |

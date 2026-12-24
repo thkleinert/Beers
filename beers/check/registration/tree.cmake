@@ -73,14 +73,14 @@ beers_test_executable(beers-test-root-row-pin-resolve
 beers_test(NAME beers_unit_root_row_pin_resolve
   COMMAND beers-test-root-row-pin-resolve)
 
-# A lambda probe pass that pins nothing leaves no column or row pending
-# for the LP (TestLambdaProbeChangedLists.cpp): its trials pin a row by
-# pair propagation and undo it, and the undo restores the changed lists.
-# Control: a plain backtrack of the same trial leaves the row on the list.
-beers_test_executable(beers-test-lambda-probe-changed-lists
-  TestLambdaProbeChangedLists.cpp)
-beers_test(NAME beers_unit_lambda_probe_changed_lists
-  COMMAND beers-test-lambda-probe-changed-lists)
+# A backtracked trial leaves no column or row pending for the LP
+# (TestTrialChangedLists.cpp): a lambda probe pass that pins nothing and the
+# probing of a binary column on the global domain each pin a row by pair
+# propagation inside a trial and undo it.  Control: a plain backtrack of
+# such a trial leaves the row on the changed-rows list.
+beers_test_executable(beers-test-trial-changed-lists TestTrialChangedLists.cpp)
+beers_test(NAME beers_unit_trial_changed_lists
+  COMMAND beers-test-trial-changed-lists)
 
 # A MIP solve with output_flag=false writes nothing to std::cout, also
 # in the verbose log: the PADM lanes solve their MIP blocks silenced on

@@ -379,7 +379,8 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
 
     auto analyzeSolution = [&](double objdelta,
                                const std::vector<double>& sol) {
-      size_t numChangedCols = localdom.getChangedCols().size();
+      const VariableDomain::ChangedListsMark changedMark =
+          localdom.changedListsMark();
       HighsInt domchgStackSize = localdom.getDomainChangeStack().size();
       const auto& domchgstack = localdom.getDomainChangeStack();
 
@@ -397,7 +398,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
               localdom.conflictAnalysis(
                   getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
               localdom.backtrack();
-              localdom.clearChangedCols(numChangedCols);
+              localdom.restoreChangedLists(changedMark);
               continue;
             }
             localdom.propagate();
@@ -405,7 +406,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
               localdom.conflictAnalysis(
                   getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
               localdom.backtrack();
-              localdom.clearChangedCols(numChangedCols);
+              localdom.restoreChangedLists(changedMark);
               continue;
             }
 
@@ -432,7 +433,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
             }
 
             localdom.backtrack();
-            localdom.clearChangedCols(numChangedCols);
+            localdom.restoreChangedLists(changedMark);
             if (!solutionValid) continue;
           }
 
@@ -453,7 +454,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
               localdom.conflictAnalysis(
                   getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
               localdom.backtrack();
-              localdom.clearChangedCols(numChangedCols);
+              localdom.restoreChangedLists(changedMark);
               continue;
             }
             localdom.propagate();
@@ -461,7 +462,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
               localdom.conflictAnalysis(
                   getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
               localdom.backtrack();
-              localdom.clearChangedCols(numChangedCols);
+              localdom.restoreChangedLists(changedMark);
               continue;
             }
 
@@ -488,7 +489,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
             }
 
             localdom.backtrack();
-            localdom.clearChangedCols(numChangedCols);
+            localdom.restoreChangedLists(changedMark);
 
             if (!solutionValid) continue;
           }
@@ -510,6 +511,8 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
           upbranch ? HighsBoundType::kLower : HighsBoundType::kUpper;
       double boundval = upbranch ? upval : downval;
       DomainChange domchg{boundval, col, boundtype};
+      const VariableDomain::ChangedListsMark trialMark =
+          localdom.changedListsMark();
 
       bool orbitalFixing =
           nodestack.back().stabilizerOrbits && orbitsValidInChildNode(domchg);
@@ -529,7 +532,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
                                   mipworker.getGlobalDomain(), pseudocost);
         pseudocost.addCutoffObservation(col, upbranch);
         localdom.backtrack();
-        localdom.clearChangedCols();
+        localdom.restoreChangedLists(trialMark);
 
         if (upbranch) {
           branchDownwards(col, downval, fracval);
@@ -989,7 +992,11 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
     // changed lists hold, and the re-evaluations end.
     const size_t solvedStackSize = domchgstack.size();
     auto tightenedSinceSolve = [&]() {
-      return domchgstack.size() > solvedStackSize;
+      const bool tightened = domchgstack.size() > solvedStackSize;
+      // The changed lists name exactly the bounds changed since the solve:
+      // the lambda probe and every other backtracked trial restore them.
+      assert(tightened == localdom.hasChangesForLp());
+      return tightened;
     };
     const beers::NodeSolveStatus status = outcome.status;
     if (lprobe)
@@ -1747,7 +1754,8 @@ bool NodeSearch::backtrack(bool recoverBasis) {
     if (fallbackbranch)
       currnode.branching_point = currnode.branchingdecision.boundval;
 
-    size_t numChangedCols = localdom.getChangedCols().size();
+    const VariableDomain::ChangedListsMark changedMark =
+        localdom.changedListsMark();
     bool passStabilizerToChildNode =
         orbitsValidInChildNode(currnode.branchingdecision);
     localdom.changeBound(currnode.branchingdecision);
@@ -1770,7 +1778,7 @@ bool NodeSearch::backtrack(bool recoverBasis) {
     }
     if (prune) {
       localdom.backtrack();
-      localdom.clearChangedCols(numChangedCols);
+      localdom.restoreChangedLists(changedMark);
       if (countTreeWeight) treeweight += std::ldexp(1.0, -getCurrentDepth());
       continue;
     }
@@ -1894,7 +1902,8 @@ bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
       currnode.branching_point = currnode.branchingdecision.boundval;
 
     HighsInt domchgPos = domchgstack.size();
-    size_t numChangedCols = localdom.getChangedCols().size();
+    const VariableDomain::ChangedListsMark changedMark =
+        localdom.changedListsMark();
     bool passStabilizerToChildNode =
         orbitsValidInChildNode(currnode.branchingdecision);
     localdom.changeBound(currnode.branchingdecision);
@@ -1917,7 +1926,7 @@ bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
     }
     if (prune) {
       localdom.backtrack();
-      localdom.clearChangedCols(numChangedCols);
+      localdom.restoreChangedLists(changedMark);
       if (countTreeWeight) treeweight += std::ldexp(1.0, -getCurrentDepth());
       continue;
     }
@@ -1983,7 +1992,7 @@ bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
                          getCurrentDepth() + 1, start);
       if (countTreeWeight) treeweight += tmpTreeWeight;
       localdom.backtrack();
-      localdom.clearChangedCols(numChangedCols);
+      localdom.restoreChangedLists(changedMark);
       continue;
     }
     nodestack.emplace_back(

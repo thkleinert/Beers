@@ -416,8 +416,7 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
   // column or row the trial put on them holds its earlier bound again, the
   // one the LP holds.
   auto refuted = [&](const DomainChange& chg) {
-    const size_t ncols = localdom.getChangedCols().size();
-    const size_t nrows = localdom.getChangedRows().size();
+    const VariableDomain::ChangedListsMark mark = localdom.changedListsMark();
     localdom.changeBound(chg, VariableDomain::Reason::branching());
     if (!localdom.infeasible()) localdom.propagate();
     if (!localdom.infeasible() && deepNow()) {
@@ -446,8 +445,7 @@ HighsInt lambdaProbeNode(const LambdaProbe& probe, const PairModelView& view,
     }
     const bool inf = localdom.infeasible();
     localdom.backtrack();
-    localdom.clearChangedCols(ncols);
-    localdom.clearChangedRows(nrows);
+    localdom.restoreChangedLists(mark);
     return inf;
   };
   // The probes leave the domain as they found it, so the pins wait until the

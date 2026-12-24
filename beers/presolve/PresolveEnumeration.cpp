@@ -240,7 +240,7 @@ Presolver::Result Presolver::enumerateSolutions(
   // vectors for storing branching decisions and solutions
   struct branch {
     size_t numDomainChanges;
-    size_t numChangedCols;
+    VariableDomain::ChangedListsMark changed;
   };
   std::vector<std::array<HighsInt, maxNumSolutions>> solutions(maxRowSize);
   std::vector<HighsInt> vars(maxRowSize);
@@ -267,7 +267,7 @@ Presolver::Result Presolver::enumerateSolutions(
 
     // branch downwards
     branches[++numBranches] = {domain.getDomainChangeStack().size(),
-                               domain.getChangedCols().size()};
+                               domain.changedListsMark()};
     domain.changeBound(HighsBoundType::kUpper, branchvar, 0);
   };
 
@@ -281,15 +281,14 @@ Presolver::Result Presolver::enumerateSolutions(
       HighsBoundType bndtype = domchg.boundtype;
       // backtrack
       domain.backtrack();
-      domain.clearChangedCols(
-          static_cast<HighsInt>(branches[numBranches].numChangedCols));
+      domain.restoreChangedLists(branches[numBranches].changed);
       if (bndtype == HighsBoundType::kUpper) {
         // branch upwards
         domain.changeBound(HighsBoundType::kLower, col, 1);
         break;
       } else {
         // remove branch
-        branches[numBranches--] = {0, 0};
+        branches[numBranches--] = {0, {0, 0}};
       }
     }
     // check if enumeration is complete
@@ -415,9 +414,8 @@ Presolver::Result Presolver::enumerateSolutions(
                              "the enumeration loop") == Result::kStopped) {
         while (numBranches >= 0) {
           domain.backtrack();
-          domain.clearChangedCols(
-              static_cast<HighsInt>(branches[numBranches].numChangedCols));
-          branches[numBranches--] = {0, 0};
+          domain.restoreChangedLists(branches[numBranches].changed);
+          branches[numBranches--] = {0, {0, 0}};
         }
         timeLimitReached = true;
         break;
