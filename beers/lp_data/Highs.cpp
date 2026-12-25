@@ -1718,6 +1718,9 @@ HighsStatus Highs::calledOptimizeModel() {
           }
         }
       } else {
+        // Postsolve has failed, so any simplex data for the presolved
+        // problem is useless
+        simplex_->invalidate();
         highsLogUser(log_options, HighsLogType::kError,
                      "Postsolve return status is %d\n", (int)postsolve_status);
         setHighsModelStatusAndClearSolutionAndBasis(
@@ -3553,9 +3556,18 @@ HighsPostsolveStatus Highs::runPostsolve() {
     return HighsPostsolveStatus::kNoPrimalSolutionError;
   const bool have_dual_solution =
       presolve_.data_.recovered_solution_.dual_valid;
+  const bool have_basis = presolve_.data_.recovered_basis_.valid;
   presolve_.data_.postSolveStack.undo(options_,
                                       presolve_.data_.recovered_solution_,
                                       presolve_.data_.recovered_basis_);
+  // A postsolved basis with the wrong number of basic variables would be
+  // installed as valid: an error instead
+  if (have_basis &&
+      !isBasisConsistent(this->model_.lp_, presolve_.data_.recovered_basis_)) {
+    highsLogUser(options_.log_options, HighsLogType::kError,
+                 "Highs::runPostsolve: Error in basis after postsolve\n");
+    return HighsPostsolveStatus::kBasisError;
+  }
   // Compute the row activities
   assert(model_.lp_.a_matrix_.isColwise());
   calculateRowValuesQuad(model_.lp_, presolve_.data_.recovered_solution_);
