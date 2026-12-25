@@ -23,9 +23,16 @@ name: ci
 #      as passed, when all of them are documentation.  The website, whose
 #      build reads some of the solver's files, is built by its own job.
 #   3. ccache.  Unchanged TUs are not recompiled, so a warm run is dominated by
-#      link and test time rather than compilation.  The cache is saved after
-#      the build whatever the tests say: a red test must not cost every later
-#      run a cold build.
+#      link and test time rather than compilation.  Only a push to develop
+#      saves a compiler cache; every other run (pull requests, main, manual
+#      runs) restores develop's newest entry through the key prefix and saves
+#      nothing.  An entry is keyed by commit id and holds a full cache (about
+#      464 MB Release, 277 MB unity), and a pull request's entries are
+#      readable only by that pull request, so saving there leaves dead
+#      entries against the repository's 10 GB cache limit.  On develop the
+#      cache is saved after the build whatever the tests say: a red test must
+#      not cost every later run a cold build.  The website job's npm cache is
+#      keyed by the lock file, not by commit, and is left to setup-node.
 #   4. a pull request builds only once it is ready for review and only when it
 #      targets `develop`, `main` or the collection branch
 #      `feat/upstream-1.16-ports`.  Draft PRs are opened when work starts
@@ -35,9 +42,8 @@ name: ci
 #      before "ready for review".  `workflow_dispatch` runs any branch by
 #      hand.
 #   5. the assert build (build-test-assert-linux) is a second full build per
-#      run.  Its ccache is capped at 200M and saved only on pushes to
-#      develop, so pull requests restore develop's entry and add none to the
-#      repository's cache budget; it does not run on release tags.
+#      run.  Its ccache is capped at 200M, and it does not run on release
+#      tags.
 #
 # Measured before the change: ~132 s for a clean 2-core build on a dev machine,
 # so appreciably longer on a hosted runner -- multiplied by every push.
@@ -156,7 +162,7 @@ jobs:
         run: cmake --build build --target libbeers --parallel "$(nproc)"
 
       - name: Save ccache
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ github.workspace }}/.ccache
@@ -194,10 +200,10 @@ jobs:
       - name: Comma-decimal locale
         run: sudo locale-gen de_DE.UTF-8
 
-      # Restores the most recent cache through the prefix and, after the
-      # build, writes a fresh one (the key carries the sha) -- the standard
-      # ccache pattern.  A PR reads the cache of its base branch, which is
-      # part of why pushes to develop and main still build.
+      # Restores the most recent cache through the prefix; a push to develop
+      # writes a fresh one after the build (the key carries the sha), rule 3.
+      # A PR reads the cache of its base branch, which is part of why pushes
+      # to develop still build.
       - name: Restore ccache
         uses: actions/cache/restore@v4
         with:
@@ -248,7 +254,7 @@ jobs:
       # Saved here, not in a post step: a post step is skipped when a test
       # fails, and then the next run compiles everything again.
       - name: Save ccache
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ github.workspace }}/.ccache
