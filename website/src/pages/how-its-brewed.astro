@@ -11,6 +11,7 @@ const stepCount = phases.reduce((a, p) => a + p.steps.length, 0);
         <div class="eyebrow">From file to answer</div>
         <h1 class="page-title">How it's brewed</h1>
         <p class="lede">{phases.length} stages and {stepCount} steps, in the order the solver runs them. The full step-by-step version, with every rule and threshold, is <a href={flowDoc}>in the repository</a>.</p>
+        <p><button class="btn ghost" id="allSteps" type="button" aria-pressed="false" hidden>Show all detail</button></p>
       </div>
 
       <div class="prose brew-intro">
@@ -30,10 +31,14 @@ const stepCount = phases.reduce((a, p) => a + p.steps.length, 0);
               <div class="real">{p.real}</div>
             </div>
             <div class="steps">
-              {p.steps.map((s) => (
-                <div class="step step-static">
-                  <span class="step-title"><h3 set:html={s.name} /></span>
-                  <span class="gist" set:html={s.gist} />
+              {p.steps.map((s) => s.gist ? (
+                <details class="step">
+                  <summary><h3 set:html={s.name} /><span class="sum" set:html={s.sum} /></summary>
+                  <p class="gist" set:html={s.gist} />
+                </details>
+              ) : (
+                <div class="step">
+                  <h3 set:html={s.name} /><span class="sum" set:html={s.sum} />
                 </div>
               ))}
               {p.docs && (
@@ -53,3 +58,16 @@ const stepCount = phases.reduce((a, p) => a + p.steps.length, 0);
     </div>
   </section>
 </Base>
+
+<script>
+  // One button opens or closes the detail of every step.
+  const all = document.getElementById("allSteps");
+  const steps = [...document.querySelectorAll("details.step")];
+  all.hidden = false;
+  all.addEventListener("click", () => {
+    const open = all.getAttribute("aria-pressed") !== "true";
+    for (const d of steps) d.open = open;
+    all.setAttribute("aria-pressed", String(open));
+    all.textContent = open ? "Hide all detail" : "Show all detail";
+  });
+</script>

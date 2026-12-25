@@ -20,6 +20,8 @@ const noteCount = (tag) => {
 const changelogUrl = `${repoUrl}/blob/main/CHANGELOG.md`;
 const fmtS = (v) => (v == null ? "–" : v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : v.toFixed(0));
 const dataUrl = (set, tag, ext) => `/brewing-history/data/${set}/${tag}.${ext}`;
+// The Wrong column appears only when a run contradicts a known optimum (data/README.md).
+const anyWrong = (s) => s.releases.some((r) => r.wrong > 0);
 const latest = (s) => s.releases.findLast((r) => !r.variant) ?? s.releases.at(-1);
 // The release a row is compared with: the previous one that is not a variant.
 const previous = (rel, i) => (rel[i].variant ? null : rel.slice(0, i).findLast((r) => !r.variant) ?? null);
@@ -32,13 +34,13 @@ const settings = (s) => [
   ["Seed", latest(s).seed == null ? null : String(latest(s).seed)],
 ].filter(([, v]) => v);
 ---
-<Base title="Brewing history: release benchmarks" description="Beers benchmark results for the benchmarked releases: SGM(10) time, instances solved and wrong answers on fixed instance sets and one machine, with any two releases compared instance by instance.">
+<Base title="Brewing history: release benchmarks" description="Beers benchmark results for the benchmarked releases: SGM(10) time and instances solved on fixed instance sets and one machine, with any two releases compared instance by instance.">
   <section class="page">
     <div class="wrap stack">
       <div class="sec-head">
         <div class="eyebrow">Benchmarks</div>
         <h1 class="page-title">Brewing history</h1>
-        <p class="lede">Each benchmarked release is run on the same machine, the same instance sets and the same limits. Wrong answers are counted against known optima and never count as solved.</p>
+        <p class="lede">Each benchmarked release is run on the same machine, the same instance sets and the same limits.</p>
         {unmeasured.length > 0 && <p class="note">No benchmark run for {unmeasured.join(", ")}; the comparisons skip them.</p>}
         {bench.synthetic && <p class="mock-warn">These numbers are synthetic placeholders. Real results appear here once the first release has been run; see <code>website/data/README.md</code>.</p>}
       </div>
@@ -68,6 +70,7 @@ const settings = (s) => [
                   {selections[s.name].text.map((t) => <p>{t}</p>)}
                   <div class="tablewrap">
                     <table class="bench">
+                      <caption class="sr-only">How the instances were chosen</caption>
                       <thead><tr>{selections[s.name].head.map((h, i) => <th class={i ? "num" : undefined}>{h}</th>)}</tr></thead>
                       <tbody>
                         {selections[s.name].rows.map(([label, chosen, eligible]) => (
@@ -82,11 +85,12 @@ const settings = (s) => [
             </div>
           ))}
 
+          <noscript><p class="note">The charts and the release-against-release comparison need JavaScript. The table of benchmarked releases below has the same numbers, with each run to download.</p></noscript>
           <div class="split">
             <div class="chartcard">
               <h2 class="card-title">SGM(10) time</h2>
               <svg id="sgmChart" viewBox="0 0 440 300" role="img" aria-label="Shifted geometric mean time per release"></svg>
-              <p class="note">Shifted geometric mean of the solve times in seconds, shift 10 s, over all instances; an unsolved or wrong one counts as the time limit. Lower is better.</p>
+              <p class="note">Shifted geometric mean of the solve times in seconds, shift 10 s, over all instances; an unsolved one counts as the time limit. Lower is better.</p>
             </div>
             <div class="chartcard">
               <h2 class="card-title">Instances solved</h2>
@@ -99,7 +103,8 @@ const settings = (s) => [
             <div class="bench-set" data-set={k} hidden={k !== 0}>
               <div class="tablewrap">
                 <table class="bench">
-                  <thead><tr><th>Release</th><th>Date</th><th class="num">Solved</th><th class="num">Wrong</th><th class="num">SGM(10)</th><th class="num">vs previous run</th><th>Commit</th><th>Data</th></tr></thead>
+                  <caption class="sr-only">Benchmarked releases</caption>
+                  <thead><tr><th>Release</th><th>Date</th><th class="num">Solved</th>{anyWrong(s) && <th class="num">Wrong</th>}<th class="num">SGM(10)</th><th class="num">vs previous run</th><th>Commit</th><th>Data</th></tr></thead>
                   <tbody>
                     {s.releases.map((r, i) => {
                       const prev = previous(s.releases, i);
@@ -109,9 +114,9 @@ const settings = (s) => [
                           <th scope="row">{r.tag}{r.variant && <span class="variant-note">variant, not in the release line</span>}</th>
                           <td>{r.date}</td>
                           <td class="num">{r.solved} / {s.instances.length}</td>
-                          <td class={"num" + (r.wrong ? " worse" : "")}>{r.wrong}</td>
+                          {anyWrong(s) && <td class={"num" + (r.wrong ? " worse" : "")}>{r.wrong}</td>}
                           <td class="num">{fmtS(r.sgm)} s</td>
-                          <td class={"num" + (ratio > 1.01 ? " worse" : ratio != null && ratio < 0.99 ? " better" : "")} title={prev ? `SGM(10) of ${r.tag} over ${prev.tag}` : undefined}>{ratio == null ? "–" : ratio.toFixed(3)}</td>
+                          <td class={"num" + (ratio > 1.05 ? " worse" : ratio != null && ratio < 0.95 ? " better" : "")} title={prev ? `SGM(10) of ${r.tag} over ${prev.tag}` : undefined}>{ratio == null ? "–" : ratio.toFixed(3)}</td>
                           <td>{r.commit ? <a href={`${repoUrl}/commit/${r.commit}`}><code>{r.commit.slice(0, 10)}</code></a> : "–"}</td>
                           <td class="dl"><a href={dataUrl(s.name, r.tag, "json")} download>JSON</a> · <a href={dataUrl(s.name, r.tag, "csv")} download>CSV</a></td>
                         </tr>
@@ -131,6 +136,7 @@ const settings = (s) => [
             </div>
             <div class="tablewrap">
               <table class="bench">
+                <caption class="sr-only">Release against release</caption>
                 <thead><tr><th>Instances</th><th class="num">n</th><th class="num" data-h="Solved {A}">Solved A</th><th class="num" data-h="Solved {B}">Solved B</th><th class="num" data-h="SGM {A}">SGM A</th><th class="num" data-h="SGM {B}">SGM B</th><th class="num" data-h="{B} / {A}">B / A</th><th class="num" data-h="{B} faster">B faster</th><th class="num" data-h="{B} slower">B slower</th><th class="num" data-h="Only {A}">Only A</th><th class="num" data-h="Only {B}">Only B</th></tr></thead>
                 <tbody id="cmpBody"></tbody>
               </table>
@@ -154,6 +160,7 @@ const settings = (s) => [
               <h2 class="card-title">By family</h2>
               <div class="tablewrap">
                 <table class="bench">
+                  <caption class="sr-only">Release against release, by family</caption>
                   <thead><tr><th>Family</th><th class="num">n</th><th class="num" data-h="Solved {A}">Solved A</th><th class="num" data-h="Solved {B}">Solved B</th><th class="num" data-h="SGM {A}">SGM A</th><th class="num" data-h="SGM {B}">SGM B</th><th class="num" data-h="{B} / {A}">B / A</th></tr></thead>
                   <tbody id="famBody"></tbody>
                 </table>
@@ -171,7 +178,7 @@ const settings = (s) => [
           <div class="batches">
             {releases.map((b, k) => (
               <div class="batch">
-                <div><div class="tag">Batch {b.tag}</div><div class="date">{b.date}</div></div>
+                <div><div class="tag">{b.tag}</div><div class="date">{b.date}</div></div>
                 {notes[b.tag].length ? (
                   <details open={k === 0}>
                     <summary>{noteCount(b.tag)}</summary>

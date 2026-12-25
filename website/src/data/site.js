@@ -43,9 +43,13 @@ export const flags = [
   ["--preset <name>", "none", "A house blend, applied before your own settings"],
 ];
 
+// A small instance vendored in the repository, so the quick start runs as copied.
+// The home page shows this run's output: rerun it when the log format changes.
+export const sampleInstance = "beers/check/instances/benchmark-mixed-integer/bmilplib_110_10";
 export const quickStart = `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-./build/bin/beers -i path/to/instance -t 300`;
+./build/bin/beers -t 300 \\
+  -i ${sampleInstance}`;
 
 // The Tap list's example: the three ways to set a switch (without comments,
 // for the copy button; the page shows them with comments).

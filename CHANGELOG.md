@@ -17,6 +17,16 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Website: every page links to the others in its footer, so the site can be
+  navigated without JavaScript; the menu's links follow its button in the
+  tab order; links into a page land below the sticky bar. On the tap list
+  each switch has its own link, the list is grouped, and the search and the
+  group filter stay in reach and are kept in the address. On phones the
+  charts keep a readable text size and wide tables show that they scroll.
+  The home page's quick start solves a vendored sample instance and shows
+  what the run prints; How it's brewed gives each step one sentence with the
+  detail behind it; Brewing history shows wrong answers only when a release
+  has one (#741).
 - BASICLU's and IPX's depth-first searches and IPX's augmenting path are
   HiGHS 1.16.1's versions, written from the literature, so the tree holds no
   code derived from CSparse (LGPL); IPX's results are unchanged (#733).
