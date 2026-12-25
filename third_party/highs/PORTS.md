@@ -17,7 +17,7 @@ upstream changes were looked at or why one was left out. This file records that.
 |---|---|
 | **Base** | `04024d701`, ERGO-Code/HiGHS v1.15.1 (merge of upstream #3127) |
 | **Examined up to** | `v1.16.0` (`f3f113d230`, merge of upstream #3608), examined 2026-11-30 |
-| **After v1.16.0** | not examined; single pull requests from after it are ported on their own and have rows below (#3719 with #3811, whose files are those of `v1.16.1`; #3687, #3714, #3729 (its IPX and BASICLU parts), #3772, #3786, #3819 and #3840, which are in `v1.16.1`; #3838, #3883 and #3889, which are in no release yet) |
+| **After v1.16.0** | not examined; single pull requests from after it are ported on their own and have rows below (#3719 with #3811, whose files are those of `v1.16.1`; #3687, #3714, #3729 (its IPX and BASICLU parts), #3772, #3786, #3819 and #3840, which are in `v1.16.1`; #3838, #3883, #3889 and #3985, which are in no release yet) |
 
 Pull requests from after v1.16.0 that a measurement on the curated 434 settled, with their
 follow-ups, have rows below as well: #3640, #3698, #3716 and #3812, which are in `v1.16.1`;
@@ -254,6 +254,7 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3895 | domain | Implications on integer columns are rounded when they are carried across a restart | | not applicable | | Code from #3209 |
 | #3974 | presolve | The dual-fixing substitution also takes a binary whose value 1 makes the row redundant, and skips unchanged rows without a candidate | | skip | | New substitutions change trees; the dual-fixing substitution takes 33 s over the curated 434 under mip-lp, 26 s of it on rows above 1000 nonzeros in PADM block presolves of instances at the time limit (see #3404) |
 | #3984 | presolve | Knapsack presolve follow-ups | | not applicable | | Code from #3807, measured with it |
+| #3985 | cuts | The transformed LP reads an integral column's bounds after the clean-up of its variable bounds | yes | ported | #734 | Upstream's issue-3980 test gives a right-hand side of NaN on develop: a free integer column whose variable-bound clean-up found a finite lower bound was complemented with its stale infinite one |
 
 ## Pull requests, grouped
 

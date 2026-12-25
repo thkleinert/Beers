@@ -105,6 +105,21 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   the heuristics after them (complementarity RINS, RENS, RINS, node PADM) are
   no longer refused because of the lanes' effort; the heuristics report shows
   the lanes' ledger on its own line (#724).
+- Six domain, presolve, search and cut fixes of HiGHS after 1.15 are
+  ported: row sides are compared with activities in double-double, so a row
+  at a side of 1e10 or more is no longer called redundant when its activity
+  passes the side by more than the tolerance; presolve fixes a column only
+  when its bounds meet, so it no longer declares a feasible model
+  infeasible by moving rows within the tolerance; a long chain of
+  implications of fixed binaries no longer overflows the stack; the root
+  enters the node queue with a finite estimate when its LP is not optimal;
+  the transformed LP of a cut reads an integral column's bounds after its
+  variable-bound clean-up, so a cut no longer gets a NaN right-hand side;
+  and with symmetry handling a redundant branching change keeps its mark.
+  The activity updates test infeasibility and queue rows against the
+  node-local row bounds, so a follower row pinned by row-active branching
+  is found infeasible, and propagated again, when its activity moves;
+  this changes trees on models with pairs (#734).
 
 ## beers-v1.0.0 - 2026-12-24
 

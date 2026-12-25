@@ -3,7 +3,7 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Domain and presolve fixes (HiGHS #3357, #3575, #3772, #3838).
+// Domain, presolve and cut fixes (HiGHS #3357, #3575, #3772, #3838, #3985).
 //
 //   branching-marks-with-symmetry   setDomainChangeStack keeps a branching
 //                                   change that a local change already
@@ -33,6 +33,11 @@
 //   implication-chain-mip           HiGHS issue 3709's chain model, 20000
 //                                   links, solved on a 1 MiB stack: its
 //                                   stored optimum (#3838).
+//   transformed-lp-stale-bounds     the transformed LP reads an integral
+//                                   column's bounds after the clean-up of
+//                                   its variable bounds tightened them, so a
+//                                   free integer column is complemented with
+//                                   its new finite lower bound (#3985).
 #include <pthread.h>
 
 #include <cmath>
@@ -44,8 +49,10 @@
 #include "TestUtil.hpp"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/VariableDomain.h"
 #include "beers/lp_data/Highs.h"
+#include "mip/HighsTransformedLp.h"
 
 namespace {
 
@@ -328,6 +335,84 @@ void implicationChainMip() {
   });
 }
 
+// HiGHS #3985 (the test of HiGHS issue 3980).  Columns x (free integer)
+// and y (binary), minimize x subject to x >= -5: the LP point is x = -5.
+// The variable lower bound x >= 100 y - 150 implies x >= -150; the
+// transformed LP's clean-up of the variable bounds sets that bound, and the
+// distances to the bounds must be read after it.
+void transformedLpStaleBounds() {
+  Highs owner;
+  owner.setOptionValue("output_flag", false);
+  owner.setOptionValue("threads", 1);
+  check(owner.initializeMultiThreading() == HighsStatus::kOk,
+        "transformed-lp-stale-bounds: scheduler");
+  HighsLp lp;
+  lp.num_col_ = 2;
+  lp.num_row_ = 1;
+  lp.col_cost_ = {1, 0};
+  lp.col_lower_ = {-kHighsInf, 0};
+  lp.col_upper_ = {kHighsInf, 1};
+  lp.row_lower_ = {-5};
+  lp.row_upper_ = {kHighsInf};
+  lp.a_matrix_.format_ = MatrixFormat::kColwise;
+  lp.a_matrix_.start_ = {0, 1, 1};
+  lp.a_matrix_.index_ = {0};
+  lp.a_matrix_.value_ = {1};
+  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger};
+  check(owner.passModel(lp) == HighsStatus::kOk,
+        "transformed-lp-stale-bounds: pass the model");
+
+  BeersOptions options = owner.getOptions();
+  HighsCallback callback(nullptr);
+  HighsSolution solution;
+  BranchAndBound mip(callback, options, owner.getLp(), solution);
+  HighsProfiling profiling;
+  profiling.multi_threaded = false;
+  profiling.initialize(mip.timer_, false);
+  mip.setProfiling(&profiling);
+  mip.mipdata_.reset(new BranchAndBoundData(mip));
+  mip.mipdata_->feastol = 1e-6;
+  mip.mipdata_->epsilon = 1e-9;
+  mip.mipdata_->setupDomainPropagation();
+  mip.mipdata_->integral_cols = {0, 1};
+
+  LpRelaxation& lprelaxation = mip.mipdata_->getLp();
+  lprelaxation.setProfiling(&profiling);
+  lprelaxation.loadModel();
+  check(lprelaxation.resolveLp() == LpRelaxation::Status::kOptimal,
+        "transformed-lp-stale-bounds: the LP is optimal");
+  check(lprelaxation.getSolution().col_value[0] == -5.0,
+        "transformed-lp-stale-bounds: x = -5 in the LP");
+
+  VariableDomain& domain = mip.mipdata_->getDomain();
+  HighsImplications& implications = mip.mipdata_->implications;
+  implications.addVLB(0, 1, 100.0, -150.0);
+  check(domain.col_lower_[0] == -kHighsInf,
+        "transformed-lp-stale-bounds: x free before the clean-up");
+
+  HighsTransformedLp transLp(lprelaxation, implications, domain);
+  check(domain.col_lower_[0] == -150.0,
+        "transformed-lp-stale-bounds: the clean-up sets x >= -150");
+
+  // -x <= 5 with x = x' - 150, x' >= 0: -x' <= -145, x' = 145 at the LP
+  // point.  With stale distances x is complemented with its infinite upper
+  // bound.
+  std::vector<double> vals = {-1.0};
+  std::vector<HighsInt> inds = {0};
+  std::vector<double> upper;
+  std::vector<double> solval;
+  double rhs = 5.0;
+  bool integersPositive = false;
+  const bool ok =
+      transLp.transform(vals, upper, solval, inds, rhs, integersPositive);
+  std::printf("transformed-lp-stale-bounds: ok %d, %zu terms, rhs %g\n",
+              int(ok), inds.size(), rhs);
+  check(ok && inds.size() == 1 && rhs == -145.0 && vals[0] == -1.0 &&
+            solval[0] == 145.0,
+        "transformed-lp-stale-bounds: x complemented with x >= -150");
+  owner.resetGlobalScheduler(true);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -342,5 +427,6 @@ int main(int argc, char** argv) {
   run("no-fixing-by-rounding", noFixingByRounding);
   run("implication-chain-domain", implicationChainDomain);
   run("implication-chain-mip", implicationChainMip);
+  run("transformed-lp-stale-bounds", transformedLpStaleBounds);
   return beers_test::failures ? 1 : 0;
 }
