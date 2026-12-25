@@ -58,13 +58,21 @@ struct RootPrimalState {
   // The ladder's ledger grant draws the no-point account (its rows' effort
   // is then the no-point part, MipHeuristicTally::effort_n).
   bool clns_on_n_ = false;
-  // Points BranchAndBoundData::addIncumbent took to the original space
-  // (postsolve, row values, feasibility check), a moved one-opt offer
-  // included: complementarityLns charges those of its search to its effort
-  // meter, and the [clns] line prints them.  A point that the pair check or
-  // the cutoff refuses first is not one of them: its price is a sweep over
-  // the pairs that ends at the first violated one, and under mip-lp every
-  // node LP whose fractional columns can be rounded offers such a point.
+  // Improving points BranchAndBoundData::addIncumbent took to the original
+  // space (postsolve, row values, feasibility check): finite, pair-feasible
+  // and with an objective below upper_bound, whatever the check then says.
+  // A moved one-opt offer counts as its own point.  A non-improving point
+  // that is transformed only for an active kCallbackMipSolution is not
+  // counted.  complementarityLns charges the points of its search to its
+  // effort meter, and the [clns] line prints them.
+  // The work on a refused point is not counted either: the finite check over
+  // the vector, the pair check, which ends at the first violated pair, and
+  // for a pair-feasible point candidateOneOpt, which may compute row
+  // activities and still offer nothing.  It computes each row's activity at
+  // most once and scans only the one-opt columns, so this is bounded by about
+  // one pass over the matrix.  Under mip-lp every node LP whose fractional
+  // columns can be rounded offers a point, which the pair check refuses while
+  // a pair is violated.
   // The reader takes before/after deltas, so the count stays cumulative:
   // runSetup, which an internal restart calls in the middle of the root
   // evaluation, does not reset it.  addIncumbent runs on the solving thread
