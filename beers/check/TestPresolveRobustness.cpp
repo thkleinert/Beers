@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 // Presolve robustness fixes (HiGHS #3261, #3270, #3367,
-// #3385, #3392, #3472, #3566, #3580).
+// #3385, #3392, #3472, #3566, #3580, #3889).
 //
 // Each case is a model from HiGHS's regression tests on which presolve
 // missed a reduction, reached a wrong status, read stale data or (in builds
@@ -241,6 +241,35 @@ int main() {
         pass_lp(h, lp);
       },
       {"on"}, optimal(-34.0));
+
+  // #3889: with the doubleton-equation rule off, sparsify calls
+  // removeDoubletonEquations, which continued after a row that shrank to one
+  // nonzero and skipped it; sparsify then met an equation with one nonzero
+  // and crashed (HiGHS issue 3629). Optimum 3 at x = (-3, 0, 2, 2).
+  runCase(
+      "issue-3629",
+      [](Highs& h) {
+        HighsLp lp;
+        lp.model_name_ = "issue-3629";
+        lp.num_col_ = 4;
+        lp.num_row_ = 3;
+        lp.col_cost_ = {-1, 0, 0, 0};
+        lp.col_lower_ = {-kInf, 0, 0, -kInf};
+        lp.col_upper_ = {-3, 1, kInf, kInf};
+        lp.row_lower_ = {1.25, 1.25, -0.25};
+        lp.row_upper_ = {1.25, 1.25, -0.25};
+        lp.a_matrix_.format_ = MatrixFormat::kColwise;
+        lp.a_matrix_.start_ = {0, 3, 6, 9, 11};
+        lp.a_matrix_.index_ = {0, 1, 2, 0, 1, 2, 0, 1, 2, 1, 2};
+        lp.a_matrix_.value_ = {-0.25, -0.25, 0.25, -0.25, -0.25, 0.25,
+                               0.25,  -0.25, -0.5, 0.5,   0.75};
+        lp.integrality_ = {HighsVarType::kContinuous, HighsVarType::kInteger,
+                           HighsVarType::kInteger, HighsVarType::kContinuous};
+        h.setOptionValue("presolve_rule_off",
+                         HighsInt{1 << kPresolveRuleDoubletonEquation});
+        pass_lp(h, lp);
+      },
+      {"on"}, optimal(3.0));
 
   // #3580: basis postsolve of a merged duplicate column hit an always-false
   // assertion when the column ends nonbasic at zero with a finite upper

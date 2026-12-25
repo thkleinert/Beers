@@ -327,6 +327,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `check/TestCallbacks.cpp` | 0 | 12 | removed the HiPO case of the interrupt callback test; removed a dev_run basis write |
 | `check/TestCheckSolution.cpp` | 0 | 44 | removed read-lp-file-basis, which tests the basis file reader on a reordered LP file |
 | `check/TestFilereader.cpp` | 51 | 96 | removed the matrix-hessian-image case with the PBM image writer it tested; handle-blank-space-names expects the blank-name warning from the solution write that the removed basis write gave; the free-against-fixed reader comparisons (filereader-free-format-parser-qp, filereader-free-format-parser-lp and the fixed read of filereader-integrality-constraints) are removed with the fixed-format MPS reader, and filereader-read-mps-qp reads qjh and qjh_quadobj against stored values; mps-warnings expects an error from the undefined rows R11 to R15 and the undefined column C10 of warnings.mps, and the warning status from a copy with those entries on R1 to R5 and without the bound on C10 |
+| `check/TestHighsCDouble.cpp` | 31 | 0 | test case for the division of operands that are not normalised (port) |
 | `check/TestHighsHash.cpp` | 39 | 0 | test case for hash tree common-element search with 16-bit hash collisions |
 | `check/TestHighsModel.cpp` | 3 | 1 | test expects an error for quadratic objectives since the QP solver is removed |
 | `check/TestHighsVersion.cpp` | 0 | 9 | removed the checks of the compilation date and of the third-party notice |
@@ -412,8 +413,8 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/lp_data/HighsSolution.h` | 0 | 4 | removed lpNoBasisKktCheck (no caller) |
 | `highs/lp_data/HighsSolve.cpp` | 22 | 101 | removed the PDLP and HiPO dispatch; simplex solves go through the object's simplex solver with a solve kind; the IPM clean-up honours the object's clean-up flag |
 | `highs/lp_data/HighsSolve.h` | 0 | 4 | removed usePdlp and useHipo |
-| `highs/mip/HighsCliqueTable.cpp` | 328 | 122 | several size-two cliques per edge in linked lists; the last active member of an equality clique is fixed before the clique is removed; clique extraction in compensated arithmetic with a scaled bound tolerance; cut rows recognised through the postsolve stack; row-bound changes on the domain stack skipped; clique partition through a neighbourhood index with work accounting and a time-limit stop; clique and variable-bound extraction from the rows stops at the time limit; no open-node pruning on a new edge (the forked node queue keeps no per-column node lists); cuts carry their sense; a probe-thread note |
-| `highs/mip/HighsCliqueTable.h` | 28 | 5 | size-two clique lists; clique partition with a clique index and a time-limit stop; removed getPresolveFlag and getNumFixings (no caller) |
+| `highs/mip/HighsCliqueTable.cpp` | 360 | 122 | several size-two cliques per edge in linked lists; the last active member of an equality clique is fixed before the clique is removed; clique extraction in compensated arithmetic with a scaled bound tolerance; cut rows recognised through the postsolve stack; row-bound changes on the domain stack skipped; clique partition through a neighbourhood index with work accounting and a time-limit stop; clique and variable-bound extraction from the rows stops at the time limit; no open-node pruning on a new edge (the forked node queue keeps no per-column node lists); cuts carry their sense; a probe-thread note; fixSubstitutedCols fixes the other column of a substitution with one fixed column (port) |
+| `highs/mip/HighsCliqueTable.h` | 32 | 5 | size-two clique lists; clique partition with a clique index and a time-limit stop; removed getPresolveFlag and getNumFixings (no caller); fixSubstitutedCols (port) |
 | `highs/mip/HighsConflictPool.cpp` | 49 | 1 | conflicts with row entries are not stored or synchronised; debugCheckStoredConflict hook on every stored conflict |
 | `highs/mip/HighsConflictPool.h` | 0 | 4 | removed getModificationCount (no caller) |
 | `highs/mip/HighsCutGeneration.cpp` | 73 | 65 | exact cut right-hand side (compensated products, transformed right-hand side in HighsCDouble, huge bound products rejected); tiny coefficients dropped through safeDropTinyCoefficients, optionally skipped; cuts carry their sense |
@@ -474,11 +475,11 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/util/HFactor.h` | 52 | 61 | work limit, time limit and kernel work counter in the factorization; a column's minimum pivot respects the absolute pivot tolerance; removed addCols, deleteNonbasicCols, addRows, the refactor info and rebuild; removed getBaseIndex and invalidAMatrixAction (no caller) and the declaration of buildReportRankDeficiency, which has no definition; removed the factor-timer arguments |
 | `highs/util/HFactorUtils.cpp` | 0 | 5 | removed refactor-info reuse; removed invalidAMatrixAction (no caller) |
 | `highs/util/HVectorBase.h` | 1 | 1 | initialises packFlag |
-| `highs/util/HighsCDouble.h` | 8 | 0 | equal to v1.16.0 (port) |
 | `highs/util/HighsComponent.h` | 0 | 2 | removed getData (no caller) and the declaration of setOptions, which has no definition |
 | `highs/util/HighsHash.h` | 25 | 25 | precomputable sparse hash index factor; removed sparse_inverse_combine32 (no caller) |
 | `highs/util/HighsHashTree.h` | 26 | 25 | common-element search compares every entry with the same 16-bit hash (collision fix); copying a list leaf with one node no longer reads past it; removed set_hash_chunk and get_num_entries (no caller) |
-| `highs/util/HighsSparseMatrix.cpp` | 0 | 49 | removed createColwise (no caller) |
+| `highs/util/HighsLinearSumBounds.h` | 160 | 96 | scale replaces sumScaled: a factor that is not a power of two removes the terms of the scaled row or column, scales, and adds them again with the stored coefficients (port) |
+| `highs/util/HighsSparseMatrix.cpp` | 4 | 51 | removed createColwise (no caller); productQuad forms each product in compensated arithmetic (port) |
 | `highs/util/HighsSparseMatrix.h` | 0 | 3 | removed createColwise (no caller) and the declaration of assessDimensions, which has no definition |
 | `highs/util/HighsSparseVectorSum.h` | 4 | 1 | templated value accessor for exact sums |
 | `highs/util/HighsTimer.h` | 3 | 35 | removed the HiPO analytic-centre clock (the IPX one takes its number); removed resetHighsTimer and writeAllClocks |
@@ -588,6 +589,7 @@ release's tag when the tag is there.
 | `highs/ipm/basiclu/lu_dfs.c` | 1.16.1 | `4777c563683be84ca35371982ab55c835ec73c26` |
 | `highs/ipm/ipx/sparse_utils.cc` | 1.16.1 | `29691fadcf41e795b6f4191cfc09bd9a13e487b0` |
 | `highs/ipm/ipx/sparse_utils.h` | 1.16.1 | `fbfe1b5ea213fed21318df9eed5f15ad43c4ae13` |
+| `highs/util/HighsCDouble.h` | 1.16.1 | `f063f9960dc43fdefc49f88d13f818f0d027ab20` |
 
 ## Upstream files not in the tree
 

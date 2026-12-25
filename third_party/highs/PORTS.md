@@ -17,7 +17,7 @@ upstream changes were looked at or why one was left out. This file records that.
 |---|---|
 | **Base** | `04024d701`, ERGO-Code/HiGHS v1.15.1 (merge of upstream #3127) |
 | **Examined up to** | `v1.16.0` (`f3f113d230`, merge of upstream #3608), examined 2026-11-30 |
-| **After v1.16.0** | not examined; single pull requests from after it are ported on their own and have rows below (#3719 with #3811, whose files are those of `v1.16.1`) |
+| **After v1.16.0** | not examined; single pull requests from after it are ported on their own and have rows below (#3719 with #3811, whose files are those of `v1.16.1`; #3687, #3714, #3786 and #3819, which are in `v1.16.1`; #3883 and #3889, which are in no release yet) |
 
 To triage a later upstream release, fetch its tag and list what is new since the examined
 commit:
@@ -86,7 +86,7 @@ Every `port`, `open`, `present` and bug-fix row is listed here. Areas: `presolve
 `domain` (bound propagation, conflicts, cliques, implications), `cuts`, `search`, `heuristics`,
 `simplex` (the HiGHS simplex, used only under `bilevel_simplex_solver=highs` and the
 literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructure),
-`scheduler`.
+`scheduler`, `util` (`HighsCDouble` and other arithmetic helpers).
 
 | Upstream | Area | What it does | Bug on develop | Status | Fork PR | Reason |
 |---|---|---|---|---|---|---|
@@ -136,7 +136,7 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3276 | presolve | Tighten to implied bounds before rounding when a column becomes implied integer | yes | ported | #226 | Wrong result upstream |
 | #3284 | ipx | Keep HiPO's status if IPX refinement fails | | not applicable | | Beers has no HiPO |
 | #3285 | presolve | Dominated columns ignore infinite bounds; duplicate-column postsolve rounds integers the right way | yes | ported | #226 | Wrong bounds and wrong postsolved values; port with #3290 |
-| #3286 | presolve | Stronger clique extraction from rows | | open | | Rewrites rows; pair rows must be excluded |
+| #3286 | presolve | Stronger clique extraction from rows | | open | #732 (part) | Rewrites rows; pair rows must be excluded. Ported on its own: `scaleStoredRow` negates the explicit row-dual bounds on a negative scale (the two `copysign` lines), which the activity rebuild of #3883 needs for a negative scale that is not a power of two; the rest stays open |
 | #3290 | presolve | Dominated-column analysis returns after fixing the column | yes | ported | #226 | Double fixing corrupts presolve |
 | #3291 | lp | C API errors when no solution or basis exists | yes | skip | | C API only |
 | #3306 | postsolve | Thread-safe aliases in zero-cost-singleton undo | | not applicable | | Code from #2962 |
@@ -229,6 +229,12 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3591 | cuts | Machine-scheduling separator merges coefficients | | not applicable | | Separator from #2990 |
 | #3592 | ipx | HiPO log output | | not applicable | | Beers has no HiPO |
 | #3596 | presolve | Variable-bound cliques only for sides with an origin row | no | not applicable | | Code from #3264 |
+| #3687 | util | The division of `HighsCDouble` renormalises both operands; the time check of inequality strengthening runs every 100 rows | yes | ported | #732 | Without renormalisation repeated divisions lose all precision (0.375 / 0.9167 gave -0.097), which made inequality strengthening derive wrong coefficients or loop upstream. The fork renormalised the dividend of strengthening's cover step but not the divisor; that local call is dropped, since the division now renormalises both. `HighsCDouble.h` is the file of `v1.16.1`, recorded in `LATER_RELEASE_FILES` |
+| #3714 | presolve | A substitution with scale 0 fixes the column instead of storing zero coefficients | yes | ported | #732 | Follow-up of the ported #3260, whose implied-bound snapshot lets simple probing substitute with scale 0; the zeros made a row's dynamism NaN, a forcing row then fixed columns wrongly (wrong Infeasible) or the column-wise copy crashed. The fork's `substitute` has no row argument and does not delete the column (upstream moved that into `substitute` with #3312): the column leaves every row, and the caller's doubleton-equation postsolve record restores its value. The guard only skips the zero entries, the cost transfer and the integrality upgrade |
+| #3786 | presolve | A relaxed column bound resets the implied bounds of the other columns derived from the affected row side; implied-bound resets run after the activities are updated | yes | ported | #732 | Stale implied column bounds cut off feasible points upstream; the fork relaxes column bounds in the same places (redundant-bound release of column singletons). Ported: the row-side reset in `changeColLower`/`changeColUpper`, the order of the resets in those and in `changeImplCol*`/`changeImplRowDual*`, the loop guards of the reset cascades, the reset of both rows before the row-dual swap of parallel rows, and in `scaleStoredRow` the tiny coefficients removed after the scaling. The fork has no `changeRowLower`/`changeRowUpper` and no `matrixNonZeroChanged` (its `addToMatrix` resets before it changes the activities, which is consistent); `scaleStoredRow` resets the implied column bounds of the row when rounding relaxes a side instead. The reset on a lost implied equation runs only while dual reductions are allowed, the only case in which `checkUpdateColImpliedBounds` derives bounds from an implied equation. No Beers model is known that reaches the defect; upstream's model solves correctly before the fix as well, in its eight sign variants and with wider ranges |
+| #3819 | presolve | Probing and enumeration apply clique-table substitutions before they remove fixed columns, and fix the other column of a substitution with one fixed column | yes | ported | #732 | Wrong Infeasible or an infeasible point returned as optimal on small 0-1 models, also in 1.15.1: clique merging deletes rows that rely on a substitution, which was skipped once one of its columns was fixed and removed. Runs on leader binaries under mip-lp and in sub-MIPs. `fixSubstitutedCols` is written without 1.16's `isFixedToVal`; the fork's refusal of substitutions that would delete a pair member stays (clique substitutions are between binaries, which are not pair members). Not ported: the assert that a deleted column extends no clique, which needs #3312's clique-table removal in `markColDeleted` |
+| #3883 | presolve | Scaling a row or column by a factor that is not a power of two rebuilds its activity bounds from the scaled coefficients | yes | ported | #732 | Scaling the activity sum as a whole left a residue against the separately rounded coefficients, proportional to the bounds; upstream it cut off the optimum or declared a feasible model infeasible. KKT models carry huge derived bounds, which amplify the residue. `HighsLinearSumBounds::scale` replaces `sumScaled` in the fork's `transformColumn` and `scaleStoredRow`; the flip of a complementarity row pair's reference side on a negative scale stays outside the scaling. Not ported: upstream's `TestHighsLinearSumBounds.cpp` unit test, a file from after v1.16.0 that the vendored block has no class for; its two reproducer models are in `beers_unit_presolve_wrong_results` |
+| #3889 | presolve | The doubleton-equation loop starts again from the first equation when the row it presolved shrank below its key | yes | ported | #732 | Follow-up of the ported #3566: a row that shrank to one nonzero was skipped, and sparsify crashed on it upstream. No Beers model is known that reaches it; upstream's model (with the doubleton-equation rule off) solves correctly before the fix as well |
 
 ## Pull requests, grouped
 

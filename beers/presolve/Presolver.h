@@ -43,6 +43,8 @@
 #include "beers/presolve/ComplementarityPresolveCounts.h"
 #include "beers/presolve/ComplPresolveState.h"
 
+class VariableDomain;
+
 namespace presolve {
 
 class PostsolveStack;
@@ -339,6 +341,9 @@ class Presolver {
 
   void resetColImpliedBoundsDerivedFromRow(HighsInt row);
 
+  void resetColImpliedBoundsDerivedFromRowSide(HighsInt row, bool isLowerSide,
+                                               HighsInt skipCol = -1);
+
   void resetRowDualImpliedBoundsDerivedFromCol(HighsInt col);
 
   void resetRowDualImpliedBoundsIfDualSideLost(HighsInt col, bool isLowerBound);
@@ -365,7 +370,11 @@ class Presolver {
 
   bool isImpliedEquationAtLower(HighsInt row) const;
 
+  bool isImpliedEquationAtLower(HighsInt row, double implDualLower) const;
+
   bool isImpliedEquationAtUpper(HighsInt row) const;
+
+  bool isImpliedEquationAtUpper(HighsInt row, double implDualUpper) const;
 
   void resetRowDualImpliedBoundsDerivedFromRowCols(HighsInt row);
 
@@ -462,8 +471,6 @@ class Presolver {
   Result transformColumn(PostsolveStack& postsolve_stack, HighsInt col,
                          double scale, double constant);
 
-  void scaleRow(HighsInt row, double scale, bool integral = false);
-
   void scaleStoredRow(HighsInt row, double scale, bool integral = false);
 
   void substitute(HighsInt row, HighsInt col, double rhs);
@@ -493,7 +500,8 @@ class Presolver {
   Result scaleMIP(PostsolveStack& postsolve_stack);
 
   Result applyConflictGraphSubstitutions(PostsolveStack& postsolve_stack,
-                                         HighsInt& numDelCol);
+                                         HighsInt& numDelCol,
+                                         VariableDomain* domain = nullptr);
 
   Result fastPresolveLoop(PostsolveStack& postsolve_stack);
 
@@ -775,6 +783,14 @@ class Presolver {
     }
   }
 
+  // The explicit dual bounds of a row, for checks of a single rule from
+  // outside.
+  std::pair<double, double> getRowDualBounds(HighsInt row) const {
+    return {rowDualLower[row], rowDualUpper[row]};
+  }
+
+  void scaleRow(HighsInt row, double scale, bool integral = false);
+
   Result shrinkProblem(PostsolveStack& postsolve_stack);
 
   void addToMatrix(const HighsInt row, const HighsInt col, const double val);
@@ -963,19 +979,29 @@ inline bool Presolver::yieldsImpliedUpperBound(HighsInt row, double val) const {
 }
 
 inline bool Presolver::isImpliedEquationAtLower(HighsInt row) const {
-  // if the implied lower bound on a row dual is strictly positive then the row
-  // is an implied equation (using its lower bound) due to complementary
-  // slackness
+  return isImpliedEquationAtLower(row, implRowDualLower[row]);
+}
+
+inline bool Presolver::isImpliedEquationAtLower(HighsInt row,
+                                                double implDualLower) const {
+  // if the given implied lower bound on a row dual is strictly positive then
+  // the row is an implied equation (using its lower bound) due to
+  // complementary slackness
   return model->row_lower_[row] != -kHighsInf &&
-         implRowDualLower[row] > options->dual_feasibility_tolerance;
+         implDualLower > options->dual_feasibility_tolerance;
 }
 
 inline bool Presolver::isImpliedEquationAtUpper(HighsInt row) const {
-  // if the implied upper bound on a row dual is strictly negative then the row
-  // is an implied equation (using its upper bound) due to complementary
-  // slackness
+  return isImpliedEquationAtUpper(row, implRowDualUpper[row]);
+}
+
+inline bool Presolver::isImpliedEquationAtUpper(HighsInt row,
+                                                double implDualUpper) const {
+  // if the given implied upper bound on a row dual is strictly negative then
+  // the row is an implied equation (using its upper bound) due to
+  // complementary slackness
   return model->row_upper_[row] != kHighsInf &&
-         implRowDualUpper[row] < -options->dual_feasibility_tolerance;
+         implDualUpper < -options->dual_feasibility_tolerance;
 }
 
 inline void Presolver::markChangedRow(HighsInt row) {

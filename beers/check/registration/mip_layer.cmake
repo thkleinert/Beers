@@ -22,8 +22,8 @@ beers_test_executable(beers-test-builtin-simplex-fixes
     BEERS_ISSUE2300_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/issue-2300.mps")
 beers_test(NAME beers_unit_builtin_simplex_fixes COMMAND beers-test-builtin-simplex-fixes)
 # Presolve robustness fixes (HiGHS #3261, #3270, #3367,
-# #3385, #3392, #3472, #3566, #3580): HiGHS's regression models
-# must presolve fully, reach the right status and not read stale data.
+# #3385, #3392, #3472, #3566, #3580, #3889): HiGHS's regression
+# models must presolve fully, reach the right status and not read stale data.
 beers_test_executable(beers-test-presolve-robustness
   TestPresolveRobustness.cpp
   DEFINITIONS
@@ -51,7 +51,8 @@ beers_test_executable(beers-test-tiny-coefficients TestTinyCoefficients.cpp
     BEERS_ISSUE3478_LP="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/issue-3478.lp")
 beers_test(NAME beers_unit_tiny_coefficients COMMAND beers-test-tiny-coefficients)
 # Presolve and postsolve fixes for wrong results (HiGHS #3234,
-# #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313):
+# #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313,
+# #3714, #3786, #3819, #3883):
 # HiGHS's regression models must reach the right status, objective and
 # postsolved duals.
 beers_test_executable(beers-test-presolve-wrong-results
@@ -177,6 +178,12 @@ beers_test(NAME beers_unit_presolve_time_limit_columns
 beers_test(NAME beers_unit_presolve_time_limit_enumeration
            COMMAND beers-test-presolve-time-limit enumeration
   TIMEOUT 60 TIMING)
+# Row scaling in presolve (the scaleStoredRow part of HiGHS #3286): a
+# negative scale negates and swaps the row's explicit dual bounds.
+beers_test_executable(beers-test-presolve-row-scaling
+  TestPresolveRowScaling.cpp)
+beers_test(NAME beers_unit_presolve_row_scaling
+           COMMAND beers-test-presolve-row-scaling)
 beers_test_executable(beers-test-strengthen-inequalities
   TestStrengthenInequalities.cpp THREADS)
 beers_test(NAME beers_unit_strengthen_inequalities

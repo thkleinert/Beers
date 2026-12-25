@@ -8,7 +8,8 @@
 // see third_party/highs/LICENSE.txt.
 
 // Presolve and postsolve fixes for wrong results (HiGHS #3234,
-// #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313).
+// #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313,
+// #3714, #3786, #3819, #3883).
 //
 // Each case is a model from HiGHS's regression tests, or one of the same
 // defect found on Beers' own instances (simple-probing-implied-bounds), on
@@ -17,6 +18,8 @@
 // The MIP cases run with presolve on (and off where HiGHS's test checks both)
 // under both simplex solvers.
 #include <cmath>
+#include <cstdio>
+#include <fstream>
 #include <functional>
 #include <string>
 #include <vector>
@@ -39,6 +42,9 @@ struct MipCase {
   double optimum;
   std::vector<std::string> presolve;
   std::function<void(Highs&)> options;
+  // also require the returned point to meet the rows, bounds and
+  // integrality within the feasibility tolerances
+  bool checkPoint = false;
 };
 
 void runMip(const MipCase& c) {
@@ -59,6 +65,18 @@ void runMip(const MipCase& c) {
       bool ok = status == c.status;
       if (ok && c.status == HighsModelStatus::kOptimal)
         ok = objectiveOk(obj, c.optimum);
+      if (ok && c.checkPoint) {
+        const HighsInfo& info = highs.getInfo();
+        std::printf(
+            "%s %s presolve %s: primal infeasibility %g, integrality "
+            "violation %g\n",
+            c.name.c_str(), simplex, presolve.c_str(),
+            info.max_primal_infeasibility, info.max_integrality_violation);
+        ok = info.max_primal_infeasibility >= 0 &&
+             info.max_primal_infeasibility <= 1e-6 &&
+             info.max_integrality_violation >= 0 &&
+             info.max_integrality_violation <= 1e-6;
+      }
       beers_test::check(ok, c.name + " with " + simplex + ", presolve " +
                                 presolve);
       highs.resetGlobalScheduler(true);
@@ -72,6 +90,449 @@ void readFile(Highs& highs, const char* file) {
   if (highs.readModel(file) != HighsStatus::kOk)
     beers_test::check(false, std::string("read ") + file);
 }
+
+// Writes a model given as MPS text to a file of the given name in the working
+// directory, reads it and removes the file.
+void readMpsText(Highs& highs, const std::string& name, const char* text) {
+  const std::string file = name + ".mps";
+  {
+    std::ofstream out(file);
+    out << text;
+  }
+  if (highs.readModel(file) != HighsStatus::kOk)
+    beers_test::check(false, "read " + file);
+  std::remove(file.c_str());
+}
+
+// HiGHS issue 3740, model A: 37 rows, 21 binary columns, zero objective, 26
+// feasible points.
+const char* const kIssue3740AMps = R"(NAME
+ROWS
+ N  NoObj
+ L  r0
+ L  r1
+ L  r2
+ L  r3
+ L  r4
+ L  r5
+ L  r6
+ L  r7
+ L  r8
+ L  r9
+ L  r10
+ L  r11
+ L  r12
+ L  r13
+ L  r14
+ L  r15
+ L  r16
+ L  r17
+ L  r18
+ L  r19
+ L  r20
+ L  r21
+ L  r22
+ L  r23
+ L  r24
+ L  r25
+ L  r26
+ L  r27
+ L  r28
+ L  r29
+ L  r30
+ L  r31
+ L  r32
+ L  r33
+ L  r34
+ L  r35
+ L  r36
+COLUMNS
+    MARK0000  'MARKER'                 'INTORG'
+    c0        r0        -1
+    c0        r1        1
+    c0        r10       -1
+    c0        r21       1
+    c1        r17       -1
+    c1        r29       1
+    c2        r0        -1
+    c2        r1        1
+    c2        r2        1
+    c2        r10       1
+    c2        r11       -1
+    c2        r21       -1
+    c3        r17       1
+    c3        r18       -1
+    c3        r29       -1
+    c3        r30       1
+    c4        r0        -1
+    c4        r1        1
+    c4        r2        1
+    c4        r3        1
+    c4        r10       -1
+    c4        r11       1
+    c4        r12       -1
+    c4        r21       1
+    c4        r22       1
+    c5        r17       -1
+    c5        r18       1
+    c5        r19       -1
+    c5        r29       1
+    c5        r30       -1
+    c5        r31       1
+    c6        r0        -1
+    c6        r1        1
+    c6        r2        1
+    c6        r3        1
+    c6        r4        1
+    c6        r12       1
+    c6        r22       -1
+    c6        r23       1
+    c7        r18       -1
+    c7        r19       1
+    c7        r20       -1
+    c7        r30       1
+    c7        r31       -1
+    c8        r0        -1
+    c8        r1        1
+    c8        r2        1
+    c8        r3        1
+    c8        r4        1
+    c8        r5        1
+    c8        r12       -1
+    c8        r22       1
+    c8        r23       -1
+    c8        r24       1
+    c9        r19       -1
+    c9        r20       1
+    c9        r31       1
+    c10       r0        -1
+    c10       r1        1
+    c10       r2        1
+    c10       r3        1
+    c10       r4        1
+    c10       r5        1
+    c10       r6        1
+    c10       r23       1
+    c10       r24       -1
+    c10       r25       1
+    c10       r32       1
+    c11       r0        -1
+    c11       r2        1
+    c11       r3        1
+    c11       r4        1
+    c11       r5        1
+    c11       r6        1
+    c11       r7        1
+    c11       r24       1
+    c11       r25       -1
+    c11       r26       1
+    c11       r33       1
+    c12       r0        -1
+    c12       r3        1
+    c12       r4        1
+    c12       r5        1
+    c12       r6        1
+    c12       r7        1
+    c12       r8        1
+    c12       r25       1
+    c12       r26       -1
+    c12       r27       1
+    c13       r0        -1
+    c13       r4        1
+    c13       r5        1
+    c13       r6        1
+    c13       r7        1
+    c13       r8        1
+    c13       r9        1
+    c13       r13       -1
+    c13       r26       1
+    c13       r27       -1
+    c14       r0        -1
+    c14       r5        1
+    c14       r6        1
+    c14       r7        1
+    c14       r8        1
+    c14       r9        1
+    c14       r13       1
+    c14       r14       -1
+    c14       r27       1
+    c14       r28       1
+    c15       r0        -1
+    c15       r6        1
+    c15       r7        1
+    c15       r8        1
+    c15       r9        1
+    c15       r13       -1
+    c15       r14       1
+    c15       r15       -1
+    c15       r28       -1
+    c16       r0        -1
+    c16       r7        1
+    c16       r8        1
+    c16       r9        1
+    c16       r14       -1
+    c16       r15       1
+    c16       r16       -1
+    c16       r28       1
+    c17       r0        -1
+    c17       r8        1
+    c17       r9        1
+    c17       r15       -1
+    c17       r16       1
+    c17       r34       1
+    c18       r0        -1
+    c18       r9        1
+    c18       r35       1
+    c19       r32       -1
+    c19       r33       -1
+    c19       r36       1
+    c20       r34       -1
+    c20       r35       -1
+    c20       r36       1
+    MARK0001  'MARKER'                 'INTEND'
+RHS
+    RHS_V     r0        -11
+    RHS_V     r1        5
+    RHS_V     r2        5
+    RHS_V     r3        5
+    RHS_V     r4        5
+    RHS_V     r5        5
+    RHS_V     r6        5
+    RHS_V     r7        5
+    RHS_V     r8        5
+    RHS_V     r9        5
+    RHS_V     r21       1
+    RHS_V     r22       1
+    RHS_V     r23       1
+    RHS_V     r24       1
+    RHS_V     r25       1
+    RHS_V     r26       1
+    RHS_V     r27       1
+    RHS_V     r28       1
+    RHS_V     r29       1
+    RHS_V     r30       1
+    RHS_V     r31       1
+    RHS_V     r36       1
+BOUNDS
+ BV BOUND     c0
+ BV BOUND     c1
+ BV BOUND     c2
+ BV BOUND     c3
+ BV BOUND     c4
+ BV BOUND     c5
+ BV BOUND     c6
+ BV BOUND     c7
+ BV BOUND     c8
+ BV BOUND     c9
+ BV BOUND     c10
+ BV BOUND     c11
+ BV BOUND     c12
+ BV BOUND     c13
+ BV BOUND     c14
+ BV BOUND     c15
+ BV BOUND     c16
+ BV BOUND     c17
+ BV BOUND     c18
+ BV BOUND     c19
+ BV BOUND     c20
+ENDATA
+)";
+
+// HiGHS issue 3740, model B: 18 rows, 11 binary columns, zero objective, the
+// unique feasible point x = (1, 1, 0, 0, 1, 1, 0, 1, 1, 0, 1).
+const char* const kIssue3740BMps = R"(NAME
+ROWS
+ N  NoObj
+ L  r0
+ L  r1
+ L  r2
+ L  r3
+ L  r4
+ L  r5
+ L  r6
+ L  r7
+ L  r8
+ L  r9
+ L  r10
+ L  r11
+ L  r12
+ L  r13
+ L  r14
+ L  r15
+ L  r16
+ L  r17
+COLUMNS
+    MARK0000  'MARKER'                 'INTORG'
+    c0        r0        -1
+    c0        r1        1
+    c0        r2        1
+    c0        r7        -1
+    c1        r0        -1
+    c1        r1        1
+    c1        r2        1
+    c1        r3        1
+    c1        r7        1
+    c1        r8        -1
+    c1        r10       1
+    c2        r0        -1
+    c2        r1        1
+    c2        r2        1
+    c2        r3        1
+    c2        r4        1
+    c2        r7        -1
+    c2        r8        1
+    c2        r10       -1
+    c2        r11       1
+    c2        r13       1
+    c3        r0        -1
+    c3        r1        1
+    c3        r2        1
+    c3        r3        1
+    c3        r4        1
+    c3        r8        -1
+    c3        r10       1
+    c3        r11       -1
+    c3        r14       1
+    c4        r0        -1
+    c4        r2        1
+    c4        r3        1
+    c4        r4        1
+    c4        r5        1
+    c4        r9        -1
+    c4        r11       1
+    c5        r0        -1
+    c5        r3        1
+    c5        r4        1
+    c5        r5        1
+    c5        r6        1
+    c5        r9        -1
+    c6        r0        -1
+    c6        r5        1
+    c6        r6        1
+    c6        r12       1
+    c7        r0        -1
+    c7        r5        1
+    c7        r6        1
+    c7        r15       1
+    c8        r0        -1
+    c8        r6        1
+    c8        r12       1
+    c8        r16       1
+    c9        r13       -1
+    c9        r14       -1
+    c9        r17       1
+    c10       r15       -1
+    c10       r16       -1
+    c10       r17       1
+    MARK0001  'MARKER'                 'INTEND'
+RHS
+    RHS_V     r0        -6
+    RHS_V     r1        3
+    RHS_V     r2        4
+    RHS_V     r3        4
+    RHS_V     r4        3
+    RHS_V     r5        3
+    RHS_V     r6        3
+    RHS_V     r9        -1
+    RHS_V     r10       1
+    RHS_V     r11       1
+    RHS_V     r12       1
+    RHS_V     r17       1
+BOUNDS
+ BV BOUND     c0
+ BV BOUND     c1
+ BV BOUND     c2
+ BV BOUND     c3
+ BV BOUND     c4
+ BV BOUND     c5
+ BV BOUND     c6
+ BV BOUND     c7
+ BV BOUND     c8
+ BV BOUND     c9
+ BV BOUND     c10
+ENDATA
+)";
+
+// HiGHS issue 3633: x8 is free, but r0 and r2 imply x8 = -6. Optimum 22.5 at
+// x = (-2, 4.25, 3, 5, 1, -91/48, 1, 607/48, -6, -6, 6, 1, 2.5).
+const char* const kIssue3633Mps = R"(NAME zeroentry
+ROWS
+ N obj
+ L r0
+ E r1
+ L r2
+ E r3
+ L r4
+ G r5
+ L r6
+ E r7
+ L r8
+COLUMNS
+    x0    r1    2
+    x1    r1    0.5
+    x1    r3    1
+    MARKER    'MARKER'    'INTORG'
+    x2    r0    -3
+    x2    r5    -4
+    x2    r8    -4
+    x3    r3    -2
+    x3    r4    -1
+    x4    r7    -2
+    MARKER    'MARKER'    'INTEND'
+    x5    r5    -3
+    x5    r6    2
+    MARKER    'MARKER'    'INTORG'
+    x6    r3    2
+    x6    r7    -1
+    MARKER    'MARKER'    'INTEND'
+    x7    r6    2
+    x8    r0    -2
+    x8    r2    -2
+    x8    r3    2
+    x8    r8    4
+    MARKER    'MARKER'    'INTORG'
+    x9    obj    -3.75
+    x9    r2    -4
+    x10    r3    0.5
+    x11    r8    3
+    MARKER    'MARKER'    'INTEND'
+    x12    r5    -0.25
+    x12    r8    -4
+RHS
+    RHS    r0    3
+    RHS    r1    -1.875
+    RHS    r2    39
+    RHS    r3    -12.75
+    RHS    r4    -5
+    RHS    r5    -6.9375
+    RHS    r6    22
+    RHS    r7    -3
+    RHS    r8    -40
+RANGES
+    RNG    r2    3
+    RNG    r4    1.5
+    RNG    r6    0.5
+    RNG    r8    4
+BOUNDS
+ LO BND x0 -2
+ LO BND x1 4.25
+ MI BND x2
+ UI BND x2 3
+ FR BND x3
+ LI BND x4 0
+ MI BND x5
+ UP BND x5 3.25
+ FR BND x6
+ FR BND x7
+ FR BND x8
+ LI BND x9 -6
+ LI BND x10 2
+ UI BND x10 6
+ LI BND x11 1
+ LO BND x12 2.5
+ UP BND x12 2.75
+ENDATA
+)";
 
 }  // namespace
 
@@ -321,6 +782,108 @@ int main() {
                      h.setOptionValue("mip_abs_gap", 0.0);
                    }});
 
+  // #3714: simple probing on r3 substitutes x8 = -6 + 0 x4, the scale 0
+  // coming from x8's coinciding implied bounds. The zero coefficients of x4
+  // it stored made the dynamism of r8 NaN, the forcing-row test passed and
+  // fixed x2 and x12, and presolve declared the model infeasible.
+  cases.push_back(
+      {"issue-3633",
+       [](Highs& h) { readMpsText(h, "issue-3633", kIssue3633Mps); },
+       HighsModelStatus::kOptimal,
+       22.5,
+       {"off", "on"},
+       nullptr});
+
+  // #3819: probing and enumeration record clique-table substitutions, and
+  // clique merging deletes rows that rely on them. A substitution one of
+  // whose columns was fixed later was skipped after the fixed column was
+  // removed, leaving the other column free: presolve claimed infeasibility
+  // (model A) or returned an infeasible point as optimal (model B).
+  cases.push_back(
+      {"issue-3740-A",
+       [](Highs& h) { readMpsText(h, "issue-3740-A", kIssue3740AMps); },
+       HighsModelStatus::kOptimal,
+       0.0,
+       {"off", "on"},
+       nullptr,
+       true});
+  cases.push_back(
+      {"issue-3740-B",
+       [](Highs& h) { readMpsText(h, "issue-3740-B", kIssue3740BMps); },
+       HighsModelStatus::kOptimal,
+       0.0,
+       {"off", "on"},
+       nullptr,
+       true});
+
+  // #3883: scaling a row or column by a factor that is not a power of two
+  // scaled the activity bounds as a whole while each coefficient was rounded
+  // on its own; with the huge implied bound of c2 the residue rounded the
+  // integer bound of the scaled c4 past the optimum (HiGHS issue 3866,
+  // objective 129.3515625 instead of 128.125).
+  cases.push_back({"presolve-scaled-row-activity",
+                   [](Highs& h) {
+                     HighsLp lp;
+                     lp.model_name_ = "presolve-scaled-row-activity";
+                     lp.num_col_ = 6;
+                     lp.num_row_ = 3;
+                     lp.col_cost_ = {-256,     0,    35.84375,
+                                     0.390625, 2.75, 3.71875};
+                     lp.col_lower_ = {-8192, -kInf, -kInf, 6, -kInf, 3};
+                     lp.col_upper_ = {kInf, kInf, 5, 12, -1, 4};
+                     lp.row_lower_ = {-95, -23.125, 148.40625};
+                     lp.row_upper_ = {-94.9375, -23.109375, 148.40625};
+                     lp.a_matrix_.format_ = MatrixFormat::kColwise;
+                     lp.a_matrix_.start_ = {0, 1, 3, 5, 6, 7, 8};
+                     lp.a_matrix_.index_ = {0, 0, 1, 1, 2, 1, 2, 2};
+                     lp.a_matrix_.value_ = {-1024,   -0.5,    0.5, 0.125,
+                                            35.8125, -2.4375, 3,   2.71875};
+                     lp.integrality_ = {
+                         HighsVarType::kContinuous, HighsVarType::kInteger,
+                         HighsVarType::kInteger,    HighsVarType::kContinuous,
+                         HighsVarType::kContinuous, HighsVarType::kInteger};
+                     pass_lp(h, lp);
+                   },
+                   HighsModelStatus::kOptimal,
+                   128.125,
+                   {"off", "on"},
+                   nullptr,
+                   true});
+  // The same defect made presolve declare this feasible model infeasible.
+  cases.push_back(
+      {"presolve-scaled-row-activity-infeasible",
+       [](Highs& h) {
+         HighsLp lp;
+         lp.model_name_ = "presolve-scaled-row-activity-infeasible";
+         lp.num_col_ = 9;
+         lp.num_row_ = 5;
+         lp.offset_ = 18;
+         lp.col_cost_ = {8.46875, 0.59765625, -0.75, -1.25390625, -224,
+                         0.03125, 0.03125,    0.125, 0.44140625};
+         lp.col_lower_ = {-kInf, -7.015625, -kInf, 2, -16384,
+                          -kInf, -kInf,     -kInf, 4};
+         lp.col_upper_ = {4, -6.984375, -1, 2, kInf, 13, kInf, kInf, 10};
+         lp.row_lower_ = {-47.03125, 55.171875, -39.55859375, -kInf, 13.875};
+         lp.row_upper_ = {-46.96875, 55.171875, -39.54296875, -27, 13.875};
+         lp.a_matrix_.format_ = MatrixFormat::kColwise;
+         lp.a_matrix_.start_ = {0, 2, 3, 4, 5, 6, 7, 9, 10, 11};
+         lp.a_matrix_.index_ = {2, 4, 1, 4, 4, 0, 1, 0, 2, 3, 2};
+         lp.a_matrix_.value_ = {0.125, 4.96875, -6.875, 3,  0.984375, -512,
+                                1,     -0.5,    0.5,    -1, -7.0625};
+         lp.integrality_ = {
+             HighsVarType::kInteger,    HighsVarType::kContinuous,
+             HighsVarType::kContinuous, HighsVarType::kInteger,
+             HighsVarType::kContinuous, HighsVarType::kContinuous,
+             HighsVarType::kInteger,    HighsVarType::kContinuous,
+             HighsVarType::kContinuous};
+         pass_lp(h, lp);
+       },
+       HighsModelStatus::kOptimal,
+       67573.0 / 4096.0,
+       {"off", "on"},
+       nullptr,
+       true});
+
   for (const MipCase& c : cases) runMip(c);
 
   // #3411: worst-case integer bounds rounded with the unscaled tolerance
@@ -374,6 +937,67 @@ int main() {
                    std::fabs(obj - (2 - 0.5 * tol)) < 1e-8),
               name + " with " + simplex + ", presolve " + presolve);
           highs.resetGlobalScheduler(true);
+        }
+      }
+    }
+  }
+
+  // #3786: relaxing the bound of a column singleton left the implied bounds
+  // of the other columns of its row, derived with the old bound, in place
+  // (HiGHS issue 3618, model from the discussion in HiGHS #3772). Presolve
+  // relaxes the bound of s (lower or upper, positive or negative coefficient
+  // over the eight sign variants of s, x and r), which makes the implied
+  // bound of x derived from r invalid. The optimum is 0.1 in every variant
+  // (s = +-1, x = +-3, y = 2, w = 1), with presolve on and off.
+  //   min 2 s - x + 0.5 y + 0.1 w
+  //   r: 5 <= s + x + w <= 5 + 5e-8
+  //   q: x - y <= 1
+  //   1 <= s <= 10, x <= 3, y >= 0, 1 <= w <= 1 + 5e-8
+  {
+    const double range = 5e-8;
+    for (int signS : {1, -1}) {
+      for (int signX : {1, -1}) {
+        for (int signR : {1, -1}) {
+          HighsLp lp;
+          lp.num_col_ = 4;
+          lp.num_row_ = 2;
+          lp.col_cost_ = {2.0 * signS, -1.0 * signX, 0.5, 0.1};
+          lp.col_lower_ = {signS == 1 ? 1.0 : -10.0, signX == 1 ? -kInf : -3.0,
+                           0.0, 1.0};
+          lp.col_upper_ = {signS == 1 ? 10.0 : -1.0, signX == 1 ? 3.0 : kInf,
+                           kInf, 1 + range};
+          lp.row_lower_ = {signR == 1 ? 5.0 : -5.0 - range, -kInf};
+          lp.row_upper_ = {signR == 1 ? 5.0 + range : -5.0, 1.0};
+          lp.a_matrix_.format_ = MatrixFormat::kColwise;
+          lp.a_matrix_.start_ = {0, 1, 3, 4, 5};
+          lp.a_matrix_.index_ = {0, 0, 1, 1, 0};
+          lp.a_matrix_.value_ = {static_cast<double>(signS * signR),
+                                 static_cast<double>(signX * signR),
+                                 static_cast<double>(signX), -1.0,
+                                 static_cast<double>(signR)};
+          const std::string name =
+              "stale-implied-col-bounds " + std::to_string(signS) + " " +
+              std::to_string(signX) + " " + std::to_string(signR);
+          for (const char* simplex : {"highs", "beers-lp"}) {
+            for (const char* presolve : {"off", "on"}) {
+              Highs h;
+              h.setOptionValue("output_flag", false);
+              h.setOptionValue("bilevel_simplex_solver", std::string(simplex));
+              h.setOptionValue("presolve", std::string(presolve));
+              pass_lp(h, lp);
+              h.run();
+              const double obj = h.getInfo().objective_function_value;
+              std::printf("%s %s presolve %s: %s, objective %.12g\n",
+                          name.c_str(), simplex, presolve,
+                          h.modelStatusToString(h.getModelStatus()).c_str(),
+                          obj);
+              beers_test::check(
+                  h.getModelStatus() == HighsModelStatus::kOptimal &&
+                      std::fabs(obj - 0.1) <= 1e-6,
+                  name + " with " + simplex + ", presolve " + presolve);
+              h.resetGlobalScheduler(true);
+            }
+          }
         }
       }
     }

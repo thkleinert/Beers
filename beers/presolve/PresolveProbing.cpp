@@ -134,9 +134,11 @@ Presolver::Result Presolver::finaliseProbing(
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
 
   cliquetable.cleanupFixed(domain);
+  if (domain.infeasible()) return Result::kPrimalInfeasible;
 
   if (!firstCall) cliquetable.extractCliques(*mipsolver, false);
   cliquetable.runCliqueMerging(domain);
+  if (domain.infeasible()) return Result::kPrimalInfeasible;
 
   // apply changes from probing
 
@@ -183,6 +185,12 @@ Presolver::Result Presolver::finaliseProbing(
   }
   extensionvars.clear();
 
+  // apply substitutions, and fix the other column of each clique-table
+  // substitution with one fixed column, before removing the fixed columns
+  // below, which also removes the columns of substitutions with a fixed column
+  PRESOLVER_CHECKED_CALL(applyConflictGraphSubstitutions(
+      postsolve_stack, numVarsSubstituted, &domain));
+
   // now remove fixed columns and tighten domains
   for (HighsInt i = 0; i != model->num_col_; ++i) {
     if (colDeleted[i]) continue;
@@ -206,10 +214,6 @@ Presolver::Result Presolver::finaliseProbing(
     // column fixings being applied to justify their redundancy.
     // PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
   }
-
-  // finally apply substitutions
-  PRESOLVER_CHECKED_CALL(
-      applyConflictGraphSubstitutions(postsolve_stack, numVarsSubstituted));
 
   return checkLimits(postsolve_stack);
 }
@@ -703,12 +707,36 @@ Presolver::Result Presolver::liftingForProbing(
 }
 
 Presolver::Result Presolver::applyConflictGraphSubstitutions(
-    PostsolveStack& postsolve_stack, HighsInt& numDelCol) {
+    PostsolveStack& postsolve_stack, HighsInt& numDelCol,
+    VariableDomain* domain) {
+  // called
+  // - by finaliseProbing with its domain, before the fixed columns are
+  //   removed
+  // - by the main presolve loop without a domain, for substitutions inherited
+  //   by a sub-MIP or kept for a restart. the domain is neither set up for
+  //   propagation there nor up to date with the model. fixed columns have
+  //   been removed by the fast presolve loop, and skipping a substitution with
+  //   a deleted column only loses a reduction, since no rows have been deleted
+  //   relying on it
+  // limits are not checked here, since in finaliseProbing rows have already
+  // been deleted by the clique table, relying on all substitutions and fixings
+  // being applied
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
   HighsImplications& implications = mipsolver->mipdata_->implications;
+
+  if (domain != nullptr) {
+    // a fixing of one column of a clique-table substitution fixes the other
+    // one, so that it is not lost when the substitution is skipped
+    cliquetable.fixSubstitutedCols(*domain);
+    if (domain->infeasible()) return Result::kPrimalInfeasible;
+  }
+
   for (const auto& substitution : implications.substitutions) {
     if (colDeleted[substitution.substcol] || colDeleted[substitution.staycol])
       continue;
+    // in finaliseProbing, keep the fixing of a fixed substituted column, which
+    // is removed by the fixed-column loop after the substitutions
+    if (domain != nullptr && domain->isFixed(substitution.substcol)) continue;
 
     // Never substitute out a complementarity-pair column (same rule as
     // doubletonEq above).  HighsImplications records substcol = implcol for
@@ -733,13 +761,20 @@ Presolver::Result Presolver::applyConflictGraphSubstitutions(
     markColDeleted(substitution.substcol);
     substitute(substitution.substcol, substitution.staycol, substitution.offset,
                substitution.scale);
-    PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
   }
 
   implications.substitutions.clear();
 
   for (HighsCliqueTable::Substitution subst : cliquetable.getSubstitutions()) {
     if (colDeleted[subst.substcol] || colDeleted[subst.replace.col]) continue;
+    if (domain != nullptr) {
+      // fixSubstitutedCols (above) fixed both columns or none, so no fixing is
+      // lost
+      assert(domain->isFixed(subst.substcol) ==
+             domain->isFixed(subst.replace.col));
+      // fixed columns are removed after the substitutions
+      if (domain->isFixed(subst.substcol)) continue;
+    }
 
     // Same complementarity refusal as the implication loop above.
     if (isComplMember(subst.substcol)) continue;
@@ -764,7 +799,6 @@ Presolver::Result Presolver::applyConflictGraphSubstitutions(
         HighsEmptySlice());
     markColDeleted(subst.substcol);
     substitute(subst.substcol, subst.replace.col, offset, scale);
-    PRESOLVER_CHECKED_CALL(checkLimits(postsolve_stack));
   }
 
   cliquetable.getSubstitutions().clear();
