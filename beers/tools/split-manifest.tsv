@@ -233,7 +233,7 @@ highs/ipm/basiclu/lu_internal.h	third_party/highs/highs/ipm/basiclu/lu_internal.
 highs/ipm/basiclu/lu_list.h	third_party/highs/highs/ipm/basiclu/lu_list.h	vendored	V	highs/ipm/basiclu/lu_list.h	mv
 highs/ipm/basiclu/lu_markowitz.c	third_party/highs/highs/ipm/basiclu/lu_markowitz.c	vendored	V	highs/ipm/basiclu/lu_markowitz.c	mv
 highs/ipm/basiclu/lu_matrix_norm.c	third_party/highs/highs/ipm/basiclu/lu_matrix_norm.c	vendored	V	highs/ipm/basiclu/lu_matrix_norm.c	mv
-highs/ipm/basiclu/lu_pivot.c	third_party/highs/highs/ipm/basiclu/lu_pivot.c	vendored	V	highs/ipm/basiclu/lu_pivot.c	mv
+highs/ipm/basiclu/lu_pivot.c	third_party/highs/highs/ipm/basiclu/lu_pivot.c	vendored	A	highs/ipm/basiclu/lu_pivot.c	mv	1.16.1	cc92ebfd94baf74a5de4ba0dea09c698176b091c
 highs/ipm/basiclu/lu_residual_test.c	third_party/highs/highs/ipm/basiclu/lu_residual_test.c	vendored	V	highs/ipm/basiclu/lu_residual_test.c	mv
 highs/ipm/basiclu/lu_setup_bump.c	third_party/highs/highs/ipm/basiclu/lu_setup_bump.c	vendored	P	highs/ipm/basiclu/lu_setup_bump.c	mv
 highs/ipm/basiclu/lu_singletons.c	third_party/highs/highs/ipm/basiclu/lu_singletons.c	vendored	P	highs/ipm/basiclu/lu_singletons.c	mv

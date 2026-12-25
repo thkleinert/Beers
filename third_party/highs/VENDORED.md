@@ -367,12 +367,12 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/ipm/basiclu/lu_factorize_bump.c` | 4 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_initialize.c` | 2 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_internal.c` | 7 | 1 | equal to v1.16.0 (port) |
-| `highs/ipm/basiclu/lu_internal.h` | 4 | 4 | equal to v1.16.0 (port); removed lu_solve_sparse (its only caller basiclu_solve_sparse is removed) |
+| `highs/ipm/basiclu/lu_internal.h` | 8 | 7 | equal to v1.16.1 (port); removed lu_solve_sparse (its only caller basiclu_solve_sparse is removed) |
 | `highs/ipm/basiclu/lu_setup_bump.c` | 1 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_singletons.c` | 1 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/basiclu_wrapper.cc` | 102 | 4 | v1.16.0 (port); counts the LU operations of factorizations and solves (#560) |
 | `highs/ipm/ipx/basiclu_wrapper.h` | 15 | 0 | v1.16.0 (port); counts the LU operations of factorizations and solves (#560) |
-| `highs/ipm/ipx/basis.cc` | 72 | 49 | v1.16.0 (port); counts the entries TableauRow visits and reports the LU work (#560) |
+| `highs/ipm/ipx/basis.cc` | 84 | 57 | v1.16.1 (port); counts the entries TableauRow visits and reports the LU work (#560) |
 | `highs/ipm/ipx/basis.h` | 10 | 15 | v1.16.0 (port); counts the entries TableauRow visits and reports the LU work (#560) |
 | `highs/ipm/ipx/control.cc` | 0 | 4 | removed the parameters getter (no caller) |
 | `highs/ipm/ipx/control.h` | 1 | 1 | time limit accessor for IPX; removed the parameters getter (no caller) |
@@ -587,6 +587,7 @@ release's tag when the tag is there.
 | file | HiGHS | blob |
 |---|---|---|
 | `highs/ipm/basiclu/lu_dfs.c` | 1.16.1 | `4777c563683be84ca35371982ab55c835ec73c26` |
+| `highs/ipm/basiclu/lu_pivot.c` | 1.16.1 | `cc92ebfd94baf74a5de4ba0dea09c698176b091c` |
 | `highs/ipm/ipx/sparse_utils.cc` | 1.16.1 | `29691fadcf41e795b6f4191cfc09bd9a13e487b0` |
 | `highs/ipm/ipx/sparse_utils.h` | 1.16.1 | `fbfe1b5ea213fed21318df9eed5f15ad43c4ae13` |
 | `highs/util/HighsCDouble.h` | 1.16.1 | `f063f9960dc43fdefc49f88d13f818f0d027ab20` |

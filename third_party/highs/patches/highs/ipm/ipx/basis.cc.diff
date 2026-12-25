@@ -102,23 +102,30 @@
                  for (Int p = begin; p < end; p++)
                      result += Ax[p] * btran[Ai[p]];
              }
-@@ -375,15 +357,24 @@
+@@ -375,21 +357,32 @@
      info->dependent_cols = 0;
  
      if (control_.crash_basis()) {
 -        CrashBasis(colscale);
+-        double sigma = MinSingularValue();
+-        control_.Debug()
+-            << Textline("Minimum singular value of crash basis:") << sci2(sigma)
+-            << '\n';
+-        Repair(info);
 +	bool interrupt = false;
 +        CrashBasis(colscale, interrupt);
 +	if (interrupt) {
 +	  info->errflag = IPX_ERROR_time_interrupt;
 +	  return;
 +	}
-         double sigma = MinSingularValue();
-         control_.Debug()
-             << Textline("Minimum singular value of crash basis:") << sci2(sigma)
-             << '\n';
--        Repair(info);
++        // MinSingularValue is expensive and has no time check
++        if (control_.Debug())
++            control_.Debug()
++                << Textline("Minimum singular value of crash basis:")
++                << sci2(MinSingularValue()) << '\n';
 +        Repair(info, interrupt);
++        if (info->errflag)
++            return;
 +	if (interrupt) {
 +	  info->errflag = IPX_ERROR_time_interrupt;
 +	  return;
@@ -126,11 +133,20 @@
          if (info->basis_repairs < 0) {
  	  control_.hLog(" discarding crash basis\n");
 -            SetToSlackBasis();
+-        }
+-        else if (info->basis_repairs > 0) {
+-            sigma = MinSingularValue();
 +	     SetToSlackBasis();
++        }
++        else if (info->basis_repairs > 0 && control_.Debug()) {
+             control_.Debug()
+                 << Textline("Minimum singular value of repaired crash basis:")
+-                << sci2(sigma) << '\n';
++                << sci2(MinSingularValue()) << '\n';
          }
-         else if (info->basis_repairs > 0) {
-             sigma = MinSingularValue();
-@@ -463,6 +454,14 @@
+     } else {
+         SetToSlackBasis();
+@@ -463,6 +456,14 @@
  
  double Basis::time_update() const {
      return time_update_;
@@ -145,7 +161,7 @@
  }
  
  double Basis::mean_fill() const {
-@@ -522,20 +521,22 @@
+@@ -522,20 +523,22 @@
      return true;
  }
  
@@ -171,7 +187,7 @@
      std::fill(basis_.begin(), basis_.end(), -1);
      std::fill(map2basis_.begin(), map2basis_.end(), -1);
      for (size_t k = 0; k < cols_guessed.size(); k++) {
-@@ -544,7 +545,8 @@
+@@ -544,7 +547,8 @@
          map2basis_[basis_[k]] = k;
      }
      Int num_dropped = 0;
@@ -181,7 +197,7 @@
      control_.Debug()
          << Textline("Number of columns dropped from guessed basis:")
          << num_dropped << '\n';
-@@ -587,7 +589,7 @@
+@@ -587,13 +591,15 @@
      return std::make_tuple(-1,-1,INFINITY); // failure
  }
  
@@ -190,7 +206,15 @@
      const Int m = model_.rows();
      const Int n = model_.cols();
      Vector work(m);
-@@ -616,14 +618,16 @@
+     info->basis_repairs = 0;
+ 
+     while (true) {
++        if ((info->errflag = control_.InterruptCheck()) != 0)
++            return;
+         std::tuple<Int,Int,double> entry = InverseSearch(*this, work);
+         Int pmax = std::get<0>(entry);
+         Int imax = std::get<1>(entry);
+@@ -616,14 +622,16 @@
          }
          SolveForUpdate(jb);
          SolveForUpdate(jn);
@@ -209,7 +233,7 @@
      const Int m = model_.rows();
      const SparseMatrix& AI = model_.AI();
      Timer timer;
-@@ -643,8 +647,24 @@
+@@ -643,8 +651,24 @@
              end[i] = 0;
          }
      }
@@ -234,7 +258,7 @@
      num_factorizations_++;
      fill_factors_.push_back(lu_->fill_factor());
      Int ndropped = 0;
-@@ -664,7 +684,7 @@
+@@ -664,7 +688,7 @@
  }
  
  void Basis::CrashExchange(Int jb, Int jn, double tableau_entry, int sys,
@@ -243,7 +267,7 @@
      assert(IsBasic(jb));
      assert(IsNonbasic(jn));
      if (sys > 0)                // forward system needs to be solved
-@@ -689,7 +709,8 @@
+@@ -689,7 +713,8 @@
      time_update_ += timer.Elapsed();
      if (err != 0 || lu_->NeedFreshFactorization()) {
          control_.Debug(3) << " refactorization required in CrashExchange()\n";
@@ -253,7 +277,7 @@
      }
  }
  
-@@ -941,6 +962,8 @@
+@@ -941,6 +966,8 @@
          << stability_pivots << '\n';
  }
  
