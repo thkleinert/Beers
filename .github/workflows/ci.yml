@@ -282,3 +282,79 @@ jobs:
       - name: ccache stats
         if: always()
         run: ccache -s
+
+  # The same build and tests with `assert` live: build-test-linux builds
+  # Release, which defines NDEBUG, so without this job no assertion of the
+  # solver is ever compiled.  A Debug build with the Debug flags replaced by
+  # -O2 keeps the run time near the Release job's; the HiGHS debug levels
+  # (highs_debug_level and friends) stay at their defaults.  Own cache, as the
+  # objects differ from the Release ones.
+  build-test-assert-linux:
+    needs: changes
+    if: >-
+      ${{ !cancelled() &&
+          (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+          (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 500M
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ccache
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ccache
+
+      - name: Comma-decimal locale
+        run: sudo locale-gen de_DE.UTF-8
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-assert-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            ccache-assert-${{ runner.os }}-
+
+      - name: Configure
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_FLAGS_DEBUG=-O2 -DCMAKE_CXX_FLAGS_DEBUG=-O2
+          -DALL_TESTS=ON -DBEERS_PRISTINE_LP_REFERENCE=ON
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      # A change of the build files that defined NDEBUG here would turn
+      # this job into a second Release build without anyone noticing.
+      - name: Assertions live
+        run: "! grep -q NDEBUG build/compile_commands.json"
+
+      - name: Build
+        id: build
+        run: cmake --build build --parallel "$(nproc)"
+
+      - name: Save ccache
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-assert-${{ runner.os }}-${{ github.sha }}
+
+      - name: Unit tests
+        timeout-minutes: 10
+        working-directory: build/check
+        run: stdbuf -oL -eL ../bin/unit_tests --durations yes --order lex
+
+      - name: Test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 20
+        run: >
+          ctest --test-dir build --parallel --timeout 300 --output-on-failure
+          -E '^unit_tests_all$'
+          ${{ github.event_name == 'pull_request' && '-LE beers_slow' || '' }}
+
+      - name: ccache stats
+        if: always()
+        run: ccache -s
