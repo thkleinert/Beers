@@ -41,6 +41,15 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Safety nets and robustness fixes of HiGHS are ported: the RENS and RINS
+  depth-first search stops after 1000 nodes; IPX ends on a stalled long step
+  instead of looping, skips the crash basis's singular value estimate outside
+  debug output and returns on a repair error; BASICLU's cancellation mask and
+  flop counters no longer overflow; a repair LP whose solve fails is solved
+  again without presolve; a postsolved basis with the wrong number of basic
+  variables is an error; dual fixing no longer fixes a zero-cost column at an
+  infinite bound; and the debug solution's prune check accepts a cutoff it
+  does not beat (#735).
 - Six presolve and arithmetic fixes of HiGHS after 1.16 and part of a
   seventh are ported: a substitution with scale 0 no longer stores zero
   coefficients, scaling by a factor that is not a power of two rebuilds the
