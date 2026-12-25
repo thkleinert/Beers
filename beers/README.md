@@ -337,6 +337,13 @@ ctest --test-dir build -R beers        # the bilevel test cases
 ctest --test-dir build -R '^beers_unit_lp_factor$'   # one test
 ```
 
+A Release build defines `NDEBUG` and compiles no `assert`. The build with
+assertions live, as CI's `build-test-assert-linux` job configures it:
+`-DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS_DEBUG=-O2
+"-DCMAKE_CXX_FLAGS_DEBUG=-O2 -DBEERS_CHEAP_ASSERTS"`; `BEERS_CHEAP_ASSERTS`
+leaves out the from-scratch activity checks of the domain, which make a
+solve on dense rows several times slower ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+
 The test `unit-test-build` builds the test programs; every other test
 depends on it, so a run that selects it (a plain `ctest`) builds first and
 starts no test while the build relinks the library. A run that leaves it

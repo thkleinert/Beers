@@ -3666,7 +3666,8 @@ HighsStatus Highs::completeSolutionFromDiscreteAssignment() {
     HighsStatus return_status = assessLpPrimalSolution(
         "", options_, lp, solution_, valid, integral, feasible);
     assert(return_status != HighsStatus::kError);
-    assert(valid);
+    // valid is false when the row values disagree with the column values,
+    // as those of a solution file can; feasible is then false too.
     // If the current solution is integer feasible, then it can be
     // used by MIP solver to get a primal bound
     if (feasible) return HighsStatus::kOk;

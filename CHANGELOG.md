@@ -15,6 +15,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ## Unreleased
 
+### Added
+
+- CI builds and runs the test suite with assertions live (job
+  `build-test-assert-linux`, a Debug build at `-O2` with
+  `BEERS_CHEAP_ASSERTS`); a start point whose row values disagree with its
+  columns no longer fails an assertion (#736).
+
 ### Changed
 
 - BASICLU's and IPX's depth-first searches and IPX's augmenting path are

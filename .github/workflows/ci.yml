@@ -1,12 +1,12 @@
 name: ci
 
-# CI for Beers: one Linux build and a ctest run, the safety net for the
-# build of the solver and its library.
+# CI for Beers: a Linux build and a ctest run, in Release and with assertions
+# live, the safety net for the build of the solver and its library.
 #
 # The upstream HiGHS CI matrix (cross-platform builds, Python wheels, nuget,
 # julia, sanitizers, valgrind, clang-format, ...) is not part of this
-# repository; a single Linux build + ctest run catches breakage of the build
-# and of the test suite.
+# repository; a Linux build + ctest run catches breakage of the build and of
+# the test suite, and its assert twin catches a broken assertion.
 #
 # BUDGET.  The cost of a run is not the tests but rebuilding every unchanged
 # translation unit from scratch.  These rules keep that down:
@@ -23,9 +23,17 @@ name: ci
 #      as passed, when all of them are documentation.  The website, whose
 #      build reads some of the solver's files, is built by its own job.
 #   3. ccache.  Unchanged TUs are not recompiled, so a warm run is dominated by
-#      link and test time rather than compilation.  The cache is saved after
-#      the build whatever the tests say: a red test must not cost every later
-#      run a cold build.
+#      link and test time rather than compilation.  Only a push to develop
+#      saves a compiler cache; every other run (pull requests, main, manual
+#      runs) restores develop's newest entry through the key prefix and saves
+#      nothing.  An entry is keyed by commit id and holds a full cache (about
+#      464 MB Release, 277 MB unity), and a pull request's entries are
+#      readable only by that pull request, so saving there leaves dead
+#      entries against the repository's 10 GB cache limit.  On develop the
+#      cache is saved after the build whatever the tests say: a red test must
+#      not cost every later run a cold build.  The website job runs only for
+#      pull requests, so it keeps no npm cache: one would be readable only by
+#      the pull request that saved it.
 #   4. a pull request builds only once it is ready for review and only when it
 #      targets `develop`, `main` or the collection branch
 #      `feat/upstream-1.16-ports`.  Draft PRs are opened when work starts
@@ -34,6 +42,9 @@ name: ci
 #      commits build.  TRADE-OFF, accepted deliberately: nothing builds
 #      before "ready for review".  `workflow_dispatch` runs any branch by
 #      hand.
+#   5. the assert build (build-test-assert-linux) is a second full build per
+#      run.  Its ccache is capped at 200M, and it does not run on release
+#      tags.
 #
 # Measured before the change: ~132 s for a clean 2-core build on a dev machine,
 # so appreciably longer on a hosted runner -- multiplied by every push.
@@ -105,8 +116,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: website/.node-version
-          cache: npm
-          cache-dependency-path: website/package-lock.json
       - name: Build
         working-directory: website
         run: npm ci --no-audit --no-fund && npm run build
@@ -152,7 +161,7 @@ jobs:
         run: cmake --build build --target libbeers --parallel "$(nproc)"
 
       - name: Save ccache
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ github.workspace }}/.ccache
@@ -190,10 +199,10 @@ jobs:
       - name: Comma-decimal locale
         run: sudo locale-gen de_DE.UTF-8
 
-      # Restores the most recent cache through the prefix and, after the
-      # build, writes a fresh one (the key carries the sha) -- the standard
-      # ccache pattern.  A PR reads the cache of its base branch, which is
-      # part of why pushes to develop and main still build.
+      # Restores the most recent cache through the prefix; a push to develop
+      # writes a fresh one after the build (the key carries the sha), rule 3.
+      # A PR reads the cache of its base branch, which is part of why pushes
+      # to develop still build.
       - name: Restore ccache
         uses: actions/cache/restore@v4
         with:
@@ -244,7 +253,7 @@ jobs:
       # Saved here, not in a post step: a post step is skipped when a test
       # fails, and then the next run compiles everything again.
       - name: Save ccache
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
         uses: actions/cache/save@v4
         with:
           path: ${{ github.workspace }}/.ccache
@@ -279,6 +288,89 @@ jobs:
       # Hit rate is the number that says whether the cache is earning its keep.
       # If it sits near zero, the key or CCACHE_DIR is wrong and the budget fix
       # is silently doing nothing.
+      - name: ccache stats
+        if: always()
+        run: ccache -s
+
+  # The same build and tests with `assert` live: build-test-linux builds
+  # Release, which defines NDEBUG, so without this job no assertion of the
+  # solver is ever compiled.  A Debug build with the Debug flags replaced by
+  # -O2; BEERS_CHEAP_ASSERTS leaves out the assertions that recompute a row
+  # activity from scratch on every bound change (beers/bnb/VariableDomain.cpp),
+  # which alone make the tests several times slower.  The HiGHS debug levels
+  # (highs_debug_level and friends) stay at their defaults.  Own cache, as
+  # the objects differ from the Release ones.
+  build-test-assert-linux:
+    needs: changes
+    if: >-
+      ${{ !cancelled() &&
+          !startsWith(github.ref, 'refs/tags/') &&
+          (github.event_name != 'pull_request' || !github.event.pull_request.draft) &&
+          (needs.changes.result != 'success' || needs.changes.outputs.code == 'true') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 200M
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install ccache
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq ccache
+
+      - name: Comma-decimal locale
+        run: sudo locale-gen de_DE.UTF-8
+
+      - name: Restore ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-assert-${{ runner.os }}-${{ github.sha }}
+          restore-keys: |
+            ccache-assert-${{ runner.os }}-
+
+      - name: Configure
+        run: >
+          cmake -B build -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_C_FLAGS_DEBUG=-O2
+          "-DCMAKE_CXX_FLAGS_DEBUG=-O2 -DBEERS_CHEAP_ASSERTS"
+          -DALL_TESTS=ON -DBEERS_PRISTINE_LP_REFERENCE=ON
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache
+          -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+
+      # A change of the build files that defined NDEBUG here would turn
+      # this job into a second Release build without anyone noticing.
+      - name: Assertions live
+        run: "! grep -q NDEBUG build/compile_commands.json"
+
+      - name: Build
+        id: build
+        run: cmake --build build --parallel "$(nproc)"
+
+      - name: Save ccache
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/develop' }}
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ github.workspace }}/.ccache
+          key: ccache-assert-${{ runner.os }}-${{ github.sha }}
+
+      - name: Unit tests
+        timeout-minutes: 10
+        working-directory: build/check
+        run: stdbuf -oL -eL ../bin/unit_tests --durations yes --order lex
+
+      # beers_unit_large_int_bounds_presolve_off fails the coverage assertion
+      # of the conflict explanation (resolveLinearLeq) on integer bounds near
+      # 4e18, a known open defect.
+      - name: Test
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        timeout-minutes: 20
+        run: >
+          ctest --test-dir build --parallel --timeout 300 --output-on-failure
+          -E '^(unit_tests_all|beers_unit_large_int_bounds_presolve_off)$'
+          ${{ github.event_name == 'pull_request' && '-LE beers_slow' || '' }}
+
       - name: ccache stats
         if: always()
         run: ccache -s

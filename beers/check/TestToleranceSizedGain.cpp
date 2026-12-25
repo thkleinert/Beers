@@ -59,6 +59,8 @@ HighsLp buildModel(const double offset) {
   model.row_lower_ = {-kInf, 0.0, 0.0};
   model.row_upper_ = {0.0, kInf, kInf};
   model.a_matrix_.format_ = MatrixFormat::kColwise;
+  model.a_matrix_.num_col_ = model.num_col_;
+  model.a_matrix_.num_row_ = model.num_row_;
   model.a_matrix_.start_ = {0, 1, 2, 4, 5, 6, 6};
   model.a_matrix_.index_ = {0, 0, 1, 2, 1, 2};
   model.a_matrix_.value_ = {-1.0, 1.0, -6e-7, -6e-7, 1.0, 1.0};
@@ -105,8 +107,11 @@ void run(const double offset) {
   };
   // Offers `x` to the serial acceptance with an incumbent of objective `ub`.
   bool rejected = false;
+  // The bound is set by hand, past the primal-dual integral's bookkeeping
+  // of the previous bounds, so the integral starts afresh.
   auto offer = [&](const std::vector<double>& x, const double ub) {
     data.upper_bound = ub;
+    data.primal_dual_integral.initialise();
     rejected = false;
     return data.addIncumbent(x, objective(x), source, false, false, &rejected);
   };
@@ -151,6 +156,7 @@ void run(const double offset) {
     auto& shared = data.async_limits_;
     auto sync = [&](const double ub) {
       data.upper_bound = ub;
+      data.primal_dual_integral.initialise();
       data.upper_limit = data.computeNewUpperLimit(ub, 0.0, 0.0);
       data.optimality_limit = data.upper_limit;
       worker.upper_bound = ub;
