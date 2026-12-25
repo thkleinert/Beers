@@ -63,7 +63,8 @@
 // bound change (VariableDomain), so a step of either loop costs the row's
 // length more there: a single enumeration leaf over the knapsack of a
 // Release-sized model takes more than a minute.  The models are therefore
-// smaller in a Debug build (NDEBUG not defined), with the same limits and
+// smaller in a Debug build (NDEBUG not defined) that keeps those checks
+// (BEERS_CHEAP_ASSERTS not defined either), with the same limits and
 // bounds; the Debug enumeration model is small enough that a few rows
 // finish within the limit, which the dropped-row check needs.  Measured on
 // the reference machine, an i7-11700K (with other jobs on it, so
@@ -344,11 +345,12 @@ int main(int argc, char** argv) {
   // Unbuffered, so a run killed at the ctest timeout still shows its lines.
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   const std::string part = argc > 1 ? argv[1] : "";
-#ifdef NDEBUG
+#if defined(NDEBUG) || defined(BEERS_CHEAP_ASSERTS)
   const HighsInt columnsSize = 100000;
   const HighsInt enumerationSize = 32000;
 #else
-  // A Debug build pays a row's length per bound change (see the header)
+  // The from-scratch checks pay a row's length per bound change (see the
+  // header)
   const HighsInt columnsSize = 25000;
   const HighsInt enumerationSize = 640;
 #endif
