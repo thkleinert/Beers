@@ -2609,6 +2609,7 @@ void VariableDomain::setDomainChangeStack(
     const std::vector<HighsInt>& branchingPositions) {
   infeasible_ = false;
   mipsolver->mipdata_->debugSolution.resetDomain(*this);
+  const bool noSymmetry = !mipsolver->mipdata_->detectSymmetries;
 
   if (!domchgstack_.empty())
     for (const DomainChange& domchg : domchgstack_) posSlot(domchg) = -1;
@@ -2640,25 +2641,27 @@ void VariableDomain::setDomainChangeStack(
 
     if (k == stacksize) return;
 
-    // For redundant branching bound changes we need to be more careful due to
-    // symmetry handling. If these bound changes are redundant simply because
-    // the corresponding subtree was enumerated and hence the global bound
-    // updated, then we still need to keep their status as branching variables
-    // for computing correct stabilizers. They can, however, be safely dropped
-    // if they are either strictly redundant in the global domain, or if there
-    // is already a local bound change that makes the branching change
-    // redundant.
-    if (domchgstack[k].boundtype == HighsBoundType::kLower) {
-      if (domchgstack[k].boundval <= curLower(domchgstack[k])) {
-        if (domchgstack[k].boundval < curLower(domchgstack[k]))
-          continue;
-        if (lowerPosRef(domchgstack[k]) != -1) continue;
-      }
-    } else {
-      if (domchgstack[k].boundval >= curUpper(domchgstack[k])) {
-        if (domchgstack[k].boundval > curUpper(domchgstack[k]))
-          continue;
-        if (upperPosRef(domchgstack[k]) != -1) continue;
+    // A redundant branching change is dropped only while symmetry handling
+    // is off.  With symmetry on, the stabilizers are computed from the
+    // columns marked as branched, so a branching change keeps its mark even
+    // when the global domain or a local change (such as a propagation that
+    // set the same bound earlier on the stack) already implies it; dropping
+    // it would let orbital reasoning use a group that is not valid at the
+    // node.  detectSymmetries is false on every model with pairs
+    // (bilevelRulesOutSymmetry) and once detection found no generator.
+    if (noSymmetry) {
+      if (domchgstack[k].boundtype == HighsBoundType::kLower) {
+        if (domchgstack[k].boundval <= curLower(domchgstack[k])) {
+          if (domchgstack[k].boundval < curLower(domchgstack[k]))
+            continue;
+          if (lowerPosRef(domchgstack[k]) != -1) continue;
+        }
+      } else {
+        if (domchgstack[k].boundval >= curUpper(domchgstack[k])) {
+          if (domchgstack[k].boundval > curUpper(domchgstack[k]))
+            continue;
+          if (upperPosRef(domchgstack[k]) != -1) continue;
+        }
       }
     }
 
