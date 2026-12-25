@@ -73,6 +73,14 @@ beers_test(NAME beers_unit_dual_fix_substitution COMMAND beers-test-dual-fix-sub
 # watch of a conflict added with one open literal is an active literal.
 beers_test_executable(beers-test-conflict-watch TestConflictWatch.cpp)
 beers_test(NAME beers_unit_conflict_watch COMMAND beers-test-conflict-watch)
+# Conflict analysis relaxes the bounds of an explanation as far as the
+# proof allows; the activity bookkeeping is exact and each relaxed bound is
+# rounded towards the original bound, so no stored conflict cuts off a point
+# that satisfies the proof (VariableDomain::ConflictSet::resolveLinearLeq).
+beers_test_executable(beers-test-conflict-relax-rounding
+  TestConflictRelaxRounding.cpp)
+beers_test(NAME beers_unit_conflict_relax_rounding
+  COMMAND beers-test-conflict-relax-rounding)
 # Validity of learned conflicts (HiGHS #3443, #3275, #3439): the
 # conflict frontier keeps the stronger of two relaxed bounds, objective
 # explanations with infinite contributions are refused, and an empty last
