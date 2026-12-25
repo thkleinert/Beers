@@ -61,6 +61,12 @@ beers_test_executable(beers-test-presolve-wrong-results
     BEERS_ISSUE2900_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/issue-2900.mps"
     BEERS_ISSUE3461_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/issue-3461.mps")
 beers_test(NAME beers_unit_presolve_wrong_results COMMAND beers-test-presolve-wrong-results)
+# Dual-fixing substitution (HiGHS #3404, the early exit only): a column
+# with one down-lock row is substituted by a binary of that row; on a row
+# without an integer column it is not, and the presolved models and optima
+# of both cases are the stored ones.
+beers_test_executable(beers-test-dual-fix-substitution TestDualFixSubstitution.cpp)
+beers_test(NAME beers_unit_dual_fix_substitution COMMAND beers-test-dual-fix-substitution)
 # Conflict propagation through the watched literals (HiGHS
 # #3571): a stored conflict propagates when a later bound change activates
 # a watched literal, not only at the moment it is added, and the second

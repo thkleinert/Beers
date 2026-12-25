@@ -139,6 +139,9 @@ Presolver::Result Presolver::dualFixing(PostsolveStack& postsolve_stack,
   // lambda for variable substitution
   auto substituteCol = [&](HighsInt col, HighsInt row, HighsInt direction,
                            double colBound, double otherColBound) {
+    // the loop below only substitutes by a binary column of the row
+    if (rowsizeInteger[row] == 0) return Result::kOk;
+
     // check lhs and rhs for finiteness
     bool lhsFinite = model->row_lower_[row] != -kHighsInf;
     bool rhsFinite = model->row_upper_[row] != kHighsInf;
