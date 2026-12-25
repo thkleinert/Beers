@@ -1742,17 +1742,14 @@ BEERS_FORCE_INLINE void VariableDomain::markPropagateUnqueued(
   // branching tightened this row) so a tightened row keeps re-propagating.
   const double rowlower = row_lower_[row];
   const double rowupper = row_upper_[row];
+  const double feastol = mipsolver->mipdata_->feastol;
   auto proplower = [&]() {
-    return rowlower != -kHighsInf &&
-           (activitymininf_[row] != 0 ||
-            activitymin_[row] < rowlower - mipsolver->mipdata_->feastol) &&
+    return !rowLowerRedundant(row, rowlower, feastol) &&
            (activitymaxinf_[row] == 1 ||
             (double(activitymax_[row]) - rowlower) <= capacityThreshold_[row]);
   };
   auto propupper = [&]() {
-    return rowupper != kHighsInf &&
-           (activitymaxinf_[row] != 0 ||
-            activitymax_[row] > rowupper + mipsolver->mipdata_->feastol) &&
+    return !rowUpperRedundant(row, rowupper, feastol) &&
            (activitymininf_[row] == 1 ||
             (rowupper - double(activitymin_[row])) <= capacityThreshold_[row]);
   };
@@ -2239,9 +2236,14 @@ double VariableDomain::getRedundantRowValue(HighsInt row) const {
   }
 }
 
+// The model's sides. The callers (updateRedundantRows under
+// recordRedundantRows_, and the presolve enumeration) run on the presolve
+// global domain, which holds no row pins, and the test must match
+// getRedundantRowValue, which reads the model's sides.
 bool VariableDomain::isRedundantRow(HighsInt row) const {
-  return (getMinActivity(row) >= mipsolver->rowLower(row) - feastol() &&
-          getMaxActivity(row) <= mipsolver->rowUpper(row) + feastol());
+  const double tol = feastol();
+  return rowLowerRedundant(row, mipsolver->rowLower(row), tol) &&
+         rowUpperRedundant(row, mipsolver->rowUpper(row), tol);
 }
 
 void VariableDomain::markPropagateCut(Reason reason) {
@@ -2945,17 +2947,11 @@ bool VariableDomain::propagate() {
           // propagates to implied column bounds.  These equal the model row
           // bounds for every row that has not been branched on.
           // Both sides in one scan when propRowBoth (same output).
-          const bool doupper =
-              row_upper_[i] != kHighsInf &&
-              (activitymaxinf_[i] != 0 ||
-               activitymax_[i] > row_upper_[i] + mipsolver->mipdata_->feastol);
+          const double feastol = mipsolver->mipdata_->feastol;
+          const bool doupper = !rowUpperRedundant(i, row_upper_[i], feastol);
           if (doupper && propRowBoth && activitymininf_[i] <= 1) {
             activitymin_[i].renormalize();
-            const bool dolower =
-                row_lower_[i] != -kHighsInf &&
-                (activitymininf_[i] != 0 ||
-                 activitymin_[i] <
-                     row_lower_[i] - mipsolver->mipdata_->feastol);
+            const bool dolower = !rowLowerRedundant(i, row_lower_[i], feastol);
             if (dolower && activitymaxinf_[i] <= 1) {
               activitymax_[i].renormalize();
               propagateRowBoth(Rindex, Rvalue, Rlen, row_upper_[i],
@@ -2981,9 +2977,7 @@ bool VariableDomain::propagate() {
             recomputeCapThreshold = true;
           }
 
-          if (row_lower_[i] != -kHighsInf &&
-              (activitymininf_[i] != 0 ||
-               activitymin_[i] < row_lower_[i] - mipsolver->mipdata_->feastol)) {
+          if (!rowLowerRedundant(i, row_lower_[i], feastol)) {
             activitymax_[i].renormalize();
             const bool cap = !havecap && activitymaxinf_[i] <= 1;
             propRowNumChangedBounds_[k].second = propagateRowLower(

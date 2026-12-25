@@ -33,8 +33,12 @@ beers_test(NAME beers_unit_presolve_robustness COMMAND beers-test-presolve-robus
 # The lambda-probe gates' work unit (VariableDomain::getScanWork)
 beers_test_executable(beers-test-scan-work TestScanWork.cpp)
 beers_test(NAME beers_unit_scan_work COMMAND beers-test-scan-work)
-# Domain fixes (HiGHS #3357): branching marks kept while symmetry is active.
-beers_test_executable(beers-test-domain-search-fixes TestDomainSearchFixes.cpp)
+# Domain fixes (HiGHS #3357, #3575): branching marks kept while symmetry is
+# active and row sides compared with activities in double-double.
+beers_test_executable(beers-test-domain-search-fixes TestDomainSearchFixes.cpp
+  DEFINITIONS
+    BEERS_RAND_NUMER_006_MPS="${PROJECT_SOURCE_DIR}/beers/check/instances/mip/rand_numer_006_mr8.mps"
+    BEERS_RAND_NUMER_060_MPS="${PROJECT_SOURCE_DIR}/beers/check/instances/mip/rand_numer_060_mr8.mps")
 beers_test(NAME beers_unit_domain_search_fixes
   COMMAND beers-test-domain-search-fixes)
 # Search, MIP start and option fixes (HiGHS #3135, #3523, #3492,

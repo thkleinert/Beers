@@ -227,7 +227,7 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3566 | presolve | Doubleton-equation loop continues from a copy of the key | yes | ported | #227 | Iterator used after erase; 4 lines |
 | #3571 | domain | Conflict watch lists: set the list head when the list is empty | yes | ported | #216 | On develop no conflict is ever watched, so stored conflicts propagate only when added; 7 lines. Measured on develop: inter-fire time 0.998 (every tree changes), pair models' trees unchanged except three mip-lp cells that lose all pairs at a restart |
 | #3574 | cuts | Cut pool age limit 0 writes past the histogram | yes | ported | #225 | 2 lines |
-| #3575 | domain | Consistent rounding in redundancy and infeasibility tests | yes | open | | Count disagreements first |
+| #3575 | domain | Consistent rounding in redundancy and infeasibility tests | yes | ported | #734 | Row sides are compared with activities in double-double, the difference formed before the tolerance: at a side of 1e10 develop called a row redundant that its maximal activity passed by 1.9e-6 and did not propagate it (domain test). On curated-espresso (5000-node cap, both relaxations) the old and new forms never disagree (3.5e9 marking, 5.8e8 propagation and 5.1e6 redundancy tests), so the trees do not move. `isRedundantRow` keeps the model's sides, which presolve's probing lift rewrites |
 | #3576 | lp | Inward integer rounding asserts allow the tolerance | yes | ported | #228 | Debug builds; 2 lines |
 | #3578 | presolve | Row-wise matrix may keep small values | no | not applicable | | The assert came with #3372 |
 | #3580 | postsolve | Duplicate-column basis postsolve warns instead of `assert(111 == 679)` | yes | ported | #227 | Aborts assert builds; 4 lines |

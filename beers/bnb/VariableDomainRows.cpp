@@ -251,12 +251,8 @@ bool VariableDomain::anchoredRowScan(HighsInt row, bool propRowBoth,
   const HighsInt maxf = activitymaxinf_[row];
   // propagate()'s side conditions; the renormalizations it performs in
   // between do not change the activities' values
-  const bool doupper =
-      row_upper_[row] != kHighsInf &&
-      (maxf != 0 || activitymax_[row] > row_upper_[row] + feastol);
-  const bool dolower =
-      row_lower_[row] != -kHighsInf &&
-      (minf != 0 || activitymin_[row] < row_lower_[row] - feastol);
+  const bool doupper = !rowUpperRedundant(row, row_upper_[row], feastol);
+  const bool dolower = !rowLowerRedundant(row, row_lower_[row], feastol);
   if (!doupper && !dolower) return false;
   const bool upscan = doupper && minf <= 1;
   const bool loscan = dolower && maxf <= 1;

@@ -1061,6 +1061,24 @@ class VariableDomain {
                                      : HighsCDouble(kHighsInf);
   }
 
+  // Whether a side of a row cannot be violated by more than feastol at the
+  // current activity bounds: the lower side when the minimal activity is at
+  // least rowlower - feastol, the upper side when the maximal activity is at
+  // most rowupper + feastol; an infinite side is redundant.  The caller
+  // passes the side, node-local (row_lower_, row_upper_) or the model's.
+  // The difference of activity and side is formed in double-double and only
+  // then compared with feastol: rounding the activity to double and adding
+  // feastol to a large side in double each lose up to half an ulp of the
+  // side, so at |side| of about 1e10 and above the tolerance itself was lost.
+  bool rowLowerRedundant(HighsInt row, double rowlower, double feastol) const {
+    return rowlower == -kHighsInf || (activitymininf_[row] == 0 &&
+                                      rowlower - activitymin_[row] <= feastol);
+  }
+  bool rowUpperRedundant(HighsInt row, double rowupper, double feastol) const {
+    return rowupper == kHighsInf || (activitymaxinf_[row] == 0 &&
+                                     activitymax_[row] - rowupper <= feastol);
+  }
+
   // Read-only: true when lowering col's upper bound to newub would make a
   // model row's activity bounds cross its bounds -- the test
   // updateActivityUbChange applies on the change itself, without making it.
