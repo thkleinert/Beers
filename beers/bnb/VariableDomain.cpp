@@ -2543,14 +2543,34 @@ void VariableDomain::changeBound(DomainChange boundchg, Reason reason) {
   domchgstack_.push_back(boundchg);
   domchgreason_.push_back(reason);
 
-  if (binary && !infeasible_ && isFixed(boundchg.column)) {
+  if (!binary || infeasible_ || !isFixed(boundchg.column)) return;
+  // The consequences of a fixed binary (cliques, implications) call
+  // changeBound again, so a chain of implications recurses as deep as it is
+  // long.  Past kMaxImplicationDepth nested calls a fixed binary is queued
+  // instead, and the call at that depth applies the queued binaries'
+  // consequences in a loop before it returns.
+  constexpr HighsInt kMaxImplicationDepth = 256;
+  if (implicationDepth_ == kMaxImplicationDepth) {
+    pendingImplications_.push_back(boundchg.column);
+    return;
+  }
+  const bool atMaxImplicationDepth =
+      ++implicationDepth_ == kMaxImplicationDepth;
+  HighsInt implicationCol = boundchg.column;
+  while (true) {
     mipsolver->mipdata_->cliquetable.addImplications(
-        *this, boundchg.column, col_lower_[boundchg.column] > 0.5);
+        *this, implicationCol, col_lower_[implicationCol] > 0.5);
     if (!infeasible_) {
       mipsolver->mipdata_->implications.applyImplications(
-          *this, boundchg.column, col_lower_[boundchg.column] > 0.5);
+          *this, implicationCol, col_lower_[implicationCol] > 0.5);
     }
+    if (!atMaxImplicationDepth || pendingImplications_.empty() || infeasible_)
+      break;
+    implicationCol = pendingImplications_.back();
+    pendingImplications_.pop_back();
   }
+  if (atMaxImplicationDepth) pendingImplications_.clear();
+  --implicationDepth_;
 }
 
 bool VariableDomain::checkChangeBound(HighsBoundType boundtype, HighsInt col,

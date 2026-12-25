@@ -3,7 +3,7 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Domain and presolve fixes (HiGHS #3357, #3575, #3772).
+// Domain and presolve fixes (HiGHS #3357, #3575, #3772, #3838).
 //
 //   branching-marks-with-symmetry   setDomainChangeStack keeps a branching
 //                                   change that a local change already
@@ -26,6 +26,15 @@
 //   no-fixing-by-rounding           HiGHS issue 3768's model: presolve fixes
 //                                   only columns whose bounds meet, and the
 //                                   stored optimum is reached (#3772).
+//   implication-chain-domain        fixing the head of a 50000-long chain of
+//                                   two-literal cliques fixes the whole
+//                                   chain on a thread with a 1 MiB stack
+//                                   (#3838).
+//   implication-chain-mip           HiGHS issue 3709's chain model, 20000
+//                                   links, solved on a 1 MiB stack: its
+//                                   stored optimum (#3838).
+#include <pthread.h>
+
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -228,6 +237,97 @@ void noFixingByRounding() {
            158999841.0 / 1250000.0, true);
 }
 
+// Runs f on a thread whose stack holds stackBytes.
+void runOnStack(size_t stackBytes, std::function<void()> f) {
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setstacksize(&attr, stackBytes);
+  pthread_t thread;
+  const int rc = pthread_create(
+      &thread, &attr,
+      [](void* p) -> void* {
+        (*static_cast<std::function<void()>*>(p))();
+        return nullptr;
+      },
+      &f);
+  check(rc == 0, "start the thread with the small stack");
+  if (rc == 0) pthread_join(thread, nullptr);
+  pthread_attr_destroy(&attr);
+}
+
+constexpr size_t kSmallStack = size_t{1} << 20;
+
+// HiGHS #3838.  Binaries z_0 .. z_n with the cliques {z_k = 1, z_(k-1) = 0}
+// (z_k <= z_(k-1)); fixing z_0 to 0 fixes every z_k to 0, one implication
+// after the other.
+void implicationChainDomain() {
+  const HighsInt n = 50000;
+  runOnStack(kSmallStack, [&]() {
+    DomainFixture f(boxModel(n + 1, 1.0, true));
+    VariableDomain& dom = f.domain();
+    HighsCliqueTable& cliques = f.mip.mipdata_->cliquetable;
+    for (HighsInt k = 1; k <= n; ++k) {
+      HighsCliqueTable::CliqueVar vars[2] = {
+          HighsCliqueTable::CliqueVar(k, 1),
+          HighsCliqueTable::CliqueVar(k - 1, 0)};
+      cliques.addClique(f.mip, vars, 2);
+    }
+    dom.changeBound(HighsBoundType::kUpper, 0, 0.0,
+                    VariableDomain::Reason::unspecified());
+    HighsInt fixed = 0;
+    for (HighsInt k = 0; k <= n; ++k) fixed += dom.col_upper_[k] == 0.0;
+    std::printf("implication-chain-domain: %d of %d fixed\n", int(fixed),
+                int(n + 1));
+    check(!dom.infeasible() && fixed == n + 1,
+          "implication-chain-domain: the whole chain is fixed to 0");
+  });
+}
+
+// HiGHS issue 3709's model: maximize sum z_k subject to
+// sum (1 + k / n) z_k <= n / 2 and z_k <= z_(k-1), k = 1 .. n.  The optimum
+// sets the first m variables to 1, the largest m with
+// m + m (m - 1) / (2 n) <= n / 2: 8284 for n = 20000.
+void implicationChainMip() {
+  const HighsInt n = 20000;
+  HighsLp lp;
+  lp.num_col_ = n + 1;
+  lp.num_row_ = n + 1;
+  lp.sense_ = ObjSense::kMaximize;
+  lp.col_cost_.assign(n + 1, 1.0);
+  lp.col_lower_.assign(n + 1, 0.0);
+  lp.col_upper_.assign(n + 1, 1.0);
+  lp.integrality_.assign(n + 1, HighsVarType::kInteger);
+  lp.row_lower_.assign(n + 1, -kHighsInf);
+  lp.row_upper_.assign(n + 1, 0.0);
+  lp.row_upper_[0] = n / 2;
+  // row 0 is the knapsack, row k (k >= 1) is z_k - z_(k-1) <= 0
+  lp.a_matrix_.format_ = MatrixFormat::kColwise;
+  lp.a_matrix_.num_col_ = n + 1;
+  lp.a_matrix_.num_row_ = n + 1;
+  lp.a_matrix_.start_.assign(1, 0);
+  for (HighsInt k = 0; k <= n; ++k) {
+    lp.a_matrix_.index_.push_back(0);
+    lp.a_matrix_.value_.push_back(1.0 + double(k) / n);
+    if (k >= 1) {
+      lp.a_matrix_.index_.push_back(k);
+      lp.a_matrix_.value_.push_back(1.0);
+    }
+    if (k < n) {
+      lp.a_matrix_.index_.push_back(k + 1);
+      lp.a_matrix_.value_.push_back(-1.0);
+    }
+    lp.a_matrix_.start_.push_back(lp.a_matrix_.index_.size());
+  }
+  runOnStack(kSmallStack, [&]() {
+    solveMip("implication-chain-mip",
+             [&](Highs& h) {
+               check(h.passModel(lp) == HighsStatus::kOk,
+                     "implication-chain-mip: pass the model");
+             },
+             8284.0, false);
+  });
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -240,5 +340,7 @@ int main(int argc, char** argv) {
   run("rand-numer-mps", randNumerMps);
   run("pinned-row-infeasibility", pinnedRowInfeasibility);
   run("no-fixing-by-rounding", noFixingByRounding);
+  run("implication-chain-domain", implicationChainDomain);
+  run("implication-chain-mip", implicationChainMip);
   return beers_test::failures ? 1 : 0;
 }

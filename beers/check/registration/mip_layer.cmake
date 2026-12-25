@@ -33,11 +33,14 @@ beers_test(NAME beers_unit_presolve_robustness COMMAND beers-test-presolve-robus
 # The lambda-probe gates' work unit (VariableDomain::getScanWork)
 beers_test_executable(beers-test-scan-work TestScanWork.cpp)
 beers_test(NAME beers_unit_scan_work COMMAND beers-test-scan-work)
-# Domain and presolve fixes (HiGHS #3357, #3575, #3772): branching marks kept
-# while symmetry is active, row sides compared with activities in
-# double-double, the activity updates tested against the node-local row bounds
-# and no presolve fixing of columns whose bounds are apart.
+# Domain and presolve fixes (HiGHS #3357, #3575, #3772, #3838): branching
+# marks kept while symmetry is active, row sides compared with activities in
+# double-double, the activity updates tested against the node-local row
+# bounds, no presolve fixing of columns whose bounds are apart and
+# implications of fixed binaries applied without recursing along the whole
+# chain.
 beers_test_executable(beers-test-domain-search-fixes TestDomainSearchFixes.cpp
+  THREADS
   DEFINITIONS
     BEERS_RAND_NUMER_006_MPS="${PROJECT_SOURCE_DIR}/beers/check/instances/mip/rand_numer_006_mr8.mps"
     BEERS_RAND_NUMER_060_MPS="${PROJECT_SOURCE_DIR}/beers/check/instances/mip/rand_numer_060_mr8.mps"

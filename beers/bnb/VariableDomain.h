@@ -385,6 +385,10 @@ class VariableDomain {
   bool infeasible_ = false;
   Reason infeasible_reason;
   HighsInt infeasible_pos;
+  // changeBound's nesting depth while it applies the consequences of fixed
+  // binaries, and the binaries queued past its cap (see changeBound)
+  HighsInt implicationDepth_ = 0;
+  std::vector<HighsInt> pendingImplications_;
 
   // markPropagate for a row whose queue flag is known to be clear; defined
   // (forced inline) in VariableDomain.cpp for the activity updates' loops.
