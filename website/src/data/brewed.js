@@ -29,7 +29,7 @@ export const phases = [
       },
       {
         name: "Build the KKT model",
-        sum: "The follower's optimality becomes primal rows, a dual block and one complementarity pair per condition.",
+        sum: "The follower's optimality becomes primal rows, a dual block and one complementarity pair per condition that is not already satisfied.",
         gist: "Primal rows with the follower's integrality relaxed, and the leader's under -r lp-lp (the default), the dual block created at its derived bounds, then the pairs; a pair that is already satisfied is never created. Where the linking leader columns are binary and the duals they multiply bounded, exact strong-duality rows go in next to the pairs: one McCormick row per product of a dual and a leader column, exact at binary values. Switched on (off by default), value-function cuts are separated in a loop on the high-point relaxation of gated-network instances and added as rows. The strong-duality recipe and the heuristic hook are installed, and the model goes to the MIP solver.",
       },
     ],
@@ -70,7 +70,7 @@ export const phases = [
       },
       {
         name: "Tighten the root",
-        sum: "With an incumbent in hand, bounds on the duals, probing and complementarity cuts tighten the root.",
+        sum: "Bounds on the duals, a probe and rounds of complementarity cuts tighten the root.",
         gist: "With an incumbent, the duals of the pairs get lower bounds that the root LP and the cutoff prove: their minima over the root LP. Once a cutoff exists, a probe fixes pair sides the cutoff refutes. Rounds of complementarity intersection cuts follow until the bound stops moving; with the exact strong-duality rows the generic MIP cuts join them. Once an incumbent exists, complementarity RINS pins the pairs that the incumbent and the root LP point, taken before the cuts, decide the same way and searches the rest.",
       },
     ],

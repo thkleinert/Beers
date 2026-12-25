@@ -136,13 +136,17 @@ beers -i inst --preset literature -C root</pre>
 <script>
   const search = document.getElementById("tapSearch");
   const groupsEl = document.getElementById("tapGroups");
-  const rows = [...document.querySelectorAll("#taps .tap")];
-  const heads = [...document.querySelectorAll("#taps .tap-group")];
+  const list = document.getElementById("taps");
+  const tools = document.querySelector(".tools");
+  const rows = [...list.querySelectorAll(".tap")];
+  const heads = [...list.querySelectorAll(".tap-group")];
   const empty = document.getElementById("tapsEmpty");
   const count = document.getElementById("tapCount");
   const buttons = [...groupsEl.querySelectorAll("button")];
   let group = "All";
-  function apply(first) {
+  // The switch the address points at, if it is one of the list.
+  const target = () => rows.find((r) => r.id === decodeURIComponent(location.hash.slice(1)));
+  function apply() {
     const q = search.value.trim().toLowerCase();
     const seen = new Set();
     let shown = 0;
@@ -155,22 +159,56 @@ beers -i inst --preset literature -C root</pre>
     for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.g === group));
     empty.hidden = shown > 0;
     count.textContent = shown === rows.length ? "" : `Showing ${shown} of ${rows.length} taps.`;
-    if (first) return;
-    // The filter lives in the address, so a filtered list can be shared and reloaded.
-    const p = new URLSearchParams();
-    if (q) p.set("q", search.value.trim());
-    if (group !== "All") p.set("group", group);
-    history.replaceState(null, "", location.pathname + (p.size ? "?" + p : "") + location.hash);
   }
-  const start = new URLSearchParams(location.search);
-  search.value = start.get("q") ?? "";
-  if (buttons.some((b) => b.dataset.g === start.get("group"))) group = start.get("group");
-  search.addEventListener("input", () => apply());
+  // The filter lives in the address, so a filtered list can be shared and reloaded.
+  // A link to a switch that the filter now hides is dropped from it.
+  function write() {
+    const p = new URLSearchParams(location.search);
+    const q = search.value.trim();
+    q ? p.set("q", q) : p.delete("q");
+    group !== "All" ? p.set("group", group) : p.delete("group");
+    const query = p.toString(), hash = target()?.hidden ? "" : location.hash;
+    history.replaceState(null, "", location.pathname + (query ? "?" + query : "") + hash);
+  }
+  // A filter set from down the list shortens it: go back to where the list starts
+  // right under the bar and the filter row.
+  const header = document.querySelector("header.top");
+  function reveal() {
+    const start = list.getBoundingClientRect().top + scrollY - header.offsetHeight - tools.offsetHeight;
+    if (scrollY > start) scrollTo({ top: start, behavior: "instant" });
+  }
+  // A switch lands below the bar and the filter row, whatever height that row has.
+  const measure = () => list.style.setProperty("--tools-h", tools.offsetHeight + "px");
+  const land = (t) => { measure(); t.scrollIntoView({ behavior: "instant" }); };
+  function read() {
+    const p = new URLSearchParams(location.search);
+    search.value = p.get("q") ?? "";
+    group = buttons.some((b) => b.dataset.g === p.get("group")) ? p.get("group") : "All";
+    apply();
+    // A link to one switch wins over a filter that would hide it.
+    const t = target();
+    if (t?.hidden) {
+      search.value = "";
+      group = "All";
+      apply();
+      write();
+    }
+    if (t) land(t);
+  }
+  search.addEventListener("input", () => { apply(); write(); reveal(); });
   groupsEl.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     group = b.dataset.g;
     apply();
+    write();
+    reveal();
   });
-  apply(true);
+  // Back and forward restore the filter that the address names.
+  addEventListener("popstate", read);
+  new ResizeObserver(measure).observe(tools);
+  addEventListener("hashchange", () => { const t = target(); if (t) land(t); });
+  read();
+  // Fonts loading late move the list: land on the linked switch again.
+  document.fonts?.ready.then(() => { const t = target(); if (t) land(t); });
 </script>

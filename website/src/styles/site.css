@@ -217,7 +217,6 @@ td.num { font-variant-numeric: tabular-nums; font-family: var(--f-mono); }
 .tap .nm a:hover, .tap:target .nm a { text-decoration: underline; }
 .tap:target { background: var(--amber-soft); box-shadow: 0 0 0 8px var(--amber-soft); border-radius: 4px; }
 .tap-group { font-family: var(--f-mono); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--amber-ink); padding: 26px 0 8px; }
-.tap-group[hidden] { display: none; }
 .tap-count { margin: -4px 0 8px; }
 .tap .nm { font-family: var(--f-mono); font-weight: 600; font-size: 0.92rem; word-break: break-word; }
 .tap .what { grid-column: 1 / -1; color: var(--muted); font-size: 0.94rem; }
@@ -369,13 +368,11 @@ div.step, .step summary { display: grid; gap: 4px; }
 .step summary::-webkit-details-marker { display: none; }
 .step summary::after { content: ""; position: absolute; right: 4px; top: 6px; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); transition: transform .15s; }
 .step[open] summary::after { transform: rotate(225deg); top: 10px; }
-.step h3 { font-size: 1.05rem; }
+.step .step-name { font-family: var(--f-display); font-weight: 600; font-size: 1.05rem; line-height: 1.1; color: var(--ink); }
 .step .sum { color: var(--muted); font-size: 0.94rem; max-width: 76ch; }
 .step .gist { margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .sec-head .btn { font-size: 0.85rem; padding: 7px 14px; width: fit-content; }
 .phase-docs { font-size: 0.86rem; color: var(--muted); margin-top: 2px; }
-.step-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.step-title h3 { font-size: 1.05rem; }
 .gist { color: var(--muted); font-size: 0.94rem; max-width: 76ch; }
 @media (max-width: 760px) { .pairs { grid-template-columns: 1fr; } }
 .reading { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
@@ -385,9 +382,10 @@ div.step, .step summary { display: grid; gap: 4px; }
 
 /* An anchor target clears the sticky bar. */
 [id] { scroll-margin-top: calc(var(--bar-h) + 20px); }
-#taps .tap { scroll-margin-top: calc(var(--bar-h) + 90px); }
+#taps .tap { scroll-margin-top: calc(var(--bar-h) + var(--tools-h, 90px) + 8px); }
 /* A box that scrolls sideways fades the edge that hides more (set in chrome.js). */
-.more-right { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
+/* Not while it has the keyboard focus: the mask would fade its focus ring. */
+.more-right:not(:focus-visible) { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 36px), transparent); }
 /* Small links outside running text get a taller hit area; the layout is unchanged. */
 .phase-docs a, table.bench td a, .person .home { padding-block: 6px; }
 @media (min-width: 861px) { .phase-head { position: sticky; top: calc(var(--bar-h) + 20px); align-self: start; } }

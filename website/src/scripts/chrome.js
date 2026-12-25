@@ -51,17 +51,23 @@ export function initChrome() {
 
   // A table or formula wider than its box scrolls sideways: fade the edge that hides
   // more, and let the keyboard reach it.
-  const scrollers = [...document.querySelectorAll(".tablewrap, .math, .code.out")];
+  const scrollers = [...document.querySelectorAll(".tablewrap, .math, .code.out, .tools .groups")];
   const mark = (s) => {
     const more = s.scrollWidth - s.clientWidth > 2;
     s.classList.toggle("more-right", more && s.scrollLeft + s.clientWidth < s.scrollWidth - 2);
+    // A row of buttons is reached through its buttons; a table or a block is not.
+    if (s.matches(".groups")) return;
     if (more) {
       s.tabIndex = 0;
       s.setAttribute("role", "region");
-      if (!s.hasAttribute("aria-label")) s.setAttribute("aria-label", (s.querySelector("caption")?.textContent || (s.matches(".tablewrap") ? "Table" : "Block")) + ", scrolls sideways");
+      if (!s.hasAttribute("aria-label")) {
+        s.setAttribute("aria-label", (s.dataset.label || s.querySelector("caption")?.textContent || "Table") + ", scrolls sideways");
+        s.dataset.labelled = "";
+      }
     } else if (s.getAttribute("role") === "region") {
       s.removeAttribute("tabindex");
       s.removeAttribute("role");
+      if ("labelled" in s.dataset) { s.removeAttribute("aria-label"); delete s.dataset.labelled; }
     }
   };
   if (scrollers.length) {
