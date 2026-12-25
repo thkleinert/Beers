@@ -521,9 +521,12 @@ Presolver::Result Presolver::checkColBounds(HighsInt col, bool* isFixed) {
   assert(!colDeleted[col]);
   double boundDiff = model->col_upper_[col] - model->col_lower_[col];
   if (isFixed != nullptr) *isFixed = false;
-  if (boundDiff <= primal_feastol &&
-      (boundDiff <= options->small_matrix_value ||
-       getMaxAbsColVal(col) * boundDiff <= primal_feastol)) {
+  // Only a column whose bounds meet (or cross within the tolerance) is
+  // fixed.  Fixing a column whose bounds are apart by up to the tolerance
+  // at one of them moves each of its rows by up to the tolerance, and such
+  // moves add up over the columns of a row, so a feasible model could be
+  // declared infeasible.
+  if (boundDiff <= 0) {
     // check for primal infeasibility
     if (boundDiff < -primal_feastol) return Result::kPrimalInfeasible;
     // check for unboundedness

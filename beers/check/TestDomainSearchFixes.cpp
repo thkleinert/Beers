@@ -3,7 +3,7 @@
 // Available under the MIT License; see the top-level LICENSE.txt.
 // SPDX-License-Identifier: MIT
 
-// Domain fixes (HiGHS #3357, #3575).
+// Domain and presolve fixes (HiGHS #3357, #3575, #3772).
 //
 //   branching-marks-with-symmetry   setDomainChangeStack keeps a branching
 //                                   change that a local change already
@@ -23,6 +23,9 @@
 //                                   row-active branching that the maximal
 //                                   activity can no longer reach makes the
 //                                   node infeasible at the bound update.
+//   no-fixing-by-rounding           HiGHS issue 3768's model: presolve fixes
+//                                   only columns whose bounds meet, and the
+//                                   stored optimum is reached (#3772).
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -215,6 +218,16 @@ void randNumerMps() {
            true);
 }
 
+// HiGHS #3772 (the model of HiGHS issue 3768): 364 columns, one of them
+// integer and fixed by its bounds, 7 rows.  Fixing columns whose bounds are
+// apart by up to the tolerance moved the rows until presolve declared the
+// model infeasible; the optimum is SCIP's exact 158999841 / 1250000.
+void noFixingByRounding() {
+  solveMip("no-fixing-by-rounding",
+           [](Highs& h) { readFile(h, BEERS_ISSUE3768_MPS); },
+           158999841.0 / 1250000.0, true);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -226,5 +239,6 @@ int main(int argc, char** argv) {
   run("redundancy-at-large-sides", redundancyAtLargeSides);
   run("rand-numer-mps", randNumerMps);
   run("pinned-row-infeasibility", pinnedRowInfeasibility);
+  run("no-fixing-by-rounding", noFixingByRounding);
   return beers_test::failures ? 1 : 0;
 }

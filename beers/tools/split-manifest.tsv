@@ -72,6 +72,7 @@ check/instances/2171.mps	third_party/highs/check/instances/2171.mps	vendored	V	c
 check/instances/25fv47.mps	third_party/highs/check/instances/25fv47.mps	vendored	V	check/instances/25fv47.mps	mv
 check/instances/3015.mps	third_party/highs/check/instances/3015.mps	vendored	V	check/instances/3015.mps	mv
 check/instances/3359.mps	third_party/highs/check/instances/3359.mps	vendored	A	-	mv
+check/instances/3768.mps	third_party/highs/check/instances/3768.mps	vendored	A	-	mv	1.16.1	ba4ce526e527692e17c559d777608f8113321756
 check/instances/80bau3b.mps	third_party/highs/check/instances/80bau3b.mps	vendored	V	check/instances/80bau3b.mps	mv
 check/instances/adlittle.mps	third_party/highs/check/instances/adlittle.mps	vendored	V	check/instances/adlittle.mps	mv
 check/instances/afiro.mps	third_party/highs/check/instances/afiro.mps	vendored	V	check/instances/afiro.mps	mv

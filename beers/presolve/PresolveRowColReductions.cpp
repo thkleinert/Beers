@@ -341,15 +341,12 @@ Presolver::Result Presolver::singletonRow(PostsolveStack& postsolve_stack,
     // bounds could be infeasible or equal in tolerances, first check infeasible
     if (ub < lb - primal_feastol) return Result::kPrimalInfeasible;
 
-    // bounds are equal in tolerances, if they have a slight infeasibility below
-    // those tolerances or they have a slight numerical distance which changes
-    // the largest contribution below feasibility tolerance then we can safely
-    // set the bound to one of the values. To heuristically get rid of numerical
-    // errors we choose the bound that was not tightened, or the midpoint if
-    // both where tightened.
-    if (ub < lb || (ub > lb && (ub - lb) * std::max(std::fabs(val),
-                                                    getMaxAbsColVal(col)) <=
-                                   primal_feastol)) {
+    // Bounds that cross within the tolerance are made equal.  To get rid of
+    // numerical errors heuristically we choose the bound that was not
+    // tightened, or the midpoint if both were tightened.  Bounds that are
+    // apart stay apart: a column snapped to one bound moves its other rows,
+    // and such moves add up.
+    if (ub < lb) {
       if (lowerTightened && upperTightened) {
         ub = 0.5 * (ub + lb);
         lb = ub;

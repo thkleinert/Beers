@@ -586,6 +586,7 @@ release's tag when the tag is there.
 
 | file | HiGHS | blob |
 |---|---|---|
+| `check/instances/3768.mps` | 1.16.1 | `ba4ce526e527692e17c559d777608f8113321756` |
 | `highs/ipm/basiclu/lu_dfs.c` | 1.16.1 | `4777c563683be84ca35371982ab55c835ec73c26` |
 | `highs/ipm/basiclu/lu_pivot.c` | 1.16.1 | `cc92ebfd94baf74a5de4ba0dea09c698176b091c` |
 | `highs/ipm/ipx/sparse_utils.cc` | 1.16.1 | `29691fadcf41e795b6f4191cfc09bd9a13e487b0` |

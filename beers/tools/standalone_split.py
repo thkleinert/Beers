@@ -164,6 +164,8 @@ LATER_RELEASE_FILES = {
         ("1.16.1", "fbfe1b5ea213fed21318df9eed5f15ad43c4ae13"),
     "highs/util/HighsCDouble.h":
         ("1.16.1", "f063f9960dc43fdefc49f88d13f818f0d027ab20"),
+    "check/instances/3768.mps":
+        ("1.16.1", "ba4ce526e527692e17c559d777608f8113321756"),
 }
 
 # Copied, not moved: the licence and the authors list stay at the top level
