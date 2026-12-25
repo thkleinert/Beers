@@ -352,8 +352,10 @@ bool BranchAndBoundData::runCertificationRepair(HighsSolution& solution,
   HighsInt repair_iters = 0;
   // One solve of `lp` under a work cap (kHighsInf = none) and the MIP's
   // remaining wall time (at least 0.1 s); returns its result.
-  auto solve_repair = [&](BeersObjectLp& lp, const double tick_cap) {
+  auto solve_repair = [&](BeersObjectLp& lp, const double tick_cap,
+                          const LpToggle presolve = LpToggle::kDefault) {
     LpSolveRequest request;
+    request.presolve = presolve;
     request.time_limit = std::max(
         mipsolver.options_mip_->time_limit - mipsolver.timer_.read(), 0.1);
     request.work_limit = tick_cap;
@@ -436,7 +438,18 @@ bool BranchAndBoundData::runCertificationRepair(HighsSolution& solution,
     repair_.lp_ = newRepairLp(mipsolver, col_lower, col_upper, row_lower,
                              row_upper);
     if (repair_.lp_) {
-      const LpSolveResult result = solve_repair(*repair_.lp_, cold_tick_cap);
+      LpSolveResult result = solve_repair(*repair_.lp_, cold_tick_cap);
+      // A solve that ends in an error (of the solve, its presolve or its
+      // postsolve) is tried once more without presolve, under what is left
+      // of the cap, when something is left.
+      if (result.status == LpStatus::kError &&
+          !mipsolver.options_mip_->mip_root_presolve_only &&
+          cold_tick_cap - result.work > 0.0) {
+        const double spent = result.work;
+        result = solve_repair(*repair_.lp_, cold_tick_cap - spent,
+                              LpToggle::kOff);
+        result.work += spent;
+      }
       if (result.status == LpStatus::kOptimal)
         repair_.cold_ticks_ = result.work;
     }
@@ -484,16 +497,15 @@ bool BranchAndBoundData::runCertificationRepair(HighsSolution& solution,
     // values from the snapped columns instead of trusting the LP's own
     // row_value, since that's what solutionFeasible and the final
     // complementarity check both use.
-    // Recomputed for every pair model, not only after a snap: the LP's
-    // row_value differs from calculateRowValuesQuad by ulps on long rows,
-    // and verifyComplementarityInOriginalSpace re-judges the stored point
-    // on calculateRowValuesQuad activities.  Plain MIP keeps the LP's row
-    // values.
+    // Recomputed for every model, not only after a snap, as for the
+    // candidate before the repair: the LP's row_value differs from
+    // calculateRowValuesQuad by ulps on long rows; solutionFeasible checks
+    // the rows on these values, and verifyComplementarityInOriginalSpace
+    // re-judges the stored point on calculateRowValuesQuad activities.
     for (const auto& cp : complementarity_zero_cols)
       if (cp.first >= 0 && cp.first < (HighsInt)solution.col_value.size())
         solution.col_value[cp.first] = cp.second;
-    if (mipsolver.orig_model_->bilevel_.hasComplementarityPairs())
-      calculateRowValuesQuad(*mipsolver.orig_model_, solution);
+    calculateRowValuesQuad(*mipsolver.orig_model_, solution);
     return true;
   }
   return false;
