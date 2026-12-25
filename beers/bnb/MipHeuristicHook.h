@@ -169,9 +169,9 @@ struct MipHeuristicTally {
   enum Stop { kOwn = 0, kAllowance, kCap, kClamp, kProbe, kDeadline, kSkipped,
               kStopCount };
   // The account the engine charges: none, the heuristic ledger of the
-  // solve (its P and N accounts, beers/core/heuristic_budget.h), or the
-  // user heuristics' ledger.  Set by the engine.
-  enum Account { kNoAccount = 0, kLedger, kUserLedger };
+  // solve (its P and N accounts, beers/core/heuristic_budget.h), the user
+  // heuristics' ledger, or the root PADM lanes'.  Set by the engine.
+  enum Account { kNoAccount = 0, kLedger, kUserLedger, kLaneLedger };
   std::string name;          // the engine's row (display name)
   char source = 0;           // tree-table letter of its points (0: none)
   int64_t calls = 0;         // runs

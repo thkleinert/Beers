@@ -65,6 +65,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   original space, not for the rounded LP points that the pair check refuses
   at once; under `mip-lp` such points could use up its budget after a few
   nodes and the ledger's no-point account with it (#726).
+- At `-j >= 2` the root PADM lanes draw a heuristic budget of their own, so
+  the heuristics after them (complementarity RINS, RENS, RINS, node PADM) are
+  no longer refused because of the lanes' effort; the heuristics report shows
+  the lanes' ledger on its own line (#724).
 
 ## beers-v1.0.0 - 2026-12-24
 

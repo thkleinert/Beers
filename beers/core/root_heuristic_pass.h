@@ -229,7 +229,7 @@ namespace beers
       HeuristicFacts&            facts_;
       HeuristicLatches&          latches_;
       const HeuristicOptions&    options_;
-      const HeuristicBudget&     budget_;
+      HeuristicBudget&           budget_;
       const KktView              v_;
       const Highs&               model_;
       const HighsCallbackOutput* data_out_;

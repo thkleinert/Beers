@@ -372,9 +372,10 @@ namespace beers
       // appended to `cands` after its first walk, after the chain's
       // candidates, in this fixed order, so
       // inject_best's stable sort hands an objective tie to the chain,
-      // then to the first lane.  Budget: each lane is admitted by the
-      // heuristic ledger at its launch (its account left as its cap, plus
-      // the wall clamp) and charged at the join, in this fixed order.
+      // then to the first lane.  Budget: each lane is admitted by the lane
+      // ledger (HeuristicBudget::lane_ledger) at its launch (its account
+      // left as its cap, plus the wall clamp) and charged there at the
+      // join, in this fixed order; the chain's ledger is not touched.
       //
       // bilevel_padm_lanes (default on) runs them on spare threads only.
       // The test hook BEERS_TEST_PADM_LANES_SEQUENTIAL=1 runs the same two
@@ -443,7 +444,7 @@ namespace beers
                     if (!sp->grant.admitted)
                       {
                         results_.tally_skip(lane_defs_[k].row,
-                                              MipHeuristicTally::kLedger);
+                                              MipHeuristicTally::kLaneLedger);
                         continue;
                       }
                     // a thread that cannot start is a lane that did not run
@@ -759,7 +760,7 @@ namespace beers
                         if (!sp->grant.admitted)
                           {
                             results_.tally_skip(lane_defs_[k].row,
-                                                  MipHeuristicTally::kLedger);
+                                                  MipHeuristicTally::kLaneLedger);
                             continue;
                           }
                         auto sfut = std::async(std::launch::async,
@@ -780,15 +781,23 @@ namespace beers
                 const bool keep = c.found && !dropped;
                 results_.record_heur_result(
                   {lane_defs_[k].row, keep, keep ? c.obj : Real(0), c.secs});
-                // The lane's ledger charge, here at the join in fixed lane
+                // The lane ledger's charge, here at the join in fixed lane
                 // order on this thread.
-                const Real to_n = padm_.charge_ledger(
+                const Real to_n = budget_.lane_ledger.charge(
                   lanes_.specs[k].grant, c.effort, c.effort_at_point);
                 results_.tally_run(lane_defs_[k].row, c.effort, c.secs,
                                      keep, c.stop, lanes_had_point_,
-                                     MipHeuristicTally::kLedger, to_n);
+                                     MipHeuristicTally::kLaneLedger, to_n);
                 if (::beers::util::beers_verbose())
                   {
+                    // what each ledger has left after this lane's charge
+                    using A = HeuristicLedger::Account;
+                    const auto left = [](const HeuristicLedger& l) {
+                      std::ostringstream s;
+                      s << std::fixed << std::setprecision(6)
+                        << l.left(A::kP) << "/" << l.left(A::kN);
+                      return s.str();
+                    };
                     std::ostringstream os;
                     os << "[padm-lanes] " << lane_defs_[k].row
                        << " secs=" << std::setprecision(4) << c.secs
@@ -798,6 +807,8 @@ namespace beers
                        << (c.found ? c.obj : Real(0))
                        << " stop=" << (stop_raised ? 1 : 0)
                        << " wall_cut=" << (c.wall_cut ? 1 : 0)
+                       << " ledger_left=" << left(budget_.ledger)
+                       << " lane_ledger_left=" << left(budget_.lane_ledger)
                        << (dropped ? " dropped" : "") << "\n";
                     std::cerr << os.str();
                   }

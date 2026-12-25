@@ -198,15 +198,16 @@ an evicted or never-replayed point does not count toward the cadence
 
 The bilevel engines run on the MIP's main thread at every thread count. At
 `-j >= 2` two things differ: the root pass starts the PADM lanes beside its
-chain, and the stock heuristics of the tree workers draw the ledger from
-their threads. What repeats at which thread count is
-[determinism.md](determinism.md)'s ("Current contract").
+chain, on a ledger of their own, and the stock heuristics of the tree
+workers draw the built-in ledger from their threads. What repeats at which
+thread count is [determinism.md](determinism.md)'s ("Current contract").
 
 ## The heuristic ledger
 
 Every built-in heuristic engine draws its effort from one ledger per solve
 (`HeuristicLedger`, `beers/core/heuristic_budget.h`). It is the only budget
-of the built-in engines, at the root and in the tree. The same rule holds
+of the built-in engines, at the root and in the tree, except for the root
+PADM lanes, which draw a ledger of their own (below). The same rule holds
 for `lp-lp` and `mip-lp`, with and without the exact strong-duality rows,
 and for every block type. Nothing in it depends on the
 time limit (only the final clamp of a grant to the effort and wall left
@@ -233,7 +234,7 @@ depend on machine speed and load.
   root that spent more than O pays the excess back out of the tree's share.
 - N, no point in hand: N during the root, min(N, max(N spent at the end of
   the root, O)) + q W in the tree. It covers every run that starts without
-  a point: root PADM and its lifted, alternate and rescue runs and lanes,
+  a point: root PADM and its lifted, alternate and rescue runs,
   the no-point dual vertex search, node PADM before a good incumbent, a
   completion or polish without a point. The root keeps the whole N for the
   run that finds the first point; in the tree the floor O keeps a no-point
@@ -256,14 +257,23 @@ without a point draws N while N has F left, and P otherwise. A run that
 starts without a point and finds one moves to P for the rest of it: PADM's
 `point_tick_limit` (work budgets) and `point_time_limit` (wall mode) count
 from the run's first point and are set to what P had left at the start; the
-charge splits at the first point (`PadmDriver::charge_ledger`,
-`HeuristicLedger::charge_split`).
+charge splits at the first point (`HeuristicLedger::charge`).
+
+**Overshoot.** A call is charged what it used, also past its cap: the
+completion has no cap, and complementarity RINS and PADM's block solves stop
+only at their next limit check. On P the excess is paid back out of the
+tree's share. On N the root's spend counts at most N when the tree's account
+is sized (`HeuristicLedger::n_forgiven`): on large models one root run
+overdraws N by tens of effort seconds at any thread count, and that debt
+would close the no-point account for the rest of the solve and push the
+no-point node runs onto the point account.
 
 | engine | F | C |
 |---|---|---|
 | completion (root, alternate, lifted, separation round) | 1 | none (may overdraw its account) |
 | polish | 0.1 | 5.43 (["The polish cap on the honest clock"](#the-polish-cap-on-the-honest-clock)) |
-| PADM (root, alternate, lifted with the stall rescue, lanes, node) | 1 | none |
+| PADM (root, alternate, lifted with the stall rescue, node) | 1 | none |
+| PADM lanes (lane ledger) | 1 | none |
 | dual vertex search (seeded, root LP, lifted, lane) | 0.05 | 1 |
 | dual vertex search without a point | 0.05 | 30 |
 | complementarity RINS (one admission per ladder) | 0.1 | 1 |
@@ -297,15 +307,23 @@ with or without an incumbent; the N account, not a safety factor, bounds a
 run without one. Node PADM has no warm-up: the tree's accounts grow with W,
 so an easy instance finishes before q W buys a run.
 
-**PADM lanes** (`-j >= 2`) are admitted at their launch on the account the
-pass is on then and charged at the join in their fixed order, so the root
-can overdraw by the lanes' running caps: on N up to about 3 N (the serial
-run and two lanes, each admitted with what N had left at its launch). The
-root's no-point spend counts at most N when the tree's account is sized
-(`HeuristicLedger::n_forgiven`), so the overdraw does not carry into the
-tree as a debt. At `-j 1` the root runs one engine at a time, each capped at
-what N has left, so the spend exceeds N only by one run's overshoot past its
-clamp (a block solve between two clamp checks), and only that is forgiven.
+**PADM lanes** (`-j >= 2`) have a ledger of their own
+(`HeuristicBudget::lane_ledger`) with the same rule and the same W. They run
+on threads the serial chain does not use, so they do not spend its budget:
+the join leaves the chain's ledger as it is, and what follows it (the seeded
+and lane dual vertex searches, complementarity RINS, the stock heuristics,
+node PADM) is admitted on what the chain itself has left, as at `-j 1`. Both
+lanes of a pass are admitted together at their launch, each with what the
+account of the lane ledger has left (P or N, by the point in hand at the
+launch), and charged at the join in their fixed order. Two lanes can
+therefore spend up to about twice what the account had left, on N up to about
+2 N. The rule above treats that excess as any other: on P it is paid back
+out of the lane ledger's share in the tree, on N the part above N is forgiven
+at the end of the root. Either way it touches only the lanes of a later root
+pass. Charging the lanes to the chain's ledger, in full or as the longest
+lane only, is a measured negative
+([measured_negatives.md](measured_negatives.md), "PADM lanes charged to the
+serial chain's ledger").
 
 **User heuristics** have a ledger of their own (`HeuristicBudget::
 user_ledger`) with the same rule and the same W (["Budget"](#budget)).
@@ -524,7 +542,7 @@ both blocks agree is bilevel feasible. The runs:
 | root (`padm_run_root`) | `PADM` | the root LP point, or the greedy seed with its objective cut | ledger; at most `kRootPadmMaxIteration` = 200 ADM iterations |
 | lifted | `PADM (lift)` | the leader-lifted point, from the root run's recorded warm state | ledger |
 | alternate | `PADM (alt)` | the alternate root point, from the root run's recorded warm state | ledger |
-| lanes (`-j >= 2`) | `PADM (dual seed)`, `PADM (penalty)` | the root LP point, cold, own instance | ledger, admitted at launch |
+| lanes (`-j >= 2`) | `PADM (dual seed)`, `PADM (penalty)` | the root LP point, cold, own instance | lane ledger, admitted at launch |
 | node (`padm_run_node`) | `PADM (nodes)` | the node LP point, objective cut at the incumbent | ledger per cadence fire; 20 ADM iterations |
 
 The root, lifted, alternate and node runs share one persistent PADM
@@ -808,8 +826,11 @@ optima the seeded run misses.
   thread records the charge, the row and the candidate at the join), writes
   nothing to `std::cout`, and turns every exception into an empty
   candidate.
-- **Budget.** Admitted at launch and charged at the join (["The heuristic
-  ledger"](#the-heuristic-ledger)). A lane's result is a function of its
+- **Budget.** Admitted at launch and charged at the join, on the lane ledger
+  (["The heuristic ledger"](#the-heuristic-ledger)): the chain and what
+  follows the join keep their budget. The `-V` line of each lane prints what
+  both ledgers have left after its charge (`ledger_left`,
+  `lane_ledger_left`, each P/N). A lane's result is a function of its
   tick budget only: every LP block solve is clamped to the run's remaining
   budget, a MIP first block through its LP iteration limit, and the stall
   rescue gets what the first attempt left of the one budget. The wall
@@ -838,8 +859,8 @@ optima the seeded run misses.
   the pass's wall stop) and after the pass, through DVS (lane) and
   complementarity RINS.
 - **Test hook.** `BEERS_TEST_PADM_LANES_SEQUENTIAL=1` runs the same two lanes
-  with the same budgets one after the other after the alternate pass, at any
-  `-j`.
+  with the same budgets, on the lane ledger, one after the other after the
+  alternate pass, at any `-j`.
 
 <a id="pair-aware-feasibility-jump-and-a-padm-portfolio-measured-out"></a>
 The lanes are the solver's only parallel root heuristic: a pair-aware
@@ -1526,9 +1547,9 @@ header line sums the runs, the booked effort and the wall. The columns:
   the uncapped completion a work stop at the effort the whole limit had
   left), `skipped` (due, and refused: the ledger's admission below the
   engine's floor, or the root pass's deadline stop).
-- `charges`: the account the engine draws (`ledger`, `user ledger` or
-  `none`); a row that books nothing adds `(books no effort)`, or
-  `(LP work, not booked)` when it shows LP work it does not charge (the root
+- `charges`: the ledger the engine draws (`ledger`, `lane ledger`,
+  `user ledger` or `none`); a row that books nothing adds
+  `(books no effort)`, or `(LP work, not booked)` when it shows LP work it does not charge (the root
   overlay); the stock rows add their LP iterations (`LP it.`), and the row
   credited with the final incumbent ends in `final incumbent`.
 
@@ -1542,8 +1563,8 @@ accepted objective equals the final objective (relative 1e-6), and
 of one letter that accepted the same objective, and a point whose objective
 moves between the engine and the final report (an offset after a restart)
 is credited to nobody. Then the improving incumbents by letter, and one line
-per ledger: P and N at the end of the root and of the solve, the check that
-the rows charging it add up to what it was charged (`rows` P part + N part),
+per ledger that a row charges: P and N at the end of the root and of the
+solve, the check that the rows charging it add up to what it was charged (`rows` P part + N part),
 in its units in both modes, and the root's N spend above N that the tree
 does not count (`N forgiven`, 0 below N), so that
 left = max(0, allowance - spent + forgiven) holds on the line for both
@@ -1593,9 +1614,9 @@ are fixed: no option sets them.
 
 | test | checks |
 |---|---|
-| `beers_heuristic_ledger_time_limits`, `beers_heuristic_ledger_no_point`, `beers_heuristic_ledger_stock` | a solved instance has the same tree at two time limits under work budgets; on a bilevel-infeasible instance the no-point runs stop at N; the stock heuristics are charged and can be refused (`check_heuristic_ledger.py`) |
+| `beers_heuristic_ledger_time_limits`, `beers_heuristic_ledger_no_point`, `beers_heuristic_ledger_stock`, `beers_heuristic_ledger_lanes` | a solved instance has the same tree at two time limits under work budgets; on a bilevel-infeasible instance the no-point runs stop at N; the stock heuristics are charged and can be refused; the PADM lanes charge the lane ledger, the chain's ledger and the rows before the join are those of a run without lanes, and both ledgers' rows add up (`check_heuristic_ledger.py`) |
 | `beers_deterministic_backend` | single-thread repeatability under work budgets (bounded by nodes and work), including the PADM lanes run one after the other with `BEERS_TEST_PADM_LANES_SEQUENTIAL` (`check_deterministic_backend.py`) |
-| `beers_heuristic_nominal_budget` | the ledger's arithmetic, admission and concurrent charges (`TestHeuristicBudget.cpp`) |
+| `beers_heuristic_nominal_budget` | the ledger's arithmetic, admission and concurrent charges, and the lane ledger beside it (`TestHeuristicBudget.cpp`) |
 | `beers_work_report` | W and the Heuristics report: the ledger-charging rows add up to the ledger's charges; two `-j 1` runs print the same effort columns |
 | `beers_rounding_budget_*` | the polish's budget in both modes, its deadline, integer columns, invalid tick rates |
 | `beers_unit_greedy_completion`, `beers_unit_dual_vertex_search` | the completion, the polish and the dual vertex search on small hand-built models: responses, fallback seed, rounding, dual gate, every stop rule of the walk, the lane gates |
@@ -1613,7 +1634,7 @@ are fixed: no option sets them.
 ## Known limits
 
 The limits stated where their mechanism is described (wall-mode admissions,
-the lanes' overdraw, a point without a finite bound, the report's credit
+the lanes' overdraw of the lane ledger, a point without a finite bound, the report's credit
 rule, the cooperative user cap) are not repeated here.
 
 - **Uninterruptible work.** A tick clamp stops a simplex only at an

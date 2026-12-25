@@ -51,15 +51,17 @@ beers_test(NAME beers_work_report
 # The heuristic ledger (docs/heuristics.md, "The heuristic
 # ledger"): a solved instance has the same tree at two time limits in
 # deterministic mode, on a bilevel-infeasible instance the no-point
-# runs stop at the no-point total N, and the stock heuristics are charged
-# and can be refused.
-foreach(_mode limits nopoint stock stock-gap)
+# runs stop at the no-point total N, the stock heuristics are charged
+# and can be refused, and the root PADM lanes draw a ledger of their own.
+foreach(_mode limits nopoint stock stock-gap lanes)
   if(_mode STREQUAL "limits")
     set(_test beers_heuristic_ledger_time_limits)
   elseif(_mode STREQUAL "stock")
     set(_test beers_heuristic_ledger_stock)
   elseif(_mode STREQUAL "stock-gap")
     set(_test beers_heuristic_ledger_stock_gap)
+  elseif(_mode STREQUAL "lanes")
+    set(_test beers_heuristic_ledger_lanes)
   else()
     set(_test beers_heuristic_ledger_no_point)
   endif()

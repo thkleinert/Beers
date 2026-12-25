@@ -41,11 +41,12 @@ HeuristicLedger::end_root()
         tree_ = true;
         p_root_spent_ = p_spent_;
         n_root_spent_ = n_spent_;
-        // The root's no-point spend counts at most N in the tree: at -j >= 2
-        // the PADM lanes are each admitted with what N has left at their
-        // launch and charged at the join, so the root can spend up to about
-        // 3 N, and that debt would leave no-point node runs nothing for the
-        // rest of the solve.
+        // The root's no-point spend counts at most N in the tree: a run is
+        // charged what it used, also past its cap (a completion has none, a
+        // CLNS ladder and a PADM block solve stop only at their next limit
+        // check), and that debt, tens of effort seconds on large models,
+        // would close the no-point account for the rest of the solve and
+        // push the no-point node runs onto the point account.
         n_root_excess_ = std::max(Real(0), n_spent_ - kNoPoint);
         w_root_ = work_;
       }
@@ -112,21 +113,17 @@ HeuristicLedger::admit(bool point_in_hand, Real floor,
         return g;
       }
 
-void
-HeuristicLedger::charge(const Grant& g, Real effort)
+HeuristicLedger::Real
+HeuristicLedger::charge(const Grant& g, Real effort, Real effort_at_point)
       {
-        if (!(effort > Real(0))) return;
+        if (!(effort > Real(0))) return Real(0);
+        const Real to_n = g.account == Account::kP ? Real(0)
+          : effort_at_point >= Real(0) ? std::min(effort, effort_at_point)
+                                       : effort;
         std::lock_guard<std::mutex> lk(mu_);
-        if (g.account == Account::kP) p_spent_ += effort;
-        else                          n_spent_ += effort;
-      }
-
-void
-HeuristicLedger::charge_split(Real to_n, Real to_p)
-      {
-        std::lock_guard<std::mutex> lk(mu_);
-        if (to_n > Real(0)) n_spent_ += to_n;
-        if (to_p > Real(0)) p_spent_ += to_p;
+        n_spent_ += to_n;
+        p_spent_ += effort - to_n;
+        return to_n;
       }
 
 HeuristicBudget::Real
