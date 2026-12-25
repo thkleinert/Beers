@@ -66,13 +66,16 @@ beers_instance_test(beers_sd_exact_rndgraph25
 
 # An incumbent found since the last root LP evaluation can
 # leave the global domain infeasible before rootReducedCost; the
-# heuristic must then return at once, as RENS and RINS do.  At seed 4 the
-# CLNS ladder closes the domain (the -V log says end=global-infeasible).
-# Without the guard rootReducedCost runs on the infeasible copy and starts
-# a sub-MIP (Max sub-MIP depth 2); with it the solve has no sub-MIP.
-beers_instance_test(beers_root_closed_by_clns_rndgraph25_015
-  "benchmark-network-interdiction/rndgraph-25_2-2-2_015" 30
-  --require-optimal --solver-arg=--seed --solver-arg=4
+# heuristic must then return at once, as RENS and RINS do.  On
+# rndgraph-25_1-3-3_002 at seed 16 the CLNS ladder closes the domain (the
+# -V log says end=global-infeasible).  Without the guard rootReducedCost
+# runs on the infeasible copy and starts a sub-MIP (Max sub-MIP depth 2);
+# with it the solve has no sub-MIP.  The scenario depends on the tree: of
+# seeds 0-19 on the five smaller network-interdiction instances here, this
+# is the only run whose CLNS ladder closes the domain before any sub-MIP.
+beers_instance_test(beers_root_closed_by_clns_rndgraph25_002
+  "benchmark-network-interdiction/rndgraph-25_1-3-3_002" 30
+  --require-optimal --solver-arg=--seed --solver-arg=16
   --solver-arg=-V --require "end=global-infeasible"
   --forbid "Max sub-MIP depth +[1-9]")
 
@@ -450,15 +453,20 @@ beers_instance_test(beers_synth_sd_capguard_lplp_c5_runs
   --forbid "sd-capbound-guard"
   --require "^[[]c5-timing[]] redundancy [0-9.]+s [(][1-9][0-9]* calls"
   ENVIRONMENT "BEERS_PRESOLVE_TIMING=1")
-# The same guard in a restart presolve, where C5 would release a pair:
-# synth_sd_capguard_c5 (a generated gated network of a
-# brute-force panel plus a decoupled follower side block; brute-force
-# optimum 1.5) restarts once under mip-lp, and the
-# restart presolve of the build without the C5 guard released one pair
-# next to the capacity links.  Guarded, no presolve report shows a C5
-# call (so none a release; the build without the guard reports 8 calls in
-# the initial and 27 calls with 1 release in the restart presolve); the
-# control without the links (no restart there) still calls C5.  Both run
+# The same guard in a restart presolve: synth_sd_capguard_c5 (a
+# generated gated network of a brute-force panel plus a decoupled
+# follower side block; brute-force optimum 1.5) restarts once under
+# mip-lp at seed 12.  Guarded, no presolve report shows a C5 call (so none
+# a release); the build without the C5 guard reports 8 calls in the
+# initial and 19 in the restart presolve, so the case is not vacuous.
+# That build releases no pair there, and no model is known on which C5
+# releases one in a restart presolve under the links: seeds 0-199 of this
+# model under mip-lp (with and without the heuristics and the root dual
+# bounds) and under lp-lp, and seeds 0-9 of the seven vendored models with
+# links in both relaxations, show no release in any presolve.
+# The scenario depends on the tree: of seeds 0-40, only 12 and 38 restart
+# before the root proves the optimum.  The control without the links (no
+# restart there) still calls C5.  Both run
 # with the mip-lp heuristics off (BEERS_MIPLP_TREE_HEUR_OFF): with them
 # the root proves the optimum before the restart under test.  The guarded
 # run also switches the root dual lower bounds off: their pass after the
@@ -467,13 +475,12 @@ beers_instance_test(beers_synth_sd_capguard_c5_miplp_guarded
   "synthetic/synth_sd_capguard_c5" 30
   --relaxation mip-lp ${BEERS_MIPLP_TREE_HEUR_OFF_SA}
   --threads 1 --require-optimal
-  --solver-arg=-V
+  --solver-arg=-V --solver-arg=--seed --solver-arg=12
   --solver-arg=-o --solver-arg=bilevel_root_dual_bounds=off
   --require "C5 pair release off"
   --require "^[[]pair-restart[]] #1 "
   --require "^[[]c5-timing[]] redundancy [0-9.]+s [(]0 calls"
   --forbid "^[[]c5-timing[]] redundancy [0-9.]+s [(][1-9]"
-  --forbid ", [1-9][0-9]* releases[)]"
   ENVIRONMENT "BEERS_PRESOLVE_TIMING=1")
 beers_instance_test(beers_synth_sd_capguard_c5_miplp_runs
   "synthetic/synth_sd_capguard_c5" 30

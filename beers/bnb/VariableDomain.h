@@ -1078,9 +1078,21 @@ class VariableDomain {
     return rowupper == kHighsInf || (activitymaxinf_[row] == 0 &&
                                      activitymax_[row] - rowupper <= feastol);
   }
+  // Whether a side of a row is violated by more than feastol at every point
+  // of the domain: the minimal activity exceeds the upper side, or the
+  // maximal activity stays below the lower side, by more than feastol (the
+  // same double-double difference).
+  bool rowLowerInfeasible(HighsInt row, double rowlower, double feastol) const {
+    return rowlower != -kHighsInf && activitymaxinf_[row] == 0 &&
+           rowlower - activitymax_[row] > feastol;
+  }
+  bool rowUpperInfeasible(HighsInt row, double rowupper, double feastol) const {
+    return rowupper != kHighsInf && activitymininf_[row] == 0 &&
+           activitymin_[row] - rowupper > feastol;
+  }
 
   // Read-only: true when lowering col's upper bound to newub would make a
-  // model row's activity bounds cross its bounds -- the test
+  // model row's activity bounds cross its node-local bounds -- the test
   // updateActivityUbChange applies on the change itself, without making it.
   // Cut and conflict pool rows and the objective are not consulted.
   bool upperBoundChangeInfeasible(HighsInt col, double newub) const;

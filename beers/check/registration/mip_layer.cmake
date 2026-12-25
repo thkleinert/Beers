@@ -34,7 +34,8 @@ beers_test(NAME beers_unit_presolve_robustness COMMAND beers-test-presolve-robus
 beers_test_executable(beers-test-scan-work TestScanWork.cpp)
 beers_test(NAME beers_unit_scan_work COMMAND beers-test-scan-work)
 # Domain fixes (HiGHS #3357, #3575): branching marks kept while symmetry is
-# active and row sides compared with activities in double-double.
+# active, row sides compared with activities in double-double and the activity
+# updates tested against the node-local row bounds.
 beers_test_executable(beers-test-domain-search-fixes TestDomainSearchFixes.cpp
   DEFINITIONS
     BEERS_RAND_NUMER_006_MPS="${PROJECT_SOURCE_DIR}/beers/check/instances/mip/rand_numer_006_mr8.mps"

@@ -18,6 +18,11 @@
 //   rand-numer-mps                  HiGHS issue 3561's two models, every row
 //                                   side relaxed by 1e-6 relative: the
 //                                   stored optima (#3575).
+//   pinned-row-infeasibility        the activity updates test the node-local
+//                                   row bounds: a row side pinned by
+//                                   row-active branching that the maximal
+//                                   activity can no longer reach makes the
+//                                   node infeasible at the bound update.
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -134,6 +139,40 @@ void redundancyAtLargeSides() {
         "redundancy-at-large-sides: propagation fixes y to 0");
 }
 
+// The activity updates test the node-local row bounds.  Columns x, y in
+// [0, 10] and the row x + y <= 10, whose lower side a row-active branching
+// pins to 10 (the row becomes x + y = 10).  Lowering the upper bounds of x
+// to 2 and of y to 3 leaves a maximal activity of 5 below the pinned side:
+// the update of y's bound finds the node infeasible.
+void pinnedRowInfeasibility() {
+  HighsLp lp = boxModel(2, 10.0, false);
+  lp.num_row_ = 1;
+  lp.row_lower_ = {-kHighsInf};
+  lp.row_upper_ = {10};
+  lp.a_matrix_.num_row_ = 1;
+  lp.a_matrix_.start_ = {0, 1, 2};
+  lp.a_matrix_.index_ = {0, 0};
+  lp.a_matrix_.value_ = {1.0, 1.0};
+  DomainFixture f(lp);
+  VariableDomain& dom = f.domain();
+  dom.changeBound(DomainChange(10.0, 0, HighsBoundType::kLower, true),
+                  VariableDomain::Reason::branching());
+  dom.propagate();
+  check(!dom.infeasible() && dom.row_lower_[0] == 10.0,
+        "pinned-row-infeasibility: the pin holds and is feasible");
+  dom.changeBound(HighsBoundType::kUpper, 0, 2.0,
+                  VariableDomain::Reason::unspecified());
+  dom.changeBound(HighsBoundType::kUpper, 1, 3.0,
+                  VariableDomain::Reason::unspecified());
+  const bool atUpdate = dom.infeasible();
+  if (!dom.infeasible()) dom.propagate();
+  std::printf("pinned-row-infeasibility: infeasible at the update %d, after "
+              "propagation %d\n",
+              int(atUpdate), int(dom.infeasible()));
+  check(atUpdate, "pinned-row-infeasibility: the update finds the node "
+                  "infeasible");
+}
+
 bool objectiveOk(double obj, double optimum) {
   return std::fabs(obj - optimum) <= 1e-6 * std::max(1.0, std::fabs(optimum));
 }
@@ -186,5 +225,6 @@ int main(int argc, char** argv) {
   run("branching-marks-with-symmetry", branchingMarksWithSymmetry);
   run("redundancy-at-large-sides", redundancyAtLargeSides);
   run("rand-numer-mps", randNumerMps);
+  run("pinned-row-infeasibility", pinnedRowInfeasibility);
   return beers_test::failures ? 1 : 0;
 }

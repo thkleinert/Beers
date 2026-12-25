@@ -470,17 +470,17 @@ bool VariableDomain::upperBoundChangeInfeasible(HighsInt col,
     const HighsInt row = mip.a_matrix_.index_[i];
     const double val = mip.a_matrix_.value_[i];
     if (val > 0) {
-      if (mip.row_lower_[row] == -kHighsInf) continue;
+      if (row_lower_[row] == -kHighsInf) continue;
       HighsInt ninf = activitymaxinf_[row];
       const HighsCDouble act =
           activitymax_[row] + computeDelta(val, oldub, newub, kHighsInf, ninf);
-      if (ninf == 0 && mip.row_lower_[row] - act > feastol) return true;
+      if (ninf == 0 && row_lower_[row] - act > feastol) return true;
     } else {
-      if (mip.row_upper_[row] == kHighsInf) continue;
+      if (row_upper_[row] == kHighsInf) continue;
       HighsInt ninf = activitymininf_[row];
       const HighsCDouble act =
           activitymin_[row] + computeDelta(val, oldub, newub, kHighsInf, ninf);
-      if (ninf == 0 && act - mip.row_upper_[row] > feastol) return true;
+      if (ninf == 0 && act - row_upper_[row] > feastol) return true;
     }
   }
   return false;

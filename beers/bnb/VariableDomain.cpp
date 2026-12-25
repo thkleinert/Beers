@@ -1877,11 +1877,9 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf &&
-          activitymininf_[mip->a_matrix_.index_[i]] == 0 &&
-          activitymin_[mip->a_matrix_.index_[i]] -
-                  mip->row_upper_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowUpperInfeasible(mip->a_matrix_.index_[i],
+                             row_upper_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -1892,7 +1890,7 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
 
       if (activitymininf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
+          row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
         markPropagateUnqueued<true>(mip->a_matrix_.index_[i]);
     } else {
       // Infinity-removal mark: see updateActivityLbChange's first branch.
@@ -1929,11 +1927,9 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
-          activitymaxinf_[mip->a_matrix_.index_[i]] == 0 &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] -
-                  activitymax_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowLowerInfeasible(mip->a_matrix_.index_[i],
+                             row_lower_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -1944,7 +1940,7 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
 
       if (activitymaxinf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf)
+          row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf)
         markPropagateUnqueued<false>(mip->a_matrix_.index_[i]);
     }
   }
@@ -2070,11 +2066,9 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
-          activitymaxinf_[mip->a_matrix_.index_[i]] == 0 &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] -
-                  activitymax_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowLowerInfeasible(mip->a_matrix_.index_[i],
+                             row_lower_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -2085,7 +2079,7 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
 
       if (activitymaxinf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf) {
+          row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf) {
         markPropagateUnqueued<false>(mip->a_matrix_.index_[i]);
       }
     } else {
@@ -2123,11 +2117,9 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf &&
-          activitymininf_[mip->a_matrix_.index_[i]] == 0 &&
-          activitymin_[mip->a_matrix_.index_[i]] -
-                  mip->row_upper_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowUpperInfeasible(mip->a_matrix_.index_[i],
+                             row_upper_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -2138,7 +2130,7 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
 
       if (activitymininf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf) {
+          row_upper_[mip->a_matrix_.index_[i]] != kHighsInf) {
         markPropagateUnqueued<true>(mip->a_matrix_.index_[i]);
       }
     }
@@ -3860,6 +3852,11 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
       return false;
     case Reason::kModelRowLower: {
       HighsInt rowIndex = localdom.infeasible_reason.index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_lower_[rowIndex] ==
+             localdom.mipsolver->rowLower(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
@@ -3874,6 +3871,11 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
     }
     case Reason::kModelRowUpper: {
       HighsInt rowIndex = localdom.infeasible_reason.index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_upper_[rowIndex] ==
+             localdom.mipsolver->rowUpper(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
@@ -4118,6 +4120,11 @@ bool VariableDomain::ConflictSet::explainBoundChange(
     }
     case Reason::kModelRowLower: {
       HighsInt rowIndex = localdom.domchgreason_[domchg.pos].index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_lower_[rowIndex] ==
+             localdom.mipsolver->rowLower(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
@@ -4133,6 +4140,11 @@ bool VariableDomain::ConflictSet::explainBoundChange(
     }
     case Reason::kModelRowUpper: {
       HighsInt rowIndex = localdom.domchgreason_[domchg.pos].index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_upper_[rowIndex] ==
+             localdom.mipsolver->rowUpper(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;

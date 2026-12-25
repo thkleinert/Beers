@@ -185,21 +185,24 @@ beers_instance_test(beers_tree-25_1-3-3_001_dvs_integer_walk
   --require "^[[]dvs-seeded[]] src=[^ ]+ src_obj=21 start=21 .* moves=[1-9][0-9]* .* int_fixed=24 int_row_viol=0$")
 # Incumbent restarts of pair models with integer columns
 # (bilevel_mixed_pair_restarts, restart_policy.md).  On
-# interKP-400-100-4-3 at seed 1 the second general restart's rebuild is
+# interKP-400-100-4-3 at seed 2 the second general restart's rebuild is
 # unchanged (the stall flag is set), and the incumbent trigger still fires
-# after it, because the incumbent's cutoff decides something: 205 of the
-# 801 open pairs are resolved, 139 of them only by the
-# check's probe pass, so the global domain alone (66, under a tenth) would
+# after it, because the incumbent's cutoff decides something: 207 of the
+# 801 open pairs are resolved, 137 of them only by the
+# check's probe pass, so the global domain alone (70, under a tenth) would
 # not restart.  The first --require checks that order and the probe's
-# share on the trigger line.  The seed is chosen for the tree: seeds 0, 1,
-# 4, 6, 8, 11, 15, 18 and 19 show the order, seeds 13 and 16 trigger
-# before any unchanged rebuild, seed 17 after the probe budget is spent,
-# and the other seeds of 0-19 have no trigger within the node limit.  The
+# share on the trigger line.  The seed is chosen for the tree: of seeds
+# 0-59 none shows the order within 30 000 nodes; seed 2 shows it at node
+# 70 929, while seeds 0 and 3-6 still have no trigger after their unchanged
+# rebuild.  The
 # control turns the option off: no trigger, and the general restarts still
 # happen, so the --forbid is not vacuous.  Restarts follow node counts, so
-# the lines do not depend on the machine's speed: the trigger comes at
-# node 21 300, and a node limit of 30 000 ends the run (about 6 s in a
-# release build).
+# the lines do not depend on the machine's speed: a node limit of 75 000
+# ends the run (about 30 s in a release build under a parallel ctest).
+# No shorter scenario is
+# known: seeds 0-39 of interKP-400-100-4-4 and interKP-400-100-5-5 and
+# seeds 0-3 of 24 interKP-100, -200 and -300 models show no such
+# trigger within 30 000 nodes, so both cases are in the slow tier.
 # The case keeps its seed: what the probe pass resolves beyond the
 # global domain depends on the global domain the tree has built when its
 # incumbent arrives.  A point handed to the tree
@@ -213,16 +216,16 @@ beers_instance_test(beers_interKP-400-100-4-3_miplp_restart_policy
   --relaxation mip-lp --threads 1
   ${BEERS_MIPLP_TREE_HEUR_OFF_SA}
   --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
-  --solver-arg=--seed --solver-arg=1
-  NODE_LIMIT 30000
+  --solver-arg=--seed --solver-arg=2
+  NODE_LIMIT 75000
   --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent trigger at node [0-9]+: (?-s:.*), [0-9]+ of 801 open pairs resolved, [1-9][0-9]* of them by the probe pass under the cutoff"
   --require "^  Solution status +feasible")
 beers_instance_test(beers_interKP-400-100-4-3_miplp_restart_policy_off
   "benchmark-interdiction/interKP-400-100-4-3" 300
   --relaxation mip-lp --threads 1
   --solver-arg=-o --solver-arg=bilevel_sd_exact_row=off
-  --solver-arg=--seed --solver-arg=1
-  NODE_LIMIT 30000
+  --solver-arg=--seed --solver-arg=2
+  NODE_LIMIT 75000
   --solver-arg=-o --solver-arg=bilevel_mixed_pair_restarts=off
   --require "^.pair-restart. #2 "
   --forbid  "incumbent trigger")
@@ -305,30 +308,30 @@ beers_instance_test(beers_weish11.dat-50_miplp_incumbent_check_probe
   --solver-arg=--seed --solver-arg=7
   --require "(?s)[(]unchanged[)]$.*^.pair-restart. incumbent check at node [0-9]+: (?-s:.*), [1-9][0-9]* of [0-9]+ open pairs resolved, [1-9][0-9]* of them by the probe pass under the cutoff(?-s:.*) no restart$.*^.pair-restart. incumbent trigger at node [0-9]+: (?-s:.*), no check: [0-9]+ of [0-9]+ columns tightened since the unchanged rebuild$")
 # The same check at a pause of the asynchronous tree (four threads), on
-# interdiction45-3 at seed 3 (TestAsyncTreeIncumbentPause.cpp): the three
+# interdiction45-3 at seed 8 (TestAsyncTreeIncumbentPause.cpp): the three
 # other scheduler threads are held by the test, so worker 0 processes
 # every node of the four-worker tree, and the run does not depend on
 # thread timing (the test also turns the root probe's parallel pass off;
 # with 45 column pairs, under the 64 the pass needs, this
 # model runs the serial pass either way).  A general rebuild comes back
 # unchanged, and the incumbent
-# at node 21 861 resolves 2 of the 66 open pairs, by the check's probe
+# at node 17 639 resolves 3 of the 66 open pairs, by the check's probe
 # pass, so the tree is kept at the pause that checks it.  An
 # Optimal claim must match 558.691176471, the -r mip-lp optimum; the node
-# limit ends the run after the first checks (about 22 s in a release
-# build).  The scenario depends on the tree, so on the seed and on any
-# change that moves the tree: within the 100 000 nodes, seeds 0, 1, 2, 3,
-# 5, 6, 8, 9 and 10 reach it (first such check between nodes 17 017 and
-# 54 000), seeds 4, 7 and 11 do not, and 4 and 7 do not within 200 000
-# nodes either.  When the case fails at "an incumbent check at a pause
-# kept the tree after it", try the other seeds before suspecting the check.
+# limit ends the run after the first checks.  The scenario depends on the
+# tree, so on the seed and on any change that moves the tree: within the
+# 100 000 nodes, seeds 0-2 and 4-11 reach it (first such check between
+# nodes 8 221 and 74 249; at seeds 1, 4, 6, 8 and 11 the probe pass
+# resolves pairs), seed 3 does not.  When the case fails at "an incumbent
+# check at a pause kept the tree after it", try the other seeds before
+# suspecting the check.
 beers_test_executable(beers-test-async-tree-incumbent-pause
   TestAsyncTreeIncumbentPause.cpp)
 beers_test(NAME beers_interdiction45-3_miplp_j4_incumbent_check
   LABELS beers_instance
   COMMAND beers-test-async-tree-incumbent-pause check
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interdiction45-3"
-    3 100000 558.691176471
+    8 100000 558.691176471
   PROCESSORS 4)
 # The incumbent trigger on a mip-lp run that solves
 # (TestInjectedIncumbent.cpp): K5050W12.KNP gets a point of objective
@@ -396,26 +399,24 @@ endforeach()
 
 # The same trigger restarts the asynchronous tree at four threads:
 # decided at each pause on the synced incumbent.  On
-# interKP-400-100-5-5 at seed 17 (TestAsyncTreeIncumbentPause.cpp, the
+# interKP-400-100-5-5 at seed 0 (TestAsyncTreeIncumbentPause.cpp, the
 # setting of the check above: four threads, the three other scheduler
 # threads held, worker 0 processes every node of the four-worker tree,
 # and the root probe's parallel pass, whose own threads are not held, is
-# off, so the run does not depend on thread timing) two
-# asynchronous trees end in general restarts, at nodes 1 515 and 3 274.  The
-# third tree starts with the incumbent 10 366, its pre-phase ends at node
-# 3 676 without one that closes a quarter of the gap, and worker 0 finds
-# 7 917 at node 4 000, 51.3 % of the tree-start gap.  The pause that syncs
-# it fires the trigger and ends the asynchronous tree in a restart (-V:
-# [async-tree] ... restart).  A trigger in the single-worker pre-phase
-# restarts before the fan-out and has no such report: seed 3 fires only
-# there (at node 13 164, after four general restarts), and the test fails on
-# it, a live control.  The run ends Optimal at 5593, the -r mip-lp
-# optimum, in 4 101 nodes (about 4 s in a release build).
+# off, so the run does not depend on thread timing) the asynchronous
+# tree is armed at node 1 735, and at node 2 565 worker 0 has found
+# 7 683 against the tree-start incumbent 10 672, 58.8 % of the tree-start
+# gap.  The pause that syncs it fires the trigger and ends the
+# asynchronous tree in a restart (-V: [async-tree] ... restart).  A
+# trigger in the single-worker pre-phase restarts before the fan-out and
+# has no such report: seed 17 fires only there (at node 1 878, after one
+# general restart), and the test fails on it, a live control.  The run
+# ends Optimal at 5593, the -r mip-lp optimum.
 beers_test(NAME beers_interKP-400-100-5-5_miplp_j4_incumbent_restart
   LABELS beers_instance
   COMMAND beers-test-async-tree-incumbent-pause trigger
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/interKP-400-100-5-5"
-    17 100000 5593
+    0 100000 5593
   PROCESSORS 4)
 
 # The automatic branching-point rule (branching_policies.md, section 7)

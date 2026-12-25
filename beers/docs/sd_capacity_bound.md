@@ -943,8 +943,8 @@ postsolve stack, whatever its block. So `T(q)` can lie above another optimum
 fixing the guard keeps) could then keep only optima without a
 representative dual. Restricting C5 to dual-block helpers and absorbers
 with no eliminated column depending on them might close the gap; it would
-be a second form of the rule for one class, and C5 releases next to the
-capacity links almost never ([Evidence](#evidence)). So C5 is off on
+be a second form of the rule for one class, and no release next to the
+capacity links is observed ([Evidence](#evidence)). So C5 is off on
 models with capacity links, and the implications a restart could carry
 over from a C5 release do not arise.
 
@@ -1290,7 +1290,7 @@ There is no option for the guard.
 | `beers_synth_gatebud_clean`, `_attract`, `_forced`, `_lb` | the idle-column conditions of `detect` |
 | `beers_synth_sdjoint`, `_capcuts`, `_capmut0.1` | every representative source fires on one model (optimum 0.5 by brute force); capacity cuts are separated; at a tenth of the bound the run proves the wrong optimum 1, so the case reaches the cut (on this instance only factors up to 0.2 bite: a too-small bound shows only when the cut removes the optimum before an incumbent holds it) |
 | `beers_sd_capacity_guard_tree25`, `_nolinks`; `beers_synth_sd_capguard_lplp_guard_on`, `_guard_off` | the guard is on exactly where links are published, and its effect on the presolved size |
-| `beers_synth_sd_capguard_lplp_c5_guarded`, `_c5_runs`; `beers_synth_sd_capguard_c5_miplp_guarded`, `_runs` | C5 is never called under the guard, also in a restart presolve where it would release a pair, and is called without the links |
+| `beers_synth_sd_capguard_lplp_c5_guarded`, `_c5_runs`; `beers_synth_sd_capguard_c5_miplp_guarded`, `_runs` | C5 is never called under the guard, also in a restart presolve where it runs without the guard (no model is known on which it releases a pair there), and is called without the links |
 | `beers_sd_capbound_async_j2_rndgraph50_012_lplp`, `_miplp`, `_capoff` | at `-j 2` a worker other than the main thread separates capacity cuts with its own incumbent bound (the channel "capacity cuts in a worker"); the frontier gate opens in the deterministic serial pre-phase, so the asynchronous tree runs every time; the control requires both counts to be 0 |
 
 #### Why the SD-bound test instances are vendored
@@ -1332,13 +1332,17 @@ code base.
   the heuristics on and on 10 of 164 with them off, so the heuristics do
   not mask the cut, and the panel, not the single `_capmut0.1` control, is
   the instrument with power.
-* **C5 next to the links.** Unguarded, C5 releases no pair on the
-  network-interdiction/inter-fire instances in either relaxation, restarts
-  included. On 1200 generated networks with a decoupled follower block
-  that gives C5 columns to release (2400 runs) it
-  releases a pair next to the links once (`synth_sd_capguard_c5`, in its
-  restart presolve), with no wrong optimum. The guard does not rest on this
-  panel.
+* **C5 next to the links.** Unguarded, C5 releases no pair next to the
+  links in any run examined: the network-interdiction/inter-fire instances
+  in either relaxation, restarts included; `synth_sd_capguard_c5`, a
+  generated network with a decoupled follower block that gives C5 columns
+  to release, at seeds 0-199 under mip-lp (with and without the
+  heuristics and the root dual bounds) and under lp-lp, 49 of these runs
+  calling C5 in a restart presolve; and the seven vendored models with
+  links at seeds 0-9 in both relaxations, with and without the heuristics
+  (1080 runs). The guard does not rest on these runs: it stays because
+  nothing proves that a release keeps an optimum with a representative
+  dual.
 * **Parallel tree.** All network-interdiction/inter-fire instances in both
   relaxations at `-j 4`, also with seeds 1-4 on the twelve largest trees
   and with the frontier gate forced open (so the
