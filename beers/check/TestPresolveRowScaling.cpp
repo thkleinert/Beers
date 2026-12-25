@@ -50,6 +50,8 @@ HighsLp model() {
   lp.row_lower_ = {-kInf, -1, 1, 2};
   lp.row_upper_ = {4, kInf, 3, 2};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
+  lp.a_matrix_.num_col_ = lp.num_col_;
+  lp.a_matrix_.num_row_ = lp.num_row_;
   lp.a_matrix_.start_ = {0, 4, 8};
   lp.a_matrix_.index_ = {0, 1, 2, 3, 0, 1, 2, 3};
   lp.a_matrix_.value_ = {1, 1, 1, 1, 2, -1, 1, 3};
