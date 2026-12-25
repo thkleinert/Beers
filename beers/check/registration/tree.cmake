@@ -41,7 +41,8 @@ beers_test_executable(beers-test-incumbent-cutoff-check
 beers_test(NAME beers_unit_incumbent_cutoff_check
   COMMAND beers-test-incumbent-cutoff-check)
 # A gain over the incumbent that only the feasibility tolerances make is
-# refused; an exact gain of that size and a larger one are taken.
+# refused; an exact gain of that size and a larger one are taken.  A point
+# refused before the original space is not counted as a transform.
 beers_test_executable(beers-test-tolerance-sized-gain
   TestToleranceSizedGain.cpp)
 beers_test(NAME beers_unit_tolerance_sized_gain

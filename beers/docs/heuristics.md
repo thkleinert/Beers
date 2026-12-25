@@ -975,8 +975,13 @@ point agrees with the incumbent on fewer pairs, so the neighbourhood would
 grow and end at the dry-node stop instead of being searched out; the search
 LP keeps the cuts. Its publishes trigger neither the nested probe pass nor
 the node-cadence query. Under work budgets it is bounded by search-LP and
-repair-LP ticks plus a charge per node and per publish, with the search LP
-and its lambda-cleanup LPs tick-clamped. The optimum of a root miss differs
+repair-LP ticks plus a charge per node and per point taken to the original
+space (postsolve and feasibility check), with the search LP and its
+lambda-cleanup LPs tick-clamped. A point that the acceptance refuses before
+that, because it violates a pair or does not improve, is not charged: under
+`mip-lp` every node LP whose fractional columns can be rounded offers its
+rounded point, and the pair check refuses it in microseconds while pairs are
+open. The optimum of a root miss differs
 from the root incumbent in few pairs, so the budget, not the mechanism,
 limits it on large models. The variants not kept are in
 [measured_negatives.md](measured_negatives.md), "Root heuristics: variants
