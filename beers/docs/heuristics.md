@@ -1066,6 +1066,12 @@ and the publish sequence only, so it is deterministic; a warm solve can end
 on another optimal vertex, so a repaired objective can differ in its last
 bits and move the tree, not the optimum.
 
+A cold solve that ends in an error (of the solve, its presolve or its
+postsolve) is solved once more without presolve, under what is left of the
+cap. A repaired point takes the LP's column values, with the pinned pair
+sides snapped to their values, and its row values are recomputed from them in
+compensated arithmetic (`calculateRowValuesQuad`), for every model.
+
 ### Candidate one-opt
 
 The candidate one-opt (`bilevel_candidate_one_opt`, `setupCandidateOneOpt`,

@@ -156,6 +156,8 @@ UPSTREAM_NAME = {"README_HiGHS.md": "README.md"}
 LATER_RELEASE_FILES = {
     "highs/ipm/basiclu/lu_dfs.c":
         ("1.16.1", "4777c563683be84ca35371982ab55c835ec73c26"),
+    "highs/ipm/basiclu/lu_pivot.c":
+        ("1.16.1", "cc92ebfd94baf74a5de4ba0dea09c698176b091c"),
     "highs/ipm/ipx/sparse_utils.cc":
         ("1.16.1", "29691fadcf41e795b6f4191cfc09bd9a13e487b0"),
     "highs/ipm/ipx/sparse_utils.h":

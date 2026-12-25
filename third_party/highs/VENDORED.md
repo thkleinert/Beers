@@ -333,7 +333,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `check/TestHighsVersion.cpp` | 0 | 9 | removed the checks of the compilation date and of the third-party notice |
 | `check/TestIO.cpp` | 2 | 7 | removed a commented-out log callback line; console-file-callback-log opens and closes its log file through the option log_file instead of Highs::openLogFile |
 | `check/TestInfo.cpp` | 0 | 26 | removed info-md and the info file writes of highs-info |
-| `check/TestIpm.cpp` | 4 | 26 | removed the PDLP and HiPO solves of the infeasibility test |
+| `check/TestIpm.cpp` | 58 | 26 | removed the PDLP and HiPO solves of the infeasibility test; test-3397 of v1.16.0: IPX stops on an unbounded LP with free columns and solves an LP whose gap stalls (port) |
 | `check/TestIpx.cpp` | 1 | 0 | IPX test sets an unlimited time limit |
 | `check/TestLpSolvers.cpp` | 2 | 142 | removed the PDLP and HiPO checks (those solver names are rejected) and the standard-form LP tests; removed the basis file options from highs-files-lp |
 | `check/TestMain.cpp` | 30 | 5 | test runner pins the simplex solver and can select the Beers LP engine |
@@ -367,12 +367,12 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/ipm/basiclu/lu_factorize_bump.c` | 4 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_initialize.c` | 2 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_internal.c` | 7 | 1 | equal to v1.16.0 (port) |
-| `highs/ipm/basiclu/lu_internal.h` | 4 | 4 | equal to v1.16.0 (port); removed lu_solve_sparse (its only caller basiclu_solve_sparse is removed) |
+| `highs/ipm/basiclu/lu_internal.h` | 8 | 7 | equal to v1.16.1 (port); removed lu_solve_sparse (its only caller basiclu_solve_sparse is removed) |
 | `highs/ipm/basiclu/lu_setup_bump.c` | 1 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/basiclu/lu_singletons.c` | 1 | 0 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/basiclu_wrapper.cc` | 102 | 4 | v1.16.0 (port); counts the LU operations of factorizations and solves (#560) |
 | `highs/ipm/ipx/basiclu_wrapper.h` | 15 | 0 | v1.16.0 (port); counts the LU operations of factorizations and solves (#560) |
-| `highs/ipm/ipx/basis.cc` | 72 | 49 | v1.16.0 (port); counts the entries TableauRow visits and reports the LU work (#560) |
+| `highs/ipm/ipx/basis.cc` | 84 | 57 | v1.16.1 (port); counts the entries TableauRow visits and reports the LU work (#560) |
 | `highs/ipm/ipx/basis.h` | 10 | 15 | v1.16.0 (port); counts the entries TableauRow visits and reports the LU work (#560) |
 | `highs/ipm/ipx/control.cc` | 0 | 4 | removed the parameters getter (no caller) |
 | `highs/ipm/ipx/control.h` | 1 | 1 | time limit accessor for IPX; removed the parameters getter (no caller) |
@@ -382,7 +382,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/ipm/ipx/guess_basis.cc` | 16 | 7 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/guess_basis.h` | 1 | 1 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/info.cc` | 2 | 0 | prints the two work counters (#560) |
-| `highs/ipm/ipx/ipm.cc` | 4 | 2 | 1.16 port: IPX claims infeasible or unbounded only with a large primal or dual residual |
+| `highs/ipm/ipx/ipm.cc` | 37 | 3 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/ipx_info.h` | 2 | 0 | two work counters, tableau-row entries and LU operations (#560) |
 | `highs/ipm/ipx/iterate.cc` | 1 | 1 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/kkt_solver_basis.cc` | 10 | 0 | equal to v1.16.0 (port) |
@@ -429,7 +429,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/mip/HighsObjectiveFunction.cpp` | 3 | 2 | objective function passes the MIP solver to the clique partition (its time-limit stop) |
 | `highs/mip/HighsObjectiveFunction.h` | 1 | 0 | objective function stores the MIP solver pointer |
 | `highs/mip/HighsPathSeparator.cpp` | 61 | 53 | path separator reads the LP through the relaxation's views; exact cut right-hand sides (HighsCDouble path right-hand sides, multi-row transform, a cut whose untransform fails is dropped) |
-| `highs/mip/HighsPrimalHeuristics.cpp` | 140 | 74 | a sub-MIP inherits the exact strong-duality rows (`sd_exact_rows`; the callers decide where the heuristics run, `BranchAndBoundData::stockHeuristicsApply`, #559); the heuristic ledger's cap of the calling stock heuristic lowers each sub-MIP's LP iteration limit, the sub-MIP's price is booked on the worker, RENS and RINS stop retrying once the cap is used, and the rounding LPs' iterations are booked for the call's price (#559); the sub-MIP takes its LP by value, inherits the LP iteration limit of a budgeted parent, keeps pair lineage and counts its separation statistics into those of the solve that started it; heuristic LPs set their bounds in one range call and use the Beers LP heuristic and dive contexts; fixing-rate observations under a mutex; row entries on the domain stack skipped; root reduced-cost fixing returns at once on an infeasible global domain, as RENS and RINS do (#459); removed the fixing-rate observation getters (no caller) |
+| `highs/mip/HighsPrimalHeuristics.cpp` | 144 | 76 | a sub-MIP inherits the exact strong-duality rows (`sd_exact_rows`; the callers decide where the heuristics run, `BranchAndBoundData::stockHeuristicsApply`, #559); the heuristic ledger's cap of the calling stock heuristic lowers each sub-MIP's LP iteration limit, the sub-MIP's price is booked on the worker, RENS and RINS stop retrying once the cap is used, and the rounding LPs' iterations are booked for the call's price (#559); the sub-MIP takes its LP by value, inherits the LP iteration limit of a budgeted parent, keeps pair lineage and counts its separation statistics into those of the solve that started it; heuristic LPs set their bounds in one range call and use the Beers LP heuristic and dive contexts; fixing-rate observations under a mutex; row entries on the domain stack skipped; root reduced-cost fixing returns at once on an infeasible global domain, as RENS and RINS do (#459); removed the fixing-rate observation getters (no caller); the depth-first search of RENS and RINS stops after 1000 nodes (port) |
 | `highs/mip/HighsPrimalHeuristics.h` | 20 | 12 | mutex for the shared fixing-rate observations; sub-MIP takes its LP by value; declaration of the complementarity LNS; removed the fixing-rate observation getters and getHeuristicRandom (no caller) |
 | `highs/mip/HighsPseudocost.h` | 27 | 24 | pseudocost estimate for pushing a column down by a given distance; removed the observation-count, one-sided reliability and conflict-score getters (no caller) |
 | `highs/mip/HighsRedcostFixing.cpp` | 37 | 31 | equal to v1.16.0 (port) |
@@ -587,6 +587,7 @@ release's tag when the tag is there.
 | file | HiGHS | blob |
 |---|---|---|
 | `highs/ipm/basiclu/lu_dfs.c` | 1.16.1 | `4777c563683be84ca35371982ab55c835ec73c26` |
+| `highs/ipm/basiclu/lu_pivot.c` | 1.16.1 | `cc92ebfd94baf74a5de4ba0dea09c698176b091c` |
 | `highs/ipm/ipx/sparse_utils.cc` | 1.16.1 | `29691fadcf41e795b6f4191cfc09bd9a13e487b0` |
 | `highs/ipm/ipx/sparse_utils.h` | 1.16.1 | `fbfe1b5ea213fed21318df9eed5f15ad43c4ae13` |
 | `highs/util/HighsCDouble.h` | 1.16.1 | `f063f9960dc43fdefc49f88d13f818f0d027ab20` |

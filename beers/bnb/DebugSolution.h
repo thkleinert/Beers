@@ -77,7 +77,8 @@ struct DebugSolution {
 
   void resetDomain(const VariableDomain& domain);
 
-  void nodePruned(const VariableDomain& localdomain);
+  void nodePruned(const VariableDomain& localdomain,
+                  double cutoff = kHighsInf);
 
   void checkCut(const HighsInt* Rindex, const double* Rvalue, HighsInt Rlen,
                 double rhs);
@@ -145,7 +146,7 @@ struct DebugSolution {
 
   void resetDomain(const VariableDomain&) const {}
 
-  void nodePruned(const VariableDomain&) const {}
+  void nodePruned(const VariableDomain&, double = kHighsInf) const {}
 
   void checkCut(const HighsInt*, const double*, HighsInt, double) const {}
 

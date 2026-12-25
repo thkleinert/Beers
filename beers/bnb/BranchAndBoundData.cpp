@@ -1158,6 +1158,27 @@ void BranchAndBoundData::runSetup() {
 
   rowintegral.resize(mipsolver.numRow());
 
+  // The debug solution in the presolved space before the first check that
+  // reads it (the propagation below)
+#ifdef HIGHS_DEBUGSOL
+  if (debugSolution.debugSolActive) {
+    debugSolution.debugSolution.clear();
+    debugSolution.debugSolution = postSolveStack.getReducedPrimalSolution(
+        debugSolution.debugOrigSolution);
+    debugSolution.debugSolObjective = 0;
+    HighsCDouble debugsolobj = 0.0;
+    for (HighsInt i = 0; i != mipsolver.numCol(); ++i)
+      debugsolobj +=
+          mipsolver.colCost(i) * HighsCDouble(debugSolution.debugSolution[i]);
+    debugSolution.debugSolObjective = static_cast<double>(debugsolobj);
+    // The presolved space was just rebuilt, so any cached row activity is
+    // stale even when the row count is unchanged; registerDomain recomputes.
+    debugSolution.debugSolRowActivity.clear();
+    debugSolution.registerDomain(getDomain());
+    assert(checkSolution(debugSolution.debugSolution));
+  }
+#endif
+
   // compute the maximal absolute coefficients to filter propagation
   maxAbsRowCoef.resize(mipsolver.numRow());
   minAbsRowCoef.resize(mipsolver.numRow());
@@ -1332,25 +1353,6 @@ void BranchAndBoundData::runSetup() {
       num_continuous, num_domain_fixed});
 
   heuristics.setupIntCols();
-
-#ifdef HIGHS_DEBUGSOL
-  if (debugSolution.debugSolActive) {
-    debugSolution.debugSolution.clear();
-    debugSolution.debugSolution = postSolveStack.getReducedPrimalSolution(
-        debugSolution.debugOrigSolution);
-    debugSolution.debugSolObjective = 0;
-    HighsCDouble debugsolobj = 0.0;
-    for (HighsInt i = 0; i != mipsolver.numCol(); ++i)
-      debugsolobj +=
-          mipsolver.colCost(i) * HighsCDouble(debugSolution.debugSolution[i]);
-    debugSolution.debugSolObjective = static_cast<double>(debugsolobj);
-    // The presolved space was just rebuilt, so any cached row activity is
-    // stale even when the row count is unchanged; registerDomain recomputes.
-    debugSolution.debugSolRowActivity.clear();
-    debugSolution.registerDomain(getDomain());
-    assert(checkSolution(debugSolution.debugSolution));
-  }
-#endif
 
   if (upper_limit == kHighsInf) analyticCenterComputed = false;
   analyticCenterStatus = HighsModelStatus::kNotset;

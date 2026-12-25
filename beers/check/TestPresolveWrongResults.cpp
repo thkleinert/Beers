@@ -9,7 +9,7 @@
 
 // Presolve and postsolve fixes for wrong results (HiGHS #3234,
 // #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313,
-// #3714, #3786, #3819, #3883).
+// #3714, #3786, #3819, #3883, the dual fixing part of #2962).
 //
 // Each case is a model from HiGHS's regression tests, or one of the same
 // defect found on Beers' own instances (simple-probing-implied-bounds), on
@@ -883,6 +883,41 @@ int main() {
        {"off", "on"},
        nullptr,
        true});
+
+  // #2962 (its dual fixing part): a zero-cost column without down locks
+  // and without a lower bound, y in min -x, x + y <= 5, 2 y - x <= 8,
+  // x in [0, 10], y <= 10.  The forcing-column rule removes such a column
+  // with its rows first, so the case runs with that rule off
+  // (presolve_rule_off bit 2^7).  Dual fixing fixed y at -inf and reported
+  // the model unbounded or infeasible; y is dual feasible at any value, so
+  // it is not fixed.  The optimum x = 10 (objective -10).
+  cases.push_back(
+      {"dual-fixing-zero-cost-infinite-side",
+       [](Highs& h) {
+         HighsLp lp;
+         lp.model_name_ = "dual-fixing-zero-cost-infinite-side";
+         lp.num_col_ = 2;  // x, y
+         lp.num_row_ = 2;
+         lp.col_cost_ = {-1, 0};
+         lp.col_lower_ = {0, -kInf};
+         lp.col_upper_ = {10, 10};
+         lp.row_lower_ = {-kInf, -kInf};
+         lp.row_upper_ = {5, 8};
+         lp.a_matrix_.format_ = MatrixFormat::kColwise;
+         lp.a_matrix_.start_ = {0, 2, 4};
+         lp.a_matrix_.index_ = {0, 1, 0, 1};
+         lp.a_matrix_.value_ = {1, -1, 1, 2};
+         lp.integrality_ = {HighsVarType::kInteger,
+                            HighsVarType::kContinuous};
+         pass_lp(h, lp);
+       },
+       HighsModelStatus::kOptimal,
+       -10.0,
+       {"off", "on"},
+       [](Highs& h) {
+         h.setOptionValue("presolve_rule_off",
+                          HighsInt{1} << kPresolveRuleForcingCol);
+       }});
 
   for (const MipCase& c : cases) runMip(c);
 

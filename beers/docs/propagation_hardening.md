@@ -482,9 +482,12 @@ diagnoses and one bad fix in a single investigation.
   `NDEBUG` whenever `CMAKE_BUILD_TYPE` is Release OR UNSET (it forces Release
   when unset), so `-UNDEBUG` in `CMAKE_CXX_FLAGS` can never win. Use a
   non-Release build type, or `fprintf`.
-* **The debug solution is remapped into PRESOLVED space in `runSetup()`.**
-  Anything reading it earlier compares original-space values against presolved
-  indices -- that produced a false "the remap is corrupt" diagnosis.
+* **The debug solution is remapped into PRESOLVED space in `runSetup()`,**
+  before the domain's first propagation there. Anything reading it earlier
+  compares original-space values against presolved indices -- that produced a
+  false "the remap is corrupt" diagnosis. A node pruned by a cutoff that the
+  debug solution does not beat (its objective above the cutoff) is no false
+  prune: the search's prune sites pass their cutoff to `nodePruned`.
 * **Do not fix numerics by disabling presolve, disabling restarts, or widening
   global tolerances.** A margin-widening attempt fixed one instance and
   introduced a wrong answer on another at pure defaults.

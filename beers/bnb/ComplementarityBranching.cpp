@@ -1114,7 +1114,7 @@ bool NodeSearch::complementarityBranch(NodeData& currnode, double childLb,
         if (outcome.bound_valid && outcome.bound >= getUpperLimit()) {
           point_tally.outcome(ComplBranchPointOutcome::kPruned);
           addBoundExceedingConflict();
-          mipdata.debugSolution.nodePruned(localdom);
+          mipdata.debugSolution.nodePruned(localdom, getCutoffBound());
           treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
           currnode.opensubtrees = 0;
           result = NodeResult::kBoundExceeding;
@@ -1158,7 +1158,7 @@ bool NodeSearch::complementarityBranch(NodeData& currnode, double childLb,
       // the cutoff exists below this node -- which is precisely
       // kBoundExceeding, and why this must never be upgraded to an
       // infeasibility result or conflict.
-      mipdata.debugSolution.nodePruned(localdom);
+      mipdata.debugSolution.nodePruned(localdom, getCutoffBound());
       // Credit the pruned subtree, as every other prune site does
       // (evaluateNode, currentNodeToQueue, openNodesToQueue, backtrack).
       // dive() returns straight out on a non-kBranched result and
@@ -1210,7 +1210,7 @@ bool NodeSearch::complementarityBranch(NodeData& currnode, double childLb,
       if (getUpperLimit() < cutoffbnd) relaxation_->setCutoff(getUpperLimit());
       if (outcome.bound_valid && outcome.bound >= getUpperLimit()) {
         addBoundExceedingConflict();
-        mipdata.debugSolution.nodePruned(localdom);
+        mipdata.debugSolution.nodePruned(localdom, getCutoffBound());
         treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
         currnode.opensubtrees = 0;
         result = NodeResult::kBoundExceeding;
