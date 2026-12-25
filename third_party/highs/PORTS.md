@@ -90,7 +90,7 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 
 | Upstream | Area | What it does | Bug on develop | Status | Fork PR | Reason |
 |---|---|---|---|---|---|---|
-| #2962 | presolve | New rule: remove a zero-cost continuous singleton column from a ranged row | | open | | Needs a pair guard; count where it would fire first |
+| #2962 | presolve | New rule: remove a zero-cost continuous singleton column from a ranged row; dual fixing fixes a column without locks in one direction at an infinite bound only when its cost is beyond the dual feasibility tolerance | yes (dual fixing) | open (rule) / ported (dual fixing) | #735 (dual fixing) | Rule: needs a pair guard; count where it would fire first. Dual fixing: a zero-cost column was fixed at an infinite bound, and presolve reported a bounded model unbounded or infeasible. The fork already refused that fix under pairs; the forcing-column rule removes such a column first, so only a run with that rule off (`presolve_rule_off`) reaches it. Test: `beers_unit_presolve_wrong_results` |
 | #3135 | search | Keep a feasible MIP start when presolve declares the model infeasible | yes | ported | #228 | Beers passes MIP starts (KKT MIP, PADM blocks); about 40 lines in heavily patched files |
 | #3139 | presolve | Singleton-list loops cannot run past a shrinking list | no | present | | Already on develop (#166) |
 | #3149 | domain | Conflict analysis keeps a bound in an explanation unless the explanation stays valid without it; extended precision in several sums | yes | ported | #218 | Invalid conflicts can cut off optimal solutions, on every model; about 60 lines of the diff matter |
