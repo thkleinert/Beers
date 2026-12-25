@@ -600,7 +600,9 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
             addBoundExceedingConflict();
 
             bool pruned = childbound > getCutoffBound();
-            if (pruned) mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+            if (pruned)
+              mipsolver.mipdata_->debugSolution.nodePruned(localdom,
+                                                           getCutoffBound());
 
             localdom.backtrack();
             syncRelaxation();
@@ -638,7 +640,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
           }
         }
       } else if (status == beers::NodeSolveStatus::kInfeasible) {
-        mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+        mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
         addInfeasibleConflict();
         pseudocost.addCutoffObservation(col, upbranch);
         localdom.backtrack();
@@ -718,7 +720,7 @@ void NodeSearch::currentNodeToQueue(NodeQueue& nodequeue) {
         nodestack.back().estimate, getCurrentDepth(), start);
     if (countTreeWeight) treeweight += tmpTreeWeight;
   } else {
-    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
     if (countTreeWeight) treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
   }
   nodestack.back().opensubtrees = 0;
@@ -771,7 +773,7 @@ double NodeSearch::openNodesToQueue(NodeQueue& nodequeue,
           nodestack.back().estimate, getCurrentDepth(), tag);
       if (countTreeWeight) treeweight += tmpTreeWeight;
     } else {
-      mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+      mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
       if (countTreeWeight) treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
     }
     nodestack.back().opensubtrees = 0;
@@ -1199,7 +1201,7 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
   }
 
   if (result != NodeResult::kOpen) {
-    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
     treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
     currnode.opensubtrees = 0;
   } else if (!inheuristic) {
@@ -2468,7 +2470,7 @@ NodeSearch::PinRoundExit NodeSearch::lambdaProbePinRound(
       *mipdata.lambda_probe_, mipdata.pairModelView(), *lambdaProbeWorker_,
       localdom, point, currnode.domgchgStackPos);
   if (localdom.infeasible()) {
-    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
     localdom.clearChangedCols();
     treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
     currnode.opensubtrees = 0;

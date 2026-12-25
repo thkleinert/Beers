@@ -203,7 +203,7 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3492 | search | User and heuristic solutions compared in the presolved objective space | yes | ported | #228 | Improving KKT-heuristic seeds can be rejected with an offset or a max model; about 5 lines |
 | #3498 | presolve | Zero-cost-singleton rule off when dual postsolve may be needed | no | not applicable | | Code from #2962 and 1.16's rule gating; needed if #2962 is ported for LPs |
 | #3504 | io | Truncated solution file returns an error | yes | skip | | Beers reads no solution files |
-| #3505 | search | Debug-solution prune check accepts ties with the cutoff | yes | open | | Debug builds only; port if false alarms appear |
+| #3505 | search | Debug-solution prune check accepts ties with the cutoff | yes | ported | #735 | Debug builds only. The fork's `DebugSolution::nodePruned` takes the cutoff at the search's prune sites, the complementarity-branching and lambda-probe prune sites included; the propagation sites in the domain keep no cutoff, as upstream. The re-derivation of the debug solution in the presolved space moves before the first propagation of `runSetup` |
 | #3507 | cuts | Keep small terms on big domains in the LP aggregator | yes | ported | #219 | With #3223 |
 | #3513 | ipx | IPX does not claim infeasible or unbounded while residuals are small | yes | ported | #228 | False claims; port the IPX parts only (about 90 lines), not the global objective precision change |
 | #3515 | simplex | Debug-level gate on a simplex check | no | present | | The fork has its own gate |
