@@ -41,7 +41,16 @@
 
 using namespace beers::bnb;
 
-#ifndef NDEBUG
+// The assertions that recompute a row's activity or the objective's lower
+// bound from scratch run on every bound change and cost the length of the
+// row or of the objective each time; on a model with dense rows they make a
+// solve many times slower.  A build that defines BEERS_CHEAP_ASSERTS keeps
+// every other assertion and leaves these out.
+#if !defined(NDEBUG) && !defined(BEERS_CHEAP_ASSERTS)
+#define BEERS_DOMAIN_SCRATCH_CHECKS
+#endif
+
+#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
 // The incremental activity update and computeMin/MaxActivity sum the same row
 // in different orders, so they agree only to ROUNDING -- not to an absolute
 // tolerance.  Comparing them against feastol works while activities are
@@ -1140,7 +1149,7 @@ bool VariableDomain::ObjectivePropagation::shouldBePropagated() const {
 }
 
 void VariableDomain::ObjectivePropagation::debugCheckObjectiveLower() const {
-#ifndef NDEBUG
+#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
   if (domain->infeasible_) return;
   HighsCDouble lowerFromScratch = 0.0;
   HighsInt numInf = 0;
@@ -1843,7 +1852,7 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
           mip->a_matrix_.value_[i], activitymininf_[mip->a_matrix_.index_[i]]);
       activitymin_[mip->a_matrix_.index_[i]] += deltamin;
 
-#ifndef NDEBUG
+#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
       {
         HighsInt tmpinf;
         HighsCDouble tmpminact;
@@ -1895,7 +1904,7 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
           mip->a_matrix_.value_[i], activitymaxinf_[mip->a_matrix_.index_[i]]);
       activitymax_[mip->a_matrix_.index_[i]] += deltamax;
 
-#ifndef NDEBUG
+#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
       {
         HighsInt tmpinf;
         HighsCDouble tmpmaxact;
@@ -2036,7 +2045,7 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
           mip->a_matrix_.value_[i], activitymaxinf_[mip->a_matrix_.index_[i]]);
       activitymax_[mip->a_matrix_.index_[i]] += deltamax;
 
-#ifndef NDEBUG
+#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
       {
         HighsInt tmpinf;
         HighsCDouble tmpmaxact;
@@ -2089,7 +2098,7 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
           mip->a_matrix_.value_[i], activitymininf_[mip->a_matrix_.index_[i]]);
       activitymin_[mip->a_matrix_.index_[i]] += deltamin;
 
-#ifndef NDEBUG
+#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
       {
         HighsInt tmpinf;
         HighsCDouble tmpminact;
