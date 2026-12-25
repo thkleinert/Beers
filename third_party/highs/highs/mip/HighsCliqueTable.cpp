@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <cstdio>
 #include <numeric>
 
@@ -829,6 +830,45 @@ static bool pastTimeLimit(const BranchAndBound& mipsolver) {
          mipsolver.timer_.read() >= mipsolver.options_mip_->time_limit;
 }
 
+// The variable-bound test of extractCliques below for a continuous column:
+// with impliedub = rhs - (binary's coefficient) in compensated arithmetic, a
+// coefficient coef > 0 and colubBound = double(colub - feastol), the column
+// gets a variable bound when double(impliedub / coef) < colubBound.  The
+// compensated division is the expensive part of a loop over every binary and
+// every continuous column of a row.  This returns true when products alone show
+// that the test fails, so that the division can be skipped; it returns false
+// when it cannot tell, and the division decides.
+//
+// A test of impliedub < (colub - feastol) * coef instead of the division is not
+// the same decision: both sides are rounded, and within a few units in the
+// last place of a tie the two forms disagree either way (with feastol 1e-6:
+// impliedub 1, coef 3, colub 0.33333433333333334 passes the division but not
+// the product; 3, 34, 0.088236294117647066 the other way round).  So the
+// product only rules out the clear cases.
+//
+// With a = double(impliedub), p = colubBound * coef and the rounding unit
+// u = 2^-53: as long as no value is subnormal, every error is relative.
+// double(impliedub / coef) * coef then differs from a by at most about 2u |a|
+// (the compensated division is accurate to far below u, the rounding of
+// impliedub and of the quotient to double add u each), and colubBound * coef
+// differs from p by at most u |p|.  So a - p > 1e-9 (|a| + |p|) gives
+// double(impliedub / coef) > colubBound, and the test fails.  The range checks
+// on coef and p carry this argument: they keep the values away from underflow,
+// where errors are absolute, and without them a subnormal impliedub with a
+// tiny coef can be skipped although the division passes.  Inside them the
+// margin 1e-9 covers the rounding terms (about 3u) with room to spare.  An
+// infinite or NaN value makes the comparison false and leaves the decision to
+// the division.
+static bool varBoundTestFails(double impliedub, double colubBound,
+                              double coef) {
+  constexpr double kMargin = 1e-9;
+  if (!(coef >= 1e-150 && coef <= 1e150)) return false;
+  const double product = colubBound * coef;
+  if (!(std::fabs(product) >= 1e-120)) return false;
+  return impliedub - product >
+         kMargin * (std::fabs(impliedub) + std::fabs(product));
+}
+
 void HighsCliqueTable::extractCliques(
     const BranchAndBound& mipsolver, std::vector<HighsInt>& inds,
     std::vector<double>& vals, std::vector<int8_t>& complementation, double rhs,
@@ -853,6 +893,7 @@ void HighsCliqueTable::extractCliques(
     for (HighsInt i = 0; i != nbin; ++i) {
       HighsInt bincol = inds[perm[i]];
       HighsCDouble impliedub = static_cast<HighsCDouble>(rhs) - vals[perm[i]];
+      const double impliedubValue = static_cast<double>(impliedub);
       if (implics.tooManyVarBounds()) break;
       // The loop costs nbin times (ntotal - nbin): 37 s on a KKT row of
       // bab2_0_100 with 61 000 binaries and 41 000 continuous columns.
@@ -864,12 +905,19 @@ void HighsCliqueTable::extractCliques(
         HighsCDouble colub =
             static_cast<HighsCDouble>(globaldom.col_upper_[col]) -
             globaldom.col_lower_[col];
+        const double colubBound = static_cast<double>(colub - feastol);
+        // An infinite bound makes colubBound NaN, and the test below false.
+        if (std::isnan(colubBound)) continue;
+        const bool integral = mipsolver.isColIntegral(col);
+        if (!integral &&
+            varBoundTestFails(impliedubValue, colubBound, vals[perm[j]]))
+          continue;
         HighsCDouble implcolub = impliedub / vals[perm[j]];
-        if (mipsolver.isColIntegral(col))
+        if (integral)
           implcolub = std::floor(static_cast<double>(implcolub) +
                                  mipsolver.mipdata_->feastol);
 
-        if (implcolub < colub - feastol) {
+        if (static_cast<double>(implcolub) < colubBound) {
           HighsCDouble coef;
           HighsCDouble constant;
 

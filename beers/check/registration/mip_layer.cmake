@@ -91,6 +91,12 @@ beers_test_executable(beers-test-clique-partition TestCliquePartition.cpp)
 # that must take more than five times that.
 beers_test(NAME beers_unit_clique_partition COMMAND beers-test-clique-partition
   TIMING)
+# Variable bounds from rows in the clique table's extraction: on one row per
+# case (upper and lower bounds, complemented columns, a general integer, an
+# infinite bound, two pairs within a few units in the last place of the
+# tie) the store holds exactly the stored bounds.
+beers_test_executable(beers-test-clique-var-bounds TestCliqueVarBounds.cpp)
+beers_test(NAME beers_unit_clique_var_bounds COMMAND beers-test-clique-var-bounds)
 # Validity of cuts and domain reductions (HiGHS #3177, #3179,
 # #3220, #3320, #3540, #3241 with #3474 and #3481): redundant variable
 # bounds and per-path bound substitutions in the cut transformation, the
