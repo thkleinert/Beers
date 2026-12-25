@@ -25,8 +25,6 @@ cmake -S . -B build-assert -DCMAKE_BUILD_TYPE=Debug -DALL_TESTS=ON \
 `BEERS_CHEAP_ASSERTS` leaves out the assertions that recompute a row activity or the objective's
 lower bound from scratch on every bound change; with them a solve on dense rows is several
 times slower, and some timed tests run out of time. A Debug build without the define runs them.
-In this build `beers_unit_large_int_bounds_presolve_off` fails an assertion of the conflict
-explanation on integer bounds near 4e18, a known open defect; CI leaves it out of the assert job.
 
 ## Performance changes
 
