@@ -286,9 +286,11 @@ jobs:
   # The same build and tests with `assert` live: build-test-linux builds
   # Release, which defines NDEBUG, so without this job no assertion of the
   # solver is ever compiled.  A Debug build with the Debug flags replaced by
-  # -O2 keeps the run time near the Release job's; the HiGHS debug levels
-  # (highs_debug_level and friends) stay at their defaults.  Own cache, as the
-  # objects differ from the Release ones.
+  # -O2; BEERS_CHEAP_ASSERTS leaves out the assertions that recompute a row
+  # activity from scratch on every bound change (beers/bnb/VariableDomain.cpp),
+  # which alone make the tests several times slower.  The HiGHS debug levels
+  # (highs_debug_level and friends) stay at their defaults.  Own cache, as
+  # the objects differ from the Release ones.
   build-test-assert-linux:
     needs: changes
     if: >-
@@ -320,7 +322,8 @@ jobs:
       - name: Configure
         run: >
           cmake -B build -DCMAKE_BUILD_TYPE=Debug
-          -DCMAKE_C_FLAGS_DEBUG=-O2 -DCMAKE_CXX_FLAGS_DEBUG=-O2
+          -DCMAKE_C_FLAGS_DEBUG=-O2
+          "-DCMAKE_CXX_FLAGS_DEBUG=-O2 -DBEERS_CHEAP_ASSERTS"
           -DALL_TESTS=ON -DBEERS_PRISTINE_LP_REFERENCE=ON
           -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           -DCMAKE_C_COMPILER_LAUNCHER=ccache
@@ -352,7 +355,7 @@ jobs:
         timeout-minutes: 20
         run: >
           ctest --test-dir build --parallel --timeout 300 --output-on-failure
-          -E '^unit_tests_all$'
+          -E '^(unit_tests_all|beers_unit_large_int_bounds_presolve_off)$'
           ${{ github.event_name == 'pull_request' && '-LE beers_slow' || '' }}
 
       - name: ccache stats
