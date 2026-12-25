@@ -31,8 +31,9 @@ name: ci
 #      readable only by that pull request, so saving there leaves dead
 #      entries against the repository's 10 GB cache limit.  On develop the
 #      cache is saved after the build whatever the tests say: a red test must
-#      not cost every later run a cold build.  The website job's npm cache is
-#      keyed by the lock file, not by commit, and is left to setup-node.
+#      not cost every later run a cold build.  The website job runs only for
+#      pull requests, so it keeps no npm cache: one would be readable only by
+#      the pull request that saved it.
 #   4. a pull request builds only once it is ready for review and only when it
 #      targets `develop`, `main` or the collection branch
 #      `feat/upstream-1.16-ports`.  Draft PRs are opened when work starts
@@ -115,8 +116,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: website/.node-version
-          cache: npm
-          cache-dependency-path: website/package-lock.json
       - name: Build
         working-directory: website
         run: npm ci --no-audit --no-fund && npm run build
