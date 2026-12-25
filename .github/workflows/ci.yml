@@ -1,12 +1,12 @@
 name: ci
 
-# CI for Beers: one Linux build and a ctest run, the safety net for the
-# build of the solver and its library.
+# CI for Beers: a Linux build and a ctest run, in Release and with assertions
+# live, the safety net for the build of the solver and its library.
 #
 # The upstream HiGHS CI matrix (cross-platform builds, Python wheels, nuget,
 # julia, sanitizers, valgrind, clang-format, ...) is not part of this
-# repository; a single Linux build + ctest run catches breakage of the build
-# and of the test suite.
+# repository; a Linux build + ctest run catches breakage of the build and of
+# the test suite, and its assert twin catches a broken assertion.
 #
 # BUDGET.  The cost of a run is not the tests but rebuilding every unchanged
 # translation unit from scratch.  These rules keep that down:

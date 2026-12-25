@@ -18,6 +18,10 @@ cmake --build build -j 3
 ctest --test-dir build -R beers --output-on-failure --no-tests=error
 ```
 
+CI also runs the suite on a build with assertions live; CONTRIBUTING.md
+("Build and test") gives its configure line. A failed assertion there is a
+finding like a failed test.
+
 Check the configure and build exit statuses. If reusing a build directory,
 verify `CMAKE_HOME_DIRECTORY` in `build/CMakeCache.txt` points at this
 worktree. Require that the selected bilevel tests actually ran: test setup

@@ -14,6 +14,18 @@ Run the `beers` suite before you open a pull request; a change to the shared LP,
 MIP code also runs the full `ctest --test-dir build`. A test that fails is a finding: fix the
 code or explain the failure, but do not weaken, skip or delete the test to make it pass.
 
+A Release build defines `NDEBUG`, so it compiles no `assert`. CI also builds and tests with
+assertions live (job `build-test-assert-linux`); the same build locally:
+
+```shell
+cmake -S . -B build-assert -DCMAKE_BUILD_TYPE=Debug -DALL_TESTS=ON \
+  -DCMAKE_C_FLAGS_DEBUG=-O2 "-DCMAKE_CXX_FLAGS_DEBUG=-O2 -DBEERS_CHEAP_ASSERTS"
+```
+
+`BEERS_CHEAP_ASSERTS` leaves out the assertions that recompute a row activity or the objective's
+lower bound from scratch on every bound change; with them a solve on dense rows is several
+times slower, and some timed tests run out of time. A Debug build without the define runs them.
+
 ## Performance changes
 
 Bring numbers. A change that claims to make Beers faster or slower comes with an A/B run of the
