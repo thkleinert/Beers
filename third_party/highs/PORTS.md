@@ -176,7 +176,7 @@ literature preset), `factor` (`HFactor`), `ipx`, `lp` (LP and model infrastructu
 | #3386 | lp | No partial model change when added data is rejected | yes | skip | | Error path Beers treats as fatal |
 | #3390 | io | MPS writer and semi-variables with equal bounds | yes | skip | | No semi-variables |
 | #3392 | presolve | Row presolve detects dual infeasibility | yes | ported | #227 | Must be gated off for pair models; about 15 lines |
-| #3401 | ipx | IPX detects stalled long steps | yes | open | | Changes IPX iterations on every LP; measure analytic centre and root race |
+| #3401 | ipx | IPX detects stalled long steps | yes | ported | #735 | A long step that hardly reduces a residual still above its tolerance, or the complementarity gap, counts as a bad iteration, so IPX ends on an infeasible or unbounded LP and on a stalled gap instead of looping. IPX runs the analytic centre of pairless MIPs (zero costs, no presolve, 200 iterations) and the IPX lane of the root LP race at `-j` of 2 or more. `ipm.cc` is the file of `v1.16.0`, together with the ported #3513 |
 | #3404 | presolve | Row-size caps of 1000 in column stuffing and dual-fixing substitution | | open | | Pairless only; measure presolve time on long rows |
 | #3408 | domain | Analytic-centre fixings use a tighter tolerance, none with presolve off | yes | ported | #228 | Port with #3456 and #3522 |
 | #3411 | presolve | Round implied and worst-case integer bounds with a scaled tolerance | yes | ported | #226 | Wrong optimum upstream (pairless) |

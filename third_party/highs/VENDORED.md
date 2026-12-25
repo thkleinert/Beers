@@ -333,7 +333,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `check/TestHighsVersion.cpp` | 0 | 9 | removed the checks of the compilation date and of the third-party notice |
 | `check/TestIO.cpp` | 2 | 7 | removed a commented-out log callback line; console-file-callback-log opens and closes its log file through the option log_file instead of Highs::openLogFile |
 | `check/TestInfo.cpp` | 0 | 26 | removed info-md and the info file writes of highs-info |
-| `check/TestIpm.cpp` | 4 | 26 | removed the PDLP and HiPO solves of the infeasibility test |
+| `check/TestIpm.cpp` | 58 | 26 | removed the PDLP and HiPO solves of the infeasibility test; test-3397 of v1.16.0: IPX stops on an unbounded LP with free columns and solves an LP whose gap stalls (port) |
 | `check/TestIpx.cpp` | 1 | 0 | IPX test sets an unlimited time limit |
 | `check/TestLpSolvers.cpp` | 2 | 142 | removed the PDLP and HiPO checks (those solver names are rejected) and the standard-form LP tests; removed the basis file options from highs-files-lp |
 | `check/TestMain.cpp` | 30 | 5 | test runner pins the simplex solver and can select the Beers LP engine |
@@ -382,7 +382,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/ipm/ipx/guess_basis.cc` | 16 | 7 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/guess_basis.h` | 1 | 1 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/info.cc` | 2 | 0 | prints the two work counters (#560) |
-| `highs/ipm/ipx/ipm.cc` | 4 | 2 | 1.16 port: IPX claims infeasible or unbounded only with a large primal or dual residual |
+| `highs/ipm/ipx/ipm.cc` | 37 | 3 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/ipx_info.h` | 2 | 0 | two work counters, tableau-row entries and LU operations (#560) |
 | `highs/ipm/ipx/iterate.cc` | 1 | 1 | equal to v1.16.0 (port) |
 | `highs/ipm/ipx/kkt_solver_basis.cc` | 10 | 0 | equal to v1.16.0 (port) |
