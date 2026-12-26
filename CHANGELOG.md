@@ -58,6 +58,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Website: the page behind the open menu no longer scrolls. On the tap list,
+  fonts that load late no longer pull a reader who has scrolled back to the
+  linked switch, the highlight of a switch follows the address, a malformed
+  link no longer stops the filter, and on phones the active group is scrolled
+  into view (#744).
 - Conflict analysis keeps the activities of an explanation in double-double
   precision and rounds each relaxed bound towards the original bound, so a
   stored conflict no longer cuts off feasible points when coefficient times
