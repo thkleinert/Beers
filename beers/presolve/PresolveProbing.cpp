@@ -28,6 +28,7 @@
 #include <cstring>
 #include <functional>
 #include <limits>
+#include <numeric>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -59,12 +60,189 @@ using namespace beers::bnb;
 
 namespace presolve {
 
+Presolver::Result Presolver::normaliseCliqueRows(
+    PostsolveStack& postsolve_stack) {
+  // A nonzero of the row in complemented form: a binary with a negative
+  // coefficient enters as 1 - x, so every coefficient is positive.
+  struct NonZero {
+    HighsInt index;
+    double value;
+    int8_t complementation;
+    HighsInt position;
+  };
+
+  // rows whose coefficients span more than this are left as they are
+  const double maxDynamism = 1e5;
+
+  std::vector<NonZero> nzs;
+  std::vector<HighsInt> perm;
+  std::vector<double> rowCoefs;
+  HighsInt numRowsNormalised = 0;
+  HighsInt numColsFixed = 0;
+
+  for (HighsInt row = 0; row < model->num_row_; row++) {
+    if (rowDeleted[row] || rowsize[row] <= 1 ||
+        rowsizeInteger[row] != rowsize[row])
+      continue;
+
+    // A pair row keeps its form: its pair is stated over the row's
+    // residual, which the rewrite changes.  Every other row may be
+    // rewritten: the rewrite keeps the row's binary solutions, so the
+    // values of the columns, pair members included, keep their range.
+    if (isComplRow(row)) continue;
+
+    if (isRedundant(row)) continue;
+
+    storeRow(row);
+
+    // only all-binary rows that are not set packing or partitioning yet
+    bool allBinary = true;
+    bool isSetPpc = true;
+    HighsInt numNegative = 0;
+    double minAbsCoef = kHighsInf;
+    double maxAbsCoef = 0.0;
+    rowCoefs.clear();
+    for (const auto& nz : getStoredRow()) {
+      if (!isBinary(nz.index())) {
+        allBinary = false;
+        break;
+      }
+      const double absCoef = std::abs(nz.value());
+      isSetPpc = isSetPpc && absCoef == 1.0;
+      minAbsCoef = std::min(minAbsCoef, absCoef);
+      maxAbsCoef = std::max(maxAbsCoef, absCoef);
+      rowCoefs.push_back(nz.value());
+      if (nz.value() < 0) ++numNegative;
+    }
+    if (!allBinary) continue;
+    if (isSetPpc && model->row_upper_[row] == 1.0 - numNegative) continue;
+    if (maxAbsCoef > maxDynamism * minAbsCoef) continue;
+
+    // the scale that makes every coefficient integral
+    const double intScale = HighsIntegers::integralScale(
+        rowCoefs, options->small_matrix_value, options->small_matrix_value);
+    if (intScale == 0 || intScale > 1e3) continue;
+
+    // the sides that the activity bounds do not imply
+    double lhs = -kHighsInf;
+    double rhs = kHighsInf;
+    if (impliedRowBounds.getSumLower(row) <
+        model->row_lower_[row] - primal_feastol)
+      lhs = model->row_lower_[row];
+    if (impliedRowBounds.getSumUpper(row) >
+        model->row_upper_[row] + primal_feastol)
+      rhs = model->row_upper_[row];
+
+    // complemented <= form of the scaled row (>= form when only the left
+    // side remains); update is the activity at the lower corner
+    const double scale = rhs < kHighsInf ? intScale : -intScale;
+    HighsCDouble update = 0.0;
+    nzs.clear();
+    for (HighsInt pos : rowpositions) {
+      const HighsInt col = Acol[pos];
+      const double val = scale * Avalue[pos];
+      if (val < 0) {
+        nzs.push_back(NonZero{col, -val, -1, pos});
+        update += static_cast<HighsCDouble>(val) * model->col_upper_[col];
+      } else {
+        nzs.push_back(NonZero{col, val, 1, pos});
+        update += static_cast<HighsCDouble>(val) * model->col_lower_[col];
+      }
+    }
+
+    // the sides of the complemented row, rounded to integers
+    lhs *= scale;
+    rhs *= scale;
+    if (scale < 0) std::swap(lhs, rhs);
+    if (lhs > -kHighsInf)
+      lhs = static_cast<double>(ceil(lhs - update - primal_feastol));
+    if (rhs < kHighsInf)
+      rhs = static_cast<double>(floor(rhs - update + primal_feastol));
+    const bool equation = rhs == lhs;
+
+    // a ranged row that rounding did not turn into an equation stays
+    if (lhs > -kHighsInf && rhs < kHighsInf && !equation) continue;
+
+    // coefficients in descending order
+    const HighsInt numBin = static_cast<HighsInt>(nzs.size());
+    perm.resize(numBin);
+    std::iota(perm.begin(), perm.end(), 0);
+    pdqsort(perm.begin(), perm.end(), [&](HighsInt a, HighsInt b) {
+      return nzs[a].value > nzs[b].value;
+    });
+
+    // a binary whose coefficient exceeds the right-hand side is 0 in the
+    // complemented form
+    HighsInt start = 0;
+    for (HighsInt j = 0; j < numBin; ++j) {
+      if (nzs[perm[j]].value <= rhs + primal_feastol) break;
+      const HighsInt col = nzs[perm[j]].index;
+      if (nzs[perm[j]].complementation == -1)
+        PRESOLVER_CHECKED_CALL(fixColToUpper(postsolve_stack, col));
+      else
+        PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
+      ++numColsFixed;
+      ++start;
+    }
+
+    // the rest is a clique when its two smallest coefficients conflict
+    if (numBin - start < 2 ||
+        nzs[perm[numBin - 2]].value + nzs[perm[numBin - 1]].value <=
+            rhs + primal_feastol)
+      continue;
+
+    // an equation is set partitioning only when every coefficient equals
+    // the right-hand side
+    if (equation && (nzs[perm[start]].value != nzs[perm[numBin - 1]].value ||
+                     nzs[perm[start]].value != rhs))
+      continue;
+
+    // the fixings removed nonzeros
+    storeRow(row);
+    scaleStoredRow(row, scale, true);
+
+    // coefficients +1, or -1 for a complemented binary
+    HighsInt numComp = 0;
+    for (HighsInt j = start; j < numBin; ++j) {
+      const HighsInt pos = nzs[perm[j]].position;
+      const double delta =
+          static_cast<double>(nzs[perm[j]].complementation) - Avalue[pos];
+      if (delta != 0.0) addToMatrix(row, nzs[perm[j]].index, delta);
+      if (nzs[perm[j]].complementation == -1) ++numComp;
+    }
+
+    // the sides: at most one (exactly one for an equation) complemented
+    // literal is 1; no side gets looser, so the implied column bounds
+    // derived from the row stay valid
+    model->row_upper_[row] = 1.0 - numComp;
+    if (equation) model->row_lower_[row] = 1.0 - numComp;
+    markChangedRow(row);
+    ++numRowsNormalised;
+  }
+
+  if (numRowsNormalised > 0 || numColsFixed > 0)
+    highsLogDev(options->log_options, HighsLogType::kInfo,
+                "Clique row normalisation: %d rows to set packing, %d columns "
+                "fixed\n",
+                static_cast<int>(numRowsNormalised),
+                static_cast<int>(numColsFixed));
+
+  return Result::kOk;
+}
+
 Presolver::Result Presolver::prepareProbing(
     PostsolveStack& postsolve_stack, bool& firstCall) {
   VariableDomain& domain = mipsolver->mipdata_->getDomain();
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
 
   PRESOLVER_CHECKED_CALL(shrinkProblem(postsolve_stack));
+
+  // first call?
+  firstCall = !mipsolver->mipdata_->cliquesExtracted;
+
+  // rows that become set packing only after the propagation below are not
+  // normalised, so clique merging cannot delete them
+  if (firstCall) PRESOLVER_CHECKED_CALL(normaliseCliqueRows(postsolve_stack));
 
   toCSC(model->a_matrix_.value_, model->a_matrix_.index_,
         model->a_matrix_.start_);
@@ -89,9 +267,6 @@ Presolver::Result Presolver::prepareProbing(
 
   // prepare for domain propagation
   mipsolver->mipdata_->setupDomainPropagation();
-
-  // first call?
-  firstCall = !mipsolver->mipdata_->cliquesExtracted;
 
   domain.propagate();
   if (domain.infeasible()) return Result::kPrimalInfeasible;
