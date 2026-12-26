@@ -360,15 +360,12 @@ jobs:
         working-directory: build/check
         run: stdbuf -oL -eL ../bin/unit_tests --durations yes --order lex
 
-      # beers_unit_large_int_bounds_presolve_off fails the coverage assertion
-      # of the conflict explanation (resolveLinearLeq) on integer bounds near
-      # 4e18, a known open defect.
       - name: Test
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         timeout-minutes: 20
         run: >
           ctest --test-dir build --parallel --timeout 300 --output-on-failure
-          -E '^(unit_tests_all|beers_unit_large_int_bounds_presolve_off)$'
+          -E '^unit_tests_all$'
           ${{ github.event_name == 'pull_request' && '-LE beers_slow' || '' }}
 
       - name: ccache stats

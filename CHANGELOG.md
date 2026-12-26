@@ -48,6 +48,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Conflict analysis keeps the activities of an explanation in double-double
+  precision and rounds each relaxed bound towards the original bound, so a
+  stored conflict no longer cuts off feasible points when coefficient times
+  bound is too large for the rounding to double to stay within the
+  feasibility tolerance (#739).
 - Safety nets and robustness fixes of HiGHS are ported: the RENS and RINS
   depth-first search stops after 1000 nodes; IPX ends on a stalled long step
   instead of looping, skips the crash basis's singular value estimate outside
