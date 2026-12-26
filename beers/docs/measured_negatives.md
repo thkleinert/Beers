@@ -1915,11 +1915,29 @@ the block coupling anti-correlates with tree hardness.
 **Piece-uniform dual presolve: rejected on structure, not on implementation.** The theory is
 sound — dual reductions are LPCC-valid iff their certificate holds in every branch piece — and
 it would let dual fixing, dominated columns and stuffing run instead of the blanket
-`hasComplementarity()` gates. It is rejected because in the KKT reformulation the only
-non-member columns are the leader's `x`, and on every benchmark family `x` appears in the
-lower-level rows, whose duals must be treated as free. The certificates then essentially never
-fire: a large audit surface for approximately zero payoff. Revisit only if instances with a
-large decoupled leader-only block appear.
+`hasComplementarity()` gates. It is rejected because the certificates have almost nothing to act
+on. In the piece where a pair row is tight the row is an equation, so its dual must be treated
+as free, and the certificate of a column in that row essentially never holds. A pair member in
+no pair row keeps its pairs satisfied in every piece only when it moves to the zero point of all
+of them; on curated-espresso (seed 0, end of the first MIP presolve, as all counts here) no
+member is left that its locks and cost let move there, under either relaxation.
+
+Columns outside every pair and pair row are not rare: 1.83M in 65 of 148 pair models under lp-lp
+and 1.89M in 93 of 148 under mip-lp, 18-19 % of the live columns. 95 % of them are in the
+`_0_100` and `_50_50` instances (supportcase19 0.72M in each variant, supportcase6_0_100 66k,
+sing44_0_100 and sing326_0_100 31k-39k), and nw04-0.100000 holds 75k. On them the plain dual
+arguments hold without a piece certificate, and the lock-based fixing runs at a finite bound
+(`bilevel_presolve_compl_dual_fixing`). What is counted beyond that is small: 31 columns that
+the lock-based fixing could still fix (three satellites `_50_50` instances, both relaxations)
+and no equation for the single-equation extension under either relaxation. Dual bound
+strengthening finds none on the 52 mip-lp pair models where it is counted; these hold 93 % of
+the mip-lp columns outside pairs, but only 25 of the 93 instances that have such columns, and it
+is not counted under lp-lp. Dual fixing inside probing, counted for one probing step without
+propagation, applies to 15,696 columns in 59 mip-lp instances and 430 in 7 lp-lp instances;
+these fixings hold only inside the probe, and 7,200 of the 15,696 are the exact strong-duality
+product columns of interKP, whose values the McCormick rows already force there. Dominated
+columns and stuffing are not counted. That is a large audit surface without a measured payoff;
+revisit only if a dual reduction is shown to fire on the columns outside pairs.
 
 **Pinned dual columns are not worth their complexity.** 15–20% of dual columns are dead, but fixed
 columns are already presolve's cheapest reduction, so the change was not worth its complexity.
