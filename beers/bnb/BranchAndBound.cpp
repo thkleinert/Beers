@@ -114,7 +114,7 @@ BranchAndBound::~BranchAndBound() = default;
 // One root evaluation phase (the body of run()'s restart target): pre-root
 // heuristics, evaluateRootNode inside the explicit root-eval window, the
 // [root-timing] diagnostic and the post-root cut aging.  Returns false when
-// the solve must stop -- the caller performs cleanupSolve().
+// the solve must stop.
 bool BranchAndBound::runRootRestartPhase(TreeWorker& master_worker,
                                          HighsInt& root_eval_index,
                                          const double root_timing_presolve,
@@ -211,8 +211,45 @@ void BranchAndBound::run() {
     improving_solution_file_ =
         fopen(options_mip_->mip_improving_solution_file.c_str(), "w");
 
+  const bool own_separation_diagnostics =
+      !submip || separation_diagnostics_ == nullptr;
+  const bool started_with_pairs = pair_lineage;
+  solve(own_separation_diagnostics, nullptr);
+  if (mipdata_->presolve_point_refused_ &&
+      options_mip_->presolve != kHighsOffString) {
+    // Presolve's reductions are not confirmed on the original model, so
+    // nothing derived from them is kept: the original model is solved again,
+    // without presolve, with a stored solution it accepts as the start.
+    // Without presolve no column leaves the model, so this happens at most
+    // once.
+    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                 "The original model does not confirm the point presolve "
+                 "left: solving again without presolve\n");
+    if (profiling_->running(kSolveTime)) profiling_->stop(kSolveTime);
+    unreduced_options_.reset(new BeersOptions(*options_mip_));
+    unreduced_options_->presolve = kHighsOffString;
+    options_mip_ = unreduced_options_.get();
+    modelstatus_ = HighsModelStatus::kNotset;
+    model_ = orig_model_;
+    if (!storedSolutionFeasible()) {
+      solution_.clear();
+      solution_objective_ = kHighsInf;
+    }
+    pair_lineage = started_with_pairs;
+    // A restart leaves these two pointing at its own locals.
+    rootbasis = nullptr;
+    pscostinit = nullptr;
+    solve(own_separation_diagnostics, std::move(mipdata_));
+  }
+  cleanupSolve();
+}
+
+// One solve of model_, from presolve to the end of the tree search; run()
+// derives the reported result from the state it leaves.
+void BranchAndBound::solve(const bool own_separation_diagnostics,
+                           std::unique_ptr<BranchAndBoundData> refused) {
   mipdata_ = decltype(mipdata_)(new BranchAndBoundData(*this));
-  if (!submip || separation_diagnostics_ == nullptr) {
+  if (own_separation_diagnostics) {
     mipdata_->counters_.separation_diagnostics.reset(
         new beers::bnb::SeparationDiagnostics());
     separation_diagnostics_ = mipdata_->counters_.separation_diagnostics.get();
@@ -230,6 +267,8 @@ void BranchAndBound::run() {
   profiling_->start(kPresolveTime);
   profiling_->start(kMipClockInit);
   mipdata_->init();
+  if (refused) mipdata_->continueWorkCounts(*refused);
+  refused.reset();
 #ifdef HIGHS_DEBUGSOL
   mipdata_->debugSolution.activate();
   bool debugSolActive = false;
@@ -363,22 +402,16 @@ void BranchAndBound::run() {
     // reports it as optimal, and so does this line.
     HighsModelStatus presolve_status = modelstatus_;
     if (presolve_status == HighsModelStatus::kInfeasible &&
-        solution_objective_ != kHighsInf &&
-        bound_violation_ <= options_mip_->mip_feasibility_tolerance &&
-        integrality_violation_ <= options_mip_->mip_feasibility_tolerance &&
-        row_violation_ <= options_mip_->mip_feasibility_tolerance &&
-        complementarity_violation_ <= options_mip_->mip_feasibility_tolerance)
+        storedSolutionFeasible())
       presolve_status = HighsModelStatus::kOptimal;
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "Presolve: %s\n",
                  utilModelStatusToString(presolve_status).c_str());
-    if (modelstatus_ == HighsModelStatus::kOptimal) {
-      mipdata_->lower_bound = 0;
-      mipdata_->upper_bound = 0;
-      mipdata_->transformNewIntegerFeasibleSolution(std::vector<double>());
+    if (modelstatus_ == HighsModelStatus::kOptimal &&
+        mipdata_->settleAtPresolvePoint()) {
+      mipdata_->lower_bound = mipdata_->upper_bound;
       mipdata_->saveReportMipSolution();
     }
-    cleanupSolve();
     return;
   }
 
@@ -400,10 +433,7 @@ void BranchAndBound::run() {
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "MIP-Timing: %11.2g - completed setup\n", timer_.read());
 
-  if (mipdata_->getDomain().infeasible()) {
-    cleanupSolve();
-    return;
-  }
+  if (mipdata_->getDomain().infeasible()) return;
   // Initialise master worker.
   mipdata_->workers.emplace_back(
       *this, &mipdata_->getLp(), &mipdata_->getDomain(),
@@ -430,15 +460,10 @@ restart:
     // Root evaluation (initial root and every restart), including the
     // [root-timing] diagnostic; see runRootRestartPhase.
     if (!runRootRestartPhase(master_worker, root_eval_index,
-                             root_timing_presolve, root_timing_setup)) {
-      cleanupSolve();
+                             root_timing_presolve, root_timing_setup))
       return;
-    }
   }
-  if (mipdata_->nodequeue.empty() || mipdata_->checkLimits()) {
-    cleanupSolve();
-    return;
-  }
+  if (mipdata_->nodequeue.empty() || mipdata_->checkLimits()) return;
 
   mipdata_->updateLowerBound(mipdata_->nodequeue.getBestLowerBound());
   // The node-0 row reports the state the root hands over, so it names the lane
@@ -460,8 +485,6 @@ restart:
     TreeSearchDriver driver(*this, master_worker);
     if (driver.run()) goto restart;
   }
-
-  cleanupSolve();
 }
 
 // Turn the search results into the reported bounds and the final model
@@ -1209,6 +1232,13 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
                  (int)max_viol_second, max_viol_a, max_viol_b);
 }
   return complementarity_unverified;
+}
+
+bool BranchAndBound::storedSolutionFeasible() const {
+  const double tolerance = options_mip_->mip_feasibility_tolerance;
+  return solution_objective_ != kHighsInf && bound_violation_ <= tolerance &&
+         integrality_violation_ <= tolerance && row_violation_ <= tolerance &&
+         complementarity_violation_ <= tolerance;
 }
 
 // The search accepted a point as incumbent iff its upper bound is finite:

@@ -1,0 +1,157 @@
+// Beers: Bilevel Exact and Extensible Research Solver
+// Copyright (c) 2026 Thomas Kleinert, Henri Lefebvre, Martin Schmidt
+// Available under the MIT License; see the top-level LICENSE.txt.
+// SPDX-License-Identifier: MIT
+
+// A presolve that leaves no column settles the solve only if the original
+// model accepts a solution of the objective presolve found
+// (BranchAndBoundData::settleAtPresolvePoint); otherwise the model is solved
+// again without presolve.  Every model here has the rows
+//   x + y = 0,   1e-3 x + (1e-3 + 5e-10) y + w  <= or >=  side
+// with y up to 1e6.  Substituting x leaves 5e-10 y, which presolve drops as
+// cancellation although it is worth up to 5e-4, and the rest of the model
+// presolves away.  The first presolve is the one that empties the model; the
+// restart presolve takes the same path on the instances synth_settled_*.
+#include <cmath>
+#include <limits>
+#include <string>
+#include <vector>
+
+#include "TestUtil.hpp"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
+#include "beers/lp_data/Highs.h"
+
+namespace {
+using beers_test::check;
+
+const double kInf = std::numeric_limits<double>::infinity();
+
+// Columns b (binary, at least b_lower), y, x, w; the third row is
+// y - b_coef b >= 0.
+struct Model {
+  std::vector<double> cost;
+  double row_lower;
+  double row_upper;
+  double b_coef;
+  double b_lower = 0.0;
+  double w_upper = 0.0;
+};
+
+HighsLp buildModel(const Model& m, const double offset, const bool maximize) {
+  HighsLp lp;
+  lp.num_col_ = 4;
+  lp.num_row_ = 3;
+  lp.col_cost_ = m.cost;
+  lp.offset_ = offset;
+  if (maximize) {
+    lp.sense_ = ObjSense::kMaximize;
+    lp.offset_ = -offset;
+    for (double& c : lp.col_cost_) c = -c;
+  }
+  lp.col_lower_ = {m.b_lower, 0.0, -kInf, 0.0};
+  lp.col_upper_ = {1.0, 1e6, kInf, m.w_upper};
+  lp.row_lower_ = {0.0, m.row_lower, 0.0};
+  lp.row_upper_ = {0.0, m.row_upper, kInf};
+  lp.a_matrix_.format_ = MatrixFormat::kColwise;
+  lp.a_matrix_.num_col_ = lp.num_col_;
+  lp.a_matrix_.num_row_ = lp.num_row_;
+  lp.a_matrix_.start_ = {0, 1, 4, 6, 7};
+  lp.a_matrix_.index_ = {2, 0, 1, 2, 0, 1, 1};
+  lp.a_matrix_.value_ = {-m.b_coef, 1.0, 1e-3 + 5e-10, 1.0, 1.0, 1e-3, 1.0};
+  lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kContinuous,
+                     HighsVarType::kContinuous, HighsVarType::kContinuous};
+  return lp;
+}
+
+// Solves the model from `start` (empty: none).  `optimum` is the exact
+// optimal value without the offset, infinite for an infeasible model;
+// `presolve_objective` is that of the point presolve leaves.
+void run(const std::string& name, const Model& m,
+         const std::vector<double>& start_point, const double optimum,
+         const double presolve_objective) {
+  for (const double offset : {0.0, 1e3})
+    for (const bool maximize : {false, true}) {
+      const std::string tag = name + ", offset " + std::to_string(offset) +
+                              (maximize ? ", max: " : ", min: ");
+      const double sign = maximize ? -1.0 : 1.0;
+      Highs owner;
+      owner.setOptionValue("output_flag", false);
+      owner.setOptionValue("threads", 1);
+      check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
+      const HighsLp lp = buildModel(m, offset, maximize);
+      BeersOptions options = owner.getOptions();
+      options.time_limit = 30;
+      HighsCallback callback(nullptr);
+      HighsSolution start;
+      if (!start_point.empty()) {
+        start.col_value = start_point;
+        start.value_valid = true;
+        calculateRowValuesQuad(lp, start);
+      }
+      HighsProfiling profiling;
+      profiling.multi_threaded = false;
+
+      // The instrument: presolve alone empties the model at the objective
+      // this test says.
+      {
+        BranchAndBound mip(callback, options, lp, start);
+        profiling.initialize(mip.timer_, false);
+        mip.setProfiling(&profiling);
+        mip.timer_.start();
+        mip.runMipPresolve(-1);
+        check(mip.modelstatus_ == HighsModelStatus::kOptimal &&
+                  mip.getPresolvedModel().num_col_ == 0,
+              tag + "presolve empties the model");
+        check(std::fabs(mip.getPresolvedModel().offset_ - offset -
+                        presolve_objective) < 1e-7,
+              tag + "objective of presolve's point");
+      }
+
+      BranchAndBound mip(callback, options, lp, start);
+      profiling.initialize(mip.timer_, false);
+      mip.setProfiling(&profiling);
+      mip.run();
+      if (optimum == kInf) {
+        check(mip.modelstatus_ == HighsModelStatus::kInfeasible,
+              tag + "infeasible");
+        check(mip.primal_bound_ == sign * kInf, tag + "no primal bound");
+      } else {
+        const double value = sign * (optimum + offset);
+        check(mip.modelstatus_ == HighsModelStatus::kOptimal, tag + "optimal");
+        check(std::fabs(mip.solution_objective_ - value) < 1e-5,
+              tag + "solution");
+        check(std::fabs(mip.primal_bound_ - value) < 1e-5,
+              tag + "primal bound");
+        check(std::fabs(mip.dual_bound_ - value) < 1e-5, tag + "dual bound");
+        check(mip.storedSolutionFeasible(), tag + "feasible solution");
+      }
+      check(mip.mipdata_->numRestarts == 0 && !mip.submip,
+            tag + "the first presolve's path");
+      owner.resetGlobalScheduler(true);
+    }
+}
+}  // namespace
+
+int main() {
+  // The row is y <= 2e5; b = 1 needs y >= 5e5.
+  const Model rejected = {{-1.0, -1e-6, 0.0, 0.0}, -kInf, 1e-4, 5e5};
+  // Presolve's point (b = 1, y = 1e6) is infeasible, and so is every point
+  // with b = 1: no repair, no incumbent.
+  run("rejected", rejected, {}, -0.2, -2.0);
+  // The same with an incumbent that is not optimal.
+  run("rejected, start", rejected, {0.0, 0.0, 0.0, 0.0}, -0.2, -2.0);
+  // The same with b = 1 required: nothing is feasible.
+  Model infeasible = rejected;
+  infeasible.b_lower = 1.0;
+  run("rejected, infeasible", infeasible, {}, kInf, -2.0);
+  // b = 1 needs y >= 1e5: the repair LP moves y to 2e5.
+  Model repaired = rejected;
+  repaired.b_coef = 1e5;
+  run("repaired", repaired, {}, -1.2, -2.0);
+  // The row is 5e-10 y + w >= 5e-4: presolve's point w = 5e-4 is feasible,
+  // but a start with w = 0 is better, so presolve's bound is wrong.
+  const Model beaten = {{0.0, 0.0, 0.0, 1e3}, 5e-4, kInf, 1.0, 0.0, 1.0};
+  run("beaten by the start", beaten, {0.0, 1e6, -1e6, 0.0}, 0.0, 0.5);
+  return beers_test::failures ? 1 : 0;
+}

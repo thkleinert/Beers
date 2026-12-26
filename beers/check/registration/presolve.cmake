@@ -381,6 +381,20 @@ beers_instance_test(beers_synth_dualfix_inf "synthetic/synth_dualfix_inf" 30
   --require "non-member columns fixed by locks: 1$"
   ENVIRONMENT "BEERS_PRESOLVE_TIMING=1")
 
+# A restart presolve that empties the model settles the solve only at an
+# objective the original model confirms (beers_unit_settled_presolve covers
+# the first presolve).  Both points fail the original-space check; one is
+# rejected next to an incumbent, the other is repaired to a better objective.
+# The log line proves that the model is solved again.  Derivation:
+# reference_optima.txt.
+foreach(_case rejected repaired)
+  beers_instance_test(beers_synth_settled_${_case}
+    "synthetic/synth_settled_${_case}" 30 --require-optimal
+    --relaxation mip-lp --require "solving again without presolve")
+  beers_instance_test(beers_synth_settled_${_case}_lplp
+    "synthetic/synth_settled_${_case}" 30 --require-optimal)
+endforeach()
+
 # SD link-gate C1/C2 coverage: the one link is covered ONLY by the compl-
 # substituted family C1 (open C_p x box, closed D_p y box, finite lambda
 # corner), so the classic-only gate discards the whole root SD aggregation

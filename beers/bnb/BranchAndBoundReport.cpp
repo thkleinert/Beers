@@ -172,6 +172,9 @@ void BranchAndBound::logRootHandover() {
     const std::string handover =
         modelstatus_ == HighsModelStatus::kTimeLimit
             ? "Time limit reached during the root"
+        : mipdata_->presolve_point_refused_
+            ? "Stopped during the root: the restart presolve's point is not "
+              "confirmed"
             : "Stopped during the root: " +
                   bilevelStatusText(modelstatus_);
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
