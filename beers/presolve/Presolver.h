@@ -364,6 +364,12 @@ class Presolver {
 
   bool isRedundant(HighsInt row) const;
 
+  // An integer column with bounds [0, 1].
+  bool isBinary(HighsInt col) const {
+    return model->integrality_[col] == HighsVarType::kInteger &&
+           model->col_lower_[col] == 0.0 && model->col_upper_[col] == 1.0;
+  }
+
   bool yieldsImpliedLowerBound(HighsInt row, double val) const;
 
   bool yieldsImpliedUpperBound(HighsInt row, double val) const;
@@ -794,6 +800,14 @@ class Presolver {
   Result shrinkProblem(PostsolveStack& postsolve_stack);
 
   void addToMatrix(const HighsInt row, const HighsInt col, const double val);
+
+  // Rewrites each all-binary row whose binaries conflict pairwise into a
+  // set-packing row (a set-partitioning row for an equation whose
+  // coefficients all equal its right-hand side), after fixing the binaries
+  // whose coefficient alone exceeds the right-hand side; clique merging can
+  // then delete the row.  Pair rows keep their form.  Runs once, before the
+  // first probing pass.
+  Result normaliseCliqueRows(PostsolveStack& postsolve_stack);
 
   Result prepareProbing(PostsolveStack& postsolve_stack, bool& firstCall);
 

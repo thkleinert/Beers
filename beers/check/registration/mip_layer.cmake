@@ -219,6 +219,12 @@ beers_test_executable(beers-test-presolve-row-scaling
   TestPresolveRowScaling.cpp)
 beers_test(NAME beers_unit_presolve_row_scaling
            COMMAND beers-test-presolve-row-scaling)
+# All-binary rows rewritten to set packing before probing (HiGHS #3286
+# with #3318); a pair row keeps its form.
+beers_test_executable(beers-test-presolve-clique-rows
+  TestPresolveCliqueRows.cpp)
+beers_test(NAME beers_unit_presolve_clique_rows
+           COMMAND beers-test-presolve-clique-rows)
 beers_test_executable(beers-test-strengthen-inequalities
   TestStrengthenInequalities.cpp THREADS)
 beers_test(NAME beers_unit_strengthen_inequalities
