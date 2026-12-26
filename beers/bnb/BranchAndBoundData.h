@@ -706,7 +706,16 @@ struct BranchAndBoundData {
   // The state of the restart policy of pair models (stall flag, incumbent
   // restart count, incumbent cutoff check results).
   beers::bnb::PairRestartState pair_restart_;
+  // Takes the solution of a model that presolve reduced to nothing; false
+  // when the original model does not confirm it (see the definition).
+  bool settleAtPresolvePoint();
+  bool presolve_point_refused_ = false;
   void performRestart();
+  // The start values of the per-run work counts: the totals so far.
+  void noteWorkBeforeRun();
+  // Continues the work counts, and with them the work limits, of a solve
+  // that is given up.
+  void continueWorkCounts(const BranchAndBoundData& previous);
   // The Beers steps of performRestart, each called at its place there (see
   // their definitions).
   beers::bnb::RestartRebuildCheck restartRebuildCheck() const;

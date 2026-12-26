@@ -351,6 +351,8 @@ The parallel tree is not deterministic. The incumbent restart of a pure-pair mod
 
 The incumbent is mapped back through presolve and complementarity is checked again in the original space. A point that fails is never reported as a solution.
 
+A presolve, the first one or that of a restart, can leave no column. It has then found one point and claims that nothing is better, but its tolerances are those of aggregated and scaled rows, which can be far looser in original units. The solve ends there only if the original model accepts a solution of that objective (the point, its repair, the incumbent or a start). Otherwise neither the point nor the bound counts, and the original model is solved again without presolve, from the incumbent if there is one (`BranchAndBoundData::settleAtPresolvePoint`, `BranchAndBound::run`). Node and iteration counts and the limits on them run on; the time limit covers both solves.
+
 The check fails closed: a violating incumbent turns the result into a solve error, even under a limit status, and a candidate that was never accepted is withheld.
 
 ### 5.2 Report and exit code

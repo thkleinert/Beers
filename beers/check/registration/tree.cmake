@@ -47,6 +47,14 @@ beers_test_executable(beers-test-tolerance-sized-gain
   TestToleranceSizedGain.cpp)
 beers_test(NAME beers_unit_tolerance_sized_gain
   COMMAND beers-test-tolerance-sized-gain)
+# A presolve that empties the model settles the solve only at an objective the
+# original model confirms; otherwise the model is solved again without
+# presolve (TestSettledPresolve.cpp): presolve's point rejected with, without
+# and against an incumbent, repaired to another objective, and beaten by the
+# start.
+beers_test_executable(beers-test-settled-presolve TestSettledPresolve.cpp)
+beers_test(NAME beers_unit_settled_presolve
+  COMMAND beers-test-settled-presolve)
 # Two root solves keep to the solve's limits (TestRootSolveLimits.cpp):
 # the analytic centre's interior point solve on a random LP with 600000
 # columns (52 s without a limit) ends within its 2 s limit plus 5 s with
