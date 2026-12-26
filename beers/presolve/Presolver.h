@@ -497,7 +497,16 @@ class Presolver {
   void changeImplRowDualLower(HighsInt row, double newLower,
                               HighsInt originCol);
 
-  Result scaleMIP(PostsolveStack& postsolve_stack);
+  // The factor by which scaleMIP multiplies a row or column whose largest
+  // entry is maxAbsVal and whose smallest is minAbsVal: the power of two that
+  // brings maxAbsVal closest to 1, or 1 (no scaling) if that would put
+  // minAbsVal at or below small_matrix_value.  An LP solver ignores such an
+  // entry, and on an unbounded or wide column that changes the feasible set:
+  // the stationarity row 4e9 lambda + mu = d scaled by 2^-32 loses the free
+  // bound dual mu and fixes lambda.  A scale that puts minAbsVal just above
+  // the value is no better: the row then holds within the feasibility
+  // tolerance for values of mu that are wrong by hundreds.
+  double finalScale(double maxAbsVal, double minAbsVal) const;
 
   Result applyConflictGraphSubstitutions(PostsolveStack& postsolve_stack,
                                          HighsInt& numDelCol,
@@ -788,6 +797,10 @@ class Presolver {
   }
 
   void scaleRow(HighsInt row, double scale, bool integral = false);
+
+  // Scales the rows and continuous columns of the final model by powers of
+  // two (finalScale); no entry is lost.
+  Result scaleMIP(PostsolveStack& postsolve_stack);
 
   Result shrinkProblem(PostsolveStack& postsolve_stack);
 

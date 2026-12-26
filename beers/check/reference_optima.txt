@@ -208,6 +208,8 @@ rndgraph-50_1-3-3_012                lp-lp   9.857142857142858
 synth_intbound_fbbt                  lp-lp      4.454545454545
 synth_release_dualred_inf            lp-lp                  -1
 synth_release_dualred_opt            lp-lp     47.333333333333
+synth_scale_big_follower             lp-lp             -786474
+synth_scale_tiny_coefficient         lp-lp                3000
 synth_sd_capguard                    lp-lp                   1
 synth_sd_fold_tolerance_inf          lp-lp                 7.6
 synth_sd_fold_tolerance_lit          lp-lp               -54.5
@@ -241,6 +243,8 @@ synth_presolve_rowpair_live_tall     mip-lp    -1.714285714286
 synth_release_dualred_inf            mip-lp                 -1
 synth_release_dualred_opt            mip-lp    47.333333333333
 synth_root_probe_nested              mip-lp                -32
+synth_scale_big_follower             mip-lp            -786474
+synth_scale_tiny_coefficient         mip-lp               3000
 synth_sd_capguard_c5                 mip-lp                1.5
 synth_sd_exact_mixed_a               mip-lp              -15.5
 synth_sd_exact_mixed_b               mip-lp                -14
