@@ -123,6 +123,19 @@ synth_unbrel_plainlp         mip-lp    unbounded
 mas76_50_50                  lp-lp    infeasible
 mas76_50_50                  mip-lp   infeasible
 
+# neos-3754480-nidda_50_50 (BOBILib): bilevel infeasible under either
+# relaxation.  Certificate in exact rational arithmetic on the instance
+# files alone (high-point relaxation with every row and bound, integrality
+# dropped): the affine follower rule y(x) = y0 + Y x behind the
+# follower-policy cut satisfies every follower row and bound at every HPR
+# point (each side bounded by a rational dual certificate), so
+# dl'y >= dl'(y0 + Y x) holds at every bilevel-feasible point, and the HPR
+# with that row needs a slack of at least 1886206689/230000 (about 8201;
+# Farkas-type dual certificate).  An integral leader is a subset, so the
+# mip-lp answer is the same.
+neos-3754480-nidda_50_50     lp-lp    infeasible
+neos-3754480-nidda_50_50     mip-lp   infeasible
+
 # Zero-link SD-template carrier (root SD aggregation delivery contract; see
 # TestSdRootAggDelivery.cpp and the CMake comment).  Derivation by hand:
 #   UL  min -2*X + Y1 + Y2   s.t.  RU1: X + Y1 <= 2,  X in [0,2] (leader)

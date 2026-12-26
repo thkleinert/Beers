@@ -326,6 +326,8 @@ const char* lpRouteClassName(LpRouteClass cls) {
       return "padm block";
     case LpRouteClass::kStrategyCuts:
       return "strategy cuts";
+    case LpRouteClass::kPolicyCuts:
+      return "policy cuts";
     case LpRouteClass::kFollowerCheck:
       return "follower check";
     case LpRouteClass::kUserDuals:

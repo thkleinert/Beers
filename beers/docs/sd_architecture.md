@@ -147,6 +147,12 @@ is moved exactly, not estimated away.  The root prints one default-view row,
 `SD root block`, with the verdict (skipped: link N uncovered / linear /
 one facet per link / no gain over the corners at the first LP optimum / EF
 outcome), corner rows and, under `-V`, the remap, first-LP and EF seconds.
+On the skip verdict the block calls the model's row source once per solve
+(`BilevelAnnotations::sd_vacuous_row_source`; the driver installs the
+follower-policy cuts there, `bilevel_follower_policy_cuts`), maps its rows
+from original space with the template's affine map and appends them as
+permanent model rows; the verdict row then adds `k of n fallback rows
+appended` ([solver_flow.md](solver_flow.md#28-strong-duality-root-rows-bilevel_sd_root_block)).
 
 **The box the block is derived over.**  The live boxes are the presolved
 model's bounds.  The MIP presolve gives a column with an infinite bound an

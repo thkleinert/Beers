@@ -613,6 +613,20 @@ struct BranchAndBoundData {
   // aggregation can run with presolve on; empties the template if presolve
   // broke the base form.  See remapSdTemplate.
   void remapSdTemplate();
+  // Push one linear form over ORIGINAL columns through the affine postsolve
+  // map with remapSdTemplate's composer (the duplicate-column pair rewrite
+  // included):  sum val*x_orig = sum out_val*z + out_const  at every
+  // feasible point of the presolved model, exact in double-double.  False
+  // when a support column has no affine recovery (`why` and `why_col` then
+  // name the mechanism and the original column; the outputs are
+  // unspecified).
+  bool mapOriginalFormToPresolved(const std::vector<HighsInt>& idx,
+                                  const std::vector<double>& val,
+                                  std::vector<HighsInt>& out_idx,
+                                  std::vector<HighsCDouble>& out_val,
+                                  HighsCDouble& out_const,
+                                  const char** why = nullptr,
+                                  HighsInt* why_col = nullptr);
   // Push the ORIGINAL-space capacity-bound links through the cumulative
   // postsolve map into presolved space, so SdCapBoundCuts can run WITH
   // presolve and restarts enabled. Unlike the SD template -- whose channels

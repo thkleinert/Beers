@@ -1393,6 +1393,7 @@ answer, refined values and effort charge.
 | LP | tally row | site | requests | the caller reads |
 |---|---|---|---|---|
 | Kelley LP of the strategy-value root cuts (only with `bilevel_strategy_value_cuts=on`; off by default) | `strategy cuts` | `strategy_cuts::add_root_cuts` (`beers/core/strategy_cuts.cpp`) | the high-point relaxation without integrality, presolve off: a first solve from the slack basis, then up to 400 rounds that append one or more cut rows (`addRows`) and re-solve warm, all under the closure's work deadline | status (it stops at anything but Optimal), objective, column values |
+| master, follower, rule and check LPs of the follower-policy root cuts (only where the strong-duality root block is vacuous) | `policy cuts` | `policy_cuts::find_root_cuts` (`beers/core/policy_cuts.cpp`) | presolve off: the high-point relaxation (master: cut rows appended between warm solves; check LP: objective changes only), the follower LP (row bounds moved to the leader point), the rule LP (rows appended per sampled point, objective changes), each solve under the step's work deadline | status, objective, column values |
 | dual completion LP of the user-heuristic services | `user duals` | `UserHeuristicHost::user_complete_duals` (`beers/core/user_heuristic_services.cpp`), behind `submit_primal` and the other completions of a user heuristic's points | the KKT LP with zero costs, loaded once (auxiliary preset, one thread, presolve off); each completion sets the bounds of every column (the primal block fixed at the point, the multipliers of slack sides pinned at 0) and solves once on a thread of its own under its work limit | status (only Optimal completes), column values |
 | dual repair LP of a rejected point | `user duals` | `LambdaCleanup::repairAtFixedPrimal` (`beers/bnb/LambdaCleanup.cpp`): a user or heuristic point the feasibility gate rejected on its duals, and the λ completion before a leaf claim of a node relaxation without joint-feasible duals | the elastic closure LP of the λ-cleanup (presolve off, one thread, iteration cap max(10000, 20 x columns)), built once per closure generation (`make_owned_lp`); each repair fixes the complementarity pins and the row bounds at the point and solves warm, then once cold if that is not Optimal, under the cleanup's time limit and work deadline | status (Optimal repairs, Infeasible is a verdict), column values (the elastic slacks' residual) |
 | direction LP of the follower unboundedness check | `follower check` | `check_follower_unboundedness` (`beers/core/follower_unboundedness.cpp`) | one solve: the follower's recession cone over the box [-1, 1] (0 on a finite side), maximising the follower objective, LP presolve on, dual simplex, the run's thread count, the check's work and time limit | status, objective (an exact 0 is the "no improving direction" verdict), column values (the direction, certified in exact arithmetic by the caller) |
@@ -1428,7 +1429,7 @@ answer, refined values and effort charge.
   nodes in lp-lp, 355 -> 338 in mip-lp; tree-80_2-2-2_002: 11 instead of
   13 cuts, bound 55.8644, 9 -> 5 nodes). Same optimum everywhere.
 - **Tally.** One row per LP in `LP routes` (`strategy cuts`,
-  `follower check`, `user duals`), its declines
+  `follower check`, `policy cuts`, `user duals`), its declines
   in `heuristic declines`. The model build runs inside the solve, so its
   rows are part of the run's report.
 
@@ -2423,7 +2424,7 @@ prints the count as `Refused LP answers  N (non-finite value)` after
 
 Per class (`tree`, `probe`, `cleanup`, `face`, `root`, `mip`, `dive`,
 `cold`, and the auxiliary classes `dvs`, `completion`, `polish`, `padm
-block`, `strategy cuts`, `follower check`, `user duals`, `repair`,
+block`, `strategy cuts`, `follower check`, `policy cuts`, `user duals`, `repair`,
 `rounding`; the root row is the root LP's re-solves, the dive row the
 heuristic searches' node LPs, section 4.2): `offered` (hinted requests
 on an LP whose route is on) = `answered` (the engine's result returned) +

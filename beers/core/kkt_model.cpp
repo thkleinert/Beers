@@ -25,6 +25,7 @@
 #include <beers/data/instance_loader.h>
 #include <beers/data/model_builder.h>
 #include <beers/data/model_sanity_checker.hpp>
+#include <beers/core/policy_cuts.h>
 #include <beers/core/strategy_cuts.h>
 #include <beers/util/det_effort.hpp>
 #include <beers/util/env_flag.hpp>
@@ -1012,6 +1013,52 @@ KktModel::add_strategy_value_root_cuts(Real bnb_time_limit, Count threads,
         return strategy_cuts::add_root_cuts(model_, hpr, data_, features_,
                                             time_cap, IntValue(threads),
                                             wall_cap);
+      }
+
+void
+KktModel::register_follower_policy_root_cuts(Real bnb_time_limit,
+                                             Count threads)
+      {
+        // DEFAULT ON; bilevel_follower_policy_cuts=off disables (the
+        // literature preset).
+        if (!features_.bilevel_follower_policy_cuts)
+          return;
+        auto skipped = [](const char* why)
+        {
+          if (::beers::util::beers_verbose())
+            ::beers::util::log_out() << ::beers::util::log_row(
+              "Policy cuts", std::string("not registered (") + why + ")");
+        };
+        if (data_.ll_num_primal_vars == 0)
+          return skipped("no follower variables");
+        if (data_.num_primal_vars > policy_cuts::kMaxHprDimension ||
+            data_.num_primal_constraints > policy_cuts::kMaxHprDimension)
+          return skipped("size gate: relaxation dimensions");
+        const Real time_cap =
+          std::min(Real(30), std::max(Real(5), Real(0.1) * bnb_time_limit));
+        const int num_threads = IntValue(threads);
+        // Called from inside the B&B's root, on this object's data only:
+        // the search builds its own HPR and never touches model_.
+        ::beers::util::hgs_check(
+          model_.setSdVacuousRowSource(
+            [this, time_cap, num_threads](
+              double wall_left, std::vector<policy_cuts::Row>& rows)
+            {
+              // The HPR, integrality relaxed, as for the strategy-value
+              // cuts.
+              Highs hpr;
+              ::beers::util::hgs_init(hpr);
+              ModelBuilder::hpr(hpr, data_);
+              ::beers::util::hgs_vtype_range(
+                  hpr, Index(0), data_.num_primal_vars - 1,
+                  ::beers::util::hgs_continuous());
+              ::beers::util::hgs_update(hpr);
+              return policy_cuts::find_root_cuts(hpr.getLp(), data_,
+                                                 features_, time_cap,
+                                                 num_threads, wall_left, rows)
+                .work;
+            }),
+          "setSdVacuousRowSource(follower-policy cuts)");
       }
 
 

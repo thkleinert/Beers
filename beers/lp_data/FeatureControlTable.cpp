@@ -107,6 +107,10 @@ namespace beers
              "leader-coupled follower rows"),
       on_off("bilevel_strategy_value_cuts", &F::bilevel_strategy_value_cuts,
              "Strategy-value root cuts on the consensus interdiction family"),
+      on_off("bilevel_follower_policy_cuts", &F::bilevel_follower_policy_cuts,
+             "Follower-policy root cuts where the strong-duality root block "
+             "is vacuous: value-function minorants from affine follower "
+             "rules proven feasible on the high-point relaxation"),
       on_off("bilevel_sd_exact_row", &F::bilevel_sd_exact_row,
              "Exact strong-duality rows where the linking leader columns are "
              "binary and the coupled follower duals are bounded"),

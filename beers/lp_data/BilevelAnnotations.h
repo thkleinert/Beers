@@ -12,6 +12,7 @@
 #ifndef BEERS_LP_DATA_BILEVEL_ANNOTATIONS_H_
 #define BEERS_LP_DATA_BILEVEL_ANNOTATIONS_H_
 
+#include <functional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -393,6 +394,29 @@ struct BilevelAnnotations {
   };
   FollowerFreeDuals follower_free_duals;
 
+  // Row source for a vacuous strong-duality root block.  When the SD root
+  // block finds a link without an overestimator in presolved space
+  // (SdRootAggregate: no SD row exists), it calls this once per solve with
+  // the wall seconds left of the solve.  The source fills `rows` with rows
+  //     sum_k value[k] * x[index[k]] >= lower
+  // over the ORIGINAL model's columns, each valid at every feasible point
+  // of the model with its complementarity pairs, and returns the LP work it
+  // spent, in LP work units, which the root block books into the solve's
+  // own work (SolveWork::sd_root).  The root block pushes the rows through
+  // the affine postsolve map and appends the mapped ones as permanent
+  // model rows.
+  //
+  // EXCEPTION to the remap rule above, like follower_free_duals: it holds
+  // no index itself and is read from orig_model_ only, so it is not part of
+  // empty() and needs no remap.  Unset: nothing is called.
+  struct OriginalSpaceRow {
+    std::vector<HighsInt> index;
+    std::vector<double> value;
+    double lower = 0.0;
+  };
+  std::function<double(double, std::vector<OriginalSpaceRow>&)>
+      sd_vacuous_row_source;
+
   // Did the bilevel driver produce this model?  Set once, by the driver
   // itself (Highs::setBilevelDriverModel from KktModel::configure),
   // because the question cannot be answered from the model's contents: the
@@ -460,6 +484,7 @@ struct BilevelAnnotations {
     row_pairs.clear();
     sd_template = SdTemplate();
     follower_free_duals.clear();
+    sd_vacuous_row_source = nullptr;
     prep_time.clear();
     from_driver = false;
     sd_exact_rows = false;

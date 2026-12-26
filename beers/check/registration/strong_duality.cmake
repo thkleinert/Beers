@@ -714,3 +714,48 @@ endfunction()
 add_beers_test_sdoff(beers_T1-6-2            "benchmark-pure-integer/T1-6-2"            60)
 add_beers_test_sdoff(beers_hp1.dat-100       "benchmark-interdiction/hp1.dat-100"      60)
 add_beers_test_sdoff(beers_interdiction55-10 "benchmark-interdiction/interdiction55-10" 60)
+
+# Follower-policy root cuts (bilevel_follower_policy_cuts).  The SD root
+# block asks for them only when it is skipped as vacuous.  On
+# enigma-0.900000 it is (a link without an overestimator): the cuts lift
+# the root bound from 0 to 7, mapped into the presolved model as permanent
+# rows, in both relaxations, where the root incumbent has the value 7.
+# The value 7 is the cuts' own bound: the rules are feasible on the
+# high-point relaxation to 2.4e-9 (an exact rational check), and the exact
+# LP bound over that relaxation with the cuts' exact forms is 7; no
+# independent optimum is known, so the cases pass it explicitly.  On neos-3754480-nidda_50_50 one
+# cut makes the relaxation infeasible, and its mapped row carries
+# coefficients below the matrix's storage threshold that the delivery
+# moves above it.  With the option off the row must not appear (the run
+# then ends at its time limit, which the case does not judge).  On
+# hp1.dat-100 the SD root block delivers its rows, so the search must not
+# run at all.
+foreach(_pol_relax lp-lp mip-lp)
+  string(REPLACE "-" "" _pol_tag "${_pol_relax}")
+  beers_instance_test(beers_enigma-0.900000_${_pol_tag}_policy_cuts
+    "benchmark-pure-integer/enigma-0.900000" 60
+    --relaxation ${_pol_relax} --threads 1 --require-optimal
+    --reference-optimum 7
+    --require "^  Policy cuts +[0-9]+ cuts?, relaxation 0 -> [0-9.]+ "
+    --require "^  SD root block .*skipped: .* [1-9][0-9]* of [0-9]+ fallback rows appended")
+  beers_instance_test(beers_neos-3754480-nidda_50_50_${_pol_tag}_policy_cuts
+    "benchmark-mixed-integer/neos-3754480-nidda_50_50" 60
+    --relaxation ${_pol_relax} --threads 1
+    --require "^  Policy cuts +1 cut, relaxation .* -> infeasible "
+    --require "^  SD root block .*skipped: .* 1 of 1 fallback rows appended"
+    --require "^  Status +Infeasible")
+endforeach()
+beers_instance_test(beers_enigma-0.900000_policy_cuts_off
+  "benchmark-pure-integer/enigma-0.900000" 5
+  --threads 1
+  --solver-arg=-o --solver-arg=bilevel_follower_policy_cuts=off
+  --require "^  SD root block .*skipped: "
+  --forbid "^  Policy cuts"
+  --forbid "fallback rows")
+beers_instance_test(beers_hp1.dat-100_policy_cuts_not_called
+  "benchmark-interdiction/hp1.dat-100" 60
+  --threads 1
+  --require "^  SD root block "
+  --forbid "^  Policy cuts"
+  --forbid "fallback rows"
+  --require-optimal)

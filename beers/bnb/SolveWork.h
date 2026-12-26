@@ -25,7 +25,8 @@
  *     the worker's LpWorkTally (workers[i]);
  *   - the complementarity probe LPs (serial, side workers, the sniff LP):
  *     `probe`;
- *   - the strong-duality root block's LPs: `sd_root`;
+ *   - the strong-duality root block's LPs, and the work of the row source
+ *     a vacuous block calls (the follower-policy cuts): `sd_root`;
  *   - the root LP race: only the work of the participant whose answer is
  *     used is booked; a lane whose basis is used into `root_race`, a dual
  *     whose answer is used into its own account, the others nowhere
@@ -69,7 +70,7 @@ struct SolveWorkParts {
   double cleanup = 0.0;     // node lambda clean-up LPs
   double completion = 0.0;  // leaf lambda completions
   double probe = 0.0;       // complementarity probe LPs
-  double sd_root = 0.0;     // strong-duality root block LPs
+  double sd_root = 0.0;     // strong-duality root block LPs, its row source
   double root_bounds = 0.0; // root dual lower-bound LPs
   double root_race = 0.0;   // root LP race lanes whose basis was used
   // Who did the first four parts (not added to the total): the master

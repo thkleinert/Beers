@@ -37,6 +37,10 @@ export const taps = {
     group: "Cuts",
     what: "Value-function minorants for gated-network instances, separated by exact tree dynamic programming on the high-point relaxation and added as model rows before the MIP presolve. Off by default: on the network-interdiction instances they fire on, the exact strong-duality formulation reaches about the same root bound without them, and the runs are faster.",
   },
+  bilevel_follower_policy_cuts: {
+    group: "Cuts",
+    what: "Where the strong-duality root rows are vacuous (an unbounded follower dual), value-function cuts from affine follower rules proven feasible on the high-point relaxation, added as permanent rows at the root.",
+  },
   bilevel_compl_root_cuts: {
     group: "Cuts",
     what: "Complementarity intersection cuts at the root, skipped while pair branching uses the face-canonical point (the automatic branching point chooses it only on models without integer columns). The -C flag sets this and the next one together.",

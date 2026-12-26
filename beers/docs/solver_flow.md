@@ -157,13 +157,22 @@ The rows are permanent, not pool cuts, so every later root snapshot (first LP so
 
 The order: derive the corner rows, solve the first root LP with them, test whether the aggregated row could add anything, and only if so solve the extended formulation, append the aggregated row and re-solve the root. No LP is solved without the corner rows.
 
-1. **Fold and cover.** Links whose factor has collapsed to a point join the linear part. One link without a usable facet would make the sum vacuous, so the block is dropped.
+1. **Fold and cover.** Links whose factor has collapsed to a point join the linear part. One link without a usable facet would make the sum vacuous, so the block is dropped, and the follower-policy rows below stand in for it.
 2. **Corners.** One row per facet family that every link has, by box arithmetic, no LP.
 3. **Single surviving type.** When every link keeps exactly one facet, the extended formulation projects onto one row. With one family on every link it is that family's corner; with different families it is built in closed form (not with `bilevel_sd_root_ef=off`, which keeps corner rows only). No LP is solved in the block, at any model size.
 4. **First root LP and test.** The presolved model with the corner rows is solved, and the family is evaluated in closed form at its optimum. If the optimum satisfies the block, the aggregated row cannot add anything beyond the corners: no further LP is solved, and the root LP, which is this LP, starts from its basis. The optimum is kept as a second starting point for the heuristics.
 5. **Extended formulation.** Otherwise one LP: the presolved model plus a free zero-cost column per link, every facet row, and the linearized strong-duality row, solved cold.
 6. **Dual aggregation.** The block rows combined with the LP's duals. The link columns must cancel exactly; a row where they do not is not a valid projection and is discarded.
 7. **Append.** The corner rows, then the aggregated row (when there is one), go into the model before any row-indexed structure is built. The root LP starts from the first LP's basis; with an aggregated row it is a warm dual simplex re-solve across that row.
+
+**Vacuous block: follower-policy rows** (`bilevel_follower_policy_cuts`, on by default). Where the block is dropped, no strong-duality row exists: some follower dual is unbounded, typically the free dual of a follower equality row. The driver registered a dual-free replacement as the model's row source, and the block calls it once per solve.
+
+1. **Rule.** An affine follower rule `y(x) = y0 + Y x` that satisfies every follower row and bound at every point of the high-point relaxation (integrality relaxed) is one feasible follower response per leader decision, so `d'y >= d'y0 + d'Y x` holds at every bilevel-feasible point (`d` the follower objective, maximize convention). `Y` has an entry where a follower variable and a leader column share a follower row.
+2. **Search.** A Kelley loop on its own copy of the relaxation: solve it, solve the follower LP at its leader point, and where the follower value there is better than the relaxation's, find the rule with the tightest cut at that point. The rule LP holds the rule's constraints at sampled relaxation points; a sweep then bounds each constraint side over the relaxation (interval arithmetic over the column box first, one LP per side the box does not clear) and adds the vertices that violate it, until a sweep is clean. Only a rule proven this way gives a cut.
+3. **Budget.** The first rule search gives up after one effort second of work without a proven rule; the step stops at min(30, max(5, 0.1 × time limit)) effort seconds and at the time limit. Its LP work is part of the solve's own work ([determinism.md](determinism.md#the-solves-own-work)).
+4. **Rows.** The cuts are over the original columns; each is pushed through the affine postsolve map, as the strong-duality template is, and appended as a permanent model row. A row that does not map, or keeps a coefficient below the matrix threshold that no bound pays for, is dropped; a mapped row without columns and a positive right-hand side proves the model infeasible. The rows go through restart presolve with the model; a restart does not search again.
+
+The log prints `Policy cuts` (the cuts and the relaxation bound before and after) and adds `k of n fallback rows appended` to the `SD root block` row.
 
 ### 2.9 Setup
 

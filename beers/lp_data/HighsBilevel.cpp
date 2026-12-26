@@ -96,6 +96,14 @@ HighsStatus Highs::setSdTemplate(const HighsLp::SdTemplate& tmpl) {
   return HighsStatus::kOk;
 }
 
+HighsStatus Highs::setSdVacuousRowSource(
+    std::function<double(
+        double, std::vector<HighsLp::BilevelAnnotations::OriginalSpaceRow>&)>
+        source) {
+  model_.lp_.bilevel_.sd_vacuous_row_source = std::move(source);
+  return HighsStatus::kOk;
+}
+
 HighsStatus Highs::setSdCapBound(
     const HighsLp::SdCapBoundData& capbound) {
   model_.lp_.bilevel_.sd_capbound = capbound;
