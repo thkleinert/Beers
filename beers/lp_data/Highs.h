@@ -19,6 +19,7 @@
 #ifndef HIGHS_H_
 #define HIGHS_H_
 
+#include <functional>
 #include <limits>
 #include <memory>
 #include <sstream>
@@ -1201,6 +1202,17 @@ class Highs {
    * default on) and the exact-SD build.  Indices are this model's columns.
    */
   HighsStatus setSdTemplate(const HighsLp::SdTemplate& tmpl);
+
+  /**
+   * @brief Install the row source the SD root block calls when it is
+   * skipped as vacuous (see HighsLp::bilevel_.sd_vacuous_row_source).  The
+   * rows it returns are over this model's columns.
+   */
+  HighsStatus setSdVacuousRowSource(
+      std::function<double(
+          double,
+          std::vector<HighsLp::BilevelAnnotations::OriginalSpaceRow>&)>
+          source);
 
   /**
    * @brief Install the lazy SD capacity-bound link data (see

@@ -1050,6 +1050,24 @@ void SdTemplateRemapper::report(const HighsLogOptions& log_options,
 }
 }  // namespace
 
+bool BranchAndBoundData::mapOriginalFormToPresolved(
+    const std::vector<HighsInt>& idx, const std::vector<double>& val,
+    std::vector<HighsInt>& out_idx, std::vector<HighsCDouble>& out_val,
+    HighsCDouble& out_const, const char** why, HighsInt* why_col) {
+  // The remapper's form composer, on a map built for this form's support.
+  static const HighsLp::SdTemplate no_template;
+  SdTemplateRemapper remap(no_template);
+  if (why) *why = "affine map unavailable";
+  if (why_col) *why_col = -1;
+  if (!postSolveStack.buildAffinePrimalMap(idx, remap.amap)) return false;
+  const std::vector<HighsCDouble> exact(val.begin(), val.end());
+  const bool ok =
+      remap.transformForm(idx, exact, out_idx, out_val, out_const);
+  if (why) *why = ok ? nullptr : remap.fail.kind;
+  if (why_col) *why_col = remap.fail.col;
+  return ok;
+}
+
 void BranchAndBoundData::remapSdTemplate() {
   const auto& src = mipsolver.orig_model_->bilevel_.sd_template;
   auto& dst = presolvedModel.bilevel_.sd_template;

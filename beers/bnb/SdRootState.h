@@ -37,6 +37,10 @@ struct SdRootState {
   // presolve (addSdRootAggregateModelRows).  Never reset: one derivation
   // per solve, restart presolve reduces the rows with the rest of the model.
   bool sd_root_agg_rows_done = false;
+  // The vacuous-SD row source (BilevelAnnotations::sd_vacuous_row_source)
+  // was called.  Never reset: one call per solve; the rows it delivered
+  // are model rows and pass through a restart presolve with the rest.
+  bool sd_vacuous_rows_done = false;
   // The optimal point of the plain LP (the presolved model without the SD
   // corner rows and the aggregated row), solved by the SD root block where
   // it appends an aggregated row, in presolved-model column space.

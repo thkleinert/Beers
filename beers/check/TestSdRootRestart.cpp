@@ -168,6 +168,112 @@ void checkPairBound(HighsProfiling& profiling) {
         "restart presolve writes the SD-derived upper bound to the pair member");
 }
 
+void checkVacuousFallback(HighsProfiling& profiling) {
+  using beers_test::check;
+
+  // x + y >= 2 over [0, 10]^2, and a free column u that is the multiplier
+  // of the template's one link u * x.  A free u leaves the link without an
+  // overestimator, so the SD root block is skipped as vacuous and asks the
+  // row source, which answers with the valid row x + 2y >= 2, a row whose
+  // support does not exist (dropped), a row with a coefficient below the
+  // matrix's storage threshold on the free column u (refused: no box pays
+  // for dropping it) and one with such a coefficient on y (dropped, paid
+  // over y's box).
+  HighsLp original;
+  original.num_col_ = 3;
+  original.num_row_ = 1;
+  original.col_cost_ = {1, 1, 0};
+  original.col_lower_ = {0, 0, -kHighsInf};
+  original.col_upper_ = {10, 10, kHighsInf};
+  original.row_lower_ = {2};
+  original.row_upper_ = {kHighsInf};
+  original.integrality_ = {HighsVarType::kInteger, HighsVarType::kInteger,
+                           HighsVarType::kContinuous};
+  original.a_matrix_.start_ = {0, 1, 2, 2};
+  original.a_matrix_.index_ = {0, 0};
+  original.a_matrix_.value_ = {1, 1};
+  original.setMatrixDimensions();
+  auto& sd = original.bilevel_.sd_template;
+  sd.aggregate_root = true;
+  sd.base_index = {0, 1};
+  sd.base_value = {2, 1};
+  sd.base_const = -2;
+  sd.links.emplace_back();
+  sd.links.back().u_col = 2;
+  sd.links.back().expr_index = {0};
+  sd.links.back().expr_value = {1};
+  int calls = 0;
+  using Row = HighsLp::BilevelAnnotations::OriginalSpaceRow;
+  original.bilevel_.sd_vacuous_row_source =
+      [&calls](double, std::vector<Row>& rows) {
+        ++calls;
+        rows.emplace_back();
+        rows.back().index = {0, 1};
+        rows.back().value = {1, 2};
+        rows.back().lower = 2;
+        rows.emplace_back();
+        rows.back().index = {7};
+        rows.back().value = {1};
+        rows.back().lower = 1;
+        rows.emplace_back();
+        rows.back().index = {0, 2};
+        rows.back().value = {1, 1e-20};
+        rows.back().lower = 1;
+        rows.emplace_back();
+        rows.back().index = {0, 1};
+        rows.back().value = {1, 1e-20};
+        rows.back().lower = 1;
+        return 1000.0;
+      };
+
+  BeersOptions options;
+  options.output_flag = false;
+  options.threads = 1;
+  options.presolve = "off";
+  HighsCallback callback(nullptr);
+  const HighsSolution start;
+  BranchAndBound solver(callback, options, original, start);
+  solver.setProfiling(&profiling);
+  solver.timer_.start();
+  solver.runMipPresolve(-1);
+  BranchAndBoundData& data = *solver.mipdata_;
+  data.getLp().setProfiling(&profiling);
+  check(calls == 1 && data.sd_root_.sd_vacuous_rows_done &&
+            !data.sd_root_.sd_root_agg_rows_done,
+        "a vacuous SD root block calls the row source once");
+  check(data.counters_.solve_work.sd_root >= 1000.0,
+        "the row source's work is booked into the SD root block's account");
+  check(solver.numRow() == 3 && solver.rowLower(1) == 2 &&
+            solver.rowUpper(1) == kHighsInf,
+        "the deliverable fallback rows are model rows, the others not");
+  {
+    const HighsLp& lp = *solver.model_;
+    HighsSparseMatrix rows = lp.a_matrix_;
+    rows.ensureRowwise();
+    check(rows.start_[3] - rows.start_[2] == 1 && rows.index_[rows.start_[2]] == 0 &&
+              lp.row_lower_[2] < 1 && lp.row_lower_[2] >= 1 - 1e-15,
+          "a tiny coefficient on a bounded column is dropped, paid over "
+          "its box");
+  }
+
+  for (HighsInt restart = 1; restart <= 2; ++restart) {
+    data.firstrootbasis.col_status.assign(3, HighsBasisStatus::kLower);
+    data.firstrootbasis.row_status.assign(solver.numRow(),
+                                          HighsBasisStatus::kBasic);
+    data.firstrootbasis.valid = true;
+    data.getLp().loadModel();
+    data.performRestart();
+    check(data.numRestarts == restart &&
+              solver.modelstatus_ == HighsModelStatus::kNotset,
+          "restart completed with the fallback rows");
+    check(calls == 1, "a restart does not call the row source again");
+    check(solver.numRow() == 3 && solver.rowLower(1) == 2 &&
+              solver.rowUpper(1) == kHighsInf &&
+              data.postSolveStack.getOrigRowIndex(1) == 1,
+          "the fallback row remains a model row across the restart");
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -181,6 +287,7 @@ int main() {
   checkRestarts(profiling, false, 2);
   checkRestarts(profiling, false, 1);
   checkPairBound(profiling);
+  checkVacuousFallback(profiling);
 
   return beers_test::failures ? 1 : 0;
 }
