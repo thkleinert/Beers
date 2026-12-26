@@ -597,6 +597,13 @@ Solver::add_root_cuts(const Options& options,
         // min(30, max(5, 0.1*TL)) seconds; timed as a preparation phase of
         // its own.
         stamp_phase(prep_phases, "strategy-value root cuts");
+        // Follower-policy root cuts (bilevel_follower_policy_cuts, default
+        // on): value-function minorants from affine follower rules that are
+        // feasible on the whole high-point relaxation.  Only registered
+        // here: the B&B's SD root block calls the search when it has no SD
+        // row to deliver (a link without an overestimator).
+        problem_.model().register_follower_policy_root_cuts(
+          time_limit_, configured_threads());
       }
 
 void

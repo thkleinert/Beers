@@ -305,6 +305,7 @@ set(highs_sources
     ../beers/core/lambda_bound_derivation.cpp
     ../beers/core/ll_presolve.cpp
     ../beers/core/padm_driver.cpp
+    ../beers/core/policy_cuts.cpp
     ../beers/core/root_heuristic_pass.cpp
     ../beers/core/follower_unboundedness.cpp
     ../beers/core/solver.cpp
@@ -576,6 +577,7 @@ set(highs_headers
     ../beers/core/lambda_bound_derivation.h
     ../beers/core/ll_presolve.h
     ../beers/core/padm_driver.h
+    ../beers/core/policy_cuts.h
     ../beers/core/root_heuristic_pass.h
     ../beers/core/follower_unboundedness.h
     ../beers/core/solver.h

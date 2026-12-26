@@ -85,6 +85,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `dual_bound_provider.h` | Generic interface the SD machinery queries for dual bounds. |
 | `gated_network_structure.h` | Structural fingerprint detecting the "gated network" shape (network interdiction), which unlocks the capacity-bound cuts. |
 | `strategy_cuts.h` | Strategy-value root cuts for that gated-network structure (`bilevel_strategy_value_cuts`, off by default), and the family-cut diagnostic `BEERS_STRATCUT_DIAG`. |
+| `policy_cuts.h` | Follower-policy root cuts (`bilevel_follower_policy_cuts`): value-function minorants from affine follower rules proven feasible on the high-point relaxation, the row source of a vacuous strong-duality root block. |
 | **Heuristics** | |
 | `kkt_heuristics.h` | `KktHeuristics`, the dispatcher behind the solver-driven heuristic hook: which engines run at which call point (first root LP, separation rounds, end of root, nodes), the adoption of the effective bounds, the node warm-up and dry streak. See [`docs/heuristics.md`](docs/heuristics.md). |
 | `root_heuristic_pass.h` | `RootHeuristicPass`, one root heuristic round: the engines in their fixed order with the between-engine budget checks, the PADM lanes, the user heuristics' root slots, the injection and the round's table. |

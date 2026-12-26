@@ -334,6 +334,24 @@ namespace beers
                                    Real wall_cap = kHighsInf);
 
       // ---------------------------------------------------------------------
+      // Follower-policy root cuts (see policy_cuts.h).
+      //
+      // Registers the cut search as the model's row source for a vacuous
+      // strong-duality root block (Highs::setSdVacuousRowSource): the B&B
+      // calls it at the root, once, only when the SD root block has a link
+      // without an overestimator and so delivers no row.  The search builds
+      // a fresh HPR; its cuts -- linear minorants of the follower value
+      // function from affine follower rules that are feasible on the whole
+      // HPR polyhedron, valid at every bilevel-feasible point -- come back
+      // over the original columns and the root maps them into the
+      // presolved model.  Not registered with the option off, without
+      // follower variables and over the size gates.  This object must
+      // outlive the solve.
+      // ---------------------------------------------------------------------
+      void
+      register_follower_policy_root_cuts(Real bnb_time_limit, Count threads);
+
+      // ---------------------------------------------------------------------
       // Strong-duality valid inequality: the root-aggregation template
       // ---------------------------------------------------------------------
 
