@@ -1,7 +1,7 @@
 ---
 import Base from "../layouts/Base.astro";
 import Pint from "../components/Pint.astro";
-import { quickStart, readingList, repoUrl, preprintUrl } from "../data/site.js";
+import { quickStart, sampleInstance, readingList, repoUrl, preprintUrl } from "../data/site.js";
 ---
 <Base title="Home" description="Beers, a Bilevel Exact and Extensible Research Solver: complementarity branch-and-bound for linear bilevel problems, derived from HiGHS. No big-M.">
   <section class="page">
@@ -55,8 +55,9 @@ import { quickStart, readingList, repoUrl, preprintUrl } from "../data/site.js";
       <div class="problem-block" id="pour">
       <h2>Pour one</h2>
       <div class="split">
-        <div>
-          <p class="lede">Instances use the <a href="https://bobilib.org">BOBILib</a> format: an <code>.mps</code> or <code>.mps.gz</code> model plus an <code>.aux</code> file naming the follower's rows, columns and objective. Pass the path without the extension. A number in these files that is not one, such as <code>1,5</code> or <code>1.5abc</code>, is an error naming its line. Names contain no space: a name with a space in the ROWS, COLUMNS, RHS, RANGES or BOUNDS section of the MPS file is, but for two rare forms, an error naming its line, which says to replace the blanks (for example with <code>_</code>) in the <code>.mps</code> and the <code>.aux</code> file. An entry of a row that ROWS does not define, and a bound on a column that COLUMNS does not define, is an error too.</p>
+        <div style="display:grid;gap:14px">
+          <p class="lede">Build with CMake and solve one of the sample instances the repository ships in <a href={`${repoUrl}/tree/main/beers/check/instances`}><code>beers/check/instances</code></a>.</p>
+          <p class="lede">Your own instances use the <a href="https://bobilib.org">BOBILib</a> format: an <code>.mps</code> or <code>.mps.gz</code> model plus an <code>.aux</code> file naming the follower's rows, columns and objective. Pass the path without the extension. A file Beers cannot read, such as one with a malformed number or a space in a name, is refused with the line at fault; the <a href={`${repoUrl}#quick-start`}>README</a> lists the cases.</p>
         </div>
         <div class="code">
           <button class="copy" type="button" data-copy={quickStart}>Copy</button>
@@ -64,8 +65,38 @@ import { quickStart, readingList, repoUrl, preprintUrl } from "../data/site.js";
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 
-<span class="c"># solve, 300 s on the clock</span>
-./build/bin/beers -i path/to/instance -t 300</pre>
+<span class="c"># solve a sample instance, 300 s on the clock</span>
+./build/bin/beers -t 300 \
+  -i {sampleInstance}</pre>
+        </div>
+      </div>
+      <div class="pour-out">
+        <p class="note">What the run prints, shortened: the instance, the search, and a report with the status, both bounds and the violations of the point it returns. The exit code is 0, a proven optimum.</p>
+        <div class="code out" data-label="Sample solver output">
+<pre><span class="c">[…]</span>
+Instance
+  File               {sampleInstance}.mps.gz
+  Upper level        110 vars (110 cont, 0 int, 0 bin), 44 rows
+  Lower level        110 vars (110 cont, 0 int, 0 bin), 44 rows
+<span class="c">[…]</span>
+Branch-and-bound
+    Time   Nodes   Open     Incumbent          Bound       Follower     Gap
+  N   0s       0      1   -216.680918   -235.0611993   -3.068542691   8.48%
+      0s      15      0   -216.680918    -216.680918   -3.068542691   0.00%
+<span class="c">[…]</span>
+Solving report
+  Status             Optimal
+  Primal bound       -216.680917991
+  Dual bound         -216.680917991
+  Gap                0% (tolerance: 0.01%)
+  Solution status    feasible
+                     -216.680917991 (objective)
+                     0 (bound viol.)
+                     0 (int. viol.)
+                     0 (row viol.)
+                     0 (compl. viol., max 0)
+  Timing             0.18s total
+<span class="c">[…]</span></pre>
         </div>
       </div>
       </div>

@@ -53,16 +53,22 @@ export function initHistory(bench) {
     node.addEventListener("mousemove", (e) => showTip(e, msg()));
     node.addEventListener("mouseleave", () => (tip.hidden = true));
   };
+  // A phone draws the charts on a narrower canvas, so their text is not scaled down
+  // to a size nobody reads.
+  const narrow = matchMedia("(max-width: 560px)");
+  const width = () => (narrow.matches ? 330 : 440);
   let setIdx = 0;
   const set = () => bench.sets[setIdx];
 
   // One value per release; `bad[i]` > 0 draws a wrong-answer marker under that point.
   // A variant (a release under other settings) is a separate point in its own
   // colour: the line joins the releases only.
-  function lineChart(svg, labels, values, { lo, hi, fmt, bad, name, variant = [] }) {
+  // `label` is the text at a point where it differs from `fmt`, the tooltip's.
+  function lineChart(svg, labels, values, { lo, hi, fmt, label, bad, name, variant = [] }) {
     svg.innerHTML = "";
     // Release labels are slanted so long tags (v0.4.0-literature) do not collide.
-    const W = 440, H = 300, m = { l: 46, r: 18, t: 24, b: 80 };
+    const W = width(), H = 300, m = { l: 46, r: 18, t: 24, b: 80 };
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const x = (i) => m.l + (W - m.l - m.r) * (values.length === 1 ? 0.5 : i / (values.length - 1));
     const y = (v) => H - m.b - ((H - m.t - m.b) * (v - lo)) / (hi - lo);
     const g = el("g", { class: "grid" }, svg), ax = el("g", { class: "axis" }, svg);
@@ -91,7 +97,7 @@ export function initHistory(bench) {
       const c = variant[i]
         ? el("rect", { x: p[0] - 4.5, y: p[1] - 4.5, width: 9, height: 9, transform: `rotate(45 ${p[0]} ${p[1]})`, fill: "var(--surface)", stroke: colour, "stroke-width": 2 }, svg)
         : el("circle", { cx: p[0], cy: p[1], r: last ? 5.5 : 4, fill: last ? colour : "var(--surface)", stroke: colour, "stroke-width": 2 }, svg);
-      text(svg, { x: p[0], y: p[1] - 11, "text-anchor": anchor, fill: variant[i] ? "var(--variant)" : "var(--ink)", "font-family": "var(--f-mono)", "font-size": 12, "font-weight": 600 }, fmt(values[i]));
+      text(svg, { x: p[0], y: p[1] - 11, "text-anchor": anchor, fill: variant[i] ? "var(--variant)" : "var(--ink)", "font-family": "var(--f-mono)", "font-size": 12, "font-weight": 600 }, (label ?? fmt)(values[i]));
       tipOn(c, () => `${labels[i]}${variant[i] ? " (variant)" : ""}: ${name} ${fmt(values[i])}${bad?.[i] ? `, ${bad[i]} wrong` : ""}`);
     });
   }
@@ -101,17 +107,15 @@ export function initHistory(bench) {
     const wrong = rel.reduce((a, r) => a + r.wrong, 0);
     const sg = rel.map((r) => r.sgm), variant = rel.map((r) => !!r.variant);
     lineChart(document.getElementById("sgmChart"), labels, sg, {
-      lo: 0, hi: niceTop(Math.max(...sg) * 1.15), fmt: (v) => fmtS(v) + " s", name: "SGM(10)", variant,
+      lo: 0, hi: niceTop(Math.max(...sg) * 1.15), fmt: (v) => fmtS(v) + " s", label: narrow.matches ? fmtS : null, name: "SGM(10)", variant,
     });
     const sv = rel.map((r) => r.solved);
     lineChart(document.getElementById("solvedChart"), labels, sv, {
-      lo: Math.max(0, Math.floor((Math.min(...sv) * 0.9) / 10) * 10), hi: n, fmt: (v) => v, bad: rel.map((r) => r.wrong), name: "solved", variant,
+      lo: 0, hi: n, fmt: (v) => v, bad: rel.map((r) => r.wrong), name: "solved", variant,
     });
     document.getElementById("solvedNote").textContent =
-      `Out of ${n} instances. Higher is better. ` +
-      (s.known ? `Checked against the known optima of ${s.known} instance${s.known === 1 ? "" : "s"}: ` +
-        (wrong ? "a red ring marks a release with wrong answers, which do not count as solved." : "no release has a wrong answer.")
-        : "No known optima yet, so wrong answers cannot be detected.");
+      `Out of ${n} instances. Higher is better.` +
+      (wrong ? " A red ring marks a release with answers that contradict a known optimum; those do not count as solved." : "");
   }
 
   // ----- A against B -----------------------------------------------------------
@@ -179,7 +183,8 @@ export function initHistory(bench) {
   function renderEcdf(a, b) {
     const s = set(), svg = document.getElementById("ecdf"), tags = s.releases.map((r) => short(r.tag));
     svg.innerHTML = "";
-    const W = 440, H = 300, m = { l: 46, r: 14, t: 14, b: 38 }, minT = 0.05, n = s.instances.length;
+    const W = width(), H = 300, m = { l: 46, r: 14, t: 14, b: 38 }, minT = 0.05, n = s.instances.length;
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const lo = Math.log10(minT), hi = Math.log10(s.limit);
     const curve = (k) => s.times[k].filter((_, i) => s.solved[k][i]).map((t) => Math.max(minT, t)).sort((p, q) => p - q);
     const ca = curve(a), cb = curve(b);
@@ -223,7 +228,8 @@ export function initHistory(bench) {
   function renderScatter(a, b) {
     const s = set(), svg = document.getElementById("scatter"), tags = s.releases.map((r) => short(r.tag));
     svg.innerHTML = "";
-    const W = 440, H = 300, m = { l: 46, r: 14, t: 14, b: 38 }, minT = 0.05, lo = Math.log10(minT), hi = Math.log10(s.limit);
+    const W = width(), H = 300, m = { l: 46, r: 14, t: 14, b: 38 }, minT = 0.05, lo = Math.log10(minT), hi = Math.log10(s.limit);
+    svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     const sx = (v) => m.l + ((W - m.l - m.r) * (Math.log10(v) - lo)) / (hi - lo);
     const sy = (v) => H - m.b - ((H - m.t - m.b) * (Math.log10(v) - lo)) / (hi - lo);
     const g = el("g", { class: "grid" }, svg), ax = el("g", { class: "axis" }, svg);
@@ -272,6 +278,7 @@ export function initHistory(bench) {
   });
   selA.addEventListener("change", renderCompare);
   selB.addEventListener("change", renderCompare);
+  narrow.addEventListener("change", () => { renderHistory(); renderCompare(); });
   fillSelects();
   renderHistory();
   renderCompare();

@@ -89,8 +89,9 @@ An instance counts as **solved** when its status is `optimal` or `infeasible` an
 it is not wrong. It is **wrong** when it has a known optimum and the run
 contradicts it: reports `infeasible` for an instance with an optimal value,
 `optimal` for an instance known to be infeasible, or `optimal` with no objective
-or one off by more than `1e-6 · max(1, |known_optimum|)`. Brewing history says how
-many instances have a known optimum, since only those are checked.
+or one off by more than `1e-6 · max(1, |known_optimum|)`. Brewing history
+marks a release that has a wrong answer and adds a Wrong column to the table;
+with none, it shows neither.
 
 **SGM(10)** is the shifted geometric mean of the solve times with a shift of
 10 s, over all instances of the set; an instance that is not solved, or solved

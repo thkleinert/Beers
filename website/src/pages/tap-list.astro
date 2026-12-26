@@ -21,7 +21,7 @@ rows.sort((a, b) => used.indexOf(a.group) - used.indexOf(b.group));
       <div class="sec-head">
         <div class="eyebrow">Options</div>
         <h1 class="page-title">Tap list</h1>
-        <p class="lede">Every feature has a switch named <code>bilevel_&lt;feature&gt;</code>. Set it with <code>-o name=value</code>, an options file or a preset; a program sets it with <code>setOptionValue(name, value)</code> on <code>Solver::Options</code> (the class <code>BeersOptions</code>) or the C API's <code>beers_set_option</code> (a number with a decimal point, whatever the program's locale, written whole: <code>1e-6</code> or <code>inf</code>, not <code>12e</code>; an integer as digits). Defaults are what we pour. This list is generated from <code>beers/docs/solver_options.md</code>, which has the full detail.</p>
+        <p class="lede">Every feature has a switch named <code>bilevel_&lt;feature&gt;</code>. Set it with <code>-o name=value</code>, an options file or a preset. Defaults are what we pour. This list is generated from <code>beers/docs/solver_options.md</code>, which has the full detail.</p>
       </div>
 
       <div class="problem-block" id="pour-your-own">
@@ -44,9 +44,18 @@ beers -i inst --preset literature -C root</pre>
       </div>
       </div>
 
+      <div id="from-a-program">
+        <div class="sec-head"><h2>From a program</h2></div>
+        <div class="prose">
+          <p>A program that links <code>libbeers</code> sets a switch with <code>setOptionValue(name, value)</code> on <code>Solver::Options</code> (the class <code>BeersOptions</code>), or with the C API's <code>beers_set_option</code>.</p>
+          <p>A number given as text takes a decimal point, whatever the program's locale, and is written whole: <code>1e-6</code> or <code>inf</code>, not <code>12e</code>. An integer is written as digits.</p>
+        </div>
+      </div>
+
       <div>
         <div class="sec-head"><h2>Behind the bar</h2><p class="note">The command-line flags you will reach for most. <code>beers --help</code> lists all of them.</p></div>
         <div class="tablewrap"><table>
+          <caption class="sr-only">Command-line flags</caption>
           <thead><tr><th>Flag</th><th>Default</th><th>Does</th></tr></thead>
           <tbody>{flags.map(([f, d, w]) => <tr><td><code>{f}</code></td><td>{d && <code>{d}</code>}</td><td>{w}</td></tr>)}</tbody>
         </table></div>
@@ -69,7 +78,7 @@ beers -i inst --preset literature -C root</pre>
       </div>
 
       <div>
-        <div class="sec-head"><h2>On tap</h2><p class="note">Every switch, its default and its value in the classic preset. Filter by group or search.</p></div>
+        <div class="sec-head"><h2>On tap</h2><p class="note">Every switch, its default and its value in the classic preset. Filter by group or search; a switch's name links to it.</p></div>
         <div class="tools">
           <label for="tapSearch" class="sr-only">Search options</label>
           <input id="tapSearch" type="search" placeholder="Search taps, e.g. probing, PADM, cuts" autocomplete="off">
@@ -78,13 +87,17 @@ beers -i inst --preset literature -C root</pre>
             {used.map((g) => <button type="button" data-g={g} aria-pressed="false">{g}</button>)}
           </div>
         </div>
+        <p class="note tap-count" id="tapCount" role="status"></p>
         <div class="taps" id="taps">
-          {rows.map((t) => (
-            <div class="tap" data-group={t.group} data-text={`${t.name} ${t.what} ${t.group}`.toLowerCase()}>
-              <div class="nm">{t.name}</div>
+          {rows.map((t, i) => (
+            <>
+            {t.group !== rows[i - 1]?.group && <h3 class="tap-group" data-group={t.group}>{t.group}</h3>}
+            <div class="tap" id={t.name} data-group={t.group} data-text={`${t.name} ${t.what} ${t.group}`.toLowerCase()}>
+              <div class="nm"><a href={`#${t.name}`}>{t.name}</a></div>
               <div class="meta">{t.type}, default <b>{t.default}</b>{t.literature && `, classic ${t.literature}`}</div>
               <div class="what">{t.what}</div>
             </div>
+            </>
           ))}
         </div>
         <p class="empty" id="tapsEmpty" hidden>Nothing on tap matches that.</p>
@@ -93,6 +106,7 @@ beers -i inst --preset literature -C root</pre>
       <div id="settings">
         <div class="sec-head"><h2>Settings with a value</h2><p class="note">Numeric limits, named strategies and the verbose log, set the same way with <code>-o name=value</code>. Generated from the same file.</p></div>
         <div class="tablewrap"><table>
+          <caption class="sr-only">Settings with a value</caption>
           <thead><tr><th>Option</th><th>Type</th><th>Default</th><th>Range</th><th>Does</th></tr></thead>
           <tbody>{settings.map((s) => <tr><td><code>{s.name}</code></td><td>{s.type}</td><td><code>{s.default}</code></td><td>{s.range && <code>{s.range}</code>}</td><td>{s.summary}</td></tr>)}</tbody>
         </table></div>
@@ -101,6 +115,7 @@ beers -i inst --preset literature -C root</pre>
       <div id="general-solver-options">
         <div class="sec-head"><h2>General solver options</h2><p class="note">The general solver options a run can set: limits, tolerances, logging and output files. Generated from the same file.</p></div>
         <div class="tablewrap"><table>
+          <caption class="sr-only">General solver options</caption>
           <thead><tr><th>Option</th><th>Type</th><th>Default</th><th>Range</th><th>Does</th></tr></thead>
           <tbody>{builtin.map((s) => <tr><td><code>{s.name}</code></td><td>{s.type}</td><td><code>{s.default}</code></td><td>{s.range && <code>{s.range}</code>}</td><td>{s.summary}</td></tr>)}</tbody>
         </table></div>
@@ -109,6 +124,7 @@ beers -i inst --preset literature -C root</pre>
       <div id="exit-codes">
         <div class="sec-head"><h2>Last call codes</h2><p class="note">What <code>beers</code> returns to your shell. 0, 2 and 11 are answers; 3, 7, 8 and 9 stopped early and report what they found; 10 leaves the problem undecided; 4 and 1 report no result.</p></div>
         <div class="tablewrap"><table>
+          <caption class="sr-only">Exit codes</caption>
           <thead><tr><th>Code</th><th>At the bar</th><th>Meaning</th></tr></thead>
           <tbody>{exitCodes.map(([c, n, m]) => <tr><td class="exit-code">{c}</td><td class="exit-name">{n}</td><td>{m}</td></tr>)}</tbody>
         </table></div>
@@ -120,25 +136,79 @@ beers -i inst --preset literature -C root</pre>
 <script>
   const search = document.getElementById("tapSearch");
   const groupsEl = document.getElementById("tapGroups");
-  const rows = [...document.querySelectorAll("#taps .tap")];
+  const list = document.getElementById("taps");
+  const tools = document.querySelector(".tools");
+  const rows = [...list.querySelectorAll(".tap")];
+  const heads = [...list.querySelectorAll(".tap-group")];
   const empty = document.getElementById("tapsEmpty");
+  const count = document.getElementById("tapCount");
+  const buttons = [...groupsEl.querySelectorAll("button")];
   let group = "All";
+  // The switch the address points at, if it is one of the list.
+  const target = () => rows.find((r) => r.id === decodeURIComponent(location.hash.slice(1)));
   function apply() {
     const q = search.value.trim().toLowerCase();
+    const seen = new Set();
     let shown = 0;
     for (const r of rows) {
       const ok = (group === "All" || r.dataset.group === group) && (!q || r.dataset.text.includes(q));
       r.hidden = !ok;
-      if (ok) shown++;
+      if (ok) { shown++; seen.add(r.dataset.group); }
     }
+    for (const h of heads) h.hidden = !seen.has(h.dataset.group);
+    for (const b of buttons) b.setAttribute("aria-pressed", String(b.dataset.g === group));
     empty.hidden = shown > 0;
+    count.textContent = shown === rows.length ? "" : `Showing ${shown} of ${rows.length} taps.`;
   }
-  search.addEventListener("input", apply);
+  // The filter lives in the address, so a filtered list can be shared and reloaded.
+  // A link to a switch that the filter now hides is dropped from it.
+  function write() {
+    const p = new URLSearchParams(location.search);
+    const q = search.value.trim();
+    q ? p.set("q", q) : p.delete("q");
+    group !== "All" ? p.set("group", group) : p.delete("group");
+    const query = p.toString(), hash = target()?.hidden ? "" : location.hash;
+    history.replaceState(null, "", location.pathname + (query ? "?" + query : "") + hash);
+  }
+  // A filter set from down the list shortens it: go back to where the list starts
+  // right under the bar and the filter row.
+  const header = document.querySelector("header.top");
+  function reveal() {
+    const start = list.getBoundingClientRect().top + scrollY - header.offsetHeight - tools.offsetHeight;
+    if (scrollY > start) scrollTo({ top: start, behavior: "instant" });
+  }
+  // A switch lands below the bar and the filter row, whatever height that row has.
+  const measure = () => list.style.setProperty("--tools-h", tools.offsetHeight + "px");
+  const land = (t) => { measure(); t.scrollIntoView({ behavior: "instant" }); };
+  function read() {
+    const p = new URLSearchParams(location.search);
+    search.value = p.get("q") ?? "";
+    group = buttons.some((b) => b.dataset.g === p.get("group")) ? p.get("group") : "All";
+    apply();
+    // A link to one switch wins over a filter that would hide it.
+    const t = target();
+    if (t?.hidden) {
+      search.value = "";
+      group = "All";
+      apply();
+      write();
+    }
+    if (t) land(t);
+  }
+  search.addEventListener("input", () => { apply(); write(); reveal(); });
   groupsEl.addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
     group = b.dataset.g;
-    for (const x of groupsEl.querySelectorAll("button")) x.setAttribute("aria-pressed", String(x === b));
     apply();
+    write();
+    reveal();
   });
+  // Back and forward restore the filter that the address names.
+  addEventListener("popstate", read);
+  new ResizeObserver(measure).observe(tools);
+  addEventListener("hashchange", () => { const t = target(); if (t) land(t); });
+  read();
+  // Fonts loading late move the list: land on the linked switch again.
+  document.fonts?.ready.then(() => { const t = target(); if (t) land(t); });
 </script>

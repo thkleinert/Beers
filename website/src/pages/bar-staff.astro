@@ -1,6 +1,30 @@
 ---
 import Base from "../layouts/Base.astro";
 import { repoUrl, issueUrl, contactEmail, brewers, preprintId, preprintUrl } from "../data/site.js";
+// The two entries as text, so the page shows exactly what its Copy buttons copy.
+const beersBib = `@misc{beers,
+  author        = {Kleinert, Thomas and
+                   Lefebvre, Henri and
+                   Schmidt, Martin},
+  title         = {{BEERS}: A Bilevel Exact and
+                   Extensible Research Solver},
+  year          = {2026},
+  eprint        = {${preprintId}},
+  archivePrefix = {arXiv},
+  primaryClass  = {math.OC},
+  url           = {${preprintUrl}}
+}`;
+const highsBib = `@article{huangfu2018,
+  author  = {Huangfu, Q. and Hall, J. A. J.},
+  title   = {Parallelizing the dual revised
+             simplex method},
+  journal = {Mathematical Programming Computation},
+  volume  = {10},
+  number  = {1},
+  pages   = {119--142},
+  year    = {2018},
+  doi     = {10.1007/s12532-017-0130-5}
+}`;
 ---
 <Base title="Bar staff: authors, citation and contributing" description="The people who build Beers and the HiGHS project it derives from. How to cite it and how to contribute.">
   <section class="page">
@@ -11,7 +35,7 @@ import { repoUrl, issueUrl, contactEmail, brewers, preprintId, preprintUrl } fro
         <p class="lede">The people who brew Beers, the brewery it comes from, and how to give them credit.</p>
       </div>
       <div>
-        <h2 style="font-size:1.5rem;margin-bottom:18px">Brewers</h2>
+        <h2 style="margin-bottom:18px">Brewers</h2>
         <div class="people">
           {brewers.map((b) => (
             <div class="person brewer">
@@ -27,51 +51,30 @@ import { repoUrl, issueUrl, contactEmail, brewers, preprintId, preprintUrl } fro
         </div>
       </div>
       <div class="prose">
-        <h2 style="font-size:1.5rem">The brewery</h2>
+        <h2>The brewery</h2>
         <p>Beers derives from <a href="https://github.com/ERGO-Code/HiGHS">HiGHS</a> by Julian Hall, Ivet Galabova, Qi Huangfu, Leona Gottwald, Michael Feldmeier and contributors: it is a hard fork of HiGHS 1.15.1. The presolve, the MIP framework and the IPX interior point solver underneath are theirs. Beers brews the bilevel layer on top, and Beers LP, its own dual simplex, which answers the simplex LPs; the HiGHS simplex stays on tap for the literature preset. Beers' changes to their code are listed in <code>third_party/highs/VENDORED.md</code>.</p>
       </div>
       <div class="prose">
-        <h2 style="font-size:1.5rem">Acknowledgements</h2>
+        <h2>Acknowledgements</h2>
         <p>Henri Lefebvre and Martin Schmidt acknowledge the support from the Fondation Mathématique Jacques Hadamard in the program Gaspard Monge in Optimization and Operations Research.</p>
       </div>
-      <div id="cite" style="scroll-margin-top:80px">
-        <h2 style="font-size:1.5rem">Raise a glass</h2>
+      <div id="cite">
+        <h2 style="margin-bottom:10px">Raise a glass</h2>
         <p class="lede" style="margin-bottom:18px">If you use Beers in your research, please cite the <a href={preprintUrl}>Beers preprint on arXiv</a>.</p>
         <div class="split">
         <div style="display:grid;gap:12px">
           <h3 style="font-size:1.1rem">Beers</h3>
-          <div class="bib"><pre>@misc&#123;beers,
-  author        = &#123;Kleinert, Thomas and
-                   Lefebvre, Henri and
-                   Schmidt, Martin&#125;,
-  title         = &#123;&#123;BEERS&#125;: A Bilevel Exact and
-                   Extensible Research Solver&#125;,
-  year          = &#123;2026&#125;,
-  eprint        = &#123;{preprintId}&#125;,
-  archivePrefix = &#123;arXiv&#125;,
-  primaryClass  = &#123;math.OC&#125;,
-  url           = &#123;{preprintUrl}&#125;
-&#125;</pre></div>
+          <div class="bib"><button class="copy" type="button" data-copy={beersBib}>Copy</button><pre>{beersBib}</pre></div>
         </div>
         <div style="display:grid;gap:12px">
           <h3 style="font-size:1.1rem">Brewed with HiGHS</h3>
           <p class="lede" style="font-size:1rem">Beers runs on HiGHS, so please cite HiGHS too:</p>
-          <div class="bib"><pre>@article&#123;huangfu2018,
-  author  = &#123;Huangfu, Q. and Hall, J. A. J.&#125;,
-  title   = &#123;Parallelizing the dual revised
-             simplex method&#125;,
-  journal = &#123;Mathematical Programming Computation&#125;,
-  volume  = &#123;10&#125;,
-  number  = &#123;1&#125;,
-  pages   = &#123;119--142&#125;,
-  year    = &#123;2018&#125;,
-  doi     = &#123;10.1007/s12532-017-0130-5&#125;
-&#125;</pre></div>
+          <div class="bib"><button class="copy" type="button" data-copy={highsBib}>Copy</button><pre>{highsBib}</pre></div>
         </div>
       </div>
       </div>
-      <div class="prose" id="contact" style="scroll-margin-top:80px">
-        <h2 style="font-size:1.5rem">Talk to the bar</h2>
+      <div class="prose" id="contact">
+        <h2>Talk to the bar</h2>
         <p>Beer gone flat? <a href={issueUrl}>Report an issue</a> on GitHub, where the answer helps the next guest too. For what does not belong in public, such as a security problem, a confidential instance or an idea for working together, write to <a href={`mailto:${contactEmail}`}>{contactEmail}</a>. To report a conduct problem, write to <a href="mailto:conduct@beers-solver.com">conduct@beers-solver.com</a>.</p>
       </div>
       <div class="decisions">
