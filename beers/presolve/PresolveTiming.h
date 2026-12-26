@@ -75,7 +75,7 @@ struct ComplPresolveTiming {
          colSingletonsT = 0.0, changedColsT = 0.0;
   double genProbingT = 0.0, domColT = 0.0, depEqT = 0.0;
   double conflictSubT = 0.0, enumT = 0.0, shrinkT = 0.0, implIntT = 0.0,
-         depFreeColT = 0.0, slacksT = 0.0, scaleMipT = 0.0, mainLoopT = 0.0,
+         depFreeColT = 0.0, scaleMipT = 0.0, mainLoopT = 0.0,
          initialRCT = 0.0, prescanT = 0.0;
   int64_t tightenCalls = 0, tightenRounds = 0, probes = 0;
   int64_t fbbtRounds = 0, fbbtSkipped = 0, fbbtDriedSkips = 0;
@@ -123,7 +123,7 @@ struct ComplPresolveTiming {
             "doubletonEq %.3fs | colSingletons %.3fs | changedCols %.3fs\n"
             "[maploop-timing] genProbing %.3fs | domCols %.3fs | depEq %.3fs "
             "| conflictSub %.3fs | enumerate %.3fs | shrink %.3fs | implInt "
-            "%.3fs | depFreeCols %.3fs | slacks %.3fs | scaleMip %.3fs | "
+            "%.3fs | depFreeCols %.3fs | scaleMip %.3fs | "
             "mainLoop %.3fs | initialRowCol %.3fs | complPrescan %.3fs\n",
             D(presolve), D(tighten), (long long)D(tightenCalls),
             (long long)D(tightenRounds), D(fbbt), (long long)D(fbbtRounds),
@@ -137,7 +137,7 @@ struct ComplPresolveTiming {
             D(mipPassesT), D(rowSingletonsT), D(changedRowsT), D(doubletonEqT),
             D(colSingletonsT), D(changedColsT), D(genProbingT), D(domColT),
             D(depEqT), D(conflictSubT), D(enumT), D(shrinkT), D(implIntT),
-            D(depFreeColT), D(slacksT), D(scaleMipT), D(mainLoopT),
+            D(depFreeColT), D(scaleMipT), D(mainLoopT),
             D(initialRCT), D(prescanT));
     fprintf(stderr,
             "[compl-dualfix] non-member columns fixed by locks: %lld\n",

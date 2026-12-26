@@ -698,8 +698,6 @@ class Presolver {
 
   Result presolve(PostsolveStack& postsolve_stack);
 
-  Result removeSlacks(PostsolveStack& postsolve_stack);
-
   // Stops at the time limit.
   Result checkTimeLimit();
 
