@@ -145,7 +145,12 @@ beers -i inst --preset literature -C root</pre>
   const buttons = [...groupsEl.querySelectorAll("button")];
   let group = "All";
   // The switch the address points at, if it is one of the list.
-  const target = () => rows.find((r) => r.id === location.hash.slice(1));
+  // The browser decodes the fragment to find it; one that does not decode is taken as is.
+  const target = () => {
+    let id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch {}
+    return rows.find((r) => r.id === id);
+  };
   // It is highlighted here, not by :target, which stays when write() drops the hash.
   list.classList.add("scripted");
   const mark = () => { const t = target(); for (const r of rows) r.classList.toggle("linked", r === t); };
