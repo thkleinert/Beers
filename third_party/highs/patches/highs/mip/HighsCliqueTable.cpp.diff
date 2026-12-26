@@ -1,6 +1,14 @@
 --- a/highs/mip/HighsCliqueTable.cpp
 +++ b/highs/mip/HighsCliqueTable.cpp
-@@ -29,6 +29,46 @@
+@@ -9,6 +9,7 @@
+ 
+ #include <algorithm>
+ #include <cassert>
++#include <cmath>
+ #include <cstdio>
+ #include <numeric>
+ 
+@@ -29,6 +30,46 @@
    if (v1.col > v2.col) return std::make_pair(v2, v1);
  
    return std::make_pair(v1, v2);
@@ -47,7 +55,7 @@
  }
  
  void HighsCliqueTable::unlink(HighsInt pos, HighsInt cliqueid) {
-@@ -339,6 +379,7 @@
+@@ -339,6 +380,7 @@
    if (freeslots.empty()) {
      cliqueid = cliques.size();
      cliques.emplace_back();
@@ -55,7 +63,7 @@
    } else {
      cliqueid = freeslots.back();
      freeslots.pop_back();
-@@ -466,11 +507,7 @@
+@@ -466,11 +508,7 @@
  
    HighsInt cliqueLen = cliques[cliqueid].end - cliques[cliqueid].start;
    numEntries += cliqueLen;
@@ -68,7 +76,7 @@
  }
  struct ThreadNeighbourhoodQueryData {
    int64_t numQueries;
-@@ -626,12 +663,9 @@
+@@ -626,12 +664,9 @@
          if (cliqueentries[otherPos] == substitutedVar) std::swap(pos, otherPos);
  
          replaceListSizeTwo.insert(cliqueid);
@@ -83,7 +91,7 @@
        });
  
        substListSizeTwo.clear();
-@@ -703,62 +737,6 @@
+@@ -703,62 +738,6 @@
          bool iscover = processNewEdge(globaldom, cliquevars[i], cliquevars[j]);
          if (globaldom.infeasible()) return false;
  
@@ -146,7 +154,7 @@
          if (iscover) {
            for (HighsInt k = 0; k != numcliquevars; ++k) {
              if (k == i || k == j) continue;
-@@ -819,10 +797,7 @@
+@@ -819,10 +798,7 @@
    assert(start != -1);
    HighsInt end = cliques[cliqueid].end;
    HighsInt len = end - start;
@@ -158,7 +166,7 @@
  
    for (HighsInt i = start; i != end; ++i) {
      unlink(i, cliqueid);
-@@ -834,6 +809,24 @@
+@@ -834,6 +810,63 @@
    cliques[cliqueid].start = -1;
    cliques[cliqueid].end = -1;
    numEntries -= len;
@@ -180,12 +188,53 @@
 +static bool pastTimeLimit(const BranchAndBound& mipsolver) {
 +  return mipsolver.options_mip_->time_limit < kHighsInf &&
 +         mipsolver.timer_.read() >= mipsolver.options_mip_->time_limit;
++}
++
++// The variable-bound test of extractCliques below for a continuous column:
++// with impliedub = rhs - (binary's coefficient) in compensated arithmetic, a
++// coefficient coef > 0 and colubBound = double(colub - feastol), the column
++// gets a variable bound when double(impliedub / coef) < colubBound.  The
++// compensated division is the expensive part of a loop over every binary and
++// every continuous column of a row.  This returns true when products alone show
++// that the test fails, so that the division can be skipped; it returns false
++// when it cannot tell, and the division decides.
++//
++// A test of impliedub < (colub - feastol) * coef instead of the division is not
++// the same decision: both sides are rounded, and within a few units in the
++// last place of a tie the two forms disagree either way (with feastol 1e-6:
++// impliedub 1, coef 3, colub 0.33333433333333334 passes the division but not
++// the product; 3, 34, 0.088236294117647066 the other way round).  So the
++// product only rules out the clear cases.
++//
++// With a = double(impliedub), p = colubBound * coef and the rounding unit
++// u = 2^-53: as long as no value is subnormal, every error is relative.
++// double(impliedub / coef) * coef then differs from a by at most about 2u |a|
++// (the compensated division is accurate to far below u, the rounding of
++// impliedub and of the quotient to double add u each), and colubBound * coef
++// differs from p by at most u |p|.  So a - p > 1e-9 (|a| + |p|) gives
++// double(impliedub / coef) > colubBound, and the test fails.  The range checks
++// on coef and p carry this argument: they keep the values away from underflow,
++// where errors are absolute, and without them a subnormal impliedub with a
++// tiny coef can be skipped although the division passes.  Inside them the
++// margin 1e-9 covers the rounding terms (about 3u) with room to spare.  An
++// infinite or NaN value makes the comparison false and leaves the decision to
++// the division.
++static bool varBoundTestFails(double impliedub, double colubBound,
++                              double coef) {
++  constexpr double kMargin = 1e-9;
++  if (!(coef >= 1e-150 && coef <= 1e150)) return false;
++  const double product = colubBound * coef;
++  if (!(std::fabs(product) >= 1e-120)) return false;
++  return impliedub - product >
++         kMargin * (std::fabs(impliedub) + std::fabs(product));
  }
  
  void HighsCliqueTable::extractCliques(
-@@ -861,6 +854,9 @@
+@@ -860,7 +893,11 @@
+     for (HighsInt i = 0; i != nbin; ++i) {
        HighsInt bincol = inds[perm[i]];
        HighsCDouble impliedub = static_cast<HighsCDouble>(rhs) - vals[perm[i]];
++      const double impliedubValue = static_cast<double>(impliedub);
        if (implics.tooManyVarBounds()) break;
 +      // The loop costs nbin times (ntotal - nbin): 37 s on a KKT row of
 +      // bab2_0_100 with 61 000 binaries and 41 000 continuous columns.
@@ -193,7 +242,29 @@
        for (HighsInt j = nbin; j != ntotal; ++j) {
          HighsInt col = inds[perm[j]];
          if (globaldom.isFixed(col)) continue;
-@@ -1007,7 +1003,8 @@
+@@ -868,12 +905,19 @@
+         HighsCDouble colub =
+             static_cast<HighsCDouble>(globaldom.col_upper_[col]) -
+             globaldom.col_lower_[col];
++        const double colubBound = static_cast<double>(colub - feastol);
++        // An infinite bound makes colubBound NaN, and the test below false.
++        if (std::isnan(colubBound)) continue;
++        const bool integral = mipsolver.isColIntegral(col);
++        if (!integral &&
++            varBoundTestFails(impliedubValue, colubBound, vals[perm[j]]))
++          continue;
+         HighsCDouble implcolub = impliedub / vals[perm[j]];
+-        if (mipsolver.isColIntegral(col))
++        if (integral)
+           implcolub = std::floor(static_cast<double>(implcolub) +
+                                  mipsolver.mipdata_->feastol);
+ 
+-        if (implcolub < colub - feastol) {
++        if (static_cast<double>(implcolub) < colubBound) {
+           HighsCDouble coef;
+           HighsCDouble constant;
+ 
+@@ -1007,7 +1051,8 @@
  
  void HighsCliqueTable::cliquePartition(const std::vector<double>& objective,
                                         std::vector<CliqueVar>& clqVars,
@@ -203,7 +274,7 @@
    randgen.shuffle(clqVars.data(), clqVars.size());
  
    pdqsort_branchless(clqVars.begin(), clqVars.end(),
-@@ -1020,37 +1017,235 @@
+@@ -1020,37 +1065,235 @@
    neighbourhoodInds.reserve(clqVars.size());
  
    HighsInt numClqVars = clqVars.size();
@@ -468,7 +539,7 @@
  }
  
  bool HighsCliqueTable::foundCover(VariableDomain& globaldom, CliqueVar v1,
-@@ -1079,6 +1274,7 @@
+@@ -1079,6 +1322,7 @@
                                               const HighsInt* inds,
                                               const double* vals, HighsInt len,
                                               double rhs) {
@@ -476,7 +547,7 @@
    if (isFull()) return;
  
    HighsImplications& implics = mipsolver.mipdata_->implications;
-@@ -1093,10 +1289,12 @@
+@@ -1093,10 +1337,12 @@
  
      if (vals[i] > 0) {
        if (globaldom.col_lower_[inds[i]] == -kHighsInf) return;
@@ -491,7 +562,7 @@
      }
    }
  
-@@ -1107,16 +1305,18 @@
+@@ -1107,16 +1353,18 @@
    for (HighsInt i = 0; i != len; ++i) {
      if (mipsolver.isColContinuous(inds[i])) continue;
  
@@ -515,7 +586,7 @@
        globaldom.changeBound(HighsBoundType::kLower, inds[i], boundVal,
                              VariableDomain::Reason::unspecified());
        if (globaldom.infeasible()) return;
-@@ -1147,10 +1347,11 @@
+@@ -1147,10 +1395,11 @@
          if (globaldom.isFixed(col)) continue;
  
          if (vals[perm[j]] > 0) {
@@ -531,7 +602,7 @@
            if (mipsolver.isColIntegral(col))
              implcolub = std::floor(implcolub + mipsolver.mipdata_->feastol);
  
-@@ -1173,10 +1374,11 @@
+@@ -1173,10 +1422,11 @@
              implics.addVUB(col, bincol, coef, constant);
            }
          } else {
@@ -547,7 +618,7 @@
            if (mipsolver.isColIntegral(col))
              implcollb = std::ceil(implcollb - mipsolver.mipdata_->feastol);
  
-@@ -1283,9 +1485,8 @@
+@@ -1283,9 +1533,8 @@
      HighsInt start = mipsolver.mipdata_->ARstart_[i];
      HighsInt end = mipsolver.mipdata_->ARstart_[i + 1];
  
@@ -559,7 +630,7 @@
  
      // catch set packing and partitioning constraints that already have the form
      // of a clique without transformations and add those cliques with the rows
-@@ -1519,7 +1720,8 @@
+@@ -1519,7 +1768,8 @@
        // may be found by probing and will be deleted upon rebuild anyways
        vHashLists.for_each([&](HighsInt cliqueid) {
          cliques[cliqueid].numZeroFixed += 1;
@@ -569,7 +640,7 @@
        });
        continue;
      }
-@@ -1534,7 +1736,7 @@
+@@ -1534,7 +1784,7 @@
  
        cliques[cliqueid].numZeroFixed += 1;
        if (cliques[cliqueid].numActive() <= 1) {
@@ -578,7 +649,7 @@
        } else if (cliques[cliqueid].numZeroFixed >=
                   std::max(
                       HighsInt{10},
-@@ -1574,6 +1776,10 @@
+@@ -1574,6 +1824,10 @@
  
    while (!globaldom.infeasible() && start != end) {
      for (HighsInt k = start; k != end; ++k) {
@@ -589,7 +660,7 @@
        HighsInt col = domchgstack[k].column;
        if (!globaldom.isFixed(col)) continue;
        if (globaldom.col_lower_[col] != 1.0 && globaldom.col_lower_[col] != 0.0)
-@@ -1697,8 +1903,8 @@
+@@ -1697,8 +1951,8 @@
  
      rhs = std::floor(rhs + 0.5);
  
@@ -600,7 +671,7 @@
    }
  
    localNumNeighbourhoodQueries += data.numNeighbourhoodQueries;
-@@ -1842,6 +2048,38 @@
+@@ -1842,6 +2096,38 @@
    }
  
    if (nfixings != oldnfixings) propagateAndCleanup(globaldom);

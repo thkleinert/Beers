@@ -38,6 +38,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   interKP under `-r mip-lp` (seeds 0-3) the family takes 0.84x the time
   and solves 116 of 148 runs against 112; under `-r lp-lp` no family moves
   by more than 0.5 % (#720).
+- MIP presolve is faster on rows with many binary and continuous columns:
+  clique extraction skips the compensated division of its variable-bound
+  test where a product with a safety margin shows that the test fails, and
+  the dual-fixing substitution returns at once on a row without an integer
+  column. Every decision and every tree is unchanged; under `-r mip-lp`
+  n3seq24_50_50 takes 0.63x the time, n3div36_0_100 0.61x and the
+  presolve of bab2_0_100 0.68x (#737).
 
 ### Fixed
 
