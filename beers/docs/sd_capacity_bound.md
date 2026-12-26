@@ -757,9 +757,8 @@ it:
   row sides (at a restart also explicit bounds from cut rows); substitution
   of an implied free column through an equation (`singletonCol`,
   `aggregator`); the probing and clique substitutions
-  (`applyConflictGraphSubstitutions`); slack removal (`removeSlacks`);
-  dependent equations; parallel rows; the merge of parallel columns;
-  sparsification and equality-row addition; coefficient strengthening
+  (`applyConflictGraphSubstitutions`); dependent equations; parallel
+  rows; the merge of parallel columns; sparsification and equality-row addition; coefficient strengthening
   (`strengthenInequalities`); rounding of integer bounds and of the sides
   of all-integer rows; implied integrality from an equation; probing and
   enumeration. A probing substitution can write a binary into the dual

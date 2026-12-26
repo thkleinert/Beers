@@ -24,6 +24,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The upstream ports ledger decides its open presolve and search rows: the
+  zero-cost singleton rule, dual fixing in probing, Fourier-Motzkin
+  elimination, variable-bound aggregation over cliques, the single-equation
+  re-check, the dive cap, the dominated-column restriction and ranged
+  dual-implied free rows are skipped, each with its measured reason. The
+  unreachable slack removal in presolve and its postsolve record are
+  deleted; solver behaviour is unchanged (#743).
 - Website: every page links to the others in its footer, so the site can be
   navigated without JavaScript; the menu's links follow its button in the
   tab order; links into a page land below the sticky bar. On the tap list

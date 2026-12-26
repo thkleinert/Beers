@@ -255,16 +255,6 @@ class PostsolveStack {
     }
   };
 
-  struct SlackColSubstitution {
-    double rhs;
-    HighsInt row;
-    HighsInt col;
-
-    void undo(const BeersOptions& options,
-              const std::vector<Nonzero>& rowValues, HighsSolution& solution,
-              HighsBasis& basis);
-  };
-
   /// tags for reduction
   enum class ReductionType : uint8_t {
     kLinearTransform,
@@ -280,7 +270,6 @@ class PostsolveStack {
     kForcingColumnRemovedRow,
     kDuplicateRow,
     kDuplicateColumn,
-    kSlackColSubstitution,
     kParallelColAbsorb,
   };
 
@@ -445,19 +434,6 @@ class PostsolveStack {
     reductionValues.push(rowValues);
     reductionValues.push(colValues);
     reductionAdded(ReductionType::kFreeColSubstitution);
-  }
-
-  template <typename RowStorageFormat>
-  void slackColSubstitution(HighsInt row, HighsInt col, double rhs,
-                            const HighsMatrixSlice<RowStorageFormat>& rowVec) {
-    rowValues.clear();
-    for (const HighsSliceNonzero& rowVal : rowVec)
-      rowValues.emplace_back(origColIndex[rowVal.index()], rowVal.value());
-
-    reductionValues.push(
-        SlackColSubstitution{rhs, origRowIndex[row], origColIndex[col]});
-    reductionValues.push(rowValues);
-    reductionAdded(ReductionType::kSlackColSubstitution);
   }
 
   template <typename ColStorageFormat>
@@ -892,13 +868,6 @@ class PostsolveStack {
           reduction.undo(options, solution, basis);
           break;
         }
-        case ReductionType::kSlackColSubstitution: {
-          SlackColSubstitution reduction;
-          reductionValues_.pop(rowValues_);
-          reductionValues_.pop(reduction);
-          reduction.undo(options, rowValues_, solution, basis);
-          break;
-        }
         case ReductionType::kParallelColAbsorb: {
           ParallelColAbsorb reduction;
           reductionValues_.pop(reduction);
@@ -927,8 +896,8 @@ class PostsolveStack {
   // Affine primal-recovery map, restricted to a requested set of ORIGINAL
   // columns:  x_orig[j] = constant[j] + sum_k coef[j][k] * z[presolved k].
   // Built by composing the reduction records in postsolve order.  Recovery
-  // is affine for LinearTransform, FreeColSubstitution, DoubletonEquation,
-  // FixedCol and SlackColSubstitution; ForcingColumn and DuplicateColumn
+  // is affine for LinearTransform, FreeColSubstitution, DoubletonEquation
+  // and FixedCol; ForcingColumn and DuplicateColumn
   // recoveries are piecewise (undo picks a feasible completion), so columns
   // whose recovery passes through them are flagged poisoned and callers
   // must drop anything supported on them.  Used to transform original-space

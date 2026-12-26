@@ -136,15 +136,6 @@ bool PostsolveStack::buildAffinePrimalMap(
         rec.a = r.colScale;
         break;
       }
-      case ReductionType::kSlackColSubstitution: {
-        SlackColSubstitution r;
-        reductionValues.pop(rvals);
-        reductionValues.pop(r);
-        rec.col = r.col;
-        rec.b = r.rhs;
-        rec.deps = rvals;  // includes col itself with its row coefficient
-        break;
-      }
       case ReductionType::kParallelColAbsorb: {
         // forward-map only: defines no column in postsolve
         ParallelColAbsorb r;
@@ -311,8 +302,7 @@ bool PostsolveStack::buildAffinePrimalMap(
         exprs[rec.col] = std::move(e);
         break;
       }
-      case ReductionType::kFreeColSubstitution:
-      case ReductionType::kSlackColSubstitution: {
+      case ReductionType::kFreeColSubstitution: {
         composeSubstitution(rec);
         break;
       }

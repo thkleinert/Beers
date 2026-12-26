@@ -124,8 +124,8 @@ relax the member guards, and rebuild each side at the presolve boundary via
 `PostsolveStack::buildAffinePrimalMap` (`PostsolveAffineMap.cpp`),
 the machinery `BranchAndBoundData::remapSdTemplate` already uses.
 Assessment of reuse: the map is exactly right for what it does — it composes
-`LinearTransform`, `FreeColSubstitution`, `DoubletonEquation`, `FixedCol`,
-`SlackColSubstitution` transitively and poisons the piecewise recoveries
+`LinearTransform`, `FreeColSubstitution`, `DoubletonEquation` and `FixedCol`
+transitively and poisons the piecewise recoveries
 (`ForcingColumn`, `DuplicateColumn`). But it
 is the wrong *authority* for pairs, for two reasons. First, an unmappable SD
 link may be dropped (dropping a cut is sound); an unmappable **pair may not**
