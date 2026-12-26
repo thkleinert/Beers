@@ -1473,7 +1473,7 @@ try_again:
 
   // Catch the case where the repaired solution now has worse objective
   // than the current stored solution
-  if (transformed_solobj >= upper_bound && !sol.empty()) {
+  if (transformed_solobj >= upper_bound) {
     return transformed_solobj;
   }
 
@@ -1503,16 +1503,7 @@ try_again:
                                                  !fo.mirrors_leader);
       }
     } else {
-      bool currentFeasible =
-          mipsolver.solution_objective_ != kHighsInf &&
-          mipsolver.bound_violation_ <=
-              mipsolver.options_mip_->mip_feasibility_tolerance &&
-          mipsolver.integrality_violation_ <=
-              mipsolver.options_mip_->mip_feasibility_tolerance &&
-          mipsolver.row_violation_ <=
-              mipsolver.options_mip_->mip_feasibility_tolerance &&
-          mipsolver.complementarity_violation_ <=
-              mipsolver.options_mip_->mip_feasibility_tolerance;
+      const bool currentFeasible = mipsolver.storedSolutionFeasible();
       ++counters_.num_rejected_points_;
       counters_.max_rejected_violation_ = std::max(
           {counters_.max_rejected_violation_, bound_violation_, integrality_violation_,
@@ -1556,6 +1547,62 @@ double BranchAndBoundData::percentageInactiveIntegers() const {
                     numintegercols);
 }
 
+// Presolve left no column: the one point of the empty model has objective 0
+// in the presolved space, and by presolve nothing is better.  Presolve decides
+// within tolerances of rows it has aggregated and scaled, so the original
+// model has the last word: the solve is settled only if the best solution
+// accepted there (the point, its repair, the incumbent or a start) has that
+// objective; as after an exhausted tree, its objective is then both bounds.
+// Otherwise neither the point nor the bound is confirmed:
+// presolve_point_refused_ is set, no bound is claimed, and BranchAndBound::run
+// solves again.
+bool BranchAndBoundData::settleAtPresolvePoint() {
+  auto acceptedObjective = [&]() {
+    return mipsolver.storedSolutionFeasible()
+               ? mipsolver.solution_objective_ *
+                         static_cast<int>(mipsolver.orig_model_->sense_) -
+                     mipsolver.model_->offset_
+               : kHighsInf;
+  };
+  // The scale of toleranceSizedGain.
+  const double tolerance =
+      10 * feastol * std::max(1.0, std::fabs(mipsolver.model_->offset_));
+  // A stored solution of the same objective gives way to the point.
+  upper_bound = acceptedObjective() + tolerance;
+  if (upper_bound >= 0.0) {
+    transformNewIntegerFeasibleSolution(std::vector<double>());
+    upper_bound = acceptedObjective();
+    if (std::fabs(upper_bound) <= tolerance) return true;
+  }
+  lower_bound = -kHighsInf;
+  presolve_point_refused_ = true;
+  mipsolver.modelstatus_ = HighsModelStatus::kUnknown;
+  return false;
+}
+
+void BranchAndBoundData::continueWorkCounts(
+    const BranchAndBoundData& previous) {
+  num_nodes = previous.num_nodes.load();
+  num_leaves = previous.num_leaves.load();
+  total_lp_iterations = previous.total_lp_iterations.load();
+  heuristic_lp_iterations = previous.heuristic_lp_iterations.load();
+  sepa_lp_iterations = previous.sepa_lp_iterations;
+  sb_lp_iterations = previous.sb_lp_iterations.load();
+  total_repair_lp = previous.total_repair_lp;
+  total_repair_lp_feasible = previous.total_repair_lp_feasible;
+  total_repair_lp_iterations = previous.total_repair_lp_iterations;
+  noteWorkBeforeRun();
+}
+
+void BranchAndBoundData::noteWorkBeforeRun() {
+  num_leaves_before_run = num_leaves;
+  num_nodes_before_run = num_nodes;
+  total_lp_iterations_before_run = total_lp_iterations;
+  heuristic_lp_iterations_before_run = heuristic_lp_iterations;
+  sepa_lp_iterations_before_run = sepa_lp_iterations;
+  sb_lp_iterations_before_run = sb_lp_iterations;
+}
+
 void BranchAndBoundData::performRestart() {
   HighsBasis root_basis;
   HighsPseudocostInitialization pscostinit(
@@ -1565,12 +1612,7 @@ void BranchAndBoundData::performRestart() {
   mipsolver.pscostinit = &pscostinit;
   ++numRestarts;
   const beers::bnb::RestartRebuildCheck rebuild_check = restartRebuildCheck();
-  num_leaves_before_run = num_leaves;
-  num_nodes_before_run = num_nodes;
-  total_lp_iterations_before_run = total_lp_iterations;
-  heuristic_lp_iterations_before_run = heuristic_lp_iterations;
-  sepa_lp_iterations_before_run = sepa_lp_iterations;
-  sb_lp_iterations_before_run = sb_lp_iterations;
+  noteWorkBeforeRun();
   HighsInt numLpRows = getLp().numRows();
   HighsInt numModelRows = mipsolver.numRow();
   HighsInt numCuts = numLpRows - numModelRows;
@@ -1685,13 +1727,10 @@ void BranchAndBoundData::performRestart() {
     upper_limit -= mipsolver.model_->offset_;
     optimality_limit -= mipsolver.model_->offset_;
 
-    if (mipsolver.modelstatus_ == HighsModelStatus::kOptimal) {
-      mipsolver.mipdata_->upper_bound = 0;
-      mipsolver.mipdata_->transformNewIntegerFeasibleSolution(
-          std::vector<double>());
-    } else {
-      upper_bound -= mipsolver.model_->offset_;
-    }
+    upper_bound -= mipsolver.model_->offset_;
+    if (mipsolver.modelstatus_ == HighsModelStatus::kOptimal &&
+        !settleAtPresolvePoint())
+      return;
 
     // lower_bound still relates to the original model, and the offset
     // is never applied, since MIP solving is complete, and

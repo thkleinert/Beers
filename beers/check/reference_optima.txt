@@ -102,6 +102,16 @@ synth_ulfix                  lp-lp          -4.0
 # [0,5], cost 1.  XF can always absorb U1/U2, XP = 0; follower tie as in
 # synth_ulfix -> -4.
 synth_dualfix_inf            lp-lp          -4.0
+# synth_settled_rejected, synth_settled_repaired: a restart presolve leaves an
+# empty model whose point misses a follower row of the original model by
+# 4.5e-4.  Exact optima: enumeration of the integer leaders with rational
+# follower LPs (mip-lp), of the dual supports in rationals (lp-lp).
+#   rejected: the point (objective -12) has no repair; the optimum is -9.
+#   repaired: the point (objective -62/9) is repaired to the optimum -71/9.
+synth_settled_rejected       lp-lp          -9.0
+synth_settled_rejected       mip-lp         -9.0
+synth_settled_repaired       lp-lp   -7.888888888888889
+synth_settled_repaired       mip-lp  -7.888888888888889
 
 # Infeasible and unbounded (TestUnboundedRelaxation.cpp has the models).
 # synth_unbrel_infeasible: follower min y s.t. y >= x gives y = x, against
