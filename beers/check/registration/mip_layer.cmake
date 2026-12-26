@@ -33,6 +33,21 @@ beers_test(NAME beers_unit_presolve_robustness COMMAND beers-test-presolve-robus
 # The lambda-probe gates' work unit (VariableDomain::getScanWork)
 beers_test_executable(beers-test-scan-work TestScanWork.cpp)
 beers_test(NAME beers_unit_scan_work COMMAND beers-test-scan-work)
+# Domain, presolve and cut fixes (HiGHS #3357, #3575, #3772, #3838, #3985):
+# branching marks kept while symmetry is active, row sides compared with
+# activities in double-double, the activity updates tested against the
+# node-local row bounds, no presolve fixing of columns whose bounds are apart,
+# implications of fixed binaries applied without recursing along the whole
+# chain and the transformed LP's bound distances read after the clean-up of
+# the variable bounds.
+beers_test_executable(beers-test-domain-search-fixes TestDomainSearchFixes.cpp
+  THREADS
+  DEFINITIONS
+    BEERS_RAND_NUMER_006_MPS="${PROJECT_SOURCE_DIR}/beers/check/instances/mip/rand_numer_006_mr8.mps"
+    BEERS_RAND_NUMER_060_MPS="${PROJECT_SOURCE_DIR}/beers/check/instances/mip/rand_numer_060_mr8.mps"
+    BEERS_ISSUE3768_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/3768.mps")
+beers_test(NAME beers_unit_domain_search_fixes
+  COMMAND beers-test-domain-search-fixes)
 # Search, MIP start and option fixes (HiGHS #3135, #3523, #3492,
 # #3456, #3375, #3428): a feasible start of a model presolve calls
 # infeasible, the start's objective in the presolved model, user

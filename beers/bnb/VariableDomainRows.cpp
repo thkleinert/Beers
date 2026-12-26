@@ -251,12 +251,8 @@ bool VariableDomain::anchoredRowScan(HighsInt row, bool propRowBoth,
   const HighsInt maxf = activitymaxinf_[row];
   // propagate()'s side conditions; the renormalizations it performs in
   // between do not change the activities' values
-  const bool doupper =
-      row_upper_[row] != kHighsInf &&
-      (maxf != 0 || activitymax_[row] > row_upper_[row] + feastol);
-  const bool dolower =
-      row_lower_[row] != -kHighsInf &&
-      (minf != 0 || activitymin_[row] < row_lower_[row] - feastol);
+  const bool doupper = !rowUpperRedundant(row, row_upper_[row], feastol);
+  const bool dolower = !rowLowerRedundant(row, row_lower_[row], feastol);
   if (!doupper && !dolower) return false;
   const bool upscan = doupper && minf <= 1;
   const bool loscan = dolower && maxf <= 1;
@@ -474,17 +470,17 @@ bool VariableDomain::upperBoundChangeInfeasible(HighsInt col,
     const HighsInt row = mip.a_matrix_.index_[i];
     const double val = mip.a_matrix_.value_[i];
     if (val > 0) {
-      if (mip.row_lower_[row] == -kHighsInf) continue;
+      if (row_lower_[row] == -kHighsInf) continue;
       HighsInt ninf = activitymaxinf_[row];
       const HighsCDouble act =
           activitymax_[row] + computeDelta(val, oldub, newub, kHighsInf, ninf);
-      if (ninf == 0 && mip.row_lower_[row] - act > feastol) return true;
+      if (ninf == 0 && row_lower_[row] - act > feastol) return true;
     } else {
-      if (mip.row_upper_[row] == kHighsInf) continue;
+      if (row_upper_[row] == kHighsInf) continue;
       HighsInt ninf = activitymininf_[row];
       const HighsCDouble act =
           activitymin_[row] + computeDelta(val, oldub, newub, kHighsInf, ninf);
-      if (ninf == 0 && act - mip.row_upper_[row] > feastol) return true;
+      if (ninf == 0 && act - row_upper_[row] > feastol) return true;
     }
   }
   return false;

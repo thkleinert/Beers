@@ -3371,10 +3371,17 @@ restart:
         return clockOff(profiling);
     }
 
-    // add the root node to the nodequeue to initialize the search
-    nodequeue.emplaceNode(
-        std::vector<DomainChange>(), std::vector<HighsInt>(), lower_bound,
-        getLp().computeBestEstimate(worker.getPseudocost()), 1);
+    // add the root node to the nodequeue to initialize the search.  The
+    // estimate comes from the root LP only when it is optimal: a failed root
+    // LP (after a restart, say) leaves its objective at +inf, and the queue
+    // takes an estimate of +inf as the mark of a node in its suboptimal tree,
+    // which the root never entered.
+    const double estimate =
+        getLp().scaledOptimal(status)
+            ? getLp().computeBestEstimate(worker.getPseudocost())
+            : lower_bound;
+    nodequeue.emplaceNode(std::vector<DomainChange>(), std::vector<HighsInt>(),
+                          lower_bound, estimate, 1);
   }
   // End of BranchAndBoundData::evaluateRootNode()
   clockOff(profiling);

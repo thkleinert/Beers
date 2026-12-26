@@ -1742,17 +1742,14 @@ BEERS_FORCE_INLINE void VariableDomain::markPropagateUnqueued(
   // branching tightened this row) so a tightened row keeps re-propagating.
   const double rowlower = row_lower_[row];
   const double rowupper = row_upper_[row];
+  const double feastol = mipsolver->mipdata_->feastol;
   auto proplower = [&]() {
-    return rowlower != -kHighsInf &&
-           (activitymininf_[row] != 0 ||
-            activitymin_[row] < rowlower - mipsolver->mipdata_->feastol) &&
+    return !rowLowerRedundant(row, rowlower, feastol) &&
            (activitymaxinf_[row] == 1 ||
             (double(activitymax_[row]) - rowlower) <= capacityThreshold_[row]);
   };
   auto propupper = [&]() {
-    return rowupper != kHighsInf &&
-           (activitymaxinf_[row] != 0 ||
-            activitymax_[row] > rowupper + mipsolver->mipdata_->feastol) &&
+    return !rowUpperRedundant(row, rowupper, feastol) &&
            (activitymininf_[row] == 1 ||
             (rowupper - double(activitymin_[row])) <= capacityThreshold_[row]);
   };
@@ -1880,11 +1877,9 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf &&
-          activitymininf_[mip->a_matrix_.index_[i]] == 0 &&
-          activitymin_[mip->a_matrix_.index_[i]] -
-                  mip->row_upper_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowUpperInfeasible(mip->a_matrix_.index_[i],
+                             row_upper_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -1895,7 +1890,7 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
 
       if (activitymininf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
+          row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
         markPropagateUnqueued<true>(mip->a_matrix_.index_[i]);
     } else {
       // Infinity-removal mark: see updateActivityLbChange's first branch.
@@ -1932,11 +1927,9 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
-          activitymaxinf_[mip->a_matrix_.index_[i]] == 0 &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] -
-                  activitymax_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowLowerInfeasible(mip->a_matrix_.index_[i],
+                             row_lower_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -1947,7 +1940,7 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
 
       if (activitymaxinf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf)
+          row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf)
         markPropagateUnqueued<false>(mip->a_matrix_.index_[i]);
     }
   }
@@ -2073,11 +2066,9 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
-          activitymaxinf_[mip->a_matrix_.index_[i]] == 0 &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] -
-                  activitymax_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowLowerInfeasible(mip->a_matrix_.index_[i],
+                             row_lower_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -2088,7 +2079,7 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
 
       if (activitymaxinf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf) {
+          row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf) {
         markPropagateUnqueued<false>(mip->a_matrix_.index_[i]);
       }
     } else {
@@ -2126,11 +2117,9 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf &&
-          activitymininf_[mip->a_matrix_.index_[i]] == 0 &&
-          activitymin_[mip->a_matrix_.index_[i]] -
-                  mip->row_upper_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowUpperInfeasible(mip->a_matrix_.index_[i],
+                             row_upper_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -2141,7 +2130,7 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
 
       if (activitymininf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf) {
+          row_upper_[mip->a_matrix_.index_[i]] != kHighsInf) {
         markPropagateUnqueued<true>(mip->a_matrix_.index_[i]);
       }
     }
@@ -2239,9 +2228,14 @@ double VariableDomain::getRedundantRowValue(HighsInt row) const {
   }
 }
 
+// The model's sides. The callers (updateRedundantRows under
+// recordRedundantRows_, and the presolve enumeration) run on the presolve
+// global domain, which holds no row pins, and the test must match
+// getRedundantRowValue, which reads the model's sides.
 bool VariableDomain::isRedundantRow(HighsInt row) const {
-  return (getMinActivity(row) >= mipsolver->rowLower(row) - feastol() &&
-          getMaxActivity(row) <= mipsolver->rowUpper(row) + feastol());
+  const double tol = feastol();
+  return rowLowerRedundant(row, mipsolver->rowLower(row), tol) &&
+         rowUpperRedundant(row, mipsolver->rowUpper(row), tol);
 }
 
 void VariableDomain::markPropagateCut(Reason reason) {
@@ -2549,14 +2543,34 @@ void VariableDomain::changeBound(DomainChange boundchg, Reason reason) {
   domchgstack_.push_back(boundchg);
   domchgreason_.push_back(reason);
 
-  if (binary && !infeasible_ && isFixed(boundchg.column)) {
+  if (!binary || infeasible_ || !isFixed(boundchg.column)) return;
+  // The consequences of a fixed binary (cliques, implications) call
+  // changeBound again, so a chain of implications recurses as deep as it is
+  // long.  Past kMaxImplicationDepth nested calls a fixed binary is queued
+  // instead, and the call at that depth applies the queued binaries'
+  // consequences in a loop before it returns.
+  constexpr HighsInt kMaxImplicationDepth = 256;
+  if (implicationDepth_ == kMaxImplicationDepth) {
+    pendingImplications_.push_back(boundchg.column);
+    return;
+  }
+  const bool atMaxImplicationDepth =
+      ++implicationDepth_ == kMaxImplicationDepth;
+  HighsInt implicationCol = boundchg.column;
+  while (true) {
     mipsolver->mipdata_->cliquetable.addImplications(
-        *this, boundchg.column, col_lower_[boundchg.column] > 0.5);
+        *this, implicationCol, col_lower_[implicationCol] > 0.5);
     if (!infeasible_) {
       mipsolver->mipdata_->implications.applyImplications(
-          *this, boundchg.column, col_lower_[boundchg.column] > 0.5);
+          *this, implicationCol, col_lower_[implicationCol] > 0.5);
     }
+    if (!atMaxImplicationDepth || pendingImplications_.empty() || infeasible_)
+      break;
+    implicationCol = pendingImplications_.back();
+    pendingImplications_.pop_back();
   }
+  if (atMaxImplicationDepth) pendingImplications_.clear();
+  --implicationDepth_;
 }
 
 bool VariableDomain::checkChangeBound(HighsBoundType boundtype, HighsInt col,
@@ -2609,6 +2623,7 @@ void VariableDomain::setDomainChangeStack(
     const std::vector<HighsInt>& branchingPositions) {
   infeasible_ = false;
   mipsolver->mipdata_->debugSolution.resetDomain(*this);
+  const bool noSymmetry = !mipsolver->mipdata_->detectSymmetries;
 
   if (!domchgstack_.empty())
     for (const DomainChange& domchg : domchgstack_) posSlot(domchg) = -1;
@@ -2640,25 +2655,27 @@ void VariableDomain::setDomainChangeStack(
 
     if (k == stacksize) return;
 
-    // For redundant branching bound changes we need to be more careful due to
-    // symmetry handling. If these bound changes are redundant simply because
-    // the corresponding subtree was enumerated and hence the global bound
-    // updated, then we still need to keep their status as branching variables
-    // for computing correct stabilizers. They can, however, be safely dropped
-    // if they are either strictly redundant in the global domain, or if there
-    // is already a local bound change that makes the branching change
-    // redundant.
-    if (domchgstack[k].boundtype == HighsBoundType::kLower) {
-      if (domchgstack[k].boundval <= curLower(domchgstack[k])) {
-        if (domchgstack[k].boundval < curLower(domchgstack[k]))
-          continue;
-        if (lowerPosRef(domchgstack[k]) != -1) continue;
-      }
-    } else {
-      if (domchgstack[k].boundval >= curUpper(domchgstack[k])) {
-        if (domchgstack[k].boundval > curUpper(domchgstack[k]))
-          continue;
-        if (upperPosRef(domchgstack[k]) != -1) continue;
+    // A redundant branching change is dropped only while symmetry handling
+    // is off.  With symmetry on, the stabilizers are computed from the
+    // columns marked as branched, so a branching change keeps its mark even
+    // when the global domain or a local change (such as a propagation that
+    // set the same bound earlier on the stack) already implies it; dropping
+    // it would let orbital reasoning use a group that is not valid at the
+    // node.  detectSymmetries is false on every model with pairs
+    // (bilevelRulesOutSymmetry) and once detection found no generator.
+    if (noSymmetry) {
+      if (domchgstack[k].boundtype == HighsBoundType::kLower) {
+        if (domchgstack[k].boundval <= curLower(domchgstack[k])) {
+          if (domchgstack[k].boundval < curLower(domchgstack[k]))
+            continue;
+          if (lowerPosRef(domchgstack[k]) != -1) continue;
+        }
+      } else {
+        if (domchgstack[k].boundval >= curUpper(domchgstack[k])) {
+          if (domchgstack[k].boundval > curUpper(domchgstack[k]))
+            continue;
+          if (upperPosRef(domchgstack[k]) != -1) continue;
+        }
       }
     }
 
@@ -2942,17 +2959,11 @@ bool VariableDomain::propagate() {
           // propagates to implied column bounds.  These equal the model row
           // bounds for every row that has not been branched on.
           // Both sides in one scan when propRowBoth (same output).
-          const bool doupper =
-              row_upper_[i] != kHighsInf &&
-              (activitymaxinf_[i] != 0 ||
-               activitymax_[i] > row_upper_[i] + mipsolver->mipdata_->feastol);
+          const double feastol = mipsolver->mipdata_->feastol;
+          const bool doupper = !rowUpperRedundant(i, row_upper_[i], feastol);
           if (doupper && propRowBoth && activitymininf_[i] <= 1) {
             activitymin_[i].renormalize();
-            const bool dolower =
-                row_lower_[i] != -kHighsInf &&
-                (activitymininf_[i] != 0 ||
-                 activitymin_[i] <
-                     row_lower_[i] - mipsolver->mipdata_->feastol);
+            const bool dolower = !rowLowerRedundant(i, row_lower_[i], feastol);
             if (dolower && activitymaxinf_[i] <= 1) {
               activitymax_[i].renormalize();
               propagateRowBoth(Rindex, Rvalue, Rlen, row_upper_[i],
@@ -2978,9 +2989,7 @@ bool VariableDomain::propagate() {
             recomputeCapThreshold = true;
           }
 
-          if (row_lower_[i] != -kHighsInf &&
-              (activitymininf_[i] != 0 ||
-               activitymin_[i] < row_lower_[i] - mipsolver->mipdata_->feastol)) {
+          if (!rowLowerRedundant(i, row_lower_[i], feastol)) {
             activitymax_[i].renormalize();
             const bool cap = !havecap && activitymaxinf_[i] <= 1;
             propRowNumChangedBounds_[k].second = propagateRowLower(
@@ -3863,6 +3872,11 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
       return false;
     case Reason::kModelRowLower: {
       HighsInt rowIndex = localdom.infeasible_reason.index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_lower_[rowIndex] ==
+             localdom.mipsolver->rowLower(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
@@ -3877,6 +3891,11 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
     }
     case Reason::kModelRowUpper: {
       HighsInt rowIndex = localdom.infeasible_reason.index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_upper_[rowIndex] ==
+             localdom.mipsolver->rowUpper(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
@@ -4121,6 +4140,11 @@ bool VariableDomain::ConflictSet::explainBoundChange(
     }
     case Reason::kModelRowLower: {
       HighsInt rowIndex = localdom.domchgreason_[domchg.pos].index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_lower_[rowIndex] ==
+             localdom.mipsolver->rowLower(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
@@ -4136,6 +4160,11 @@ bool VariableDomain::ConflictSet::explainBoundChange(
     }
     case Reason::kModelRowUpper: {
       HighsInt rowIndex = localdom.domchgreason_[domchg.pos].index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_upper_[rowIndex] ==
+             localdom.mipsolver->rowUpper(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
