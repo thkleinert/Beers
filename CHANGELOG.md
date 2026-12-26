@@ -25,9 +25,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 ### Changed
 
 - The upstream ports ledger skips the normalisation of all-binary rows to
-  set packing before probing: on pair models every rewritten row is already
-  a set-packing or implication row up to sign, so the LP relaxation does not
-  change; solver behaviour is unchanged (#745).
+  set packing before probing: on the `_50_50` instances under `-r mip-lp` it
+  only multiplies rows by -1, which adds no LP strength; solver behaviour is
+  unchanged (#745).
 - The upstream ports ledger decides its open presolve and search rows: the
   zero-cost singleton rule, dual fixing in probing, Fourier-Motzkin
   elimination, variable-bound aggregation over cliques, the single-equation
