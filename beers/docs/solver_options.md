@@ -972,7 +972,7 @@ records, as the one above; `mip_debug_solution_file`, a record of builds with
 | `time_limit` | double | `inf` | [0, inf] | The limit of the whole run in seconds, from the instance load; the branch-and-bound gets what preparation leaves. `-t` is its shorthand, and a run of the executable or the C++ library that sets neither has 3600 s. |
 | `infinite_cost` | double | `1e+20` | [1e+15, inf] | Cost coefficients of at least this absolute value count as infinite. |
 | `infinite_bound` | double | `1e+20` | [1e+15, inf] | Bounds of at least this absolute value count as infinite. |
-| `small_matrix_value` | double | `1e-09` | [1e-12, inf] | Matrix entries of at most this absolute value count as zero. |
+| `small_matrix_value` | double | `1e-09` | [1e-12, inf] | Matrix entries of at most this absolute value count as zero. The scaling of the final model, with presolve on or off, leaves a row or column unscaled where its scale would put an entry there. |
 | `large_matrix_value` | double | `1e+15` | [1, inf] | Matrix entries of at least this absolute value count as infinite. |
 | `primal_feasibility_tolerance` | double | `1e-07` | [1e-10, inf] | The tolerance on primal feasibility of an LP solution. |
 | `dual_feasibility_tolerance` | double | `1e-07` | [1e-10, inf] | The tolerance on dual feasibility of an LP solution. |
