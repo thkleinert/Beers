@@ -28,7 +28,8 @@ struct FeatureControlFields;
 // The auxiliary LPs the node-LP engine answers, by owner: the owner of
 // an LP selects its row in the LP-route tally (the three primal
 // heuristics, the Kelley LP of the strategy-value root cuts, the
-// direction LP of the follower unboundedness check, the dual completion
+// direction LP of the follower unboundedness check, the LPs of the
+// follower-policy root cuts, the dual completion
 // LP of the user-heuristic services).  (PADM's block LPs have a control
 // and a factory of their own: make_lp_from, beers/data/aux_lp.h.)
 enum class AuxLpOwner {
@@ -37,6 +38,7 @@ enum class AuxLpOwner {
   kPolish,
   kStrategyCuts,
   kFollowerCheck,
+  kPolicyCuts,
   kUserDuals
 };
 

@@ -21,6 +21,7 @@ LpRouteClass aux_lp_owner_class(AuxLpOwner owner) {
     case AuxLpOwner::kPolish: return LpRouteClass::kPolish;
     case AuxLpOwner::kStrategyCuts: return LpRouteClass::kStrategyCuts;
     case AuxLpOwner::kFollowerCheck: return LpRouteClass::kFollowerCheck;
+    case AuxLpOwner::kPolicyCuts: return LpRouteClass::kPolicyCuts;
     case AuxLpOwner::kUserDuals: return LpRouteClass::kUserDuals;
   }
   return LpRouteClass::kDvs;

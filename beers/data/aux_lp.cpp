@@ -251,6 +251,18 @@ aux_lp_set_rhs(BeersObjectLp& lp, int row, double rhs)
     }
 
 void
+aux_lp_set_row_bounds(BeersObjectLp& lp, const std::vector<double>& lower,
+                      const std::vector<double>& upper)
+    {
+      const HighsInt num_row = HighsInt(lower.size());
+      if (num_row == 0) return;
+      aux_lp_check(lp_iface_conversions::lpReturnOf(
+                       lp.highs().changeRowsBounds(0, num_row - 1,
+                                                   lower.data(), upper.data())),
+                   "row bounds set");
+    }
+
+void
 aux_lp_set_costs(BeersObjectLp& lp, const std::vector<double>& cost)
     {
       HighsInt num_col = lp.highs().getNumCol();
