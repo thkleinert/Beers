@@ -149,6 +149,7 @@ where its owner attaches it; the heuristics' LP copies never are.
 | Analytic centre (a MIP without complementarity pairs; in the driver's MIP only when presolve or a restart removed them all) | `BranchAndBoundData::finishAnalyticCenterComputation`, `bookAnalyticCenterWork` | IPX work | yes | yes, `joint` |
 | Complementarity probe LPs (serial, restart check, sniff copies, parallel side workers) | `compl_probe_.lp` (`BranchAndBoundDataProbe.cpp`), the side workers' tallies after their join (`RootProbe::runParallelPass`), the sniff copy in `ProbePass`; the probe's admission meter `compl_probe_.total_effort` (`RootProbe::bookEffortAndTime`) adds propagation work, under work budgets only | ticks | yes | yes, `probe` |
 | Strong-duality root block LPs (first LP, EF, plain optimum) | `addSdRootAggregateModelRows`; `sd_first_lp_ticks` / `root_seed_ticks_` (`BranchAndBoundDataRoot.cpp`) | ticks | yes | yes, `sd_root` |
+| Follower-policy cuts (the row source of a vacuous root block) | `addSdVacuousFallbackRows` (`SdRootAggregate.cpp`) books the work the source returns (`policy_cuts::find_root_cuts`: its LPs' auxiliary clocks and its own scans) | auxiliary clock | yes | yes, `sd_root` |
 | Root dual lower-bound LPs | `rootPairDualLowerBounds` (`RootDualBounds.cpp`) | ticks | yes | yes, `root_bounds` |
 | Root LP race | `LpRelaxation::raceLp`, `bookRaceWork` (called by `runRootRace` and `addSdRootAggregateModelRows`): only the participant whose answer is used is booked, the winning lane's work to `root_race`, the dual's to its own account | ticks and IPX work | (raced at `-j >= 2`) | the used answer's only |
 | Completion (greedy) | `BilevelGreedy::ticks_used` | auxiliary clock | yes | no (heuristic) |
@@ -244,6 +245,7 @@ winning lane's basis is always installed.
 ### Auxiliary-LP clock: presolve, postsolve, scans and model loads
 
 The auxiliary LPs (the greedy completion, DVS, the polish, strategy cuts,
+the follower-policy cuts,
 the user dual completion: everything `make_aux_lp` builds, on the
 `BeersLpWorkClock::kAuxiliary` clock, `BeersObjectLp::setWorkClock`)
 are budgeted in their `effort()`. The synthetic ticks count FTRAN / BTRAN /
@@ -335,6 +337,7 @@ relative nets (a factor x cap) act in wall mode only:
 | PADM lanes (`padm_run_lane`, `bilevel_padm_lanes`) | the lane ledger's grant at launch; every LP block solve clamped | the `-t` wall left | min(budget, max(1, `kLaneWallFactor` x budget) - time since the lane's start, build and stall rescue included) |
 | Node PADM (`padm_run_node`) | the ledger's grant; every LP block solve clamped ("Node-PADM work budget") | the `-t` wall left | the budget in wall s |
 | Strategy cuts (the Kelley loop, `strategy_cuts.cpp`) | `work_deadline` = the Kelley LP's `effort()` at the start + cap x `BEERS_TICKS_PER_SEC` (auxiliary clock) | the `-t` wall left | min(`-t` left, the cap in wall s) |
+| Follower-policy cuts (`policy_cuts.cpp`) | the step's work (its LPs' auxiliary clocks plus its own scans) against the cap x `BEERS_TICKS_PER_SEC`, and the first rule search against one effort second; each solve's `work_deadline` is the nearer of the two | the `-t` wall left | min(`-t` left, the cap in wall s); the first-search stop stays in work |
 | LP presolve of an auxiliary LP | the request's work stop (`Highs::setPresolveWorkLimit`) | the site's net | the site's net |
 | CLNS (`complementarityLns`) | its work model; each dive's LPs carry a work deadline | the `-t` deadline | its budget in wall s, checked between dives, and the `-t` deadline |
 

@@ -4494,6 +4494,20 @@ measured against the one kept. All numbers: benchmark machine, `-r mip-lp
   instances (0.4 to 0.7 s per round whatever the round yields), and no
   tree node of any run was branched on a pair.
 
+### Follower-policy cuts on every instance
+
+The follower-policy root cuts (`bilevel_follower_policy_cuts`) run only
+where the strong-duality root block is skipped as vacuous.  Run before the
+MIP on every instance (434 instances, `-r lp-lp`, 300 s, one thread), the
+search solved two more instances, enigma-0.900000 (Optimal at the root)
+and neos-3754480-nidda_50_50 (Infeasible at the root), both with the root
+verdict "skipped: link has no overestimator", and found cuts on 125
+instances that both arms solved.  On those 125 the strong-duality rows
+already covered the cuts: nodes 1.08x (shifted geometric mean), summed
+time 379 s against 50 s; interKP, OR and BCPIns paid 2-30 s per instance,
+and lseu-0.900000 went from 42340 nodes to 1 but from 3.8 s to 10.4 s.
+Hence the trigger on the skip verdict.
+
 ### Strategy-value root cuts as a default
 
 `bilevel_strategy_value_cuts` (value-function minorants of the follower,

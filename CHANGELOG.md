@@ -17,6 +17,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- Follower-policy root cuts (`bilevel_follower_policy_cuts`, on by default,
+  off in the `literature` preset): where the strong-duality root block is
+  vacuous, cuts from affine follower rules proven feasible on the
+  high-point relaxation are appended as permanent rows (#286).
+
 - CI builds and runs the test suite with assertions live (job
   `build-test-assert-linux`, a Debug build at `-O2` with
   `BEERS_CHEAP_ASSERTS`); a start point whose row values disagree with its
