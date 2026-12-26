@@ -214,8 +214,9 @@ td.num { font-variant-numeric: tabular-nums; font-family: var(--f-mono); }
 .taps { display: grid; border-bottom: 1px solid var(--line); }
 .tap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 20px; border-top: 1px solid var(--line); padding: 14px 0; }
 .tap .nm a { color: inherit; text-decoration: none; padding-block: 4px; }
-.tap .nm a:hover, .tap:target .nm a { text-decoration: underline; }
-.tap:target { background: var(--amber-soft); box-shadow: 0 0 0 8px var(--amber-soft); border-radius: 4px; }
+/* The linked switch: the script on the page marks it, :target does without one. */
+.tap .nm a:hover, .tap.linked .nm a, .taps:not(.scripted) .tap:target .nm a { text-decoration: underline; }
+.tap.linked, .taps:not(.scripted) .tap:target { background: var(--amber-soft); box-shadow: 0 0 0 8px var(--amber-soft); border-radius: 4px; }
 .tap-group { font-family: var(--f-mono); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--amber-ink); padding: 26px 0 8px; }
 .tap-count { margin: -4px 0 8px; }
 .tap .nm { font-family: var(--f-mono); font-weight: 600; font-size: 0.92rem; word-break: break-word; }
@@ -340,7 +341,11 @@ footer .badge { font-family: var(--f-mono); border: 1px solid var(--line); borde
 
 /* ---------- site additions ---------- */
 html { scroll-behavior: smooth; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .menubtn svg, .step summary::after { transition: none !important; } }
+/* The page behind the open menu does not scroll; the gutter keeps the layout still
+   when the scrollbar goes. */
+html { scrollbar-gutter: stable; }
+html:has(#menupanel:not([hidden])) { overflow: hidden; }
 .skip { position: absolute; left: -9999px; }
 .skip:focus { left: 16px; top: 8px; z-index: 50; background: var(--ink); color: var(--bg); padding: 6px 12px; border-radius: 6px; }
 .menu a[aria-current="page"] .mi { color: var(--amber); }

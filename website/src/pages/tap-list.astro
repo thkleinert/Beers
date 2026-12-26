@@ -145,7 +145,15 @@ beers -i inst --preset literature -C root</pre>
   const buttons = [...groupsEl.querySelectorAll("button")];
   let group = "All";
   // The switch the address points at, if it is one of the list.
-  const target = () => rows.find((r) => r.id === decodeURIComponent(location.hash.slice(1)));
+  // The browser decodes the fragment to find it; one that does not decode is taken as is.
+  const target = () => {
+    let id = location.hash.slice(1);
+    try { id = decodeURIComponent(id); } catch {}
+    return rows.find((r) => r.id === id);
+  };
+  // It is highlighted here, not by :target, which stays when write() drops the hash.
+  list.classList.add("scripted");
+  const mark = () => { const t = target(); for (const r of rows) r.classList.toggle("linked", r === t); };
   function apply() {
     const q = search.value.trim().toLowerCase();
     const seen = new Set();
@@ -169,6 +177,7 @@ beers -i inst --preset literature -C root</pre>
     group !== "All" ? p.set("group", group) : p.delete("group");
     const query = p.toString(), hash = target()?.hidden ? "" : location.hash;
     history.replaceState(null, "", location.pathname + (query ? "?" + query : "") + hash);
+    mark();
   }
   // A filter set from down the list shortens it: go back to where the list starts
   // right under the bar and the filter row.
@@ -179,7 +188,14 @@ beers -i inst --preset literature -C root</pre>
   }
   // A switch lands below the bar and the filter row, whatever height that row has.
   const measure = () => list.style.setProperty("--tools-h", tools.offsetHeight + "px");
-  const land = (t) => { measure(); t.scrollIntoView({ behavior: "instant" }); };
+  let touched = false; // the reader has used the page since the last landing
+  const land = (t) => { measure(); t.scrollIntoView({ behavior: "instant" }); touched = false; };
+  for (const e of ["wheel", "pointerdown", "keydown"]) addEventListener(e, () => { touched = true; }, { passive: true });
+  // On a phone the groups are one row that scrolls sideways: centre the active one.
+  function showGroup() {
+    const b = buttons.find((x) => x.dataset.g === group).getBoundingClientRect(), row = groupsEl.getBoundingClientRect();
+    groupsEl.scrollLeft += b.left + b.width / 2 - row.left - row.width / 2;
+  }
   function read() {
     const p = new URLSearchParams(location.search);
     search.value = p.get("q") ?? "";
@@ -193,6 +209,8 @@ beers -i inst --preset literature -C root</pre>
       apply();
       write();
     }
+    mark();
+    showGroup();
     if (t) land(t);
   }
   search.addEventListener("input", () => { apply(); write(); reveal(); });
@@ -207,8 +225,14 @@ beers -i inst --preset literature -C root</pre>
   // Back and forward restore the filter that the address names.
   addEventListener("popstate", read);
   new ResizeObserver(measure).observe(tools);
-  addEventListener("hashchange", () => { const t = target(); if (t) land(t); });
+  addEventListener("hashchange", () => { mark(); const t = target(); if (t) land(t); });
   read();
-  // Fonts loading late move the list: land on the linked switch again.
-  document.fonts?.ready.then(() => { const t = target(); if (t) land(t); });
+  // Fonts loading late move the list and widen the groups: place both again, unless
+  // the reader has moved on.
+  document.fonts?.ready.then(() => {
+    if (touched) return;
+    showGroup();
+    const t = target();
+    if (t) land(t);
+  });
 </script>
