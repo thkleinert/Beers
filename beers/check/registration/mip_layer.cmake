@@ -214,7 +214,8 @@ beers_test(NAME beers_unit_presolve_time_limit_enumeration
            COMMAND beers-test-presolve-time-limit enumeration
   TIMEOUT 60 TIMING)
 # Row scaling in presolve (the scaleStoredRow part of HiGHS #3286): a
-# negative scale negates and swaps the row's explicit dual bounds.
+# negative scale negates and swaps the row's explicit dual bounds.  The final
+# scaling of the model puts no entry at or below small_matrix_value.
 beers_test_executable(beers-test-presolve-row-scaling
   TestPresolveRowScaling.cpp)
 beers_test(NAME beers_unit_presolve_row_scaling

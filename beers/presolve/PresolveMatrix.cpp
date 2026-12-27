@@ -595,6 +595,9 @@ void Presolver::scaleStoredRow(HighsInt row, double scale, bool integral) {
 
   // remove tiny coefficients only after the row is completely scaled, since
   // removing a non-zero updates the activities with the scaled coefficient
+  // The scales in use put no entry there: finalScale avoids it, and a scale
+  // that makes the coefficients integral leaves each at 1 or more, unless it
+  // was far below small_matrix_value before.
   for (size_t j = 0; j < rowpositions.size(); ++j)
     if (std::abs(Avalue[rowpositions[j]]) <= options->small_matrix_value)
       unlink(rowpositions[j]);

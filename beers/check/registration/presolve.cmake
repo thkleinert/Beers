@@ -137,6 +137,46 @@ foreach(_case round scale)
     --solver-arg=--preset --solver-arg=literature)
 endforeach()
 
+# The final scaling of the model must not lose an entry: it runs in every
+# configuration, with presolve off as well.
+#
+# _big_follower has follower coefficients of 7.7e8 beside the +-1 entries of
+# the bound duals.  The stationarity row of Y5 is
+#   lambda_R1 - 766604000 lambda_R2 + (bound duals) = 1330890,
+# and a scale of 2^-30 puts the unit entries at 9.3e-10, below
+# small_matrix_value.  Without them lambda_R2 is fixed at a nonzero value and
+# the root is infeasible.  The follower does not depend on the leader: R2
+# (right-hand side 0) forces Y0 = Y3 = Y5 = 0, and the follower minimum is
+# then Y2 = Y6 = 1, a unique response, so with X0 = 1 the optimum is
+# 31120 - 612209 - 205385 = -786474 under both relaxations.
+#
+# _tiny_coefficient has the follower row 1e6 X + 0.001 Y <= 1000003, whose
+# small entry a scale of 2^-20 puts at 9.5e-10, on a column with the finite
+# box [0, 8000].  The follower maximizes Y, the leader minimizes it: at X = 1
+# the row gives Y = 3000, the optimum under both relaxations.  Without the
+# entry the row never binds and the follower answers Y = 8000.  Under mip-lp
+# X is an integer column, which the scale does not regard.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case big_follower tiny_coefficient)
+    beers_instance_test(beers_synth_scale_${_case}_${_relax}
+      "synthetic/synth_scale_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_scale_${_case}_${_relax}_presolve_off
+      "synthetic/synth_scale_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=-p --solver-arg=off)
+    beers_instance_test(beers_synth_scale_${_case}_${_relax}_literature
+      "synthetic/synth_scale_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the

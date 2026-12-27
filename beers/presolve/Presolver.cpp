@@ -591,6 +591,11 @@ Presolver::Result Presolver::shrinkProblem(
   return Result::kOk;
 }
 
+double Presolver::finalScale(double maxAbsVal, double minAbsVal) const {
+  const double scale = std::exp2(std::round(-std::log2(maxAbsVal)));
+  return minAbsVal * scale > options->small_matrix_value ? scale : 1.0;
+}
+
 Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
   for (HighsInt i = 0; i < model->num_row_; ++i) {
     if (rowDeleted[i] || rowsize[i] < 1 ||
@@ -598,10 +603,13 @@ Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
       continue;
     storeRow(i);
 
+    // the largest continuous entry and the smallest entry of the whole row
     double maxAbsVal = 0.0;
+    double minAbsVal = kHighsInf;
 
     for (size_t j = 0; j < rowpositions.size(); ++j) {
       HighsInt nzPos = rowpositions[j];
+      minAbsVal = std::min(std::abs(Avalue[nzPos]), minAbsVal);
       if (model->integrality_[Acol[nzPos]] != HighsVarType::kContinuous)
         continue;
 
@@ -610,7 +618,7 @@ Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
 
     assert(maxAbsVal != 0.0);
 
-    double scale = std::exp2(std::round(-std::log2(maxAbsVal)));
+    double scale = finalScale(maxAbsVal, minAbsVal);
     if (scale == 1.0) continue;
 
     if (model->row_upper_[i] == kHighsInf) scale = -scale;
@@ -633,12 +641,14 @@ Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
       continue;
 
     double maxAbsVal = 0;
+    double minAbsVal = kHighsInf;
 
     for (const HighsSliceNonzero& nonz : getColumnVector(i)) {
       maxAbsVal = std::max(std::abs(nonz.value()), maxAbsVal);
+      minAbsVal = std::min(std::abs(nonz.value()), minAbsVal);
     }
 
-    double scale = std::exp2(std::round(-std::log2(maxAbsVal)));
+    double scale = finalScale(maxAbsVal, minAbsVal);
     if (scale == 1.0) continue;
 
     PRESOLVER_CHECKED_CALL(transformColumn(postsolve_stack, i, scale, 0.0));
