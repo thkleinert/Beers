@@ -1438,11 +1438,13 @@ double VariableDomain::adjustedUb(HighsInt col, HighsCDouble boundVal,
              col_upper_[col] - bound >
                  1000.0 * mipsolver->mipdata_->feastol * std::fabs(bound);
   } else {
-    if (std::fabs(double(boundVal) - col_lower_[col]) <=
-        mipsolver->mipdata_->epsilon)
+    // A bound that crosses the lower bound by rounding closes the domain at
+    // it.  A bound just above stays: moved down to the lower bound it would
+    // cut off points, by the coefficient of the column in its other rows.
+    bound = double(boundVal);
+    if (bound < col_lower_[col] &&
+        bound >= col_lower_[col] - mipsolver->mipdata_->epsilon)
       bound = col_lower_[col];
-    else
-      bound = double(boundVal);
     if (col_upper_[col] == kHighsInf)
       accept = true;
     else if (bound + 1000.0 * mipsolver->mipdata_->feastol < col_upper_[col]) {
@@ -1470,11 +1472,11 @@ double VariableDomain::adjustedLb(HighsInt col, HighsCDouble boundVal,
              bound - col_lower_[col] >
                  1000.0 * mipsolver->mipdata_->feastol * std::fabs(bound);
   } else {
-    if (std::fabs(col_upper_[col] - double(boundVal)) <=
-        mipsolver->mipdata_->epsilon)
+    // moved outward only, as in adjustedUb
+    bound = double(boundVal);
+    if (bound > col_upper_[col] &&
+        bound <= col_upper_[col] + mipsolver->mipdata_->epsilon)
       bound = col_upper_[col];
-    else
-      bound = double(boundVal);
     if (col_lower_[col] == -kHighsInf)
       accept = true;
     else if (bound - 1000.0 * mipsolver->mipdata_->feastol > col_lower_[col]) {

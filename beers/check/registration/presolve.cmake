@@ -247,6 +247,17 @@ foreach(_relax miplp lplp)
     --solver-arg=--preset --solver-arg=literature)
 endforeach()
 
+# Propagation must not move the upper bound of a continuous column down to
+# its lower bound because the two are close.  The dual of RL
+# (5e6 Y0 + 2.684e10 Y1 <= 4.97e9) is 6 / 2.684e10 = 2.2e-10; its upper bound
+# there, moved to 0, leaves the stationarity row of Y1 off by 6 and the root
+# infeasible.  The follower (max 2 Y0 + 6 Y1) sets Y0 = 1 first, so the
+# optimum of min X + Y0 is 1.
+beers_instance_test(beers_synth_narrow_upper_bound_miplp_literature
+  "synthetic/synth_narrow_upper_bound" 30
+  --relaxation mip-lp --threads 1 --require-optimal
+  --solver-arg=--preset --solver-arg=literature)
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the
