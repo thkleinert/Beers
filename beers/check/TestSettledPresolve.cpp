@@ -67,70 +67,121 @@ HighsLp buildModel(const Model& m, const double offset, const bool maximize) {
 
 // Solves the model from `start` (empty: none).  `optimum` is the exact
 // optimal value without the offset, infinite for an infeasible model;
-// `presolve_objective` is that of the point presolve leaves.
+// `presolve_objective` is that of the point presolve leaves.  With gap
+// tolerances of 0 the answer is exact up to `tolerance`; with the default ones
+// the bounds enclose the optimum and meet the gap.
 void run(const std::string& name, const Model& m,
          const std::vector<double>& start_point, const double optimum,
-         const double presolve_objective) {
-  for (const double offset : {0.0, 1e3})
-    for (const bool maximize : {false, true}) {
-      const std::string tag = name + ", offset " + std::to_string(offset) +
-                              (maximize ? ", max: " : ", min: ");
-      const double sign = maximize ? -1.0 : 1.0;
-      Highs owner;
-      owner.setOptionValue("output_flag", false);
-      owner.setOptionValue("threads", 1);
-      check(owner.initializeMultiThreading() == HighsStatus::kOk, "scheduler");
-      const HighsLp lp = buildModel(m, offset, maximize);
-      BeersOptions options = owner.getOptions();
-      options.time_limit = 30;
-      HighsCallback callback(nullptr);
-      HighsSolution start;
-      if (!start_point.empty()) {
-        start.col_value = start_point;
-        start.value_valid = true;
-        calculateRowValuesQuad(lp, start);
-      }
-      HighsProfiling profiling;
-      profiling.multi_threaded = false;
+         const double presolve_objective, const double tolerance = 1e-5) {
+  for (const double offset : {0.0, 1e3, 1e6})
+    for (const bool maximize : {false, true})
+      for (const bool exact : {false, true}) {
+        const std::string tag = name + ", offset " + std::to_string(offset) +
+                                (maximize ? ", max" : ", min") +
+                                (exact ? ", gap 0: " : ": ");
+        const double sign = maximize ? -1.0 : 1.0;
+        Highs owner;
+        owner.setOptionValue("output_flag", false);
+        owner.setOptionValue("threads", 1);
+        check(owner.initializeMultiThreading() == HighsStatus::kOk,
+              "scheduler");
+        const HighsLp lp = buildModel(m, offset, maximize);
+        BeersOptions options = owner.getOptions();
+        options.time_limit = 30;
+        if (exact) options.mip_rel_gap = options.mip_abs_gap = 0.0;
+        HighsCallback callback(nullptr);
+        HighsSolution start;
+        if (!start_point.empty()) {
+          start.col_value = start_point;
+          start.value_valid = true;
+          calculateRowValuesQuad(lp, start);
+        }
+        HighsProfiling profiling;
+        profiling.multi_threaded = false;
 
-      // The instrument: presolve alone empties the model at the objective
-      // this test says.
-      {
+        // The instrument: presolve alone empties the model at the objective
+        // this test says.
+        {
+          BranchAndBound mip(callback, options, lp, start);
+          profiling.initialize(mip.timer_, false);
+          mip.setProfiling(&profiling);
+          mip.timer_.start();
+          mip.runMipPresolve(-1);
+          check(mip.modelstatus_ == HighsModelStatus::kOptimal &&
+                    mip.getPresolvedModel().num_col_ == 0,
+                tag + "presolve empties the model");
+          check(std::fabs(mip.getPresolvedModel().offset_ - offset -
+                          presolve_objective) < 1e-7,
+                tag + "objective of presolve's point");
+        }
+
         BranchAndBound mip(callback, options, lp, start);
         profiling.initialize(mip.timer_, false);
         mip.setProfiling(&profiling);
-        mip.timer_.start();
-        mip.runMipPresolve(-1);
-        check(mip.modelstatus_ == HighsModelStatus::kOptimal &&
-                  mip.getPresolvedModel().num_col_ == 0,
-              tag + "presolve empties the model");
-        check(std::fabs(mip.getPresolvedModel().offset_ - offset -
-                        presolve_objective) < 1e-7,
-              tag + "objective of presolve's point");
+        mip.run();
+        // As a minimization, without the offset.
+        const double primal = sign * mip.primal_bound_ - offset;
+        const double dual = sign * mip.dual_bound_ - offset;
+        if (optimum == kInf) {
+          check(mip.modelstatus_ == HighsModelStatus::kInfeasible,
+                tag + "infeasible");
+          check(primal == kInf, tag + "no primal bound");
+        } else {
+          check(mip.modelstatus_ == HighsModelStatus::kOptimal,
+                tag + "optimal");
+          check(mip.storedSolutionFeasible(), tag + "feasible solution");
+          check(std::fabs(sign * mip.solution_objective_ - offset - primal) <
+                    1e-7,
+                tag + "the primal bound is the solution's objective");
+          check(primal > optimum - tolerance, tag + "primal bound");
+          check(dual < optimum + tolerance, tag + "dual bound");
+          const double gap =
+              exact ? 0.0 : options.mip_rel_gap * std::fabs(primal + offset);
+          check(primal - dual < gap + tolerance, tag + "gap");
+        }
+        check(mip.mipdata_->numRestarts == 0 && !mip.submip,
+              tag + "the first presolve's path");
+        owner.resetGlobalScheduler(true);
       }
+}
 
-      BranchAndBound mip(callback, options, lp, start);
-      profiling.initialize(mip.timer_, false);
-      mip.setProfiling(&profiling);
-      mip.run();
-      if (optimum == kInf) {
-        check(mip.modelstatus_ == HighsModelStatus::kInfeasible,
-              tag + "infeasible");
-        check(mip.primal_bound_ == sign * kInf, tag + "no primal bound");
-      } else {
-        const double value = sign * (optimum + offset);
-        check(mip.modelstatus_ == HighsModelStatus::kOptimal, tag + "optimal");
-        check(std::fabs(mip.solution_objective_ - value) < 1e-5,
-              tag + "solution");
-        check(std::fabs(mip.primal_bound_ - value) < 1e-5,
-              tag + "primal bound");
-        check(std::fabs(mip.dual_bound_ - value) < 1e-5, tag + "dual bound");
-        check(mip.storedSolutionFeasible(), tag + "feasible solution");
-      }
-      check(mip.mipdata_->numRestarts == 0 && !mip.submip,
-            tag + "the first presolve's path");
-      owner.resetGlobalScheduler(true);
-    }
+// The totals of a refused solve go on in the next one.
+void runWorkCounts() {
+  Highs owner;
+  owner.setOptionValue("output_flag", false);
+  HighsCallback callback(nullptr);
+  const HighsLp lp = buildModel({{0.0, 0.0, 0.0, 1.0}, 0.0, 1.0, 1.0}, 0.0,
+                                false);
+  BranchAndBound mip(callback, owner.getOptions(), lp, HighsSolution());
+  BranchAndBoundData first(mip);
+  BranchAndBoundData second(mip);
+  first.init();
+  second.init();
+  first.num_nodes = 2;
+  first.num_leaves = 3;
+  first.total_lp_iterations = 50;
+  first.heuristic_lp_iterations = 7;
+  first.sepa_lp_iterations = 11;
+  first.sb_lp_iterations = 13;
+  first.numImprovingSols = 17;
+  first.total_repair_lp = 19;
+  first.total_repair_lp_feasible = 23;
+  first.total_repair_lp_iterations = 29;
+  second.continueWorkCounts(first);
+  check(second.num_nodes == 2 && second.num_leaves == 3 &&
+            second.total_lp_iterations == 50 &&
+            second.heuristic_lp_iterations == 7 &&
+            second.sepa_lp_iterations == 11 && second.sb_lp_iterations == 13 &&
+            second.numImprovingSols == 17 && second.total_repair_lp == 19 &&
+            second.total_repair_lp_feasible == 23 &&
+            second.total_repair_lp_iterations == 29,
+        "work counts: totals");
+  check(second.num_nodes_before_run == 2 && second.num_leaves_before_run == 3 &&
+            second.total_lp_iterations_before_run == 50 &&
+            second.heuristic_lp_iterations_before_run == 7 &&
+            second.sepa_lp_iterations_before_run == 11 &&
+            second.sb_lp_iterations_before_run == 13,
+        "work counts: start of the run");
 }
 }  // namespace
 
@@ -154,5 +205,11 @@ int main() {
   // but a start with w = 0 is better, so presolve's bound is wrong.
   const Model beaten = {{0.0, 0.0, 0.0, 1e3}, 5e-4, kInf, 1.0, 0.0, 1.0};
   run("beaten by the start", beaten, {0.0, 1e6, -1e6, 0.0}, 0.0, 0.5);
+  // The same at a cost where the start is better by 8e-6 only.
+  const Model beaten_small = {{0.0, 0.0, 0.0, 1.6e-2}, 5e-4, kInf, 1.0, 0.0,
+                              1.0};
+  run("beaten by the start, small cost", beaten_small, {0.0, 1e6, -1e6, 0.0},
+      0.0, 8e-6, 2e-6);
+  runWorkCounts();
   return beers_test::failures ? 1 : 0;
 }

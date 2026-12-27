@@ -66,9 +66,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 ### Fixed
 
 - When a presolve, the first one or that of a restart, reduces the model to
-  nothing, its point and its bound settle the solve only if the original
-  model accepts a solution of that objective. Otherwise the model is solved
-  again without presolve. Before, a rejected point still set the primal and
+  nothing, its objective settles the solve, as the dual bound, only if the
+  original model accepts a solution within the gap tolerances of it and none
+  better. Otherwise the model is solved again without presolve. Before, a rejected point still set the primal and
   dual bound, and a repaired one kept the objective of the point it replaced
   (#747).
 - Website: the page behind the open menu no longer scrolls. On the tap list,

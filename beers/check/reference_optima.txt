@@ -108,6 +108,10 @@ synth_dualfix_inf            lp-lp          -4.0
 # follower LPs (mip-lp), of the dual supports in rationals (lp-lp).
 #   rejected: the point (objective -12) has no repair; the optimum is -9.
 #   repaired: the point (objective -62/9) is repaired to the optimum -71/9.
+#   offset: rejected with the constant 1e6 added to the leader's objective.
+#   gap: the point (objective 101.6036) is repaired to the optimum 1829/18.
+synth_settled_offset         mip-lp     999991.0
+synth_settled_gap            mip-lp  101.61111111111111
 synth_settled_rejected       lp-lp          -9.0
 synth_settled_rejected       mip-lp         -9.0
 synth_settled_repaired       lp-lp   -7.888888888888889

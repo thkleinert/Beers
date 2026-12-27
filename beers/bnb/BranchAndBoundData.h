@@ -710,6 +710,7 @@ struct BranchAndBoundData {
   // when the original model does not confirm it (see the definition).
   bool settleAtPresolvePoint();
   bool presolve_point_refused_ = false;
+  double presolve_bound_ = -kHighsInf;
   void performRestart();
   // The start values of the per-run work counts: the totals so far.
   void noteWorkBeforeRun();

@@ -394,6 +394,23 @@ foreach(_case rejected repaired)
   beers_instance_test(beers_synth_settled_${_case}_lplp
     "synthetic/synth_settled_${_case}" 30 --require-optimal)
 endforeach()
+# With gap tolerances of 0 the offset does not loosen the comparison.
+beers_instance_test(beers_synth_settled_offset
+  "synthetic/synth_settled_offset" 30 --require-optimal --relaxation mip-lp
+  --solver-arg=-o --solver-arg=mip_rel_gap=0
+  --solver-arg=-o --solver-arg=mip_abs_gap=0
+  --require "solving again without presolve")
+# The objective of the restart presolve's point closes the gap of the repaired
+# one, so the solve ends there, and that objective is the dual bound.
+beers_instance_test(beers_synth_settled_gap
+  "synthetic/synth_settled_gap" 30 --require-optimal --relaxation mip-lp
+  --require "Primal bound +101.6111" --require "Dual bound +101.6035")
+# The node limit covers both solves: 44 nodes before the restart and 69 in
+# the second solve.
+beers_instance_test(beers_synth_settled_node_limit
+  "synthetic/synth_settled_rejected" 30 --relaxation mip-lp NODE_LIMIT 80
+  --expect-exit 8 --require "solving again without presolve"
+  --require "Nodes +80$")
 beers_instance_test(beers_synth_settled_infeasible
   "synthetic/synth_settled_infeasible" 30 --expect-exit 2
   --relaxation mip-lp --require "solving again without presolve")

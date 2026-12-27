@@ -217,11 +217,14 @@ void BranchAndBound::run() {
   solve(own_separation_diagnostics, nullptr);
   if (mipdata_->presolve_point_refused_ &&
       options_mip_->presolve != kHighsOffString) {
-    // Presolve's reductions are not confirmed on the original model, so
-    // nothing derived from them is kept: the original model is solved again,
-    // without presolve, with a stored solution it accepts as the start.
-    // Without presolve no column leaves the model, so this happens at most
-    // once.
+    // Presolve's reductions are not confirmed on the original model, so the
+    // original model is solved again, without presolve and with new solver
+    // data; a stored solution it accepts is the start.  Of the first solve only
+    // that solution, the work counts and the state of the heuristic hook
+    // remain (its ledger, its "root done" marks and the boxes it took from
+    // the presolved model): the hook proposes points, each checked on the
+    // original model, and no bound.  Without presolve no column leaves the
+    // model, so this happens at most once.
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "The original model does not confirm the point presolve "
                  "left: solving again without presolve\n");
@@ -409,7 +412,7 @@ void BranchAndBound::solve(const bool own_separation_diagnostics,
                  utilModelStatusToString(presolve_status).c_str());
     if (modelstatus_ == HighsModelStatus::kOptimal &&
         mipdata_->settleAtPresolvePoint()) {
-      mipdata_->lower_bound = mipdata_->upper_bound;
+      mipdata_->lower_bound = mipdata_->presolve_bound_;
       mipdata_->saveReportMipSolution();
     }
     return;
