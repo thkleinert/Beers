@@ -55,6 +55,35 @@ beers_test(NAME beers_unit_tolerance_sized_gain
 beers_test_executable(beers-test-settled-presolve TestSettledPresolve.cpp)
 beers_test(NAME beers_unit_settled_presolve
   COMMAND beers-test-settled-presolve)
+# Leaves whose point the original-space check rejects, in models that presolve
+# leaves without a pair (derivations in reference_optima.txt).  One unit of an
+# integer column is 2e-7 of the scaled row, so the LP accepts points that
+# violate an original row by 1 or 2.
+# - synth_rejected_leaf, at 1, 2 and 4 threads and without the heuristics:
+#   closing the leaf ends the solve Optimal at -8.
+# - synth_rejected_leaf_infeasible: closing it ends the solve Infeasible.
+# - synth_rejected_leaf_open: presolve fixes x1 at 1, which no solution has,
+#   so nothing is left to branch on: the solve ends Unknown (exit code 4) at
+#   the optimum, with the leaf's bound.
+foreach(_threads 1 2 4)
+  beers_instance_test(beers_synth_rejected_leaf_j${_threads}
+    "synthetic/synth_rejected_leaf" 30
+    --relaxation mip-lp --threads ${_threads} --require-optimal)
+  beers_instance_test(beers_synth_rejected_leaf_open_j${_threads}
+    "synthetic/synth_rejected_leaf_open" 30
+    --relaxation mip-lp --threads ${_threads} --expect-exit 4
+    --require "closed without a proof")
+endforeach()
+beers_instance_test(beers_synth_rejected_leaf_no_heuristics
+  "synthetic/synth_rejected_leaf" 30
+  --relaxation mip-lp --threads 1 --require-optimal
+  --solver-arg=-P --solver-arg=off --solver-arg=--no-builtin-root-heur
+  --require "leaves 1 re-solved tight")
+beers_instance_test(beers_synth_rejected_leaf_infeasible
+  "synthetic/synth_rejected_leaf_infeasible" 30
+  --relaxation mip-lp --threads 1 --require-optimal
+  --solver-arg=-P --solver-arg=off --solver-arg=--no-builtin-root-heur
+  --solver-arg=-o --solver-arg=mip_heuristic_effort=0)
 # Two root solves keep to the solve's limits (TestRootSolveLimits.cpp):
 # the analytic centre's interior point solve on a random LP with 600000
 # columns (52 s without a limit) ends within its 2 s limit plus 5 s with

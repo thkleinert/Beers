@@ -1365,21 +1365,27 @@ void BranchAndBoundData::runSetup() {
                  "\n");
 }
 
+// True when the objective `obj` is below the objective `ub` of an incumbent
+// by no more than the feasibility tolerances can account for, or not at all.
+// Both are in the solving space; the gain is measured relative to the
+// original objective, as in mipNewUpperLimit.
+bool BranchAndBoundData::withinToleranceSizedGain(const double obj,
+                                                  const double ub) const {
+  if (ub == kHighsInf) return false;
+  const double scale = std::max(1.0, std::fabs(ub + mipsolver.model_->offset_));
+  return ub - obj <= 10 * feastol * scale;
+}
+
 // True when `solution`, a feasible point of the original model, improves the
 // objective `ub` of an incumbent by no more than the feasibility tolerances
-// can account for and is not feasible at a tight tolerance.  `solobj` (the
-// point's objective) and `ub` are in the solving space; the gain is measured
-// relative to the original objective, as in mipNewUpperLimit.  Pair models
-// only; a plain MIP keeps the acceptance of HiGHS.
+// can account for (withinToleranceSizedGain) and is not feasible at a tight
+// tolerance.  Pair models only; a plain MIP keeps the acceptance of HiGHS.
 bool BranchAndBoundData::toleranceSizedGain(const HighsSolution& solution,
                                             const double solobj,
                                             const double ub) const {
-  if (ub == kHighsInf ||
-      !mipsolver.orig_model_->bilevel_.hasComplementarityPairs())
+  if (!mipsolver.orig_model_->bilevel_.hasComplementarityPairs() ||
+      solobj >= ub || !withinToleranceSizedGain(solobj, ub))
     return false;
-  const double gain = ub - solobj;
-  const double scale = std::max(1.0, std::fabs(ub + mipsolver.model_->offset_));
-  if (gain <= 0.0 || gain > 10 * feastol * scale) return false;
   double bound, row, integrality, complementarity;
   HighsCDouble obj;
   return !mipsolver.solutionFeasible(
@@ -3663,7 +3669,7 @@ void BranchAndBoundData::updateLowerBound(double new_lower_bound,
   // queue each iteration, so the fold must happen here, not at harvest time.
   if (compl_probe_.improving_lb > new_lower_bound)
     new_lower_bound = compl_probe_.improving_lb;
-  // A node closed without an LP answer keeps its bound (noteUnsolvedNode).
+  // A node closed without a proof keeps its bound (noteUnsolvedNode).
   const double unsolved_lb = unsolved_node_lb_.load(std::memory_order_relaxed);
   if (unsolved_lb < new_lower_bound) new_lower_bound = unsolved_lb;
   // Update lower bound

@@ -1487,7 +1487,7 @@ NodeSearch::NodeResult NodeSearch::branch() {
     const std::vector<double>* reducedCosts = relaxation_->reducedCosts();
 
     for (HighsInt i : getIntegralCols()) {
-      if (localdom.col_upper_[i] - localdom.col_lower_[i] < 0.5) continue;
+      if (!integerColumnUnfixed(i)) continue;
 
       double fracval;
       if (localdom.col_lower_[i] != -kHighsInf &&
@@ -2551,6 +2551,18 @@ const beers::NodeSolveOutcome& NodeSearch::solveNodeRelaxation(
   return *evaluated;
 }
 
+// The integer columns branch() can branch on at a point without fractional
+// ones.
+bool NodeSearch::hasUnfixedIntegerColumn() const {
+  const std::vector<HighsInt>& cols = getIntegralCols();
+  return std::any_of(cols.begin(), cols.end(),
+                     [&](HighsInt i) { return integerColumnUnfixed(i); });
+}
+
+bool NodeSearch::integerColumnUnfixed(const HighsInt col) const {
+  return localdom.col_upper_[col] - localdom.col_lower_[col] >= 0.5;
+}
+
 // evaluateNode's leaf: a primal feasible node point without fractional
 // integer columns.  For complementarity branching: verify all pairs (column
 // and row-based) before accepting the point as an incumbent.  Same test as
@@ -2568,25 +2580,16 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
     double cutoffbnd = getCutoffBound();
     bool rejected = false;
     // The retry of a rejected leaf (below).
-    const bool leaf_retried =
-        !tight_retry && mipsolver.model_->bilevel_.hasComplementarityPairs();
+    const bool leaf_retried = !tight_retry;
     addIncumbent(sol, leafobj,
                  inheuristic ? heuristic_source : kSolutionSourceEvaluateNode,
                  true, &rejected, leaf_retried);
     if (getUpperLimit() < cutoffbnd) relaxation_->setCutoff(getUpperLimit());
 
-    // A point rejected by the original-space check does not bound
-    // this subtree: closing the node would discard it together with
-    // every feasible point below it.  The presolved test passed only
-    // because presolve scaling amplifies the tolerance, so keep the node open
-    // and let complementarityBranch branch on the pairs the point violates in
-    // the original space; a branch pins a member exactly, which no tolerance
-    // can undo.  With no such pair (the violation is elsewhere) nothing can be
-    // branched on, and the node is closed like an accepted leaf.
-    // Pair models only: without pairs a rejected leaf is closed at once,
-    // with no retry and no extra work.
-    if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
-      rejected = false;
+    // A point rejected by the original-space check does not bound this
+    // subtree: closing the node would discard it together with every feasible
+    // point below it.  The presolved test passed only because presolve
+    // scaling amplifies the tolerance.
     if (tight_retry && !rejected)
       ++mipsolver.mipdata_->counters_.rejected_leaves_rescued_;
     if (rejected && leaf_retried) {
@@ -2599,11 +2602,16 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
       return LeafExit::kRetry;
     }
     if (rejected) {
+      // The node stays open while branch() has something to branch on: an
+      // unfixed integer column, or a pair the point violates in the original
+      // space.  Either child fixes or tightens a bound exactly, which no
+      // tolerance can undo.
       mipsolver.mipdata_->originalSpaceViolatedPairs(sol, rejectedLeafPairs_);
-      // Decide branchability HERE, so that a leaf with nothing to
-      // branch on is closed by evaluateNode's own prune (treeweight
-      // credit, debug-solution check), not by branch().
       filterBranchableRejectedPairs(sol);
+      if (!rejectedLeafPairs_.empty() || hasUnfixedIntegerColumn()) {
+        ++mipsolver.mipdata_->counters_.rejected_leaves_branched_;
+        return LeafExit::kOpen;
+      }
     }
     // No closure without attainment: the leaf closes its node only
     // if no point of the relaxation is better than the one just
@@ -2612,20 +2620,31 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
     // attain, branch() recovers the node with the joint LP
     // (recoverWithJointRelaxation) instead of branching on its
     // integer columns.
-    const bool closable =
-        rejectedLeafPairs_.empty() && outcome.bound_valid &&
+    const bool attained =
         outcome.point_attains_bound &&
         (leaf == outcome.point ||
          leafobj <= outcome.objective +
                         getFeasTol() *
                             std::max(1.0, std::fabs(outcome.objective)));
-    if (rejected && closable)
-      ++mipsolver.mipdata_->counters_.rejected_leaves_pruned_;
-    if (closable) {
+    if (outcome.bound_valid && !attained) {
+      leafNeedsRecovery_ = true;
+      return LeafExit::kOpen;
+    }
+    if (rejected) {
+      // Nothing is left to branch on and no point settles the node: it is
+      // closed without a proof, so its bound stays in the global lower
+      // bound.  A heuristic search closes it without keeping the bound.
+      ++mipsolver.mipdata_->counters_.rejected_leaves_closed_;
+      if (!inheuristic)
+        mipsolver.mipdata_->noteUnsolvedNode(
+            outcome.bound_valid
+                ? std::max(outcome.bound, getCurrentLowerBound())
+                : getCurrentLowerBound());
+      return LeafExit::kClosed;
+    }
+    if (outcome.bound_valid) {
       addBoundExceedingConflict();
       return LeafExit::kClosed;
-    } else if (rejectedLeafPairs_.empty() && outcome.bound_valid) {
-      leafNeedsRecovery_ = true;
     }
   }
   return LeafExit::kOpen;

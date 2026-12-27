@@ -292,7 +292,7 @@ Pins are optional, which makes every cost control safe: a pair with λ<sub>i</su
 
 Completes λ if needed and tests complementarity; an accepted point becomes the incumbent after a re-check in the original space.
 
-A rejected point gets one re-solve at a 1000× tighter tolerance, then the node branches on the pairs it violated. A node closes only if its point attains the node bound.
+A rejected point gets one re-solve at a 1000× tighter tolerance, then the node branches, with or without pairs in the model: on an integer column that is not fixed, else on a pair the point violated. With nothing left to branch on, the node closes without a proof and its bound stays in the global lower bound: the exhausted tree then ends with status Unknown unless the incumbent is within the gap of that bound. In a sub-MIP the same status keeps the caller from reading the sub-MIP as infeasible. An accepted point closes its node only if it attains the node bound.
 
 Under `-r mip-lp`, before any candidate point is offered, from a leaf or from any heuristic, the candidate one-opt (`bilevel_candidate_one_opt`) moves each integer column with an objective cost that no pair holds and that is in no row of a row pair towards its cheaper bound, as far as its rows and bounds allow. The moved point keeps the follower's problem and every pair; when the acceptance rejects it, the point as given is offered after it ([heuristics.md](heuristics.md)).
 

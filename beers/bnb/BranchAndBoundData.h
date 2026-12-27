@@ -356,11 +356,13 @@ struct BranchAndBoundData {
   bool asyncTreeMemoryReached() const;
   // The shared incumbent limits (see AsyncIncumbentLimits).
   beers::bnb::AsyncIncumbentLimits async_limits_;
-  // The smallest lower bound of a node the tree closed without an LP answer
-  // (a fully fixed node that no LP solve answered, bilevel_simplex_solver
-  // =beers-lp: NodeSearch::branch); the global lower bound never exceeds
-  // it, and an exhausted tree with an incumbent above it does not end
-  // Optimal (BranchAndBound::cleanupSolve).  kHighsInf: none.
+  // The smallest lower bound of a node the tree closed without a proof: a
+  // node with every integer column fixed and no pair to branch on that no LP
+  // solve answered (NodeSearch::closeUnsolvedFixedNode), or whose point the
+  // original-space check rejected (NodeSearch::evaluateLeaf).  The global
+  // lower bound never exceeds it, and an exhausted tree with an incumbent
+  // above it does not end Optimal (BranchAndBound::markIncompleteSearch).
+  // kHighsInf: none.
   std::atomic<double> unsolved_node_lb_{kHighsInf};
   void noteUnsolvedNode(double lb) {
     double cur = unsolved_node_lb_.load(std::memory_order_relaxed);
@@ -633,6 +635,7 @@ struct BranchAndBoundData {
   void traceSetupInfeasibility();
   bool bilevelRulesOutSymmetry() const;
   void logSetupModel(const beers::bnb::SetupColumnCounts& counts) const;
+  bool withinToleranceSizedGain(double obj, double ub) const;
   bool toleranceSizedGain(const HighsSolution& solution, double solobj,
                           double ub) const;
   // `rejected`, when given, is set to true iff the point was transformed and

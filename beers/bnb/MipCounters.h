@@ -192,13 +192,13 @@ struct MipCounters {
   double max_rejected_violation_ = 0.0;
   // Leaves whose LP point passed the presolved test but was rejected after
   // postsolve: re-solved once at a tighter LP tolerance (retried), accepted
-  // after that re-solve (rescued), re-branched on the pairs violated in the
-  // original space, or pruned as before because no such pair was
-  // branchable.
+  // after that re-solve (rescued), kept open to branch on an unfixed integer
+  // column or on a pair violated in the original space (branched), or closed
+  // without a proof because nothing was left to branch on (closed).
   std::atomic<int64_t> rejected_leaves_retried_{0};
   std::atomic<int64_t> rejected_leaves_rescued_{0};
   std::atomic<int64_t> rejected_leaves_branched_{0};
-  std::atomic<int64_t> rejected_leaves_pruned_{0};
+  std::atomic<int64_t> rejected_leaves_closed_{0};
   // The search rules that only a node relaxation other than the default
   // reaches (beers/node/node_relaxation.h): leaf points whose lambda the
   // search completed (or failed to), nodes re-evaluated with a temporary

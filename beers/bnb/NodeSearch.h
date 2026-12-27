@@ -164,8 +164,9 @@ class NodeSearch {
   // Pairs (PairValuation::numPairs() indices) violated in the ORIGINAL space
   // by the current node's LP point, filled by evaluateNode when a leaf that
   // passed the presolved complementarity test was rejected after postsolve.
-  // complementarityBranch branches on them when the presolved test finds no
-  // candidate, so the leaf is not pruned with its point.
+  // complementarityBranch branches on them when every integer column is fixed
+  // and the presolved test finds no candidate, so the leaf is not closed with
+  // its point.
   std::vector<HighsInt> rejectedLeafPairs_;
   // Set by evaluateNode on a rejected leaf: the next evaluation of the same
   // node re-solves its LP once at a tighter primal feasibility tolerance.
@@ -284,6 +285,8 @@ class NodeSearch {
   enum class LeafExit { kOpen, kClosed, kRetry };
   LeafExit evaluateLeaf(const beers::NodeSolveOutcome& outcome,
                         bool tight_retry);
+  bool hasUnfixedIntegerColumn() const;
+  bool integerColumnUnfixed(HighsInt col) const;
   bool closeOrRecoverUnbranched(NodeData& currnode, NodeResult& result);
   NodeResult closeUnsolvedFixedNode(NodeData& currnode, double childLb);
   void keepStartForChild(NodeData& currnode);

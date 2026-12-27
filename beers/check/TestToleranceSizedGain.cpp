@@ -27,6 +27,8 @@
 // - The acceptance counts the points it takes to the original space, which
 //   complementarityLns charges: a point refused by the pair check or for its
 //   objective is not counted.
+// - A node closed without a proof does not count against an incumbent that its
+//   bound improves on by a tolerance-sized gain only.
 // The size of a gain is relative to the original objective: with c = -offset
 // the original objectives are those without an offset, and so are all
 // verdicts.
@@ -124,6 +126,13 @@ void run(const double offset) {
   check(!offer(unrepairable, optimum), tag + "point without a repair refused");
   check(rejected, tag + "point without a repair rejected");
   check(data.upper_bound == optimum, tag + "upper bound unchanged");
+
+  check(data.withinToleranceSizedGain(optimum - 5e-6, optimum) &&
+            data.withinToleranceSizedGain(optimum + 1.0, optimum),
+        tag + "bound settled by the incumbent");
+  check(!data.withinToleranceSizedGain(optimum - 5e-5, optimum) &&
+            !data.withinToleranceSizedGain(optimum, kInf),
+        tag + "bound not settled by the incumbent");
 
   check(offer(exact, optimum + 5e-6), tag + "small gain of an exact point");
   check(isBound(data.upper_bound, optimum), tag + "its upper bound");

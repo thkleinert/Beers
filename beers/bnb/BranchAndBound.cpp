@@ -1265,10 +1265,10 @@ void BranchAndBound::withdrawUnacceptedPairOptimum(bool feasible,
     modelstatus_ = HighsModelStatus::kNotset;
 }
 
-// A node the tree closed without an LP answer (NodeSearch::branch, a node
-// with every pair and integer column fixed): an exhausted tree proves neither
-// optimality nor infeasibility unless the incumbent is within the
-// optimality limit of that node's bound.
+// A node the tree closed without a proof (BranchAndBoundData::
+// noteUnsolvedNode): an exhausted tree proves neither optimality nor
+// infeasibility unless the incumbent is within the optimality limit of that
+// node's bound, or better than it by a tolerance-sized gain at most.
 void BranchAndBound::markIncompleteSearch(bool feasible, bool havesolution) {
   const double unsolved_lb =
       mipdata_->unsolved_node_lb_.load(std::memory_order_relaxed);
@@ -1276,10 +1276,12 @@ void BranchAndBound::markIncompleteSearch(bool feasible, bool havesolution) {
       (modelstatus_ == HighsModelStatus::kNotset ||
        modelstatus_ == HighsModelStatus::kInfeasible) &&
       !(feasible && havesolution &&
-        unsolved_lb >= mipdata_->optimality_limit)) {
+        (unsolved_lb >= mipdata_->optimality_limit ||
+         mipdata_->withinToleranceSizedGain(unsolved_lb,
+                                            mipdata_->upper_bound)))) {
     highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
-                 "A node with lower bound %g was closed without an LP "
-                 "answer: the search is incomplete\n",
+                 "A node with lower bound %g was closed without a proof: "
+                 "the search is incomplete\n",
                  unsolved_lb + model_->offset_);
     modelstatus_ = HighsModelStatus::kUnknown;
   }

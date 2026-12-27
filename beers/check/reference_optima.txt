@@ -117,6 +117,20 @@ synth_settled_rejected       mip-lp         -9.0
 synth_settled_repaired       lp-lp   -7.888888888888889
 synth_settled_repaired       mip-lp  -7.888888888888889
 
+# synth_rejected_leaf, _infeasible, _open: x binary, u in [0,1], M = 5e6, and a
+# follower max w, w <= 1, apart from the leader's rows.  Optima by hand.
+#   synth_rejected_leaf: min -x1 - 8 x2 - 4 x3 - 5 x4 - 7 x5 + u1.  The rows
+#   u2 <= u1 <= u0 and x1 + x5 + M (u0 - u2) <= 0 give x1 = x5 = 0 and
+#   u0 = u1 = u2; then 2 x4 + M (u0 - u1) <= 1 gives x4 = 0, and
+#   x2 + x3 + x4 + x5 + M (u1 - u2) <= 2 holds at x2 = x3 = 1: -12 at u = 0.
+#   _infeasible: min -x1 - x2.  u0 <= u1 and x1 + M (u1 - u0) <= 0 give
+#   x1 = 0; x1 + x2 + M (u2 - u0) <= 1 with u0 <= u2 holds at x2 = 1: -1.
+#   _open: min -x1 - 7 x2 - u0.  u2 <= u1 and 2 x1 + M (u1 - u2) <= 1 give
+#   x1 = 0; x2 + u0 + u2 <= 2 with u0 <= u2 gives u0 = 1/2 at x2 = 1: -7.5.
+synth_rejected_leaf              mip-lp       -12.0
+synth_rejected_leaf_infeasible   mip-lp        -1.0
+synth_rejected_leaf_open         mip-lp        -7.5
+
 # Infeasible and unbounded (TestUnboundedRelaxation.cpp has the models).
 # synth_settled_infeasible: the follower takes y6 = 4, y3 = 4, y2 = 0.003 and
 # with e0 y0 = 160 - 30 x2 >= 70, so the leader row c0 (0.1 y0 + y6 <= 9) fails
