@@ -200,6 +200,26 @@ foreach(_relax miplp lplp)
     --solver-arg=--preset --solver-arg=literature)
 endforeach()
 
+# The same for a dominated column: V1 dominates V0, whose entry in R2
+# (Z - V0 <= 0) keeps the two from being parallel.  The bound of V0 is
+# implied by R0 (V0 <= V1) and R1 (Z - 3e7 V0 + 3e7 V1 <= 1) only up to
+# 1 / 3e7, which is again the unit that Z needs.  The optimum -2 is at
+# Z = V0 = V1 = 1 under both relaxations.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_dominated_implied_bound_${_relax}
+    "synthetic/synth_dominated_implied_bound" 30
+    ${_relax_args} --threads 1 --require-optimal)
+  beers_instance_test(beers_synth_dominated_implied_bound_${_relax}_literature
+    "synthetic/synth_dominated_implied_bound" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=--preset --solver-arg=literature)
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the

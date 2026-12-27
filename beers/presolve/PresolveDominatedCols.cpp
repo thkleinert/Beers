@@ -371,7 +371,8 @@ Presolver::Result Presolver::dominatedColumns(
           // Re-check the implied bound condition since earlier fixings in
           // this dominatedColumns call may have changed the model state
           bool currentBoundImplied =
-              direction > 0 ? isUpperImplied(col) : isLowerImplied(col);
+              direction > 0 ? isUpperImpliedInRows(col)
+                            : isLowerImpliedInRows(col);
           if (tryToFix &&
               (currentBoundImplied ||
                mipsolver->mipdata_->cliquetable.haveCommonClique(
@@ -452,8 +453,8 @@ Presolver::Result Presolver::dominatedColumns(
     };
 
     // check if bounds are implied or there are cliques
-    bool lowerImplied = isLowerImplied(j);
-    bool upperImplied = isUpperImplied(j);
+    bool lowerImplied = isLowerImpliedInRows(j);
+    bool upperImplied = isUpperImpliedInRows(j);
     bool hasNegCliques =
         isBinary(j) && mipsolver->mipdata_->cliquetable.numCliques(j, 0) > 0;
     bool hasPosCliques =
