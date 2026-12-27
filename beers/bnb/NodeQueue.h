@@ -394,7 +394,10 @@ class NodeQueue {
     return countBelow(colUpperRecs_[col], val);
   }
 
-  double pruneInfeasibleNodes(VariableDomain& globaldomain, double feastol);
+  // Drops the open nodes outside the global domain and, with deduce_bounds,
+  // moves the bounds that all open nodes share into it.
+  double pruneInfeasibleNodes(VariableDomain& globaldomain, double feastol,
+                              bool deduce_bounds);
 
   double pruneNode(int64_t nodeId);
 

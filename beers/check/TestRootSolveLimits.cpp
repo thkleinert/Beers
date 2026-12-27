@@ -18,7 +18,9 @@
 // "restart": the plain LP optimum behind the second root-heuristic seed
 // (sd_plain_lp_sol) is a point of the presolved space before a restart.  A
 // restart whose presolve keeps every column still drops it: that presolve
-// can shift or scale a column it keeps.
+// can shift or scale a column it keeps.  The bound of a node closed without
+// a proof goes too: the restarted search covers that node again, under
+// another objective offset.
 //
 // "seed": the plain LP is solved only while the solve is within its limits
 // (checkLimits: time, user interrupt, memory).  A model whose first LP
@@ -278,6 +280,9 @@ void checkRestart(HighsProfiling& profiling) {
   BranchAndBoundData& data = *solver.mipdata_;
   data.getLp().setProfiling(&profiling);
   data.sd_root_.sd_plain_lp_sol = {1.0, 1.0};
+  data.noteUnsolvedNode(-5.0);
+  data.updateLowerBound(-4.0);
+  check(data.lower_bound == -5.0, "an unsolved node caps the lower bound");
   options.presolve = "on";
   data.getLp().loadModel();
   data.performRestart();
@@ -286,6 +291,8 @@ void checkRestart(HighsProfiling& profiling) {
         "the restart keeps both columns");
   check(data.sd_root_.sd_plain_lp_sol.empty(),
         "the restart drops the plain LP optimum");
+  data.updateLowerBound(-4.0);
+  check(data.lower_bound == -4.0, "the restart drops the unsolved node");
 }
 
 }  // namespace

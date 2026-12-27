@@ -361,8 +361,10 @@ struct BranchAndBoundData {
   // solve answered (NodeSearch::closeUnsolvedFixedNode), or whose point the
   // original-space check rejected (NodeSearch::evaluateLeaf).  The global
   // lower bound never exceeds it, and an exhausted tree with an incumbent
-  // above it does not end Optimal (BranchAndBound::markIncompleteSearch).
-  // kHighsInf: none.
+  // above it does not end Optimal (BranchAndBound::markIncompleteSearch).  A
+  // restart searches the whole global domain again and drops it: while there
+  // is such a node, the global domain takes no bound from the open nodes, which
+  // do not include it (TreeSearchDriver::run).  kHighsInf: none.
   std::atomic<double> unsolved_node_lb_{kHighsInf};
   void noteUnsolvedNode(double lb) {
     double cur = unsolved_node_lb_.load(std::memory_order_relaxed);

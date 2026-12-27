@@ -1028,8 +1028,13 @@ bool TreeSearchDriver::run() {
     profiling_->stop(kMipClockDomainPropgate);
 
     profiling_->start(kMipClockPruneInfeasibleNodes);
+    // A bound that all open nodes share is global only if they are all that is
+    // left to search: not once a node was closed without a proof.
+    const bool open_nodes_complete =
+        mipdata_->unsolved_node_lb_.load(std::memory_order_relaxed) ==
+        kHighsInf;
     mipdata_->pruned_treeweight += mipdata_->nodequeue.pruneInfeasibleNodes(
-        mipdata_->getDomain(), mipdata_->feastol);
+        mipdata_->getDomain(), mipdata_->feastol, open_nodes_complete);
     profiling_->stop(kMipClockPruneInfeasibleNodes);
 
     if (mipdata_->getDomain().infeasible()) {
