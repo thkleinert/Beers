@@ -148,17 +148,18 @@ Presolver::Result Presolver::sparsify(PostsolveStack& postsolve_stack) {
             std::abs(it->first - scale) <= scaleTolerance) {
           // there already is a scale that is very close and could produce
           // a matrix value for this nonzero that is below the allowed
-          // threshold. Therefore we check if the matrix value is small enough
-          // for this nonzero to be deleted, in which case the number of
-          // deleted nonzeros for the other scale is increased. If it is not
-          // small enough we do not use this scale or the other one because
+          // threshold. Therefore we check if the matrix value is rounding
+          // error, so that this nonzero is deleted, in which case the number of
+          // deleted nonzeros for the other scale is increased. If it is a
+          // coefficient we do not use this scale or the other one because
           // such small matrix values may lead to numerical troubles.
 
           // scale is already marked to be numerically bad
           if (it->second == -1) continue;
 
-          if (std::abs(it->first * nonzero.value() + candRowVal) <=
-              options->small_matrix_value)
+          const double sum = it->first * nonzero.value() + candRowVal;
+          if (std::abs(sum) <= options->small_matrix_value &&
+              isCancellation(sum, candRowVal))
             it->second += 1;
           else
             it->second = -1;
@@ -232,17 +233,18 @@ Presolver::Result Presolver::sparsify(PostsolveStack& postsolve_stack) {
               std::abs(it->first - scale) <= scaleTolerance) {
             // there already is a scale that is very close and could produce
             // a matrix value for this nonzero that is below the allowed
-            // threshold. Therefore we check if the matrix value is small enough
-            // for this nonzero to be deleted, in which case the number of
-            // deleted nonzeros for the other scale is increased. If it is not
-            // small enough we do not use this scale or the other one because
+            // threshold. Therefore we check if the matrix value is rounding
+            // error, so that this nonzero is deleted, in which case the number
+            // of deleted nonzeros for the other scale is increased. If it is a
+            // coefficient we do not use this scale or the other one because
             // such small matrix values may lead to numerical troubles.
 
             // scale is already marked to be numerically bad
             if (it->second == -1) continue;
 
-            if (std::abs(it->first * nonzero.value() + candRowVal) <=
-                options->small_matrix_value) {
+            const double sum = it->first * nonzero.value() + candRowVal;
+            if (std::abs(sum) <= options->small_matrix_value &&
+                isCancellation(sum, candRowVal)) {
               it->second += 1;
             } else {
               // mark scale to be numerically bad

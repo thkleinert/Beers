@@ -162,6 +162,8 @@ Presolver::Result Presolver::doubletonEq(PostsolveStack& postsolve_stack,
       model->integrality_[staycol] != HighsVarType::kInteger)
     return Result::kOk;
 
+  if (substitutionLosesEntry(row, substcol)) return Result::kOk;
+
   double rhs = model->row_upper_[row];
   if (model->integrality_[substcol] == HighsVarType::kInteger &&
       model->integrality_[staycol] == HighsVarType::kInteger) {

@@ -220,6 +220,33 @@ foreach(_relax miplp lplp)
     --solver-arg=--preset --solver-arg=literature)
 endforeach()
 
+# A substitution must not lose a coefficient.  RE is Y0 + 0.00495 Y1 = 4950,
+# and with Y0 substituted the coefficient of Y1 in RL
+# (1e-5 X + 1e-5 Y0 + 5e-8 Y1 <= 0.04952) is 5e-8 - 4.95e-8 = 5e-10.  It is
+# no rounding error: at Y1 = 40000 it moves the row by twice the coefficient
+# of X.  Dropped as zero it leaves the rows infeasible.  By hand:
+# RL is Y1 <= 40000 - 20000 X, the follower maximizes Y1, and the leader
+# minimizes 0.001 Y1 - X, so the optimum is 19 at X = 1 under both
+# relaxations.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_cancelled_coefficient_${_relax}
+    "synthetic/synth_cancelled_coefficient" 30
+    ${_relax_args} --threads 1 --require-optimal)
+  beers_instance_test(beers_synth_cancelled_coefficient_${_relax}_presolve_off
+    "synthetic/synth_cancelled_coefficient" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=-p --solver-arg=off)
+  beers_instance_test(beers_synth_cancelled_coefficient_${_relax}_literature
+    "synthetic/synth_cancelled_coefficient" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=--preset --solver-arg=literature)
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the
@@ -465,18 +492,23 @@ beers_instance_test(beers_synth_dualfix_inf "synthetic/synth_dualfix_inf" 30
   ENVIRONMENT "BEERS_PRESOLVE_TIMING=1")
 
 # A restart presolve that empties the model settles the solve only at an
-# objective the original model confirms.  Both points fail the original-space
-# check; one is rejected next to an incumbent, the other is repaired to a
-# better objective.  _infeasible: the first presolve empties the model, which
-# is infeasible, and leaves a point that is not finite.  The log line proves
-# that the model is solved again.  Derivation: reference_optima.txt.
+# objective the original model confirms.  On _restart the point fails the
+# original-space check and the model is solved again, which the log line
+# proves.  _infeasible: the first presolve empties the model, which is
+# infeasible, and leaves a point that is not finite.  _rejected and _repaired:
+# a restart presolve that drops a coefficient of 7.3e-10 as cancelled leaves
+# such a point; the substitution is skipped, and the optimum is found without
+# a second solve.  Derivation: reference_optima.txt.
 foreach(_case rejected repaired)
   beers_instance_test(beers_synth_settled_${_case}
     "synthetic/synth_settled_${_case}" 30 --require-optimal
-    --relaxation mip-lp --require "solving again without presolve")
+    --relaxation mip-lp)
   beers_instance_test(beers_synth_settled_${_case}_lplp
     "synthetic/synth_settled_${_case}" 30 --require-optimal)
 endforeach()
+beers_instance_test(beers_synth_settled_restart
+  "synthetic/synth_settled_restart" 30 --require-optimal --relaxation mip-lp
+  --require "solving again without presolve")
 # With gap tolerances of 0 the offset does not loosen the comparison.
 beers_instance_test(beers_synth_settled_offset
   "synthetic/synth_settled_offset" 30 --require-optimal --relaxation mip-lp
@@ -488,12 +520,12 @@ beers_instance_test(beers_synth_settled_offset
 beers_instance_test(beers_synth_settled_gap
   "synthetic/synth_settled_gap" 30 --require-optimal --relaxation mip-lp
   --require "Primal bound +101.6111" --require "Dual bound +101.6035")
-# The node limit covers both solves: 44 nodes before the restart and 69 in
+# The node limit covers both solves: 34 nodes before the restart and 353 in
 # the second solve.
 beers_instance_test(beers_synth_settled_node_limit
-  "synthetic/synth_settled_rejected" 30 --relaxation mip-lp NODE_LIMIT 80
+  "synthetic/synth_settled_restart" 30 --relaxation mip-lp NODE_LIMIT 100
   --expect-exit 8 --require "solving again without presolve"
-  --require "Nodes +80$")
+  --require "Nodes +100$")
 beers_instance_test(beers_synth_settled_infeasible
   "synthetic/synth_settled_infeasible" 30 --expect-exit 2
   --relaxation mip-lp --require "solving again without presolve")

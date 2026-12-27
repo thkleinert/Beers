@@ -8,12 +8,15 @@
 // (BranchAndBoundData::settleAtPresolvePoint); otherwise the model is solved
 // again without presolve.  Every model here has the rows
 //   x + y = 0,   1e-3 x + (1e-3 + 5e-10) y + w  <= or >=  side
-// with y up to 1e6.  Substituting x leaves 5e-10 y, which presolve drops as
-// cancellation although it is worth up to 5e-4, and the rest of the model
-// presolves away.  The first presolve is the one that empties the model; the
-// restart presolve takes the same path on the instances synth_settled_rejected
-// and synth_settled_repaired.
+// with y up to 1e6.  Substituting x leaves 5e-10 y, worth up to 5e-4.  The
+// test stands in for a presolve that loses this term: presolve reads the
+// model without it (coefficient 1e-3), and the term is put back when presolve
+// reports its reductions (PresolveLoss), before the point it leaves is
+// checked.  The rest of the model presolves away.  The first presolve is the
+// one that empties the model; the restart presolve takes the same path on the
+// instance synth_settled_restart.
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <string>
 #include <vector>
@@ -65,6 +68,27 @@ HighsLp buildModel(const Model& m, const double offset, const bool maximize) {
   return lp;
 }
 
+// Takes the term 5e-10 y out of the second row for the time of presolve: the
+// solver's first log line about presolve puts it back.
+constexpr size_t kTermPosition = 2;
+struct PresolveLoss {
+  HighsLp& lp;
+  const double coefficient;
+  bool restored = false;
+  explicit PresolveLoss(HighsLp& model)
+      : lp(model), coefficient(model.a_matrix_.value_[kTermPosition]) {
+    lp.a_matrix_.value_[kTermPosition] = 1e-3;
+  }
+  void restore() {
+    lp.a_matrix_.value_[kTermPosition] = coefficient;
+    restored = true;
+  }
+  static void log(HighsLogType, const char* message, void* data) {
+    if (std::strncmp(message, "Presolve", 8) == 0)
+      static_cast<PresolveLoss*>(data)->restore();
+  }
+};
+
 // Solves the model from `start` (empty: none).  `optimum` is the exact
 // optimal value without the offset, infinite for an infeasible model;
 // `presolve_objective` is that of the point presolve leaves.  With gap
@@ -85,7 +109,7 @@ void run(const std::string& name, const Model& m,
         owner.setOptionValue("threads", 1);
         check(owner.initializeMultiThreading() == HighsStatus::kOk,
               "scheduler");
-        const HighsLp lp = buildModel(m, offset, maximize);
+        HighsLp lp = buildModel(m, offset, maximize);
         BeersOptions options = owner.getOptions();
         options.time_limit = 30;
         if (exact) options.mip_rel_gap = options.mip_abs_gap = 0.0;
@@ -102,7 +126,9 @@ void run(const std::string& name, const Model& m,
         // The instrument: presolve alone empties the model at the objective
         // this test says.
         {
-          BranchAndBound mip(callback, options, lp, start);
+          HighsLp presolve_lp = lp;
+          BranchAndBound mip(callback, options, presolve_lp, start);
+          const PresolveLoss loss(presolve_lp);
           profiling.initialize(mip.timer_, false);
           mip.setProfiling(&profiling);
           mip.timer_.start();
@@ -118,7 +144,13 @@ void run(const std::string& name, const Model& m,
         BranchAndBound mip(callback, options, lp, start);
         profiling.initialize(mip.timer_, false);
         mip.setProfiling(&profiling);
+        PresolveLoss loss(lp);
+        options.output_flag = true;
+        options.log_to_console = false;
+        options.log_options.user_log_callback = PresolveLoss::log;
+        options.log_options.user_log_callback_data = &loss;
         mip.run();
+        check(loss.restored, tag + "presolve reported before the check");
         // As a minimization, without the offset.
         const double primal = sign * mip.primal_bound_ - offset;
         const double dual = sign * mip.dual_bound_ - offset;

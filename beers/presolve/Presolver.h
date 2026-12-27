@@ -318,6 +318,9 @@ class Presolver {
 
   double getMaxAbsColVal(HighsInt col) const;
 
+  // The coefficient of col in row, 0 if there is none.
+  double getEntry(HighsInt row, HighsInt col) const;
+
   double getMaxAbsRowVal(HighsInt row) const;
 
   bool checkUpdateColImpliedBounds(HighsInt row, double* rowLower = nullptr,
@@ -489,6 +492,20 @@ class Presolver {
   void scaleStoredRow(HighsInt row, double scale, bool integral = false);
 
   void substitute(HighsInt row, HighsInt col, double rhs);
+
+  // Whether sum, a sum of two coefficients the larger of which is term, is
+  // rounding error of a cancellation.  Rounding leaves about 1e-16 of the
+  // terms per operation; a sum above 1e-12 of them is a coefficient of the
+  // model, however small it is.
+  static bool isCancellation(double sum, double term) {
+    return std::abs(sum) <= 1e-12 * std::abs(term);
+  }
+
+  // Whether substituting col through row leaves a coefficient at or below
+  // small_matrix_value in another row that is no rounding error.
+  // addToMatrix would drop it, and an LP solver ignores it; on a wide or
+  // unbounded column that changes the feasible set.
+  bool substitutionLosesEntry(HighsInt row, HighsInt col) const;
 
   Result changeColUpper(HighsInt col, double newUpper);
 
