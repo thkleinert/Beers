@@ -40,6 +40,11 @@ class ExactSum {
     add(p);
     add(std::fma(a, b, -p));
   }
+  // Adds b * s; s keeps its value and is not this sum.
+  void addScaled(const ExactSum& s, double b) {
+    if (s.unknown_) unknown_ = true;
+    for (double c : s.e_) addProduct(c, b);
+  }
   void add(double x) {
     if (x == 0) return;
     // GROW-EXPANSION: Q + e, components kept in increasing magnitude.

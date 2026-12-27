@@ -54,7 +54,7 @@ detect(const Highs& model, const InstanceData& data)
         for (Index r = 0; r < n_ll; ++r)
           {
             if (!Cr[r].empty() || Dr[r].size() != 3) continue;
-            if (::beers::util::hgs_constr_sense(model, ul_row + r) != ::beers::util::hgs_less_equal()) continue;
+            if (data.constraint_sense[ul_row + r] != ::beers::util::hgs_less_equal()) continue;
             if (std::abs(rhs[r]) > eps) continue;
             Index head = Index(-1), tail = Index(-1), gate = Index(-1);
             bool shape = true;
@@ -120,7 +120,7 @@ detect(const Highs& model, const InstanceData& data)
                       std::abs(Dr[r][0].second - Real(1)) > eps ||
                       std::abs(Cr[r][0].second - Real(1)) > eps ||
                       std::abs(rhs[r] - Real(1)) > eps ||
-                      ::beers::util::hgs_constr_sense(model, ul_row + r) != ::beers::util::hgs_less_equal())
+                      data.constraint_sense[ul_row + r] != ::beers::util::hgs_less_equal())
                     {
                       caps_only = false;
                       break;
@@ -166,7 +166,7 @@ detect(const Highs& model, const InstanceData& data)
               if (node_id.count(e.first) || is_gate[e.first])
                 touches = true;
             if (!touches) continue;  // unrelated LL row: harmless
-            if (::beers::util::hgs_constr_sense(model, ul_row + r) != ::beers::util::hgs_less_equal())
+            if (data.constraint_sense[ul_row + r] != ::beers::util::hgs_less_equal())
               return S;
             // cap row  a_v + y_p <= 1 ?
             if (Dr[r].size() == 1 && Cr[r].size() == 1 &&

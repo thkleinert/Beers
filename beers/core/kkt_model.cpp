@@ -229,6 +229,12 @@ KktModel::build_model()
           throw std::logic_error("cannot build KKT model after terminal bilevel presolve");
         // Build HPR (upper + lower level constraints + UL objective)
         ModelBuilder::hpr(model_, data_);
+        // A row that defines a fixed follower variable's value is tight.
+        for (Index r = 0; r < data_.ll_num_primal_constraints; ++r)
+          if (ll_presolve_.row_tight(r))
+            ::beers::util::hgs_constr_sense(
+              model_, data_.ul_num_primal_constraints + r,
+              ::beers::util::hgs_equal());
         // Relax all integer/binary variables (LP-LP mode)
         relax_all_vars();
         // Check model sanity

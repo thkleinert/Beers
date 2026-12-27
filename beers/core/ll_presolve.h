@@ -65,6 +65,7 @@
 #include <beers/data/instance_data.h>
 #include <beers/data/ll_row_view.hpp>
 #include <beers/core/follower_unboundedness.h>
+#include <beers/core/joint_fixing.h>
 
 namespace beers
 {
@@ -113,6 +114,8 @@ namespace beers
     {
       int    duality_fix_lb      = 0;
       int    duality_fix_ub      = 0;
+      int    duality_fix_row     = 0;  //< fixed at the value a row gives
+      bool   duality_fix_cut_short = false;  //< by its work limit
       int    dead_rows           = 0;
       int    empty_d_rows        = 0;  //< C1.e: LL rows with D_p == 0, lambda
                                        //  pinned to [0, 0] (see apply_dual_side)
@@ -130,6 +133,8 @@ namespace beers
       int recession_threads      = 1;
       FollowerUnboundednessResult recession;
 
+      int  duality_fixings() const
+      { return duality_fix_lb + duality_fix_ub + duality_fix_row; }
       int  bound_releases() const { return bound_releases_lb + bound_releases_ub; }
       bool fired() const
       {
@@ -143,7 +148,7 @@ namespace beers
         // rule is purely structural and fires on models where no FBBT
         // certificate does) must not report "No reductions" and suppress the
         // block that explains where its pairs went.
-        return duality_fix_lb || duality_fix_ub || dead_rows ||
+        return duality_fixings() || duality_fix_cut_short || dead_rows ||
                empty_d_rows || forced_rows ||
                bound_releases_lb || bound_releases_ub ||
                dominated_ub.any() || dominated_lb.any() || lambda_pinned ||
@@ -408,6 +413,10 @@ namespace beers
       bool fixed_at_lb(Index var_idx) const;
       bool fixed_at_ub(Index var_idx) const;
 
+      // C1.a: LL row `r` (LOCAL) defines a fixed variable's value, so it is
+      // tight at every bilevel-feasible point and its multiplier stays >= 0.
+      bool row_tight(Index r) const;
+
       // --------------------------------------------------------------------
       // C1.d query, one per SIDE.  True when apply_dominated() actually
       // COMMITTED mu_j := 0 for follower variable `var_idx` (GLOBAL index) --
@@ -628,18 +637,14 @@ namespace beers
       // FBBT budgets: round cap (spec default 10) + coefficient-visit limit.
       static constexpr int  kMaxRounds = 10;
       static constexpr long kWorkLimit = 20000000L;
+      // Row entries the joint duality fixing visits in exact arithmetic
+      // (about 0.3 s).
+      static constexpr long kFixingWorkLimit = 5000000L;
       // Verification-loop cap for the elastic flips (monotone shrink, so this
       // is only a backstop).
       static constexpr int  kMaxFlipVerifyIters = 10;
 
-      // one interval row: sum_j val[j] * x[idx[j]]  {<=, =}  rhs -------------
-      struct FbbtRow
-      {
-        std::vector<Index> idx;
-        std::vector<Real>  val;
-        Real               rhs = 0.0;
-        bool               eq  = false;
-      };
+      using FbbtRow = LLRow;
 
       // ----------------------------------------------------------------------
       // shared fixpoint interval FBBT.  Tightens lo/hi in place; returns the
@@ -681,22 +686,15 @@ namespace beers
       build_ll_structure(const InstanceData& data);
 
       // ----------------------------------------------------------------------
-      // C1.a -- duality fixing (paper Thm 2, MAX-convention mirror).
-      //
-      // For follower var y_j with LL objective coefficient dl_j (MAXIMIZED)
-      // and coefficients D_ij in the '<='-form LL inequality rows:
-      //  * dl_j < -eps and all D_ij >= 0 and lb_j finite -> fix y_j := lb_j.
-      //    Certificate: from ANY feasible point, moving y_j down to lb_j
-      //    strictly improves the (max) objective and weakly loosens every
-      //    '<=' row, so EVERY follower optimum has y_j = lb_j -- for every x
-      //    (only dl and y_j's own LL column enter; parametrically valid).
-      //  * dl_j > +eps and all D_ij <= 0 and ub_j finite -> fix y_j := ub_j
-      //    (symmetric).
-      //  * |dl_j| <= eps: NEVER fix (optimism catch, see kObjEps).
-      //  * y_j touching any LL equality row: skip (moving y_j is not
-      //    feasibility-safe there in either direction).
-      // Application = pin lb = ub in data.primal_vars (no structural change);
-      // the dual/pair side is handled in apply_dual_side.
+      // C1.a -- joint duality fixing (joint_fixing.h; proof in
+      // docs/ll_presolve_spec.md).  A follower variable of J sits at its best
+      // value u_j(x) at every follower optimum, for every leader point.
+      //  * u_j a bound: pin lb = ub in data.primal_vars.
+      //  * u_j the value of row r: the row is tight, so its pair is resolved.
+      //    data keeps the '<=' (its multiplier is nonnegative, and the
+      //    structure detections read the follower as the instance states
+      //    it); KktModel writes the model row as an equation (row_tight).
+      // The dual side is handled in apply_dual_side.
       // ----------------------------------------------------------------------
       void
       duality_fixing(InstanceData& data);
@@ -858,6 +856,7 @@ namespace beers
       // per LL row (LOCAL index)
       std::vector<char> dead_row_;     //< lambda := 0 (dead or pinned at 0)
       std::vector<char> empty_d_row_;  //< C1.e: D_p == 0, lambda := [0, 0]
+      std::vector<char> tight_row_;    //< defines a fixed variable's value
       std::vector<char> flipped_row_;  //< sense flipped to '=' (forced / pin>0)
       // C1.e gate, read once in run() because the detection sits inside
       // build_ll_structure rather than in the rule dispatch block

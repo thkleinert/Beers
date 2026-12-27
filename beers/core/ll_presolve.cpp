@@ -91,6 +91,7 @@ LLPresolve::run(InstanceData& data, const LLPresolveOptions& options)
         released_ub_.assign(n_vars, 0);
         dead_row_.assign(n_ll_rows, 0);
         empty_d_row_.assign(n_ll_rows, 0);
+        tight_row_.assign(n_ll_rows, 0);
         flipped_row_.assign(n_ll_rows, 0);
         dom_ub_row_.assign(n_vars, Index(-1));
         dom_lb_row_.assign(n_vars, Index(-1));
@@ -174,6 +175,11 @@ LLPresolve::apply_dual_side(DualColumnFacts& facts, const InstanceData& data)
         // slacks.  Count them here so pairs_removed is complete.
         for (Index r = 0; r < n_ll_rows; ++r)
           if (flipped_row_[r]) ++stats_.pairs_removed;
+        // A row that defines a fixed variable's value keeps its multiplier;
+        // the pair is resolved because the row is tight.
+        for (Index r = 0; r < n_ll_rows; ++r)
+          if (tight_row_[r] && !flipped_row_[r] && !dead_row_[r])
+            ++stats_.pairs_removed;
 
         Count pos = 0;
         for (Index var_idx : data.ll_var_with_lb_idxs)
@@ -324,6 +330,12 @@ LLPresolve::fixed_at_ub(Index var_idx) const
       {
         return var_idx >= 0 && var_idx < (Index)fixed_side_.size() &&
                fixed_side_[var_idx] == 'u';
+      }
+
+bool
+LLPresolve::row_tight(Index r) const
+      {
+        return r >= 0 && r < (Index)tight_row_.size() && tight_row_[r] != 0;
       }
 
 bool
@@ -486,12 +498,13 @@ LLPresolve::print_report() const
           }
         // Reduction rows that fired nothing remain hidden. The optional
         // recession rule reports its bypass or inconclusive result too.
-        if (stats_.duality_fix_lb + stats_.duality_fix_ub)
+        if (stats_.duality_fixings() || stats_.duality_fix_cut_short)
           {
             std::ostringstream oss;
-            oss << (stats_.duality_fix_lb + stats_.duality_fix_ub) << " (lb "
-                << stats_.duality_fix_lb << ", ub " << stats_.duality_fix_ub
-                << ")";
+            oss << stats_.duality_fixings() << " (lb " << stats_.duality_fix_lb
+                << ", ub " << stats_.duality_fix_ub << ", row "
+                << stats_.duality_fix_row << ")"
+                << (stats_.duality_fix_cut_short ? ", work limit reached" : "");
             row("Duality fixings", oss.str());
           }
         if (stats_.dead_rows)
@@ -746,50 +759,31 @@ LLPresolve::build_ll_structure(const InstanceData& data)
 void
 LLPresolve::duality_fixing(InstanceData& data)
       {
-        // MUST be kHighsInf (1e30), not numeric_limits::infinity():
-        // data.primal_vars holds bounds verbatim from the model, so a FREE
-        // variable reads -+1e30 and `lb > -numeric_limits::infinity()` is
-        // true for it.  The variable would then be "fixed" at lb = -1e30 and
-        // fixed_side_ set, driving apply_dual_side's mu zeroing and pair
-        // removal for a variable that has no bound-dual column at all.
-        const Real inf = ::beers::util::hgs_infinity();
-        const Index ul_rows = data.ul_num_primal_constraints;
-        for (Index j = data.ul_num_primal_vars; j < data.num_primal_vars; ++j)
+        const Index n_vars = data.num_primal_vars;
+        std::vector<Real> lb(n_vars), ub(n_vars);
+        for (Index j = 0; j < n_vars; ++j)
           {
-            const Real lb = data.primal_vars.lb(j);
-            const Real ub = data.primal_vars.ub(j);
-            if (ub - lb <= 1e-12) continue;         // already fixed: nothing to do
-            const Real d = dl_[j];
-            if (std::fabs(d) <= kObjEps) continue;   // optimism catch
-            bool touches_eq = false, all_nonneg = true, all_nonpos = true;
-            for (std::size_t t = 0; t < dcol_idx_[j].size(); ++t)
+            lb[j] = data.primal_vars.lb(j);
+            ub[j] = data.primal_vars.ub(j);
+          }
+        const JointFixing fixing = joint_duality_fixing(
+          {ll_rows_, lb, ub, dl_, data.ul_num_primal_vars, kObjEps,
+           kFixingWorkLimit});
+        stats_.duality_fix_cut_short = fixing.cut_short;
+        for (const JointFixing::Pin& pin : fixing.pins)
+          {
+            const Index j = pin.col;
+            if (pin.row >= 0)
               {
-                const Index r = dcol_idx_[j][t];
-                if (data.constraint_sense[ul_rows + r] ==
-                    ::beers::util::hgs_equal())
-                  {
-                    touches_eq = true;
-                    break;
-                  }
-                const Real v = dcol_val_[j][t];
-                if (v < 0) all_nonneg = false;
-                if (v > 0) all_nonpos = false;
+                tight_row_[pin.row] = 1;
+                ++stats_.duality_fix_row;
+                continue;
               }
-            if (touches_eq) continue;
-            if (d < -kObjEps && all_nonneg && lb > -inf)
-              {
-                data.primal_vars.add_entry(j, lb, lb, data.primal_vars.type(j),
-                                           data.primal_vars.name(j));
-                fixed_side_[j] = 'l';
-                ++stats_.duality_fix_lb;
-              }
-            else if (d > kObjEps && all_nonpos && ub < inf)
-              {
-                data.primal_vars.add_entry(j, ub, ub, data.primal_vars.type(j),
-                                           data.primal_vars.name(j));
-                fixed_side_[j] = 'u';
-                ++stats_.duality_fix_ub;
-              }
+            const Real v = pin.at_upper ? ub[j] : lb[j];
+            data.primal_vars.add_entry(j, v, v, data.primal_vars.type(j),
+                                       data.primal_vars.name(j));
+            fixed_side_[j] = pin.at_upper ? 'u' : 'l';
+            ++(pin.at_upper ? stats_.duality_fix_ub : stats_.duality_fix_lb);
           }
       }
 
