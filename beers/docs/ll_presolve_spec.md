@@ -465,8 +465,8 @@ Not built or measured.
   template keeps a link for the multiplier of every tight row instead. On
   `cap6000-0.900000` the template has 156 links and is not protected; on the
   instance with J moved to the leader it has 2 links, is protected, adds two
-  corner rows, and the `lp-lp` bound after 40 s is -583492 instead of -596384
-  after 60 s (incumbent -581074).
+  corner rows, and the `lp-lp` bound after 60 s is -583434 instead of -596384
+  (incumbent -581074).
 - **Block rule.** A follower block (rows and variables connected through
   follower columns) whose optimal basis at one leader point stays primal
   feasible over the whole leader box has an affine optimal answer. The
