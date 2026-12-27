@@ -292,8 +292,8 @@ namespace beers
                   for (std::size_t p = 0; p < row.idx.size(); ++p)
                     if (harmful(row.idx[p], row.val[p], upper))
                       out.push_back(row.idx[p]);
-                  // Past the limit every side counts as failing: the
-                  // variables left are fixed whatever the others do.
+                  // Past the limit every open check counts as failing: the
+                  // sides of the variables left are proven or need no check.
                   if (out.empty() ||
                       (work_ <= in_.work_limit && side_holds(r, upper)))
                     continue;

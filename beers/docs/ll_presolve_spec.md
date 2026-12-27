@@ -177,8 +177,8 @@ coefficient that enters the maximum like any other. The price is that a
 side which holds only up to rounding of its data is not proven.
 
 **Work.** The search counts the row entries it visits and stops at
-`kFixingWorkLimit`; from then on every check counts as failed, which leaves
-the variables that need no check. Subtracting rows may use half of the limit.
+`kFixingWorkLimit`; from then on every open check counts as failed, which
+leaves the variables whose sides are proven or need no check. Subtracting rows may use half of the limit.
 The report says when the limit is reached.
 
 **Effect on the model.**
