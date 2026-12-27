@@ -27,6 +27,9 @@
 // - The acceptance counts the points it takes to the original space, which
 //   complementarityLns charges: a point refused by the pair check or for its
 //   objective is not counted.
+// - A certified original point is stored as it is although its image in the
+//   solving space, here made infeasible by hand, fails the check; without the
+//   original point the image is refused (control).
 // - A node closed without a proof does not count against an incumbent that its
 //   bound improves on by a tolerance-sized gain only.
 // The size of a gain is relative to the original objective: with c = -offset
@@ -126,6 +129,16 @@ void run(const double offset) {
   check(!offer(unrepairable, optimum), tag + "point without a repair refused");
   check(rejected, tag + "point without a repair rejected");
   check(data.upper_bound == optimum, tag + "upper bound unchanged");
+
+  // The image violates the first row and a pair, and has no repair.
+  const std::vector<double> image = {0.0, 1.0, 1.0, 1.0, 1.0, 1.0};
+  check(!offer(image, optimum + 1.0), tag + "infeasible image refused");
+  check(data.upper_bound == optimum + 1.0, tag + "upper bound unchanged");
+  data.primal_dual_integral.initialise();
+  check(data.addIncumbent(image, optimum, source, false, true, nullptr, &exact),
+        tag + "certified original point taken");
+  check(isBound(data.upper_bound, optimum), tag + "its upper bound");
+  check(mip.solution_ == exact, tag + "the original point is stored");
 
   check(data.withinToleranceSizedGain(optimum - 5e-6, optimum) &&
             data.withinToleranceSizedGain(optimum + 1.0, optimum),

@@ -84,6 +84,14 @@ beers_instance_test(beers_synth_rejected_leaf_infeasible
   --relaxation mip-lp --threads 1 --require-optimal
   --solver-arg=-P --solver-arg=off --solver-arg=--no-builtin-root-heur
   --solver-arg=-o --solver-arg=mip_heuristic_effort=0)
+# Presolve fixes a dominated column at 0 that PADM's point, an optimum, has at
+# 1: the point's image in the presolved model is infeasible.  The point is
+# stored as it is and is the final incumbent.
+beers_instance_test(beers_synth_dominated_incumbent
+  "synthetic/synth_dominated_incumbent" 30
+  --relaxation mip-lp --threads 1 --require-optimal --solver-arg=-V
+  --forbid "untransformed violations"
+  --require "^ +PADM .*final incumbent")
 # Two root solves keep to the solve's limits (TestRootSolveLimits.cpp):
 # the analytic centre's interior point solve on a random LP with 600000
 # columns (52 s without a limit) ends within its 2 s limit plus 5 s with

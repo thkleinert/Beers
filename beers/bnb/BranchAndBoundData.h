@@ -641,10 +641,12 @@ struct BranchAndBoundData {
   // `rejected`, when given, is set to true iff the point was transformed and
   // failed the original-space check AS IS (before any repair LP), or its gain
   // is tolerance-sized (toleranceSizedGain) and the repair LP gave no point.
+  // `original_point`: see addIncumbent.
   double transformNewIntegerFeasibleSolution(
       const std::vector<double>& sol,
       const bool possibly_store_as_new_incumbent = true,
-      bool* rejected = nullptr);
+      bool* rejected = nullptr,
+      const std::vector<double>* original_point = nullptr);
   // Postsolves a presolved point and returns the indices (in the
   // PairValuation::numPairs() space) of the presolved pairs it violates in
   // the ORIGINAL space, by complPairBranchable: complPairViolation (the
@@ -857,12 +859,17 @@ struct BranchAndBoundData {
                                         double fixingRate,
                                         bool check_terminate);
 
-  // `rejected`: see transformNewIntegerFeasibleSolution.
+  // `rejected`: see transformNewIntegerFeasibleSolution.  `original_point`:
+  // the certified point of the original model whose image in this model is
+  // `sol`.  It is checked and stored instead of the postsolved image:
+  // presolve keeps some optimal solution, not every feasible point, so the
+  // image of a feasible point can be infeasible.
   bool addIncumbent(const std::vector<double>& sol, double solobj,
                     const int solution_source,
                     const bool print_display_line = true,
                     const bool is_user_solution = false,
-                    bool* rejected = nullptr);
+                    bool* rejected = nullptr,
+                    const std::vector<double>* original_point = nullptr);
   // Offers the points the tree workers buffered to addIncumbent, with no
   // worker running.
   void syncSolutions();

@@ -198,6 +198,8 @@ bool BranchAndBoundData::certifyUserSolution(
                 repaired_quad_objective_value)) {
           repaired = true;
           reduced_user_solution = std::move(repaired_reduced);
+          user_solutions_.user_solution_cert_.repaired_point =
+              std::move(repaired_solution.col_value);
           // The re-derived duals are a different point, so its objective
           // is re-read rather than inherited (dual columns are cost-free
           // in the presolved model, but postsolve can reconstruct

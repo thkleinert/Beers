@@ -130,6 +130,12 @@ synth_settled_repaired       mip-lp  -7.888888888888889
 synth_rejected_leaf              mip-lp       -12.0
 synth_rejected_leaf_infeasible   mip-lp        -1.0
 synth_rejected_leaf_open         mip-lp        -7.5
+# synth_dominated_incumbent: a covering problem at cost 1 per column; the
+# follower max y, y <= 1, y >= 1 adds 1.  t1 + t2, t2 + t3, t1 + t3 >= 1 cost
+# 3/2.  The binaries x1 to x7 need three columns: x4 + x5 >= 1 takes x4 or x5,
+# which are in none of x6 + x7, x1 + x2 + x7 and x1 + x2 + x6 >= 1, and no
+# single column covers these three; x4, x6, x1 is a cover.  Total 1 + 3/2 + 3.
+synth_dominated_incumbent        mip-lp         5.5
 
 # Infeasible and unbounded (TestUnboundedRelaxation.cpp has the models).
 # synth_settled_infeasible: the follower takes y6 = 4, y3 = 4, y2 = 0.003 and

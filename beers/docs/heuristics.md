@@ -1177,11 +1177,14 @@ while the MIP side's one-entry verdict cache holds the point.
 point whose objective or values are not finite (`lpValuesFinite`) before any
 other check, then a point that violates complementarity (column and row
 pairs); the candidate one-opt's moved point is offered first (["Candidate
-one-opt"](#candidate-one-opt)). A point whose transformed objective is not
-finite reaches neither the solution callback nor the store, and an
-incumbent's objective is finite and below the upper bound. A user
-submission with a NaN, an infinite entry or a value at or beyond the model's
-`infinite_bound` is `kInvalid` before it reaches the MIP.
+one-opt"](#candidate-one-opt)). A certified point is checked and stored as
+the original point itself, not through its image in the presolved model:
+presolve keeps some optimal solution, not every feasible point, so the image
+can be infeasible (a point on a dominated column that presolve fixed). A
+point whose transformed objective is not finite reaches neither the solution
+callback nor the store, and an incumbent's objective is finite and below the
+upper bound. A user submission with a NaN, an infinite entry or a value at or
+beyond the model's `infinite_bound` is `kInvalid` before it reaches the MIP.
 
 The tree table's `Src` column names the source of every incumbent: `G` the
 completion, `O` the polish, `A` PADM, `W` the dual vertex search, `N`

@@ -1395,7 +1395,7 @@ bool BranchAndBoundData::toleranceSizedGain(const HighsSolution& solution,
 
 double BranchAndBoundData::transformNewIntegerFeasibleSolution(
     const std::vector<double>& sol, const bool possibly_store_as_new_incumbent,
-    bool* rejected) {
+    bool* rejected, const std::vector<double>* original_point) {
   // A caller's repair tick cap (rootLambdaOverlay) applies to THIS
   // transform only: consume it here, before anything below can recurse.
   // The improving addIncumbent that follows fires complementarityRootProbe,
@@ -1404,10 +1404,14 @@ double BranchAndBoundData::transformNewIntegerFeasibleSolution(
   // overlay's small clamp.
   const double repair_tick_cap = repair_.takeTickCap();
   HighsSolution solution;
-  solution.col_value = sol;
   solution.value_valid = true;
-  // Perform primal postsolve to get the original column values
-  postSolveStack.undoPrimal(*mipsolver.options_mip_, solution);
+  if (original_point) {
+    solution.col_value = *original_point;
+  } else {
+    // Perform primal postsolve to get the original column values
+    solution.col_value = sol;
+    postSolveStack.undoPrimal(*mipsolver.options_mip_, solution);
+  }
   // Determine the row values, as they aren't computed in primal
   // postsolve
   HighsStatus return_status =
@@ -1854,11 +1858,10 @@ void BranchAndBoundData::syncSolutions() {
     addIncumbent(s.point, s.objective, s.source);
 }
 
-bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
-                                      double solobj, const int solution_source,
-                                      const bool print_display_line,
-                                      const bool is_user_solution,
-                                      bool* rejected) {
+bool BranchAndBoundData::addIncumbent(
+    const std::vector<double>& sol, double solobj, const int solution_source,
+    const bool print_display_line, const bool is_user_solution, bool* rejected,
+    const std::vector<double>* original_point) {
   probeSideThreadNote("addIncumbent");
   assert(!parallelLockActive());
   // The offer of a moved point (candidate one-opt, below) is part of this
@@ -1880,8 +1883,9 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
   if (!std::isfinite(solobj) || !lpValuesFinite(sol)) return false;
   // Reject solutions that violate complementarity, column pairs and row pairs
   // alike (for a row pair the residual of the inequality row must be
-  // complementary to its dual column).
-  if (!complementarityFeasible(sol)) return false;
+  // complementary to its dual column).  An original point is checked on the
+  // original pairs.
+  if (!original_point && !complementarityFeasible(sol)) return false;
   // Candidate one-opt: the point with its costed columns outside the
   // follower's structure moved to where its rows allow is offered first;
   // the point as given follows when that one is not taken.
@@ -1933,7 +1937,8 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
                 sol, possibly_store_as_new_incumbent,
                 // A transform run only for the solution callback (point not
                 // improving) is not a rejected candidate.
-                possibly_store_as_new_incumbent ? rejected : nullptr)
+                possibly_store_as_new_incumbent ? rejected : nullptr,
+                original_point)
           : 0;
   counters_.transform_time_ += mipsolver.timer_.read() - t_transform0;
   if (possibly_store_as_new_incumbent) {
@@ -3774,7 +3779,8 @@ void BranchAndBoundData::queryExternalSolution(
       const bool is_user_solution = true;
       const bool added = addIncumbent(
           user_solutions_.user_solution_cert_.reduced, user.objective,
-          user.source, print_display_line, is_user_solution);
+          user.source, print_display_line, is_user_solution, nullptr,
+          &user_solutions_.user_solution_cert_.acceptedPoint());
       reportUserSolutionRepair(added, user.repair_residual);
     }
   }
