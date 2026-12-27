@@ -397,6 +397,15 @@ class Presolver {
 
   bool isUpperImplied(HighsInt col) const;
 
+  // Whether the rows imply the bound of col for a reduction that fixes
+  // another column and lets col take over its part in the rows.  The implied
+  // bound may pass the bound by the feasibility tolerance (isLowerImplied),
+  // but col cannot follow it there, and the rows then miss that distance
+  // times the coefficient of col: it has to be within the tolerance as well.
+  bool isLowerImpliedInRows(HighsInt col) const;
+
+  bool isUpperImpliedInRows(HighsInt col) const;
+
   bool isUpperStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
 
   bool isStrictlyImpliedForDual(HighsInt col, bool isLowerBound) const;
@@ -969,6 +978,18 @@ inline bool Presolver::isUpperStrictlyImplied(HighsInt col,
           implColUpper[col] <
               model->col_upper_[col] -
                   (tolerance != nullptr ? *tolerance : primal_feastol));
+}
+
+inline bool Presolver::isLowerImpliedInRows(HighsInt col) const {
+  if (!isLowerImplied(col)) return false;
+  const double excess = model->col_lower_[col] - implColLower[col];
+  return !(excess > 0.0) || excess * getMaxAbsColVal(col) <= primal_feastol;
+}
+
+inline bool Presolver::isUpperImpliedInRows(HighsInt col) const {
+  if (!isUpperImplied(col)) return false;
+  const double excess = implColUpper[col] - model->col_upper_[col];
+  return !(excess > 0.0) || excess * getMaxAbsColVal(col) <= primal_feastol;
 }
 
 inline bool Presolver::isImpliedFree(HighsInt col) const {

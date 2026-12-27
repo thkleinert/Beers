@@ -177,6 +177,29 @@ foreach(_relax miplp lplp)
   endforeach()
 endforeach()
 
+# A column that is fixed because a parallel one can take over its part in the
+# rows needs the bound of the other column to be implied there.  R0
+# (V0 <= V1) and R1 (Z - 5e6 V0 + 5e6 V1 <= 1) imply V0 <= 1 + 2e-7 once
+# V1 <= 1 + 2e-7.  Taken as implied within the feasibility tolerance, the
+# bound V0 <= 1 allows fixing V1 at 1 + 2e-7; V0 cannot follow, and the
+# distance times 5e6 is the unit that Z needs.  The follower (W) is
+# independent of the leader; the optimum -2 is at Z = V0 = V1 = 1 under both
+# relaxations.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_parallel_implied_bound_${_relax}
+    "synthetic/synth_parallel_implied_bound" 30
+    ${_relax_args} --threads 1 --require-optimal)
+  beers_instance_test(beers_synth_parallel_implied_bound_${_relax}_literature
+    "synthetic/synth_parallel_implied_bound" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=--preset --solver-arg=literature)
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the
