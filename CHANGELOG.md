@@ -24,6 +24,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- MIP presolve negates rows `-x - y >= -1` on binaries before probing, on
+  models whose complementarity pairs are all gone, so that clique merging can
+  delete them. One instance of the 434 has such rows: sorrell3_50_50 under
+  `-r mip-lp` is solved in 106 to 318 s depending on seed and machine;
+  without the change seeds 0-3 end at the 300 s limit (#742).
 - The upstream ports ledger decides its open presolve and search rows: the
   zero-cost singleton rule, dual fixing in probing, Fourier-Motzkin
   elimination, variable-bound aggregation over cliques, the single-equation

@@ -364,6 +364,12 @@ class Presolver {
 
   bool isRedundant(HighsInt row) const;
 
+  // An integer column with bounds [0, 1].
+  bool isBinary(HighsInt col) const {
+    return model->integrality_[col] == HighsVarType::kInteger &&
+           model->col_lower_[col] == 0.0 && model->col_upper_[col] == 1.0;
+  }
+
   bool yieldsImpliedLowerBound(HighsInt row, double val) const;
 
   bool yieldsImpliedUpperBound(HighsInt row, double val) const;
@@ -805,6 +811,11 @@ class Presolver {
   Result shrinkProblem(PostsolveStack& postsolve_stack);
 
   void addToMatrix(const HighsInt row, const HighsInt col, const double val);
+
+  // Negates each row -x - y - ... >= -1 on binaries.  Clique extraction
+  // records a row as the origin of its clique only in the form
+  // x + y + ... <= 1, and clique merging deletes or extends only origin rows.
+  void negateCliqueRows();
 
   Result prepareProbing(PostsolveStack& postsolve_stack, bool& firstCall);
 
