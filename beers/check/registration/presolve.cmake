@@ -553,7 +553,7 @@ beers_instance_test(beers_synth_glstand_llpoff "synthetic/synth_glstand" 30
 # literature preset, with the front-end C1.b/C1.c off (so Presolver's
 # pair rules alone must keep the optimistic optimum), and everything off.
 beers_instance_test(beers_synth_optimistic "synthetic/synth_optimistic" 30
-  --require "Duality fixings +1 "
+  --require "Duality fixings +2 [(]lb 1, ub 0, row 1[)]$"
   --require "Dead rows +1$"
   --require "Empty-D rows +1$"
   --require "Dominated bnds +2 ")
@@ -648,6 +648,38 @@ foreach(_gb attract forced lb)
     --require-optimal --solver-arg=-V
     --solver-arg=-o --solver-arg=bilevel_strategy_value_cuts=on
     --forbid "[[]strat-cuts[]] consensus structure")
+endforeach()
+
+# Joint duality fixing (C1.a): the rule itself on followers written down in
+# the test, with the cases it must refuse.
+beers_test_executable(beers-test-joint-fixing TestJointFixing.cpp)
+beers_test(NAME beers_unit_joint_fixing COMMAND beers-test-joint-fixing)
+# End to end (derivations in reference_optima.txt).  _chain: each variable is
+# blocked by a row of the next one, and one takes its value from a row.
+# _pair and nidda_50_50 (50 such pairs): the pair is fixed because two
+# follower rows add up to a bound on the leader.  Every follower row of
+# nidda_50_50 is then resolved and the model is infeasible as a plain LP;
+# without the fixings the tree search does not finish in 300 s.
+foreach(_relax lplp miplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_joint_chain_${_relax}
+    "synthetic/synth_joint_chain" 30 ${_relax_args}
+    --require "Duality fixings +7 [(]lb 0, ub 6, row 1[)]$")
+  beers_instance_test(beers_synth_joint_chain_off_${_relax}
+    "synthetic/synth_joint_chain" 30 ${_relax_args}
+    --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off
+    --forbid "Duality fixings")
+  beers_instance_test(beers_synth_joint_pair_${_relax}
+    "synthetic/synth_joint_pair" 30 ${_relax_args}
+    --require "Duality fixings +4 [(]lb 0, ub 2, row 2[)]$")
+  beers_instance_test(beers_nidda_50_50_infeasible_${_relax}
+    "benchmark-mixed-integer/neos-3754480-nidda_50_50" 30 ${_relax_args}
+    --expect-exit 2
+    --require "Duality fixings +126 [(]lb 26, ub 50, row 50[)]$")
 endforeach()
 
 # Unit test pinning the duality-fixing SIGN CONVENTION (the spec's #1 trap:

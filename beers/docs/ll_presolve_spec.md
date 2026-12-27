@@ -26,7 +26,7 @@ The gap analysis of Kleinert, Manns, Schmidt & Weninger (EJCO 2021) against
 an earlier code state is kept as a study in
 [internal/presolve_paper_analysis.md](internal/presolve_paper_analysis.md).
 Of the techniques it maps, the solver has: duality fixing (the paper's
-Theorem 2) as rule C1.a; the never-tight special case of Theorem 3 as rule
+Theorem 2) as the single-variable case of rule C1.a; the never-tight special case of Theorem 3 as rule
 C1.b (dead rows, bound releases) plus the primal-direction rule of the
 complementarity presolve. Bound releases drop the pair of a bound that can
 never be active, but no bound is moved to the leader (the paper's bound
@@ -76,6 +76,8 @@ directly (they are small; every certificate is explicit).
   column; the row pair is skipped by the same guard. The primal
   row remains in the LP (harmless; internal presolve may drop it as
   redundant on its own).
+- Row that gives a fixed variable's value (C1.a) — an equation in the KKT
+  model, `<=` in the data; the dual keeps its sign, the row pair is skipped.
 - Pinned-active LL row (elastic chain) — flip the row's sense to equality in
   `data_.constraint_sense` before `hpr`; equality LL rows get free duals and
   no row pair (existing behaviour in `add_complementarity_pairs`).
@@ -96,28 +98,114 @@ KKT model. Option `bilevel_presolve_lower_level` (default **on**;
 
 **Rule order matters**: fixings shrink the boxes the FBBT uses.
 
-### C1.a Duality fixing (paper Thm 2)
+### C1.a Joint duality fixing
 
-For follower var `y_j`: let `d_j` be its LL objective coefficient and
-consider its coefficients in all LL inequality rows, **normalized to
-≤-form** (a `>=` row contributes `-D_ij`). Skip if `y_j` touches any LL
-equality row.
+Code: `beers/core/joint_fixing.h/.cpp` (the rule), `LLPresolve::duality_fixing`
+(its application). Option `bilevel_ll_duality_fixing`.
 
-- `d_j > eps` (min-sense) and all ≤-form coefficients ≥ 0 and `lb_j` finite
-  → fix `y_j := lb_j`.
-- `d_j < -eps` and all ≤-form coefficients ≤ 0 and `ub_j` finite
-  → fix `y_j := ub_j`.
-- **`|d_j| <= eps`: never fix** (optimistic-tie catch — the leader may prefer
-  a non-bound optimum; paper §3.4).
+**Statement.** Written for a follower that minimizes `d'y` over its `<=` and
+`=` rows and its bounds. For a follower variable with `d_j != 0` let
+`u_j(x)` be the best value `y_j` can take: its bound in the improving
+direction, or the value at which a row whose only free follower variable is
+`y_j` is tight, whichever is reached first. Let J be a set of such variables
+and K the other follower variables. If for every leader point `x` in the
+leader box and every follower-feasible `y` the point `(u_J(x), y_K)`
+satisfies every follower row side that an entry of J can push towards
+violation, then `y_J = u_J(x)` at every follower optimum, for every `x`.
 
-**Sense trap (a wrong sign gives a wrong optimum on T1-6-2):** the rule
-above is stated for a follower that *minimizes* `dl`. The code stores `dl`
-in MAXIMIZE convention (`instance_loader` / `model_builder`; see "MAX-convention
-code witnesses" below), so both sign conditions flip;
-`beers/check/TestLLPresolve.cpp` pins the convention.
+*Proof.* Let `y` be follower-feasible. `y_j` satisfies its bound and the rows
+that define `u_j`, so `d_j u_j(x) <= d_j y_j` for every `j` in J. The point
+`(u_J(x), y_K)` is feasible: a side that no entry of J pushes towards
+violation holds because it holds at `y` and the exchange only moves it away
+from its limit; every other side holds by assumption; the bound of `y_j` in
+the improving direction holds by the choice of `u_j`, the other one because
+`y_j` satisfies it and `u_j(x)` lies on the far side of `y_j`. Its objective
+is lower than that of `y` by `sum_J |d_j| |y_j - u_j(x)|`, so an optimal `y`
+has `y_J = u_J(x)`. QED
 
-Certificate: uses only `dl` and LL-row columns of `y_j` → parametrically
-valid for every x. Delta k: −1 or −2 bound pairs per fixing.
+What the statement rests on:
+
+- **`d_j != 0`.** With `d_j = 0` the exchange does not improve anything and
+  the optimistic leader may prefer another value. `|d_j| <= 1e-7` counts as
+  zero (`kObjEps`).
+- **Equations** have two sides, and every nonzero entry pushes one of them.
+  A variable in an equation with another open variable is therefore fixed
+  only if the equation holds at the exchanged point for every value of the
+  others, which happens when the variables of the equation are fixed
+  together at values that satisfy it.
+- **`u_j` as a minimum.** The minimum of several bounds is not affine in
+  `x`. The rule fixes `y_j` only where one of them respects all others at
+  every leader point, so that one bound or one row gives the value.
+- **No follower optimum.** Where the follower is infeasible or unbounded for
+  some `x`, there is no optimal `y` and the statement says nothing about
+  that `x`; no bilevel-feasible point has it.
+- **Region.** Only the leader's box and the follower's rows and bounds enter
+  (the regime rule of section 0). A leader box that the upper-level presolve
+  has tightened contains every leader point of a bilevel-feasible point.
+- **Infinite bounds.** A side whose maximum needs a missing bound is not
+  proven; a variable without a finite bound in the improving direction and
+  without a defining row has no `u_j`.
+- **Fixed by the instance.** A follower variable with equal bounds is a
+  constant: it is not a member of J and does not count as open.
+
+**Finding J.** Start with every variable that has a value `u_j`. Check every
+row side with a harmful entry; where the check fails, all variables with a
+harmful entry in that side leave J and the other rows they are in are checked
+again. When no check is left, J satisfies the statement. The
+single-variable rule (no row blocks the move) is the case without a harmful
+entry; those variables never depend on a check. A chain `y_1 <= y_2 <= ...`
+whose members all want to grow is fixed in one search, although every member
+but the last is blocked by a row of the next.
+
+**Checking a side.** The side is an affine form that must stay `<= 0`. The
+form is maximized over the boxes, with a variable of J at its value: first
+with its box where a row gives the value, then with that row substituted.
+Where only leader columns are left and the maximum is still positive, the
+check may subtract up to two follower rows, each chosen to cancel the column
+the maximum depends on most: a nonnegative multiple of a follower row holds
+at every follower-feasible point. This proves what no box says. In
+`z <= x, z <= M w, x - z + M w <= M, w <= 1`, with `z` and `w` both wanting
+to grow, `z = x` and `w = 1` needs `x <= M`, which is the sum of the last two
+rows (50 such pairs in `neos-3754480-nidda_50_50`).
+
+**Arithmetic.** Every decision is the sign of a sum of products of stored
+doubles, computed exactly (`lp::ExactSum`). There is no tolerance: a side
+with right-hand side `1e6` that the exchanged point violates by `1e-9` is a
+failed check. A quotient of two coefficients may be rounded, because a row
+may be added with any multiplier; what the rounding leaves is a small
+coefficient that enters the maximum like any other. The price is that a
+side which holds only up to rounding of its data is not proven.
+
+**Work.** The search counts the row entries it visits and stops at
+`kFixingWorkLimit`; from then on every check counts as failed, which leaves
+the variables that need no check. Subtracting rows may use half of the limit.
+The report says when the limit is reached.
+
+**Effect on the model.**
+
+- `u_j` a bound: `lb_j = ub_j = u_j` in `data_.primal_vars`. The multiplier
+  of the other bound is 0 at every follower optimum, because `y_j` is not
+  at that bound; the multiplier of the fixed side stays free from above
+  ([below](#the-fixed-side-mu-stays-free-ranged-fast0507vpphard)).
+- `u_j` from row `r`: the row is tight at every follower optimum. The KKT
+  model gets it as an equation (`LLPresolve::row_tight`,
+  `KktModel::build_model`), so its pair is resolved. The instance data keep
+  the `<=`: the multiplier keeps its sign, and the structure detections
+  (gated network, implied-binary leader, exact strong duality) read the
+  follower as the instance states it.
+
+Both only add facts that hold at every bilevel-feasible point; every
+follower multiplier that is valid without the rule is valid with it, so the
+rule composes with every rule on the dual side. Rows whose follower
+variables are all fixed keep their multipliers; dropping them is sound but
+changes nothing the KKT presolve does not do itself
+([measured_negatives.md](measured_negatives.md#joint-duality-fixing-variants-not-kept)).
+
+**Sign trap (a wrong sign gives a wrong optimum on T1-6-2):** the code
+stores `dl` in MAXIMIZE convention (see "MAX-convention code witnesses"
+below), so the improving direction of `y_j` is up when `dl_j > 0`;
+`beers/check/TestLLPresolve.cpp` pins the convention, and
+`beers/check/TestJointFixing.cpp` the cases above.
 
 ### C1.b Fixpoint FBBT + dead rows + elastic releases
 
@@ -341,7 +429,9 @@ ctest cases.
 ## 6. Tests (acceptance)
 
 1. Unit: duality-fixing sign convention (both senses, both bound sides,
-   `d_j = 0` must NOT fix — the optimism catch).
+   `d_j = 0` must NOT fix — the optimism catch); the joint rule's cases
+   (chains, values given by rows, ties, equations, a side that needs two
+   rows, large right-hand sides, rounded quotients, the work limit).
 2. Synthetic ctests (tiny instance + strict known optimum in
    `beers/check/reference_optima.txt`): `synth_dualfix`,
    `synth_deadrow`, `synth_elastic`
@@ -370,11 +460,17 @@ ctest cases.
 
 Not built or measured.
 
-- **Outer presolve loop.** Re-run duality fixing (C1.a) after the FBBT's
-  dead rows (C1.b) unblock columns. It needs the equality guard (C1.a skips
-  a `y_j` that touches an LL equality row) to exempt the rows presolve itself
-  flipped to equality. Today each rule runs once, in the order C1.a, C1.b,
-  C1.c, C1.d (`LLPresolve::run`).
+- **Strong-duality template of the reduced follower.** With `y_J = u_J(x)`
+  the follower's strong-duality condition can be written over K alone. The
+  template keeps a link for the multiplier of every tight row instead. On
+  `cap6000-0.900000` the template has 156 links and is not protected; on the
+  instance with J moved to the leader it has 2 links, is protected, adds two
+  corner rows, and the `lp-lp` bound after 40 s is -583492 instead of -596384
+  after 60 s (incumbent -581074).
+- **Block rule.** A follower block (rows and variables connected through
+  follower columns) whose optimal basis at one leader point stays primal
+  feasible over the whole leader box has an affine optimal answer. The
+  checks of C1.a apply to it with the basis solution in place of `u_J(x)`.
 
 ---
 
@@ -385,13 +481,13 @@ Not built or measured.
 Before the KKT reformulation is built, a follower-only presolve (LLPresolve,
 beers/core/ll_presolve.h) reduces the bilevel instance:
 
-- C1.a duality fixing: a follower variable whose (maximize-convention)
-  objective coefficient strictly prefers one bound while all of its '<='-form
-  LL row coefficients make that move feasibility-safe sits at that bound at
-  EVERY follower optimum, for every leader decision -- its bounds are pinned
-  (lb = ub) and both of its bound pairs are skipped. Zero-coefficient
-  variables are never fixed (optimistic tie: the leader may prefer a
-  non-bound optimum).
+- C1.a joint duality fixing: a set of follower variables whose objective
+  strictly prefers one direction sits at its best values at EVERY follower
+  optimum, for every leader decision, when these values satisfy every row
+  side they can push towards violation. A value that is a bound pins the
+  variable (lb = ub) and skips both of its bound pairs; a value that a row
+  gives makes that row an equation. Zero-coefficient variables are never
+  fixed (optimistic tie: the leader may prefer a non-bound optimum).
 - C1.b fixpoint interval FBBT over the LL rows (scratch boxes only): dead
   rows (never binding -> lambda := 0, row pair skipped), forced rows (always
   binding -> sense flipped to '=', free dual, no pair), and bound releases (a

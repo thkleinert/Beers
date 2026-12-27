@@ -278,7 +278,15 @@ KktModel::consensus()
       {
         if (!consensus_computed_)
           {
-            consensus_ = gated_network::detect(model_, data_);
+            const Index n = data_.num_primal_vars;
+            std::vector<double> lb(n), ub(n);
+            for (Index j = 0; j < n; ++j)
+              {
+                lb[j] = ::beers::util::hgs_lb(model_, j);
+                ub[j] = ::beers::util::hgs_ub(model_, j);
+              }
+            ll_presolve_.restore_fixed_boxes(lb, ub);
+            consensus_ = gated_network::detect(data_, lb, ub);
             consensus_computed_ = true;
           }
         return consensus_;

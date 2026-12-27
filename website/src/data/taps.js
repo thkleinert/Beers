@@ -13,7 +13,7 @@ export const taps = {
   bilevel_presolve_upper_level: { group: "Presolve", what: "Master switch for the leader presolve." },
   bilevel_ll_duality_fixing: {
     group: "Presolve",
-    what: "Fixes follower variables whose dual sign is forced by follower optimality.",
+    what: "Fixes follower variables that sit at their best value at every follower optimum, several at a time where they depend on each other.",
   },
   bilevel_follower_unboundedness_check: {
     group: "Presolve",

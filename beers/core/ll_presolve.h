@@ -417,6 +417,11 @@ namespace beers
       // tight at every bilevel-feasible point and its multiplier stays >= 0.
       bool row_tight(Index r) const;
 
+      // C1.a: puts the box a variable had before it was fixed at a bound
+      // back into lb/ub (GLOBAL indices), for the structure detections.
+      void restore_fixed_boxes(std::vector<Real>& lb,
+                               std::vector<Real>& ub) const;
+
       // --------------------------------------------------------------------
       // C1.d query, one per SIDE.  True when apply_dominated() actually
       // COMMITTED mu_j := 0 for follower variable `var_idx` (GLOBAL index) --
@@ -851,6 +856,8 @@ namespace beers
 
       // per-variable (GLOBAL index): 0 = untouched, 'l'/'u' = duality-fixed
       std::vector<char> fixed_side_;
+      struct Box { Index col; Real lb, ub; };
+      std::vector<Box>  fixed_box_;  //< the duality-fixed variables' own boxes
       std::vector<char> released_lb_;
       std::vector<char> released_ub_;
       // per LL row (LOCAL index)

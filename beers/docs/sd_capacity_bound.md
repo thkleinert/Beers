@@ -356,7 +356,12 @@ Rows that the bilevel presolve flipped to `=` (C1.b forced rows, C1.c
 positive pins) keep their original sense `<=` here: the flip certificates
 say that this LP has the same optimal value and that its optimal duals
 (with `lambda_r >= 0`) are optimal duals of the flipped LP, so every dual
-constructed below is admissible in the KKT model. `L*(x)` is the set of
+constructed below is admissible in the KKT model. Likewise a variable that
+C1.a fixes at a bound keeps its box `l_j < u_j` here, and a row that C1.a
+makes tight keeps its `<=`: every optimal `z` of this LP has the fixed value
+and satisfies the row with equality, so the LP with the fixings has the same
+value, and every optimal dual here, where the multiplier of the other bound
+is 0, is an optimal dual there. `L*(x)` is the set of
 optimal duals `(lambda, mu_lb, mu_ub)` of `P(x)`:
 
     sum_r D_rj lambda_r + mu_ub_j - mu_lb_j = dl_j   (every follower column j),
@@ -384,21 +389,14 @@ test.
   intersected with the other restrictions of this list that hold at the
   final certificate): C1.b dead rows and
   bound releases (slack at every feasible point, so complementary slackness
-  forces 0); the C1.c zero pins (interval FBBT on the stationarity system,
+  forces 0); the C1.a opposite-side zero (`LLPresolve::duality_fixing` fixes
+  `z_j` at one bound because every optimal `z` has it there, so the other
+  bound is slack at every optimal `z`); the C1.c zero pins (interval FBBT on the stationarity system,
   given the committed pins); steps (ii)-(iv) of the capacity bound.
 * **Downward operator (D)**: a map `T` from `L*(x)` to `L*(x)` with
   `T(d) <= d` componentwise, changing only its own coordinates, after which
   its bounds hold; it applies to every optimal dual. The closed form
-  (`lambda_bound_derivation.h`), step (i) of the capacity bound, and the
-  C1.a opposite-side zero. C1.a (`LLPresolve::duality_fixing`) fixes
-  `z_j := l_j` when `dl_j < 0`, `l_j` is finite, every coefficient of `j` in
-  the `<=`-form rows is `>= 0` and `j` is in no equality row, and zeroes
-  `mu_ub_j`. Every row of `j` then has `lambda_i >= 0`, so stationarity
-  gives `mu_lb_j - mu_ub_j = sum_i D_ij lambda_i - dl_j >= -dl_j > 0`;
-  lowering both by `delta = mu_ub_j` zeroes `mu_ub_j`, keeps stationarity
-  and changes the objective by `(l_j - u_j) delta = 0` since `l_j = u_j`.
-  The mirror case (`dl_j > 0`, every coefficient `<= 0`, finite `u_j`,
-  `z_j := u_j`) zeroes `mu_lb_j` the same way.
+  (`lambda_bound_derivation.h`) and step (i) of the capacity bound.
 * **Upward shift (U)**: C1.d (`LLPresolve::apply_dominated`). It moves the
   dual of a bound implied by a singleton witness row into the witness
   (`lambda_w += mu_j/|a|`, `mu_j := 0`); it applies to every optimal dual,
@@ -442,8 +440,9 @@ the sums of the edge-row duals where `v` is head or tail.
   `-(1 - y_v) delta <= 0`. Afterwards `h_v <= w_v + out_v`. It never
   touches `mu_ub(a_v)`, the coordinate C1.d pins. Neither column has a
   lower bound above 0 to cross: `detect` refuses a structure whose node or
-  gate rows are not `<=` in the model it reads, which carries the follower
-  presolve's flips, so no cap row was flipped by C1.b or C1.c, and the
+  gate rows are not `<=` in the instance data, which carry the flips of
+  C1.b and C1.c, so no cap row was flipped by them; a cap row that C1.a
+  makes tight stays `<=` there and keeps its nonnegative dual. So the
   lower bound of every dual column is its sign constraint, except the C1.e
   pin, which needs a row without follower columns.
 * **(ii)-(iii) (proven, G).** A gate `g` occurs only in its edge rows and

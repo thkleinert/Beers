@@ -89,8 +89,16 @@ namespace beers
       };
 
       // Strict structural detection; on any mismatch returns ok = false.
-      // Bounds and senses are read from `model`, which must contain the
-      // primal rows/columns with the instance-data indexing (the HPR).
+      // Rows and senses are read from `data`; lb and ub are the bounds of
+      // the primal columns.  The caller passes the follower's own box where
+      // the lower-level presolve has fixed a variable (KktModel::consensus):
+      // the structure is one of the follower as the instance states it.
+      Consensus
+      detect(const InstanceData& data, const std::vector<double>& lb,
+             const std::vector<double>& ub);
+
+      // The bounds of `model`, which must contain the primal columns with
+      // the instance-data indexing (the HPR).
       Consensus
       detect(const Highs& model, const InstanceData& data);
 

@@ -87,6 +87,7 @@ LLPresolve::run(InstanceData& data, const LLPresolveOptions& options)
         const Index n_vars = data.num_primal_vars;
         const Index n_ll_rows = data.ll_num_primal_constraints;
         fixed_side_.assign(n_vars, 0);
+        fixed_box_.clear();
         released_lb_.assign(n_vars, 0);
         released_ub_.assign(n_vars, 0);
         dead_row_.assign(n_ll_rows, 0);
@@ -336,6 +337,17 @@ bool
 LLPresolve::row_tight(Index r) const
       {
         return r >= 0 && r < (Index)tight_row_.size() && tight_row_[r] != 0;
+      }
+
+void
+LLPresolve::restore_fixed_boxes(std::vector<Real>& lb,
+                                std::vector<Real>& ub) const
+      {
+        for (const Box& b : fixed_box_)
+          {
+            lb[b.col] = b.lb;
+            ub[b.col] = b.ub;
+          }
       }
 
 bool
@@ -783,6 +795,7 @@ LLPresolve::duality_fixing(InstanceData& data)
             data.primal_vars.add_entry(j, v, v, data.primal_vars.type(j),
                                        data.primal_vars.name(j));
             fixed_side_[j] = pin.at_upper ? 'u' : 'l';
+            fixed_box_.push_back({j, lb[j], ub[j]});
             ++(pin.at_upper ? stats_.duality_fix_ub : stats_.duality_fix_lb);
           }
       }

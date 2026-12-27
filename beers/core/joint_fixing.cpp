@@ -186,11 +186,13 @@ namespace beers
           work_ += (long) row.idx.size();
         }
 
-        // Is the form <= 0 everywhere in the boxes?  `open` receives a column
-        // whose bound is missing, or -1.
-        bool holds(int* open = nullptr)
+        // Is the form <= 0 everywhere in the boxes?  If not, `worst` receives
+        // the column its maximum over the boxes depends on most: one whose
+        // bound is missing, else the one with the largest range (-1: none).
+        bool holds(int* worst = nullptr)
         {
-          if (open) *open = -1;
+          double range = 0.0;
+          int widest = -1;
           work_ += (long) form_.cols().size();
           sum_ = form_.constant();
           for (int c : form_.cols())
@@ -200,37 +202,46 @@ namespace beers
               const double b = s > 0 ? in_.ub[c] : in_.lb[c];
               if (s == 2 || !(std::fabs(b) < inf_))
                 {
-                  if (open) *open = c;
+                  if (worst) *worst = c;
                   return false;
                 }
               sum_.addScaled(form_.coef(c), b);
+              if (!worst) continue;
+              const double w =
+                std::fabs(form_.coef(c).value()) * (in_.ub[c] - in_.lb[c]);
+              if (w > range) { range = w; widest = c; }
             }
+          if (worst) *worst = widest;
           return sum_.sign() <= 0;
         }
 
         bool side_holds(int r, bool upper)
         {
           load_side(r, upper, Values::kBox);
-          int open = -1;
-          if (holds(&open)) return true;
+          int worst = -1;
+          if (holds(&worst)) return true;
           for (int c : in_.rows[r].idx)
             if (source_[c].row >= 0)
               {
                 load_side(r, upper, Values::kSource);
-                if (holds(&open)) return true;
+                if (holds(&worst)) return true;
                 break;
               }
-          if (open < 0) return false;
-          // The rows cancel() uses hold for y_J, not for u_J(x), so the form
-          // must not contain a variable of J (a rounded quotient leaves one).
+          // What is left to show is a bound on the leader point, implied by
+          // the follower's feasibility.  Not tried where a follower variable
+          // is left: one of J (a rounded quotient leaves it) is u_J(x) here
+          // and y_J in the rows cancel() uses, and for the others it proves
+          // almost nothing on the benchmark set and costs most of the work.
+          // Half of the work limit is kept for the checks above.
+          if (worst < 0 || work_ > in_.work_limit / 2) return false;
           for (int c : form_.cols())
-            if (in_J(c) && form_.coef(c).sign() != 0) return false;
-          return cancel(open, kMaxCancel);
+            if (is_free(c) && form_.coef(c).sign() != 0) return false;
+          return cancel(worst, kMaxCancel);
         }
 
         // Follower rows hold at every follower-feasible y, so a nonnegative
-        // multiple of one may be subtracted.  Cancels column c, whose bound
-        // is missing, with each row that can.
+        // multiple of one may be subtracted.  Cancels column c with each row
+        // that can.
         bool cancel(int c, int depth)
         {
           const double a = form_.coef(c).value();
@@ -241,10 +252,10 @@ namespace beers
               if (!(t > 0.0) && !in_.rows[e.row].eq) continue;
               if (++tried > kMaxCancelRows) return false;
               add_row(e.row, -t);
-              int open = -1;
-              if (holds(&open)) return true;
-              if (open >= 0 && open != c && depth > 1 &&
-                  cancel(open, depth - 1))
+              int worst = -1;
+              if (holds(&worst)) return true;
+              if (worst >= 0 && worst != c && depth > 1 &&
+                  cancel(worst, depth - 1))
                 return true;
               add_row(e.row, t);
             }

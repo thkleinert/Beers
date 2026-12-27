@@ -44,7 +44,7 @@ One pass of rules that exploit follower optimality, which no generic presolve ca
 There is no outer loop: the rules run once, in this order, because each fixing shrinks the boxes the next one propagates over. Some rows change sense to equality; nothing shrinks, so every index stays valid downstream and there is no bilevel postsolve.
 
 1. **Empty follower rows.** A follower row without follower variables constrains only the leader, so its dual is provably removable and is fixed to zero. The row stays enforced.
-2. **Duality fixing.** A bound that is preferred at every follower optimum is pinned, and both of its pairs are skipped.
+2. **Duality fixing.** Follower variables that sit at their best value at every follower optimum are fixed there, jointly: a set of variables is fixed when their best values satisfy every follower row that could stop one of them. Where the value is a bound, the bound is pinned and both of its pairs are skipped; where a row gives the value, the row becomes an equation of the KKT model and its pair is skipped. Every check is exact, without a tolerance.
 3. **Follower-row propagation.** Interval propagation to a fixpoint (at most 10 rounds and a work limit). Dead rows get λ := 0, forced rows become equalities with a free dual, and released bounds get µ := 0.
 4. **Elastic chain.** Propagation on the stationarity system: a λ that must be positive makes its row bind, so the row becomes an equality.
 5. **Dominated bounds.** Runs last because it reads the dead-row marks of the two propagation passes. A bound implied by a single row needs no pair; a dual shift certifies it.

@@ -161,6 +161,8 @@ beers_test(
             --kkt-solver "$<TARGET_FILE:beers>"
             --instance "${BEERS_INSTANCE_ROOT}/benchmark-pure-integer/mine-90-10_50_50"
             --time-limit 12 --expect-exit 2 --expect-tag "[dvs-nopoint]"
+            # proves the instance infeasible in presolve
+            --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off
             --repeat 4
   ENVIRONMENT "BEERS_ROOT_PRIMAL_LOG=1;BEERS_DVS_TIME=0.005"
   # The root must prove infeasibility inside the 12 s wall limit, and its
