@@ -391,8 +391,9 @@ test.
   bound releases (slack at every feasible point, so complementary slackness
   forces 0); the C1.a opposite-side zero (`LLPresolve::duality_fixing` fixes
   `z_j` at one bound because every optimal `z` has it there, so the other
-  bound is slack at every optimal `z`); the C1.c zero pins (interval FBBT on the stationarity system,
-  given the committed pins); steps (ii)-(iv) of the capacity bound.
+  bound is slack at every optimal `z`); the C1.c zero pins (interval FBBT on
+  the stationarity system, given the committed pins); steps (ii)-(iv) of the
+  capacity bound.
 * **Downward operator (D)**: a map `T` from `L*(x)` to `L*(x)` with
   `T(d) <= d` componentwise, changing only its own coordinates, after which
   its bounds hold; it applies to every optimal dual. The closed form

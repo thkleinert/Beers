@@ -1991,10 +1991,11 @@ under both relaxations).
   strong-duality template without the fixed variables (backlog of the
   specification).
 - **Variables that an equation in one follower variable gives**, with the
-  multipliers above dropped: 50 more instances, no status differs on the 13
-  instances measured (60 s), and the trees of `lectsched-5-obj` under
-  `mip-lp` are the same. On `h80x6320d_0_100` the bound after 60 s is better
-  (37036 against 36970 under `lp-lp`, incumbent 37418).
+  multipliers above dropped: the rule then fires on 50 more instances. On 21
+  of them (60 s, both relaxations) no status differs.
+  `mod010-0.100000` under `mip-lp` needs 62952 nodes instead of 6237, and on
+  `h80x6320d_0_100` the bound is better (37036 against 36970 under `lp-lp`,
+  incumbent 37418); the trees of `lectsched-5-obj` are the same.
 - **Bounds propagated over the follower rows** instead of the boxes: one or
   two more variables on 23 `general20`/`general30` instances, 4 on
   `momentum1_0_100`, at most 267 of 114175 on `snp-02-004-104`.
