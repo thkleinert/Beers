@@ -1865,8 +1865,7 @@ bool BranchAndBoundData::addIncumbent(
     const std::vector<double>* original_point) {
   probeSideThreadNote("addIncumbent");
   assert(!parallelLockActive());
-  // The offer of a moved point (candidate one-opt, below) is part of this
-  // call.
+  // The offers of the candidate one-opt (below) are part of this call.
   const bool moved_offer = root_primal_.in_one_opt_;
   root_primal_.in_one_opt_ = false;
   // addIncumbent's profile for the [clns] line
@@ -1908,6 +1907,16 @@ bool BranchAndBoundData::addIncumbent(
       if (log)
         beers::util::log_printf("[one-opt] objective %.10g -> %.10g at node %lld\n", solobj,
                moved_obj, (long long)num_nodes);
+      // The objective stored for the moved point can be worse than that of the
+      // point as given: that of its repair, or that of an image whose original
+      // point is better.  Then the point as given follows.
+      if (solobj < upper_bound) {
+        repair_.tick_cap_ = cap;
+        root_primal_.in_one_opt_ = true;
+        addIncumbent(sol, solobj, solution_source, print_display_line,
+                     is_user_solution, rejected, original_point);
+        root_primal_.in_one_opt_ = false;
+      }
       return true;
     }
     repair_.tick_cap_ = cap;
