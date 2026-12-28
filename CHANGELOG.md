@@ -24,6 +24,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- Follower presolve: duality fixing (`bilevel_ll_duality_fixing`) fixes
+  variables that depend on each other in one search, and takes a variable's
+  value from a follower row as well as from its bound. Every check is exact.
+  It fixes more variables on 29 of the 434 curated instances and solves
+  neos-3754480-nidda_50_50 (infeasible), neos-957323_0_100,
+  neos-631710_0_100 and neos-631710_50_50 under both relaxations, which
+  end at the time limit without it. The `literature` preset switches the
+  rule off, the single-variable form included (#748).
 - MIP presolve negates rows `-x - y >= -1` on binaries before probing, on
   models whose complementarity pairs are all gone, so that clique merging can
   delete them. One instance of the 434 has such rows: sorrell3_50_50 under

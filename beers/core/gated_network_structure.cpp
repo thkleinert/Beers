@@ -22,6 +22,19 @@ namespace beers
 Consensus
 detect(const Highs& model, const InstanceData& data)
       {
+        std::vector<double> lb(data.num_primal_vars), ub(data.num_primal_vars);
+        for (int j = 0; j < data.num_primal_vars; ++j)
+          {
+            lb[j] = ::beers::util::hgs_lb(model, j);
+            ub[j] = ::beers::util::hgs_ub(model, j);
+          }
+        return detect(data, lb, ub);
+      }
+
+Consensus
+detect(const InstanceData& data, const std::vector<double>& lb,
+       const std::vector<double>& ub)
+      {
         using Real  = double;
         using Index = int;
         using Count = int;
@@ -54,7 +67,7 @@ detect(const Highs& model, const InstanceData& data)
         for (Index r = 0; r < n_ll; ++r)
           {
             if (!Cr[r].empty() || Dr[r].size() != 3) continue;
-            if (::beers::util::hgs_constr_sense(model, ul_row + r) != ::beers::util::hgs_less_equal()) continue;
+            if (data.constraint_sense[ul_row + r] != ::beers::util::hgs_less_equal()) continue;
             if (std::abs(rhs[r]) > eps) continue;
             Index head = Index(-1), tail = Index(-1), gate = Index(-1);
             bool shape = true;
@@ -109,8 +122,8 @@ detect(const Highs& model, const InstanceData& data)
             {
               if (node_id.count(c) || is_gate[c]) continue;
               if (dl[c] <= eps) continue;
-              if (::beers::util::hgs_lb(model, c) < -eps || ::beers::util::hgs_lb(model, c) > eps ||
-                  std::abs(::beers::util::hgs_ub(model, c) - Real(1)) > eps)
+              if (lb[c] < -eps || lb[c] > eps ||
+                  std::abs(ub[c] - Real(1)) > eps)
                 continue;
               bool caps_only = true;
               for (Index r : col_rows[c])
@@ -120,7 +133,7 @@ detect(const Highs& model, const InstanceData& data)
                       std::abs(Dr[r][0].second - Real(1)) > eps ||
                       std::abs(Cr[r][0].second - Real(1)) > eps ||
                       std::abs(rhs[r] - Real(1)) > eps ||
-                      ::beers::util::hgs_constr_sense(model, ul_row + r) != ::beers::util::hgs_less_equal())
+                      data.constraint_sense[ul_row + r] != ::beers::util::hgs_less_equal())
                     {
                       caps_only = false;
                       break;
@@ -139,9 +152,9 @@ detect(const Highs& model, const InstanceData& data)
         for (const auto& kv : node_id)
           {
             // a_v in [0,1] with positive LL weight
-            if (::beers::util::hgs_lb(model, kv.first) < -eps ||
-                ::beers::util::hgs_lb(model, kv.first) > eps ||
-                std::abs(::beers::util::hgs_ub(model, kv.first) - Real(1)) > eps)
+            if (lb[kv.first] < -eps ||
+                lb[kv.first] > eps ||
+                std::abs(ub[kv.first] - Real(1)) > eps)
               return S;
             S.node_col[kv.second] = kv.first;
             S.node_w[kv.second]   = dl[kv.first];
@@ -150,8 +163,8 @@ detect(const Highs& model, const InstanceData& data)
           if (is_gate[c])
             {
               // gates in [0, >= 1], no LL objective weight (checked above)
-              if (::beers::util::hgs_lb(model, c) < -eps || ::beers::util::hgs_lb(model, c) > eps ||
-                  ::beers::util::hgs_ub(model, c) < Real(1) - eps)
+              if (lb[c] < -eps || lb[c] > eps ||
+                  ub[c] < Real(1) - eps)
                 return S;
             }
 
@@ -166,7 +179,7 @@ detect(const Highs& model, const InstanceData& data)
               if (node_id.count(e.first) || is_gate[e.first])
                 touches = true;
             if (!touches) continue;  // unrelated LL row: harmless
-            if (::beers::util::hgs_constr_sense(model, ul_row + r) != ::beers::util::hgs_less_equal())
+            if (data.constraint_sense[ul_row + r] != ::beers::util::hgs_less_equal())
               return S;
             // cap row  a_v + y_p <= 1 ?
             if (Dr[r].size() == 1 && Cr[r].size() == 1 &&
@@ -176,7 +189,7 @@ detect(const Highs& model, const InstanceData& data)
                 node_id.count(Dr[r][0].first))
               {
                 const Index y = Cr[r][0].first;
-                if (::beers::util::hgs_lb(model, y) < -eps || ::beers::util::hgs_ub(model, y) > Real(1) + eps)
+                if (lb[y] < -eps || ub[y] > Real(1) + eps)
                   return S;
                 const int v = node_id[Dr[r][0].first];
                 if (S.node_y[v] != Index(-1)) return S;  // two caps
@@ -217,7 +230,7 @@ detect(const Highs& model, const InstanceData& data)
                     if (node_id.count(e.first)) unit = false;
                     if (!unit || is_gate[e.first]) continue;
                     const Index c = e.first;
-                    if (std::abs(::beers::util::hgs_lb(model, c)) > eps ||
+                    if (std::abs(lb[c]) > eps ||
                         dl[c] > eps)
                       {
                         unit = false;

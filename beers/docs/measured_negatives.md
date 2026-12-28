@@ -1974,6 +1974,39 @@ decided answer the reference refutes.
 **Pinned dual columns are not worth their complexity.** 15–20% of dual columns are dead, but fixed
 columns are already presolve's cheapest reduction, so the change was not worth its complexity.
 
+### Joint duality fixing: variants not kept
+
+Rule C1.a ([ll_presolve_spec.md](ll_presolve_spec.md#c1a-joint-duality-fixing))
+fixes variables beyond the single-variable test on 29 of the 434 curated
+instances. Reach is counted on all 434 (follower data only, so it is the same
+under both relaxations).
+
+- **Dropping the multipliers of rows whose follower variables are all fixed**,
+  and the bound multipliers of a variable whose value a row gives (sound: the
+  follower without these rows has the same optimum). On `cap6000-0.900000`
+  the KKT model starts with 516 pairs instead of 12540, but the MIP presolve
+  leaves the same model either way (404 rows, 1240 columns, 425 pairs) and the
+  bound after 100 s is the same under `lp-lp`. On 28 instances under both
+  relaxations (100 s) no status differs. What helps on `cap6000-0.900000` is a
+  strong-duality template without the fixed variables (backlog of the
+  specification).
+- **Variables that an equation in one follower variable gives**, with the
+  multipliers above dropped: the rule then fires on 50 more instances. On 21
+  of them (60 s, both relaxations) no status differs.
+  `mod010-0.100000` under `mip-lp` needs 62952 nodes instead of 6237, and on
+  `h80x6320d_0_100` the bound is better (37036 against 36970 under `lp-lp`,
+  incumbent 37418); the trees of `lectsched-5-obj` are the same.
+- **Bounds propagated over the follower rows** instead of the boxes: one or
+  two more variables on 23 `general20`/`general30` instances, 4 on
+  `momentum1_0_100`, at most 267 of 114175 on `snp-02-004-104`.
+- **A second search with the first J fixed**, which also takes values from
+  rows whose other follower variables are fixed: nothing on any instance.
+- **Subtracting rows from sides that still contain an open follower
+  variable**: 40 more variables on `momentum1_50_50` (solved in 1 s either
+  way) and 10 on `snp-02-004-104`. Without counting the rows scanned again,
+  the search then reaches its work limit on 45 instances instead of 5; with
+  them the rule as it is reaches it on 10.
+
 ### Strong duality, cuts, and the root strong-duality block
 
 **Reduced-cost fixing cannot rescue a vacuous root strong-duality block (`bilevel_sd_root_block`) — closed negative, structurally.** Of

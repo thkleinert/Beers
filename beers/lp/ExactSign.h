@@ -11,8 +11,9 @@
 // sum is the sign of its largest component, without rounding.  Products
 // whose split may not be exact (|p| below 1.2e-271 ~ 2^-900, where e can
 // underflow, or above 1e301, where the sums can overflow) make the sign
-// unknown.  Used only where a claim needs an exact certificate (Unbounded
-// rays): the cost is O(terms x expansion length).
+// unknown.  For claims that need an exact certificate (Unbounded rays, the
+// follower presolve's duality fixing): the cost is O(terms x expansion
+// length).
 #ifndef BEERS_LP_EXACT_SIGN_H_
 #define BEERS_LP_EXACT_SIGN_H_
 
@@ -39,6 +40,11 @@ class ExactSum {
     }
     add(p);
     add(std::fma(a, b, -p));
+  }
+  // Adds b * s; s keeps its value and is not this sum.
+  void addScaled(const ExactSum& s, double b) {
+    if (s.unknown_) unknown_ = true;
+    for (double c : s.e_) addProduct(c, b);
   }
   void add(double x) {
     if (x == 0) return;

@@ -174,9 +174,11 @@ void cliCase(const std::string& stem, const std::string& extra, Expect expect,
 }
 
 void apiCase(const std::string& stem, const std::string& presolve,
-             Expect expect, double incumbent = NAN, bool mip_lp = false) {
+             Expect expect, double incumbent = NAN, bool mip_lp = false,
+             bool duality_fixing = true) {
   const std::string what = "API, " + stem + " presolve=" + presolve +
-                           (mip_lp ? " (mip-lp)" : "");
+                           (mip_lp ? " (mip-lp)" : "") +
+                           (duality_fixing ? "" : " without duality fixing");
   const std::string path = g_dir + "/" + stem;
   beers::core::KktReformulation problem(
       beers::util::FileHandling::get_mps_filename(path),
@@ -188,6 +190,8 @@ void apiCase(const std::string& stem, const std::string& presolve,
   beers_test::set_option(options, "time_limit", 60.0);
   beers_test::set_option(options, "threads", HighsInt(1));
   beers_test::set_option(options, "presolve", presolve);
+  if (!duality_fixing)
+    beers_test::set_option(options, "bilevel_ll_duality_fixing", "off");
   solver.solve(options);
   const StatusCode want = expect == Expect::kUnboundedRelaxation
                               ? StatusCode::UNBOUNDED_RELAXATION
@@ -231,13 +235,21 @@ int main(int argc, char** argv) {
   // decided by the relaxation solve (main: Infeasible, exit 2).  Off: the
   // root LP's ray after the LP's own point was accepted, so the incumbent 0
   // stays (main: "Unbounded", numerical trouble, exit 4).
-  cliCase("synth_unbrel_unbounded", "", kUnb, "unbounded");
-  cliCase("synth_unbrel_unbounded", off, kUnb, none, 0.0);
-  cliCase("synth_unbrel_unbounded", "", kUnb, "unbounded", NAN,
+  // All without duality fixing, which resolves this lower level.
+  const std::string open = "-o bilevel_ll_duality_fixing=off";
+  cliCase("synth_unbrel_unbounded", open, kUnb, "unbounded");
+  cliCase("synth_unbrel_unbounded", open + " " + off, kUnb, none, 0.0);
+  cliCase("synth_unbrel_unbounded", open, kUnb, "unbounded", NAN,
           /*mip_lp=*/true);
-  apiCase("synth_unbrel_unbounded", "on", kUnb);
-  apiCase("synth_unbrel_unbounded", "off", kUnb, 0.0);
-  apiCase("synth_unbrel_unbounded", "on", kUnb, NAN, /*mip_lp=*/true);
+  apiCase("synth_unbrel_unbounded", "on", kUnb, NAN, false, false);
+  apiCase("synth_unbrel_unbounded", "off", kUnb, 0.0, false, false);
+  apiCase("synth_unbrel_unbounded", "on", kUnb, NAN, /*mip_lp=*/true, false);
+  // With it the follower's answer y = x is an equation, no pair is left, and
+  // the plain LP decides the bilevel problem.
+  cliCase("synth_unbrel_unbounded", "", Expect::kUnbounded, none);
+  cliCase("synth_unbrel_unbounded", "", Expect::kUnbounded, none, NAN,
+          /*mip_lp=*/true);
+  apiCase("synth_unbrel_unbounded", "on", Expect::kUnbounded);
 
   // Finite bilevel optimum -2 behind an unbounded relaxation.  Presolve
   // closes the ray (control); without it the root LP is unbounded before an
@@ -247,15 +259,19 @@ int main(int argc, char** argv) {
   apiCase("synth_unbrel_finite", "off", kUnb);
 
   // Bilevel infeasible: presolve proves it (control); without presolve the
-  // relaxation's ray is all the solve knows, and it says no more.
+  // relaxation's ray is all the solve knows, and it says no more.  Duality
+  // fixing resolves the lower level, and the plain LP is infeasible.
   cliCase("synth_unbrel_infeasible", "", Expect::kInfeasible, none);
-  cliCase("synth_unbrel_infeasible", off, kUnb, "unbounded");
+  cliCase("synth_unbrel_infeasible", open + " " + off, kUnb, "unbounded");
+  cliCase("synth_unbrel_infeasible", off, Expect::kInfeasible, none);
 
   // Controls: an infeasible relaxation behind a dual-infeasible column (the
   // relaxation solve proves infeasibility: the decision line tells it from
   // main, which reached exit 2 from the undecided verdict) and a plainly
   // infeasible model.  Both print dual bound inf, as the API returns it.
-  cliCase("synth_unbrel_relinf", "", Expect::kInfeasible, "infeasible");
+  // Duality fixing leaves a plain LP, which needs no such decision.
+  cliCase("synth_unbrel_relinf", open, Expect::kInfeasible, "infeasible");
+  cliCase("synth_unbrel_relinf", "", Expect::kInfeasible, none);
   cliCase("synth_unbrel_relinf", off, Expect::kInfeasible, none);
   apiCase("synth_unbrel_relinf", "on", Expect::kInfeasible);
   cliCase("synth_unbrel_infctrl", "", Expect::kInfeasible, none);

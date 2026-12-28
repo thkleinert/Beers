@@ -178,6 +178,34 @@ synth_unbrel_plainlp         mip-lp    unbounded
 mas76_50_50                  lp-lp    infeasible
 mas76_50_50                  mip-lp   infeasible
 
+# Joint duality fixing (TestJointFixing.cpp has the rule's own cases).
+# synth_joint_chain: UL min -X + Y1 + Y6 + 2*T, X in {0..3}; LL max
+# Y1 + ... + Y6 + T s.t. Yk <= Yk+1, X + Y1 <= 9, T <= X, Y in [0,5],
+# T in [0,9].  The follower answers Y = 5 and T = X, so UL = 10 + X,
+# minimal at X = 0.  The high-point relaxation has -3 (Y = T = 0, X = 3).
+synth_joint_chain            lp-lp          10.0
+synth_joint_chain            mip-lp         10.0
+# synth_joint_pair: UL min sum_k (-Xk - Zk + 3*Wk), k = 1, 2, s.t.
+# X1 + X2 <= 120, X >= 0; LL max sum_k (Zk + 2*Wk) s.t. Zk <= Xk,
+# Zk <= 100*Wk, Xk - Zk + 100*Wk <= 100, W in [0,1], Z >= 0.  The last two
+# rows add up to Xk <= 100, so Zk = Xk, Wk = 1 is feasible and best:
+# UL = 6 - 2*(X1 + X2), minimal at X1 + X2 = 120.  The high-point
+# relaxation has -236.4 (Wk = Zk/100).
+synth_joint_pair             lp-lp        -234.0
+synth_joint_pair             mip-lp       -234.0
+
+# neos-3754480-nidda_50_50 (BOBILib): bilevel infeasible under either
+# relaxation.  The follower is 50 pairs (z, w) with cost negative on both
+# and z <= x, z <= 10000 w, x - z + 10000 w <= 10000, w in [0,1], and 26
+# variables that no row of their own keeps from their bound.  The last two
+# rows add up to x <= 10000, so z = x, w = 1 is the only follower optimum,
+# and the leader rows have no point with that answer.  Proven outside the solver
+# in rational arithmetic: every follower side at the follower's answer over
+# the whole high-point relaxation, and a linear inequality that holds at
+# every follower optimum and at no point of that relaxation.
+neos-3754480-nidda_50_50     lp-lp    infeasible
+neos-3754480-nidda_50_50     mip-lp   infeasible
+
 # Zero-link SD-template carrier (root SD aggregation delivery contract; see
 # TestSdRootAggDelivery.cpp and the CMake comment).  Derivation by hand:
 #   UL  min -2*X + Y1 + Y2   s.t.  RU1: X + Y1 <= 2,  X in [0,2] (leader)

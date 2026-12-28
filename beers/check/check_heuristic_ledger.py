@@ -119,8 +119,10 @@ if mode == "limits":
               f"{seen[0]}")
 elif mode == "nopoint":
     tps = 2e6
+    # joint duality fixing proves the instance infeasible in presolve
     rc, out = solve("benchmark-pure-integer/mine-90-10_50_50", "lp-lp", 120,
-                    {"BEERS_TICKS_PER_SEC": "2e6", "BEERS_PADM_DEBUG": "1"})
+                    {"BEERS_TICKS_PER_SEC": "2e6", "BEERS_PADM_DEBUG": "1"},
+                    ("-o", "bilevel_ll_duality_fixing=off"))
     assert rc == 2, out   # bilevel infeasible
     ledger = LEDGER.search(out)
     assert ledger, out

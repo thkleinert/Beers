@@ -229,6 +229,12 @@ KktModel::build_model()
           throw std::logic_error("cannot build KKT model after terminal bilevel presolve");
         // Build HPR (upper + lower level constraints + UL objective)
         ModelBuilder::hpr(model_, data_);
+        // A row that defines a fixed follower variable's value is tight.
+        for (Index r = 0; r < data_.ll_num_primal_constraints; ++r)
+          if (ll_presolve_.row_tight(r))
+            ::beers::util::hgs_constr_sense(
+              model_, data_.ul_num_primal_constraints + r,
+              ::beers::util::hgs_equal());
         // Relax all integer/binary variables (LP-LP mode)
         relax_all_vars();
         // Check model sanity
@@ -272,7 +278,15 @@ KktModel::consensus()
       {
         if (!consensus_computed_)
           {
-            consensus_ = gated_network::detect(model_, data_);
+            const Index n = data_.num_primal_vars;
+            std::vector<double> lb(n), ub(n);
+            for (Index j = 0; j < n; ++j)
+              {
+                lb[j] = ::beers::util::hgs_lb(model_, j);
+                ub[j] = ::beers::util::hgs_ub(model_, j);
+              }
+            ll_presolve_.restore_fixed_boxes(lb, ub);
+            consensus_ = gated_network::detect(data_, lb, ub);
             consensus_computed_ = true;
           }
         return consensus_;
@@ -1009,8 +1023,8 @@ KktModel::add_strategy_value_root_cuts(Real bnb_time_limit, Count threads,
         ::beers::util::hgs_update(hpr);
         const Real time_cap =
           std::min(Real(30), std::max(Real(5), Real(0.1) * bnb_time_limit));
-        return strategy_cuts::add_root_cuts(model_, hpr, data_, features_,
-                                            time_cap, IntValue(threads),
+        return strategy_cuts::add_root_cuts(model_, hpr, data_, consensus(),
+                                            features_, time_cap, IntValue(threads),
                                             wall_cap);
       }
 
