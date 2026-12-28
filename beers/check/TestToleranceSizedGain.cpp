@@ -29,7 +29,8 @@
 //   objective is not counted.
 // - A certified original point is stored as it is although its image in the
 //   solving space, here made infeasible by hand, fails the check; without the
-//   original point the image is refused (control).
+//   original point the image is refused (control).  It is also stored when
+//   candidate one-opt gets the image accepted at a worse objective.
 // - A node closed without a proof does not count against an incumbent that its
 //   bound improves on by a tolerance-sized gain only.
 // The size of a gain is relative to the original objective: with c = -offset
@@ -140,12 +141,40 @@ void run(const double offset) {
   check(isBound(data.upper_bound, optimum), tag + "its upper bound");
   check(mip.solution_ == exact, tag + "the original point is stored");
 
+  // Candidate one-opt moves z of an image that lost y: the moved image is
+  // taken at the objective -3e-6, and the original point, better at -1,
+  // follows.
+  const std::vector<double> lost = {1.0, 0.0, 0.0, 6e-7, 6e-7, 1.0};
+  data.upper_bound = optimum + 2.0;
+  data.primal_dual_integral.initialise();
+  data.root_primal_.one_opt_cols_ = {2};
+  data.root_primal_.one_opt_pair_row_.assign(model.num_row_, 0);
+  check(data.addIncumbent(lost, optimum, source, false, true, nullptr, &exact),
+        tag + "one-opt of an image: taken");
+  check(isBound(data.upper_bound, optimum) && mip.solution_ == exact,
+        tag + "one-opt of an image: the better original point is stored");
+  data.root_primal_.one_opt_cols_.clear();
+
   check(data.withinToleranceSizedGain(optimum - 5e-6, optimum) &&
             data.withinToleranceSizedGain(optimum + 1.0, optimum),
         tag + "bound settled by the incumbent");
   check(!data.withinToleranceSizedGain(optimum - 5e-5, optimum) &&
             !data.withinToleranceSizedGain(optimum, kInf),
         tag + "bound not settled by the incumbent");
+
+  // The status at the end of an exhausted tree with such a node.
+  auto status = [&](const double unsolved) {
+    data.unsolved_node_lb_ = unsolved;
+    mip.modelstatus_ = HighsModelStatus::kNotset;
+    mip.finalizeModelStatus(true, true, false, true);
+    data.unsolved_node_lb_ = kInf;
+    return mip.modelstatus_;
+  };
+  data.optimality_limit = optimum - 1e-7;
+  check(status(optimum - 5e-6) == HighsModelStatus::kOptimal,
+        tag + "Optimal with a node settled by the incumbent");
+  check(status(optimum - 5e-5) == HighsModelStatus::kUnknown,
+        tag + "Unknown with a node it does not settle");
 
   check(offer(exact, optimum + 5e-6), tag + "small gain of an exact point");
   check(isBound(data.upper_bound, optimum), tag + "its upper bound");
@@ -260,6 +289,13 @@ void run(const double offset) {
 }  // namespace
 
 int main() {
+  beers::bnb::UserSolutionState::UserSolutionCertification certified;
+  certified.point = {1.0};
+  certified.repaired_point = {2.0};
+  check(certified.acceptedPoint() == certified.point, "point as given");
+  certified.repaired = true;
+  check(certified.acceptedPoint() == certified.repaired_point,
+        "point with re-derived duals");
   run(0.0);
   run(1e6);
   run(-1e6);

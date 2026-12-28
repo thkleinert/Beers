@@ -57,33 +57,56 @@ beers_test(NAME beers_unit_settled_presolve
   COMMAND beers-test-settled-presolve)
 # Leaves whose point the original-space check rejects, in models that presolve
 # leaves without a pair (derivations in reference_optima.txt).  One unit of an
-# integer column is 2e-7 of the scaled row, so the LP accepts points that
-# violate an original row by 1 or 2.
-# - synth_rejected_leaf, at 1, 2 and 4 threads and without the heuristics:
-#   closing the leaf ends the solve Optimal at -8.
-# - synth_rejected_leaf_infeasible: closing it ends the solve Infeasible.
+# integer column is 2e-7 to 5e-7 of the scaled row, so the LP accepts points
+# that violate an original row by 1 or 2.  Each at 1, 2 and 4 threads.
+# - synth_rejected_leaf: closing the leaf ends the solve Optimal at -8.
+# - synth_rejected_root: the root LP's point is rejected and its repair is
+#   worse than the optimum; settling the solve at the repair gives -0.5.
 # - synth_rejected_leaf_open: presolve fixes x1 at 1, which no solution has,
 #   so nothing is left to branch on: the solve ends Unknown (exit code 4) at
 #   the optimum, with the leaf's bound.
+# - synth_rejected_leaf_unbounded: the same with two integer columns without
+#   an upper bound, which no branching on the leaf has to exclude: the limit
+#   of these branchings ends the solve.
+# Without the heuristics, so that the tree has to find the optimum:
+# - synth_rejected_leaf_infeasible: closing the leaf ends the solve
+#   Infeasible.
+# - synth_rejected_leaf_split: the re-solve at the tight tolerance does not
+#   settle the leaf, only branching on an integer column does.
+# - synth_rejected_leaf_restart: the tree restarts after a leaf was closed
+#   without a proof.  The leaf stays inside the global domain, so the
+#   restarted search closes it again and ends Unknown.
+set(_no_heuristics --solver-arg=-P --solver-arg=off
+  --solver-arg=--no-builtin-root-heur
+  --solver-arg=-o --solver-arg=mip_heuristic_effort=0)
 foreach(_threads 1 2 4)
-  beers_instance_test(beers_synth_rejected_leaf_j${_threads}
-    "synthetic/synth_rejected_leaf" 30
-    --relaxation mip-lp --threads ${_threads} --require-optimal)
-  beers_instance_test(beers_synth_rejected_leaf_open_j${_threads}
-    "synthetic/synth_rejected_leaf_open" 30
+  foreach(_case leaf root)
+    beers_instance_test(beers_synth_rejected_${_case}_j${_threads}
+      "synthetic/synth_rejected_${_case}" 30
+      --relaxation mip-lp --threads ${_threads} --require-optimal)
+  endforeach()
+  foreach(_case open unbounded)
+    beers_instance_test(beers_synth_rejected_leaf_${_case}_j${_threads}
+      "synthetic/synth_rejected_leaf_${_case}" 30
+      --relaxation mip-lp --threads ${_threads} --expect-exit 4
+      --require "closed without a proof")
+  endforeach()
+  foreach(_case infeasible split)
+    beers_instance_test(beers_synth_rejected_leaf_${_case}_j${_threads}
+      "synthetic/synth_rejected_leaf_${_case}" 30
+      --relaxation mip-lp --threads ${_threads} --require-optimal
+      ${_no_heuristics})
+  endforeach()
+  beers_instance_test(beers_synth_rejected_leaf_restart_j${_threads}
+    "synthetic/synth_rejected_leaf_restart" 30
     --relaxation mip-lp --threads ${_threads} --expect-exit 4
+    ${_no_heuristics} --require "^Model after restart"
     --require "closed without a proof")
 endforeach()
 beers_instance_test(beers_synth_rejected_leaf_no_heuristics
   "synthetic/synth_rejected_leaf" 30
-  --relaxation mip-lp --threads 1 --require-optimal
-  --solver-arg=-P --solver-arg=off --solver-arg=--no-builtin-root-heur
+  --relaxation mip-lp --threads 1 --require-optimal ${_no_heuristics}
   --require "leaves 1 re-solved tight")
-beers_instance_test(beers_synth_rejected_leaf_infeasible
-  "synthetic/synth_rejected_leaf_infeasible" 30
-  --relaxation mip-lp --threads 1 --require-optimal
-  --solver-arg=-P --solver-arg=off --solver-arg=--no-builtin-root-heur
-  --solver-arg=-o --solver-arg=mip_heuristic_effort=0)
 # Presolve fixes a dominated column at 0 that PADM's point, an optimum, has at
 # 1: the point's image in the presolved model is infeasible.  The point is
 # stored as it is and is the final incumbent.
