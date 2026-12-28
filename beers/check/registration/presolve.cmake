@@ -364,6 +364,62 @@ foreach(_relax miplp lplp)
     ${_relax_args} --threads 1 --require-optimal)
 endforeach()
 
+# Coefficients count as equal in presolve only where their difference does not
+# matter on the ranges of the columns.  In _rows the follower row E0 is
+# 2 Y0 + Y2 + Y4 = 2386330, and N1, times -1, differs from it by 2e-9 in Y0 and
+# 5e-10 in Y2, up to 0.002 on their ranges.  The follower minimizes Y4, so
+# Y4 = 0 and Y2 = 2386330 - 2 Y0 >= 386330, and the leader pays
+# 3 Y2 = 1158990.  In _cols the follower maximizes A + B subject to
+# A + 0.9999999996 B <= 234274, so B = 234274 / 0.9999999996 and the leader
+# pays 1e-5 B = 2.34274000094.  Taken as parallel, both end Infeasible.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_nearly_parallel_rows_${_relax}_literature
+    "synthetic/synth_nearly_parallel_rows" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=--preset --solver-arg=literature)
+endforeach()
+
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_nearly_parallel_cols_${_relax}_literature
+    "synthetic/synth_nearly_parallel_cols" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=--preset --solver-arg=literature)
+endforeach()
+
+# The same for a dominated column.  With A + B = 1e6 the row
+# A + 1.0000000005 B >= 1000000.0003 is 5e-10 B >= 0.0003, which B = 600000
+# satisfies, so the optimum of min Z is 0.  Merged with A, or fixed as dominated
+# by it, B cannot, and the answer is 1.
+beers_instance_test(beers_synth_nearly_dominated_miplp
+  "synthetic/synth_nearly_dominated" 30
+  --relaxation mip-lp --threads 1 --require-optimal)
+
+# A difference far below 1e-10 counts too.  R0 is Y1 + 0.999999999998 Y2 <=
+# 35821698.000028 and R2, times -1, is Y1 + 1.00000000003 Y2 >=
+# 35821698.001075: on Y2 <= 1e8 the entries of Y2, 3e-11 apart, move the row by
+# up to 3e-3.  The model is feasible and has no cost, so the optimum is 0.
+# Merged as parallel, the two rows contradict each other.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_nearly_parallel_tiny_${_relax}
+    "synthetic/synth_nearly_parallel_tiny" 30
+    ${_relax_args} --threads 1 --require-optimal)
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the

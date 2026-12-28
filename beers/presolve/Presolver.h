@@ -513,6 +513,16 @@ class Presolver {
     return std::abs(cost) * range;
   }
 
+  // The same for diff, the difference of two coefficients that are to count as
+  // equal.  Rows and columns that nearly agree make the LPs hard to solve, so
+  // an infinite range, which bounds no loss, counts as no loss here.
+  static double coefLossOf(double diff, double term, double range) {
+    if (range == kHighsInf ||
+        isCancellation(diff, std::max(1.0, std::abs(term))))
+      return 0.0;
+    return std::abs(diff) * range;
+  }
+
   double maxAbsColValue(HighsInt col) const {
     return std::max(std::abs(model->col_lower_[col]),
                     std::abs(model->col_upper_[col]));
