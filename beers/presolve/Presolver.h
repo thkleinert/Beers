@@ -513,11 +513,20 @@ class Presolver {
     return std::abs(cost) * range;
   }
 
+  double maxAbsColValue(HighsInt col) const {
+    return std::max(std::abs(model->col_lower_[col]),
+                    std::abs(model->col_upper_[col]));
+  }
+
   // Whether substituting col through row leaves a coefficient at or below
-  // small_matrix_value in another row that is no rounding error.
-  // addToMatrix would drop it, and an LP solver ignores it; on a wide or
-  // unbounded column that changes the feasible set.
+  // small_matrix_value in another row that is no rounding error, or a cost
+  // that matters on the range of its column.  It would be dropped (addToMatrix,
+  // substitute), and an LP solver ignores such a matrix entry; on a wide or
+  // unbounded column that changes the feasible set or the optimum.
   bool substitutionLosesEntry(HighsInt row, HighsInt col) const;
+
+  // The same for the objective alone, which is all a singleton column changes.
+  bool substitutionLosesCost(HighsInt row, HighsInt col) const;
 
   Result changeColUpper(HighsInt col, double newUpper);
 

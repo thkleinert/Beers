@@ -457,6 +457,7 @@ Presolver::Result Presolver::singletonCol(PostsolveStack& postsolve_stack,
       PRESOLVER_CHECKED_CALL(static_cast<Result>(impliedIntegral));
       if (!impliedIntegral) return Result::kOk;
     }
+    if (substitutionLosesCost(row, col)) return Result::kOk;
     const bool logging_on = analysis_.logging_on_;
 
     if (logging_on)

@@ -1965,6 +1965,12 @@ decided answer the reference refutes.
   (517 without either), and on the benchmark instances it reaches (neos-3754224-navua_0_100,
   momentum1, ran14x18-disj-8_0_100) the coefficient is still below 1e-9 in the final model, where
   the LPs drop it and the strong-duality root block gives up.
+- *Keeping a small cost that a substitution creates.* `Presolver::substitutionLosesCost` skips the
+  substitution. Keeping the cost instead gives 16 new wrong answers in 11200 cells against 18
+  corrected; a reduced cost below the dual tolerance is then left to the dual reductions.
+- *Skipping such a substitution without the range test on weakly dominated columns.* The cost then
+  reaches `detectDominatedCol`, which moved the column to the more expensive bound: 12 new wrong
+  answers in 8000 cells against 4 corrected.
 - *The stricter implied-bound test for the implied bounds on row duals.* The parallel-column and
   dominated-column rules require the excess of an implied bound, times the column's largest
   coefficient, to stay within the feasibility tolerance (`isUpperImpliedInRows`). Applied to the

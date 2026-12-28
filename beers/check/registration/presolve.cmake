@@ -350,6 +350,20 @@ beers_instance_test(beers_synth_weak_domination_miplp
   "synthetic/synth_weak_domination" 30
   --relaxation mip-lp --threads 1 --require-optimal)
 
+# A substitution must not lose a cost either.  E0 is A + 0.00015 B = 0, and with
+# A substituted the cost of B is 2.999934e-5 - 0.2 * 0.00015 = -6.6e-10.  B has
+# the upper bound 1e10, so the optimum is -6.6; without the cost it is 0.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_cancelled_cost_${_relax}
+    "synthetic/synth_cancelled_cost" 30
+    ${_relax_args} --threads 1 --require-optimal)
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the
