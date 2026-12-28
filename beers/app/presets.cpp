@@ -36,6 +36,8 @@ namespace beers::app
           {"bilevel_clns",                    "off"},
           {"bilevel_root_dual_overlay",       "off"},
           {"bilevel_padm_lanes",              "off"},
+          // Joint duality fixing in the follower presolve.
+          {"bilevel_ll_duality_fixing",       "off"},
           // Probing on complementarity pairs in presolve and at the root,
           // pair propagation, reduced-cost tightening (at the root, which
           // includes the probe's own fixing, and at nodes).

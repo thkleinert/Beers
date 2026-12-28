@@ -673,6 +673,10 @@ foreach(_relax lplp miplp)
     "synthetic/synth_joint_chain" 30 ${_relax_args}
     --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off
     --forbid "Duality fixings")
+  beers_instance_test(beers_synth_joint_chain_${_relax}_preset_literature
+    "synthetic/synth_joint_chain" 30 ${_relax_args}
+    --solver-arg=--preset --solver-arg=literature
+    --forbid "Duality fixings")
   beers_instance_test(beers_synth_joint_pair_${_relax}
     "synthetic/synth_joint_pair" 30 ${_relax_args}
     --require "Duality fixings +4 [(]lb 0, ub 2, row 2[)]$")
