@@ -425,6 +425,28 @@ foreach(_relax miplp lplp)
   endforeach()
 endforeach()
 
+# A follower row with a pair is made an equation when its activity cannot leave
+# the side.  bm gives v0 >= 0.9998, so sm (0.004 v0 + 0.008 y3 <= 0.004) can
+# leave it by 8e-7, and as an equation it asks for v0 = 1, 2 units more in the
+# objective 10000 v0.  The follower keeps y3 = 0 at any v0, so the optimum is
+# 9998.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case residual)
+    beers_instance_test(beers_synth_pair_row_${_case}_${_relax}
+      "synthetic/synth_pair_row_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_pair_row_${_case}_${_relax}_literature
+      "synthetic/synth_pair_row_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the

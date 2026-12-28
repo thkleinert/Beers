@@ -988,29 +988,20 @@ Presolver::Result Presolver::complementarityBoundTighten(
       // scratch-floor gap rather than shipped unverified.
       // (full deliberation: docs/propagation_hardening.md, "Row-pin-active
       // certificate")
-      bool pinActive = false;
-      if (pair.at_upper) {
-        if (lb_l > eps ||
-            impliedRowBounds.getSumLowerOrig(row) >= bv - eps ||
-            scratchRowActLo(row) >= bv - eps) {
-          scratchPaid =
-              scratchPaid ||
-              (lbHard_l <= eps &&
-               impliedRowBounds.getSumLowerOrig(row) < bv - eps);
-          pinActive = true;
-        }
-      } else {
-        if (lb_l > eps ||
-            impliedRowBounds.getSumUpperOrig(row) <= bv + eps ||
-            scratchRowActHi(row) <= bv + eps) {
-          scratchPaid =
-              scratchPaid ||
-              (lbHard_l <= eps &&
-               impliedRowBounds.getSumUpperOrig(row) > bv + eps);
-          pinActive = true;
-        }
-      }
-      if (pinActive) {
+      //
+      // A row whose activity can still leave the side by a residual within eps
+      // is pinned only if that residual is negligible: the equality moves the
+      // columns of the row by the residual over their coefficients.
+      auto residualZero = [&](double residual) {
+        return residual <= eps && isRowSlackNegligible(row, residual);
+      };
+      const bool residualZeroHard = residualZero(
+          pair.at_upper ? bv - impliedRowBounds.getSumLowerOrig(row)
+                        : impliedRowBounds.getSumUpperOrig(row) - bv);
+      if (lb_l > eps || residualZeroHard ||
+          residualZero(pair.at_upper ? bv - scratchRowActLo(row)
+                                     : scratchRowActHi(row) - bv)) {
+        scratchPaid = scratchPaid || (lbHard_l <= eps && !residualZeroHard);
         logFix("row-pin-active", lam_col, row);
         pinRowActive(row, bv, pair.at_upper);
         ++numFixed;
