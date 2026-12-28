@@ -591,9 +591,11 @@ Presolver::Result Presolver::shrinkProblem(
   return Result::kOk;
 }
 
-double Presolver::finalScale(double maxAbsVal, double minAbsVal) const {
+double Presolver::finalScale(double maxAbsVal, double minAbsVal,
+                             double minScaledVal) const {
   const double scale = std::exp2(std::round(-std::log2(maxAbsVal)));
-  return minAbsVal * scale > options->small_matrix_value ? scale : 1.0;
+  minScaledVal = std::max(minScaledVal, options->small_matrix_value);
+  return minAbsVal * scale > minScaledVal ? scale : 1.0;
 }
 
 Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
@@ -606,6 +608,7 @@ Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
     // the largest continuous entry and the smallest entry of the whole row
     double maxAbsVal = 0.0;
     double minAbsVal = kHighsInf;
+    bool hasMultiplier = false;
 
     for (size_t j = 0; j < rowpositions.size(); ++j) {
       HighsInt nzPos = rowpositions[j];
@@ -614,11 +617,14 @@ Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
         continue;
 
       maxAbsVal = std::max(std::abs(Avalue[nzPos]), maxAbsVal);
+      hasMultiplier = hasMultiplier || isPairMultiplier(Acol[nzPos]);
     }
 
     assert(maxAbsVal != 0.0);
 
-    double scale = finalScale(maxAbsVal, minAbsVal);
+    double scale =
+        finalScale(maxAbsVal, minAbsVal,
+                   hasMultiplier ? kMinMultiplierRowVal : kLpDropTolerance);
     if (scale == 1.0) continue;
 
     if (model->row_upper_[i] == kHighsInf) scale = -scale;
@@ -648,7 +654,7 @@ Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
       minAbsVal = std::min(std::abs(nonz.value()), minAbsVal);
     }
 
-    double scale = finalScale(maxAbsVal, minAbsVal);
+    double scale = finalScale(maxAbsVal, minAbsVal, kLpDropTolerance);
     if (scale == 1.0) continue;
 
     PRESOLVER_CHECKED_CALL(transformColumn(postsolve_stack, i, scale, 0.0));
@@ -1557,6 +1563,15 @@ bool Presolver::capacityGuardKeepsCol(
   // when the block boundary is unknown are kept.
   return firstDual < 0 || orig < 0 || orig >= firstDual ||
          postsolve_stack.origColTransformed(orig);
+}
+
+bool Presolver::isPairMultiplier(HighsInt col) {
+  if (!isComplMember(col)) return false;
+  if (!colPairIndexValid) buildColPairIndex();
+  if (colRowPairCount[col] > 0) return true;
+  for (HighsInt i = colPairStart[col]; i < colPairStart[col + 1]; ++i)
+    if (model->bilevel_.pairs[colPairIndex[i]].second == col) return true;
+  return false;
 }
 
 void Presolver::buildColPairIndex() {

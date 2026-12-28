@@ -196,6 +196,8 @@ class Presolver {
   std::vector<HighsInt> colRowPairCount;
   bool colPairIndexValid = false;
   void buildColPairIndex();
+  // Whether col is the multiplier (second member) of a pair or row pair.
+  bool isPairMultiplier(HighsInt col);
 
   // flag marking rows that are the primal side of a row-based complementarity
   // pair (row_i, lambda_i).  These rows are branched on (forced active), so
@@ -532,13 +534,20 @@ class Presolver {
   // The factor by which scaleMIP multiplies a row or column whose largest
   // entry is maxAbsVal and whose smallest is minAbsVal: the power of two that
   // brings maxAbsVal closest to 1, or 1 (no scaling) if that would put
-  // minAbsVal at or below small_matrix_value.  An LP solver ignores such an
-  // entry, and on an unbounded or wide column that changes the feasible set:
-  // the stationarity row 4e9 lambda + mu = d scaled by 2^-32 loses the free
-  // bound dual mu and fixes lambda.  A scale that puts minAbsVal just above
-  // the value is no better: the row then holds within the feasibility
-  // tolerance for values of mu that are wrong by hundreds.
-  double finalScale(double maxAbsVal, double minAbsVal) const;
+  // minAbsVal at or below minScaledVal (or small_matrix_value, if larger).
+  //
+  // The LPs drop an entry at or below kLpDropTolerance, whatever the option
+  // says, and on an unbounded or wide column that changes the feasible set.
+  // A row with a multiplier needs more.  It is a stationarity row and holds
+  // within the feasibility tolerance: 3e7 lambda - mu = 3 scaled to
+  // 0.9 lambda - 3e-8 mu = 9e-8 holds at lambda = 0, and the follower
+  // constraint of lambda then need not be tight.  Other rows keep the lower
+  // bound: a big-M row x - M v <= 0 left unscaled beside rows of ordinary
+  // size loses optima (synth_scale_big_m).
+  static constexpr double kMinMultiplierRowVal = 1e-7;
+  static constexpr double kLpDropTolerance = 1e-9;
+  double finalScale(double maxAbsVal, double minAbsVal,
+                    double minScaledVal) const;
 
   Result applyConflictGraphSubstitutions(PostsolveStack& postsolve_stack,
                                          HighsInt& numDelCol,

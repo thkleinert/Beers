@@ -265,10 +265,12 @@ synth_release_dualred_inf            lp-lp                  -1
 synth_release_dualred_opt            lp-lp     47.333333333333
 synth_scale_big_follower             lp-lp             -786474
 synth_scale_tiny_coefficient         lp-lp                3000
+synth_scale_row_tolerance            lp-lp     1.333333333333333
 synth_narrow_upper_bound             lp-lp                   1
 synth_cancelled_coefficient          lp-lp                  19
 synth_dominated_implied_bound        lp-lp                  -2
 synth_parallel_implied_bound         lp-lp                  -2
+synth_scale_big_m                    lp-lp                   0
 synth_cancelled_aggregator_dense     lp-lp                  19
 synth_cancelled_aggregator           lp-lp                  19
 synth_dominated_implied_lower        lp-lp                  -2
@@ -308,10 +310,12 @@ synth_release_dualred_opt            mip-lp    47.333333333333
 synth_root_probe_nested              mip-lp                -32
 synth_scale_big_follower             mip-lp            -786474
 synth_scale_tiny_coefficient         mip-lp               3000
+synth_scale_row_tolerance            mip-lp    1.333333333333333
 synth_narrow_upper_bound             mip-lp                  1
 synth_cancelled_coefficient          mip-lp                 19
 synth_dominated_implied_bound        mip-lp                 -2
 synth_parallel_implied_bound         mip-lp                 -2
+synth_scale_big_m                    mip-lp                  0
 synth_cancelled_aggregator_dense     mip-lp                 19
 synth_cancelled_aggregator           mip-lp                 19
 synth_dominated_implied_lower        mip-lp                 -2

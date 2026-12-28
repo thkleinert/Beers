@@ -281,6 +281,55 @@ foreach(_case aggregator aggregator_dense)
     --threads 1 --require-optimal)
 endforeach()
 
+# The final scaling must leave the rows of the follower's optimality
+# conditions readable at the feasibility tolerance.  The follower maximizes
+# 3 Y0 subject to 3e7 Y0 <= 4e7, so Y0 = 4/3, the value the leader pays under
+# both relaxations.  The stationarity row 3e7 lambda - mu = 3 scaled to
+# coefficients of about 1 has the side 9e-8: it holds at lambda = 0 within the
+# tolerance, the follower row then counts as inactive, and the leader gets
+# Y0 = 0.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_scale_row_tolerance_${_relax}
+    "synthetic/synth_scale_row_tolerance" 30
+    ${_relax_args} --threads 1 --require-optimal)
+  beers_instance_test(beers_synth_scale_row_tolerance_${_relax}_presolve_off
+    "synthetic/synth_scale_row_tolerance" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=-p --solver-arg=off)
+endforeach()
+
+# A big-M row has no multiplier and is scaled.  R0 is X <= 1e8 V and RL the
+# follower row 2 X + 2 Y >= 4 with Y <= 5, so X = V = 0 is feasible and the
+# optimum of min V is 0.  Left unscaled beside RL, the row made the root LP
+# return 1 under the literature preset.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_scale_big_m_${_relax}
+    "synthetic/synth_scale_big_m" 30
+    ${_relax_args} --threads 1 --require-optimal)
+  beers_instance_test(beers_synth_scale_big_m_${_relax}_literature
+    "synthetic/synth_scale_big_m" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=--preset --solver-arg=literature)
+endforeach()
+
+# A smaller small_matrix_value does not bring the lost coefficient back: the
+# LPs drop entries at or below 1e-9 whatever the option says.
+beers_instance_test(beers_synth_scale_tiny_coefficient_small_option
+  "synthetic/synth_scale_tiny_coefficient" 30
+  --threads 1 --require-optimal
+  --solver-arg=-o --solver-arg=small_matrix_value=1e-12
+  --solver-arg=--preset --solver-arg=literature)
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the
