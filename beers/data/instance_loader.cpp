@@ -284,28 +284,13 @@ InstanceLoader::vars()
 	    var_vector_.add_entry(ordered_var_idx, lb, ub, type, name);
 
 	    // 3. also store variables with bounds separately
-	    const Real soft_bound = 1e6;
 	    if (lb > -::beers::util::hgs_infinity())
 	      {
-		// ensure that we have a reasonably scaled bound
-		if (lb < -soft_bound)
-		  {
-		    beers::util::log_out() << "Warning: model is scaled poorly! "
-			      << "Lower bound of variable " << orig_var_idx
-			      << " is " << lb << std::endl;
-		  }
 		if (ordered_var_idx >= ul_num_vars_)
 		  ll_var_with_lb_idxs_.push_back(ordered_var_idx);
 	      }
 	    if (ub < ::beers::util::hgs_infinity())
 	      {
-		// ensure that we have a reasonably scaled bound
-		if (ub > soft_bound)
-		  {
-		    beers::util::log_out() << "Warning: model is scaled poorly! "
-			      << "Upper bound of variable " << orig_var_idx
-			      << " is " << ub << std::endl;
-		  }
 		if (ordered_var_idx >= ul_num_vars_)
 		  ll_var_with_ub_idxs_.push_back(ordered_var_idx);
 	      }

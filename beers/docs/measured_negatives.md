@@ -4829,6 +4829,7 @@ tolerance. Flagged at a factor of 1e6:
 - One limit serves leader and follower rows: families with the large coefficient in leader rows
   only range from 0 % (one big-M on an integer or a continuous column) to 12 % wrong (two of them
   with opposite signs in one row).
+- A bound above 1e6 is no sign: 1474 cells have one, 7 % of them wrong, a fifth of all wrong ones.
 
 ## 2. Unsound reductions — do not re-enable
 
