@@ -48,8 +48,9 @@ using namespace beers::bnb;
 // check is paid off by the updates after it, kEntriesPerUpdate entries each,
 // before the thread checks its next update: short rows are checked often,
 // long ones seldom, and the cost per update is bounded on every model.  An
-// error stays in the incremental value, so a later check of the row still
-// finds it.
+// error usually stays in the incremental value for a while, so a later check
+// of the row can still find it; a recomputation or a backtrack can remove it
+// first.
 static bool scratchCheckDue(size_t length) {
   constexpr int64_t kEntriesPerUpdate = 2;
   static thread_local int64_t unpaid = 0;
