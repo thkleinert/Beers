@@ -1939,6 +1939,38 @@ product columns of interKP, whose values the McCormick rows already force there.
 columns and stuffing are not counted. That is a large audit surface without a measured payoff;
 revisit only if a dual reduction is shown to fire on the columns outside pairs.
 
+**Tolerances on badly scaled rows: the variants not kept.** The counts are cells (instance x
+relaxation x default or literature preset) of random instances with an exact reference; "wrong" is a
+decided answer the reference refutes.
+
+- *Raising the final scale until the smallest entry survives.* A row whose scale would put an entry
+  where the LPs drop it keeps its scale (`Presolver::finalScale`). The alternative takes the next
+  larger power of two that leaves the entry above 1e-9. On 12000 cells with follower coefficients of
+  1e6 to 1e10 it leaves 350 wrong against 263. The entry stays, but the row then holds within the
+  feasibility tolerance at points that violate it by hundreds in its own units.
+- *The threshold 1e-7 for every row, not only for rows with a multiplier.* On cells with large
+  follower coefficients both leave 56 of 6000 wrong (168 without the threshold). On rows without a
+  multiplier the threshold only costs: 356 against 282 of 4000 cells wrong with a big-M row over
+  continuous leader columns, and optima lost on x <= M v with a priced v, where the root LP is right
+  and its solve behind the LP presolve is not (54 of 2600 cells against 0). The first class is
+  mostly points better than the optimum within the tolerance times M; the second is worse than the
+  optimum, so the tolerance does not explain it.
+- *1e-6 for every row.* On 7200 cells, most of them with large follower coefficients, it leaves 43
+  wrong against 56 with 1e-7 for every row, and on 2400 cells with a big-M row over continuous
+  leader columns 393 against 228.
+- *The same threshold for columns.* 68 of those 7200 cells wrong against 56 with the LPs' own 1e-9
+  for columns.
+- *Keeping a small coefficient that a substitution creates.* `Presolver::substitutionLosesEntry`
+  skips the substitution. Keeping the coefficient instead leaves 85 of 1200 cells wrong against 22
+  (517 without either), and on the benchmark instances it reaches (neos-3754224-navua_0_100,
+  momentum1, ran14x18-disj-8_0_100) the coefficient is still below 1e-9 in the final model, where
+  the LPs drop it and the strong-duality root block gives up.
+- *The stricter implied-bound test for the implied bounds on row duals.* The parallel-column and
+  dominated-column rules require the excess of an implied bound, times the column's largest
+  coefficient, to stay within the feasibility tolerance (`isUpperImpliedInRows`). Applied to the
+  consumers that conclude the sign of a row dual, it corrects 1 answer in 4800 cells of the big-M
+  family (not counting points within the tolerance) and loses 7.
+
 **Pinned dual columns are not worth their complexity.** 15–20% of dual columns are dead, but fixed
 columns are already presolve's cheapest reduction, so the change was not worth its complexity.
 

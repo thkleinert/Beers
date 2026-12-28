@@ -78,6 +78,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   The report then names the cause and, if presolve was on, suggests `-p off`.
   A heuristic or user point feasible for the original model is no longer lost
   when presolve has fixed a column it uses (#749).
+- Five tolerance defects that could cut off the optimum on rows with large or
+  nearly cancelling coefficients: presolve fixes a parallel or a dominated
+  column only if the rows imply the other column's bound up to the tolerance
+  times its coefficient; it skips a substitution that would drop a small
+  coefficient as cancelled; propagation no longer moves a bound of a
+  continuous column inward to the opposite bound; and the final scaling
+  leaves a stationarity row alone where an entry would fall to 1e-7 or below
+  (#750).
 - When a presolve, the first one or that of a restart, reduces the model to
   nothing, its objective settles the solve, as the dual bound, only if the
   original model accepts a solution within the gap tolerances of it and none
