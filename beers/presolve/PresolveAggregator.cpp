@@ -265,14 +265,13 @@ Presolver::Result Presolver::aggregator(PostsolveStack& postsolve_stack) {
       if (!impliedIntegral) continue;
     }
 
-    if (substitutionLosesEntry(row, col)) {
-      substitutionOpportunities[i].first = -1;
-      continue;
-    }
-
     // in the case where the row has length two or the column has length two
     // we always do the substitution since the fillin can never be problematic
     if (rowsize[row] == 2 || colsize[col] == 2) {
+      if (substitutionLosesEntry(row, col)) {
+        substitutionOpportunities[i].first = -1;
+        continue;
+      }
       storeRow(row);
       substituteFreeCol(postsolve_stack, row, col, true);
       substitutionOpportunities[i].first = -1;
@@ -312,6 +311,10 @@ Presolver::Result Presolver::aggregator(PostsolveStack& postsolve_stack) {
     }
 
     nfail = 0;
+    if (substitutionLosesEntry(row, col)) {
+      substitutionOpportunities[i].first = -1;
+      continue;
+    }
     substituteFreeCol(postsolve_stack, row, col, true);
     substitutionOpportunities[i].first = -1;
     PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));
