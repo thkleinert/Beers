@@ -366,9 +366,17 @@ struct BranchAndBoundData {
   // is such a node, the global domain takes no bound from the open nodes, which
   // do not include it (TreeSearchDriver::run).  kHighsInf: none.
   std::atomic<double> unsolved_node_lb_{kHighsInf};
-  void noteUnsolvedNode(double lb) {
-    double cur = unsolved_node_lb_.load(std::memory_order_relaxed);
-    while (lb < cur && !unsolved_node_lb_.compare_exchange_weak(
+  // The same bound over the nodes of the second kind alone: the report names
+  // their cause.
+  std::atomic<double> rejected_leaf_lb_{kHighsInf};
+  void noteUnsolvedNode(double lb) { lowerTo(unsolved_node_lb_, lb); }
+  void noteRejectedLeaf(double lb) {
+    lowerTo(rejected_leaf_lb_, lb);
+    noteUnsolvedNode(lb);
+  }
+  static void lowerTo(std::atomic<double>& bound, double lb) {
+    double cur = bound.load(std::memory_order_relaxed);
+    while (lb < cur && !bound.compare_exchange_weak(
                            cur, lb, std::memory_order_relaxed)) {
     }
   }

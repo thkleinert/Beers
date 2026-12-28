@@ -291,6 +291,9 @@ class BranchAndBound {
   // general status decision (see their definitions).
   void withdrawUnacceptedPairOptimum(bool feasible, bool search_incumbent);
   void markIncompleteSearch(bool feasible, bool havesolution);
+  // The solve ends Unknown because of a leaf whose point the original model
+  // rejects (BranchAndBoundData::noteRejectedLeaf).
+  bool rejected_leaf_open_ = false;
   // The tree search (workers, per-node steps, sync, restart votes, the
   // barrier and asynchronous loops) is TreeSearchDriver, which reads
   // the solver's state directly.

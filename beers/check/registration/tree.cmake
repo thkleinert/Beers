@@ -89,7 +89,7 @@ foreach(_threads 1 2 4)
     beers_instance_test(beers_synth_rejected_leaf_${_case}_j${_threads}
       "synthetic/synth_rejected_leaf_${_case}" 30
       --relaxation mip-lp --threads ${_threads} --expect-exit 4
-      --require "closed without a proof")
+      --require "^  Reason +numerical trouble: .*: -p off .option presolve=off.$")
   endforeach()
   foreach(_case infeasible split)
     beers_instance_test(beers_synth_rejected_leaf_${_case}_j${_threads}
@@ -101,7 +101,7 @@ foreach(_threads 1 2 4)
     "synthetic/synth_rejected_leaf_restart" 30
     --relaxation mip-lp --threads ${_threads} --expect-exit 4
     ${_no_heuristics} --require "^Model after restart"
-    --require "closed without a proof")
+    --require "^  Reason +numerical trouble: ")
 endforeach()
 beers_instance_test(beers_synth_rejected_leaf_no_heuristics
   "synthetic/synth_rejected_leaf" 30
@@ -115,6 +115,13 @@ beers_instance_test(beers_synth_dominated_incumbent
   --relaxation mip-lp --threads 1 --require-optimal --solver-arg=-V
   --forbid "untransformed violations"
   --require "^ +PADM .*final incumbent")
+# The report of a solve that ends Unknown (TestUnsettledLeafReport.cpp): one
+# Reason row for a leaf whose point the original model rejects, with the hint
+# at presolve only if presolve is on, and none for another cause.
+beers_test_executable(beers-test-unsettled-leaf-report
+  TestUnsettledLeafReport.cpp)
+beers_test(NAME beers_unit_unsettled_leaf_report
+  COMMAND beers-test-unsettled-leaf-report)
 # The cutoff of an integral objective under an incumbent whose objective no
 # point of the presolved model has (TestIncumbentOutsideModel.cpp): the best
 # value below it stays in the search.  Control: an incumbent on such a value.

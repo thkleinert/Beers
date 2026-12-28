@@ -2640,7 +2640,7 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
       // bound.  A heuristic search closes it without keeping the bound.
       ++mipsolver.mipdata_->counters_.rejected_leaves_closed_;
       if (!inheuristic)
-        mipsolver.mipdata_->noteUnsolvedNode(
+        mipsolver.mipdata_->noteRejectedLeaf(
             outcome.bound_valid
                 ? std::max(outcome.bound, getCurrentLowerBound())
                 : getCurrentLowerBound());

@@ -261,7 +261,7 @@ std::unique_ptr<NodeRelaxation> createUnresolved(
 
 struct Log {
   long long fallback_closures = 0;  // "Failed to solve node ..."
-  long long incomplete = 0;         // "... closed without a proof"
+  long long incomplete = 0;         // "... closed without an LP answer"
 };
 
 void logCallback(int type, const std::string& message,
@@ -270,7 +270,7 @@ void logCallback(int type, const std::string& message,
   Log& log = *static_cast<Log*>(data);
   if (message.find("Failed to solve node") != std::string::npos)
     ++log.fallback_closures;
-  if (message.find("closed without a proof") != std::string::npos)
+  if (message.find("closed without an LP answer") != std::string::npos)
     ++log.incomplete;
 }
 

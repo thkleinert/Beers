@@ -1707,6 +1707,7 @@ void BranchAndBoundData::performRestart() {
   pruned_treeweight = 0;
   nodequeue.clear();
   unsolved_node_lb_.store(kHighsInf, std::memory_order_relaxed);
+  rejected_leaf_lb_.store(kHighsInf, std::memory_order_relaxed);
   globalOrbits.reset();
 
   // Need to be able to set presolve reduction limit separately when
