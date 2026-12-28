@@ -173,6 +173,7 @@ void smallData() {
   // Next to an ordinary coefficient: 5e-7 at most is no reason, 5e-6 is.
   d.own_v = -1.0;
   check(warning(d).empty(), "a term worth less than the tolerance");
+  check(!warning(d, 1e-7).empty(), "it counts at the tolerance 1e-7");
   d.big = 1e6;
   d.own_w = 1e-8;
   check(has(warning(d), "Row big has coefficient 1e+06 of x next to 1 of y"),
@@ -206,16 +207,19 @@ void unnamed() {
         "a row without a name is given by its index");
 }
 
-// Rows of a file:  r1: big x + tiny y + z <= 6,   r2: y <= y_upper.
+// Rows of a file:  r1: big x + tiny y + z <= 6,   r2: y <= y_upper;  y_upper
+// is also the box of y, unless y_box is given.
 beers::util::InstanceData loadFile(const std::string& stem,
                                    const std::string& big,
                                    const std::string& tiny,
-                                   const std::string& y_upper) {
+                                   const std::string& y_upper,
+                                   const std::string& y_box = "") {
   std::ofstream(stem + ".mps")
       << "NAME t\nROWS\n N obj\n L r1\n L r2\nCOLUMNS\n"
       << "    x obj 1\n    x r1 " << big << "\n    y r1 " << tiny
       << "\n    y r2 1\n    z r1 1\nRHS\n    rhs r1 6\n    rhs r2 "
-      << y_upper << "\nBOUNDS\n UP bnd x 1\n UP bnd y " << y_upper
+      << y_upper << "\nBOUNDS\n UP bnd x 1\n UP bnd y "
+      << (y_box.empty() ? y_upper : y_box)
       << "\n UP bnd z 5\nENDATA\n";
   std::ofstream(stem + ".aux")
       << "@NUMVARS\n2\n@NUMCONSTRS\n2\n@VARSBEGIN\ny -1\nz -1\n@VARSEND\n"
@@ -242,10 +246,110 @@ void ignored(const std::string& stem) {
   check(has(text("1", "5e-10", "1e6"), "off by 0.0005,"),
         "one worth more than the tolerance");
   check(text("1", "5e-10", "1e3").empty(), "one worth less than it");
+  check(!loadFile(stem, "1", "5e-10", "1e3")
+             .coefficient_risk.warning(1e-7)
+             .empty(),
+        "that counts at the tolerance 1e-7");
+  check(loadFile(stem, "1", "5e-10", "1e3", "1e10")
+            .coefficient_risk.warning(1e-6)
+            .empty(),
+        "the range the rows leave counts, not the box");
   check(has(text("1e8", "5e-10", "1e6"), "coefficient 1e+08 of x"),
         "a big-M goes first where the loss moves no column that counts");
   check(has(text("1e8", "5e-10", "1e10"), "which is ignored"),
         "the loss does where it moves one");
+}
+
+// Columns x (binary), v in [0, 1], y, s and t (continuous); the rows as
+// {lower side, coefficients in this order, upper side}.
+struct TestRow {
+  double lower;
+  std::vector<double> coeffs;
+  double upper;
+};
+struct Box {
+  double lower;
+  double upper;
+};
+
+std::string rowWarning(const std::vector<TestRow>& rows, const Box y,
+                       const Box s = {0.0, kInf}, const Box t = {0.0, kInf}) {
+  HighsLp lp;
+  lp.num_col_ = 5;
+  lp.num_row_ = static_cast<HighsInt>(rows.size());
+  lp.col_names_ = {"x", "v", "y", "s", "t"};
+  lp.col_cost_ = {-1.0, 0.0, 1.0, 0.0, 0.0};
+  lp.col_lower_ = {0.0, 0.0, y.lower, s.lower, t.lower};
+  lp.col_upper_ = {1.0, 1.0, y.upper, s.upper, t.upper};
+  lp.a_matrix_.format_ = MatrixFormat::kColwise;
+  lp.a_matrix_.num_col_ = lp.num_col_;
+  lp.a_matrix_.num_row_ = lp.num_row_;
+  lp.a_matrix_.start_ = {0};
+  for (int col = 0; col < lp.num_col_; ++col) {
+    for (std::size_t row = 0; row < rows.size(); ++row)
+      if (rows[row].coeffs[col] != 0.0) {
+        lp.a_matrix_.index_.push_back(static_cast<HighsInt>(row));
+        lp.a_matrix_.value_.push_back(rows[row].coeffs[col]);
+      }
+    lp.a_matrix_.start_.push_back(
+        static_cast<HighsInt>(lp.a_matrix_.index_.size()));
+  }
+  for (std::size_t row = 0; row < rows.size(); ++row) {
+    lp.row_names_.push_back("r" + std::to_string(row));
+    lp.row_lower_.push_back(rows[row].lower);
+    lp.row_upper_.push_back(rows[row].upper);
+  }
+  lp.integrality_.assign(5, HighsVarType::kContinuous);
+  lp.integrality_[0] = HighsVarType::kInteger;
+  beers::util::InstanceLoader loader(lp, {2}, {1.0}, -1, {});
+  return loader.get_instance_data().coefficient_risk.warning(1e-6);
+}
+
+// A small term counts where nothing else in the row can take up an error.
+void smallTerms() {
+  const Box y{0.0, 40.0};
+  const std::string tied =
+      rowWarning({{-kInf, {-1.0, 0.0, 5e-9, 0.0, 0.0}, 0.0}}, y);
+  check(has(tied, "1 of x next to 5e-09 of y:") &&
+            has(tied, "can move y by 40,"),
+        "5e-9 y <= x with binary x");
+  check(rowWarning({{-kInf, {-1.5, 0.0, 5e-9, 0.0, 0.0}, 0.0}}, y).empty(),
+        "a coefficient of x that is not integral");
+  check(rowWarning({{-kInf, {0.0, -1.0, 5e-9, 0.0, 0.0}, 0.0}}, y).empty(),
+        "a continuous column in place of x");
+  check(rowWarning({{-kInf, {-1.0, 1.0, 5e-9, 0.0, 0.0}, 0.0}}, y).empty(),
+        "a continuous column next to x");
+}
+
+// The range the rows leave y, seen in whether a factor of 1e7 counts.
+void rangePasses() {
+  const Box open{0.0, kInf};
+  const Box free{-kInf, kInf};
+  // T = 1e7 x and T <= 1e7 x as a >= row: the second side of a row.
+  check(rowWarning({{0.0, {1e7, 0.0, -1.0, 0.0, 0.0}, 0.0}}, open).empty(),
+        "an equality bounds a total from above");
+  check(rowWarning({{0.0, {1e7, 0.0, -1.0, 0.0, 0.0}, kInf}}, open).empty(),
+        "a >= row does");
+  check(rowWarning({{0.0, {1e7, 0.0, 1.0, 0.0, 0.0}, kInf}}, {-kInf, 0.0})
+            .empty(),
+        "a row bounds y from below");
+  // The other rows allow y up to 1e12 only if t is wrongly taken as bounded.
+  check(!rowWarning({{-kInf, {1e7, 0.0, -1.0, 0.0, 0.0}, 5.0},
+                     {-kInf, {0.0, 0.0, 1.0, 0.0, 1.0}, 1e12}},
+                    open, open, free)
+             .empty(),
+        "no bound from a row with another unbounded column");
+  check(!rowWarning({{-1e12, {1e7, 0.0, 1.0, 1.0, 0.0}, 1e12}}, free, free)
+             .empty(),
+        "nor from one with two unbounded columns");
+  // y <= 1e7 x, y <= s, s <= t, t <= 20: three passes in this order.
+  check(!rowWarning({{-kInf, {-1e7, 0.0, 1.0, 0.0, 0.0}, 0.0},
+                     {-kInf, {0.0, 0.0, 1.0, -1.0, 0.0}, 0.0},
+                     {-kInf, {0.0, 0.0, 0.0, 1.0, -1.0}, 0.0},
+                     {-kInf, {0.0, 0.0, 0.0, 0.0, 1.0}, 20.0}},
+                    open)
+             .empty(),
+        "a bound that follows from three rows");
 }
 
 std::string solveLog(const Data& d, const double tolerance = 1e-6) {
@@ -283,6 +387,8 @@ int main(int argc, char** argv) {
   rows();
   ranges();
   smallData();
+  smallTerms();
+  rangePasses();
   unnamed();
   ignored(argv[1]);
   solves();

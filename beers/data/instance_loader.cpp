@@ -596,146 +596,201 @@ InstanceLoader::constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_l
       }
 
 void
+InstanceLoader::remaining_boxes(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs, Real ignored,
+				RealVector& lower, RealVector& upper) const
+      {
+	const HighsLp& lp = mps_model_.getLp();
+	const Real infinity = ::beers::util::hgs_infinity();
+	const std::vector<int>& cols = all_constrs_lhs.var_idxs;
+	const std::vector<double>& coeffs = all_constrs_lhs.coeffs;
+	lower = lp.col_lower_;
+	upper = lp.col_upper_;
+	// Another pass only where one has cut a range above 1e4, the size from
+	// which the range decides what movement counts.
+	bool again = true;
+	const auto wide = [&](Index col) { return upper[col] - lower[col] > Real(1e4); };
+	for (int pass = 0; pass < 3 && again; ++pass)
+	  {
+	    again = false;
+	    for (Index row = 0; row < orig_num_constrs_; ++row)
+	      // The row as sign * (a x) <= side, for each of its finite sides.
+	      for (const Real sign : {Real(1), Real(-1)})
+		{
+		  const Real side = sign > 0 ? lp.row_upper_[row] : -lp.row_lower_[row];
+		  if (!(side < infinity)) continue;
+		  const int begin = all_constrs_lhs.row_start[row];
+		  const int end = all_constrs_lhs.row_start[row + 1];
+		  // The least value of a term; the bound the row gives its column
+		  // is the opposite one, so the terms stay valid below.
+		  const auto least = [&](int pos)
+		    {
+		      const Real coef = sign * coeffs[pos];
+		      return coef * (coef > 0 ? lower[cols[pos]] : upper[cols[pos]]);
+		    };
+		  Real activity = Real(0);
+		  int num_infinite = 0;
+		  for (int pos = begin; pos < end && num_infinite < 2; ++pos)
+		    {
+		      if (std::abs(coeffs[pos]) <= ignored) continue;
+		      const Real term = least(pos);
+		      if (term > -infinity) activity += term;
+		      else ++num_infinite;
+		    }
+		  if (num_infinite > 1) continue;
+		  for (int pos = begin; pos < end; ++pos)
+		    {
+		      if (std::abs(coeffs[pos]) <= ignored) continue;
+		      const Real term = least(pos);
+		      if (num_infinite == 1 && term > -infinity) continue;
+		      const Real rest = term > -infinity ? activity - term : activity;
+		      const Real coef = sign * coeffs[pos];
+		      const Real bound = (side - rest) / coef;
+		      // A bound beyond the opposite one belongs to an infeasible
+		      // model and says nothing about the range.
+		      const Index col = cols[pos];
+		      if (coef > 0 ? bound < upper[col] && bound >= lower[col]
+			  : bound > lower[col] && bound <= upper[col])
+			{
+			  again = again || wide(col);
+			  (coef > 0 ? upper : lower)[col] = bound;
+			}
+		    }
+		}
+	  }
+      }
+
+void
 InstanceLoader::coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs, Real ignored)
       {
 	const HighsLp& lp = mps_model_.getLp();
 	const Real infinity = ::beers::util::hgs_infinity();
 	const std::vector<int>& cols = all_constrs_lhs.var_idxs;
 	const std::vector<double>& coeffs = all_constrs_lhs.coeffs;
+	RealVector lower;
+	RealVector upper;
+	remaining_boxes(all_constrs_lhs, ignored, lower, upper);
 	const auto fixed = [&](Index col)
 	  { return lp.col_lower_[col] == lp.col_upper_[col]; };
-
-	// The box the rows leave each column: one pass, from the declared boxes.
-	RealVector lower(lp.col_lower_);
-	RealVector upper(lp.col_upper_);
-	for (Index row = 0; row < orig_num_constrs_; ++row)
-	  // The row as sign * (a x) <= side, for each of its finite sides.
-	  for (const Real sign : {Real(1), Real(-1)})
-	    {
-	      const Real side = sign > 0 ? lp.row_upper_[row] : -lp.row_lower_[row];
-	      if (!(side < infinity)) continue;
-	      const auto least = [&](int pos)
-		{
-		  const Real coef = sign * coeffs[pos];
-		  return coef * (coef > 0 ? lp.col_lower_[cols[pos]] : lp.col_upper_[cols[pos]]);
-		};
-	      Real activity = Real(0);
-	      int num_infinite = 0;
-	      for (int pos = all_constrs_lhs.row_start[row]; pos < all_constrs_lhs.row_start[row + 1]; ++pos)
-		{
-		  if (std::abs(coeffs[pos]) <= ignored) continue;
-		  const Real term = least(pos);
-		  if (term > -infinity) activity += term;
-		  else ++num_infinite;
-		}
-	      if (num_infinite > 1) continue;
-	      for (int pos = all_constrs_lhs.row_start[row]; pos < all_constrs_lhs.row_start[row + 1]; ++pos)
-		{
-		  if (std::abs(coeffs[pos]) <= ignored) continue;
-		  const Real term = least(pos);
-		  if (num_infinite == 1 && term > -infinity) continue;
-		  const Real rest = term > -infinity ? activity - term : activity;
-		  const Real coef = sign * coeffs[pos];
-		  const Real bound = (side - rest) / coef;
-		  if (coef > 0) upper[cols[pos]] = std::min(upper[cols[pos]], bound);
-		  else lower[cols[pos]] = std::max(lower[cols[pos]], bound);
-		}
-	    }
+	const auto integer = [&](Index col)
+	  {
+	    return std::size_t(col) < lp.integrality_.size() &&
+	      lp.integrality_[col] != HighsVarType::kContinuous;
+	  };
+	const auto range = [&](Index col)
+	  { return std::max(Real(0), upper[col] - lower[col]); };
 	// The movement of a column that counts: one unit, or the share 1e-4 of
 	// its range (the default relative gap) where that is more.  One unit
 	// where the range stays infinite.
-	const auto range = [&](Index col)
-	  { return std::max(Real(0), upper[col] - lower[col]); };
 	const auto noticeable = [&](Index col)
 	  {
 	    return range(col) < infinity ? std::max(Real(1), Real(1e-4) * range(col)) : Real(1);
 	  };
 
-	InstanceData::CoefficientRisk& risk = result_.coefficient_risk;
-	Index worst_row = -1;
-	Index worst_large = -1;
-	Index worst_small = -1;
-	Index ignored_row = -1;
-	Index ignored_col = -1;
+	using Risk = InstanceData::CoefficientRisk;
+	std::array<Risk::Entry, Risk::kNumTolerances>& entries = result_.coefficient_risk.entries;
+	struct Place
+	{
+	  Index row = -1;
+	  Index large = -1;
+	  Index small = -1;
+	  Index ignored_row = -1;
+	  Index ignored_col = -1;
+	};
+	std::array<Place, Risk::kNumTolerances> places;
+
 	for (Index row = 0; row < orig_num_constrs_; ++row)
 	  {
 	    const int begin = all_constrs_lhs.row_start[row];
 	    const int end = all_constrs_lhs.row_start[row + 1];
 	    Index large = -1;
 	    Real large_coef = Real(0);
-	    Real large_term = Real(0);
-	    for (int pos = begin; pos < end; ++pos)
-	      {
-		const Real coef = std::abs(coeffs[pos]);
-		if (coef <= ignored || fixed(cols[pos])) continue;
-		large_term = std::max(large_term, coef * range(cols[pos]));
-		if (coef > large_coef)
-		  {
-		    large = cols[pos];
-		    large_coef = coef;
-		  }
-	      }
-	    // A term that is worth no more than the tolerance over the column's
-	    // whole range does not tie the column to the row, unless the row
-	    // holds only such terms.
-	    const Real negligible =
-	      large_term > Real(kDefaultMipTolerance) ? Real(kDefaultMipTolerance) : Real(-1);
-	    // The most a unit of error in the row's activity moves a column.
-	    Real per_unit = Real(0);
-	    Real lost = Real(0);
-	    Index lost_col = -1;
-	    Real lost_coef = Real(0);
+	    Real least_coef = infinity;
+	    // The largest term that can take up a small error.
+	    Real yielding = Real(0);
+	    bool has_ignored = false;
 	    for (int pos = begin; pos < end; ++pos)
 	      {
 		const Index col = cols[pos];
 		const Real coef = std::abs(coeffs[pos]);
 		if (coef <= ignored)
 		  {
-		    const Real activity = coef * std::max(std::abs(lp.col_lower_[col]),
-							  std::abs(lp.col_upper_[col]));
-		    if (activity > Real(kDefaultMipTolerance) && activity > lost)
-		      {
-			lost = activity;
-			lost_col = col;
-			lost_coef = coef;
-		      }
+		    has_ignored = has_ignored || coef > Real(0);
 		    continue;
 		  }
-		if (fixed(col) || coef * range(col) <= negligible) continue;
-		per_unit = std::max(per_unit, Real(1) / (coef * noticeable(col)));
-		const Real movement = std::max(Real(1), large_coef) / coef;
-		if (movement / noticeable(col) <= risk.amplification) continue;
-		risk.amplification = movement / noticeable(col);
-		risk.movement = movement;
-		risk.large_coef = large_coef;
-		risk.small_coef = coef;
-		worst_row = row;
-		worst_large = large;
-		worst_small = col;
+		if (fixed(col)) continue;
+		least_coef = std::min(least_coef, coef);
+		if (!integer(col) || coef != std::floor(coef))
+		  yielding = std::max(yielding, coef * range(col));
+		if (coef > large_coef)
+		  {
+		    large = col;
+		    large_coef = coef;
+		  }
 	      }
-	    if (lost_col < 0) continue;
-	    // A row that holds nothing else is lost altogether.
-	    const Real effect = per_unit > Real(0) ? lost * per_unit : infinity;
-	    if (ignored_col >= 0 &&
-		(effect < risk.ignored_effect ||
-		 (effect == risk.ignored_effect && lost <= risk.ignored_activity)))
-	      continue;
-	    risk.ignored_activity = lost;
-	    risk.ignored_effect = effect;
-	    risk.ignored_coef = lost_coef;
-	    ignored_row = row;
-	    ignored_col = lost_col;
+	    for (int idx = 0; idx < Risk::kNumTolerances; ++idx)
+	      {
+		Risk::Entry& entry = entries[idx];
+		Place& place = places[idx];
+		if (!has_ignored &&
+		    std::max(Real(1), large_coef) / least_coef <= entry.amplification)
+		  continue;
+		const Real tolerance = Risk::tolerance_of(idx);
+		// The most a unit of error in the row's activity moves a column.
+		Real per_unit = Real(0);
+		Real lost = Real(0);
+		int lost_pos = -1;
+		for (int pos = begin; pos < end; ++pos)
+		  {
+		    const Index col = cols[pos];
+		    const Real coef = std::abs(coeffs[pos]);
+		    if (coef <= ignored)
+		      {
+			const Real activity = coef > Real(0)
+			  ? coef * std::max(std::abs(lower[col]), std::abs(upper[col])) : Real(0);
+			if (activity > tolerance && activity > lost)
+			  {
+			    lost = activity;
+			    lost_pos = pos;
+			  }
+			continue;
+		      }
+		    if (fixed(col)) continue;
+		    if (yielding > tolerance && coef * range(col) <= tolerance) continue;
+		    per_unit = std::max(per_unit, Real(1) / (coef * noticeable(col)));
+		    const Real movement = std::max(Real(1), large_coef) / coef;
+		    if (movement / noticeable(col) <= entry.amplification) continue;
+		    entry.amplification = movement / noticeable(col);
+		    entry.movement = movement;
+		    entry.large_coef = large_coef;
+		    entry.small_coef = coef;
+		    place.row = row;
+		    place.large = large;
+		    place.small = col;
+		  }
+		if (lost_pos < 0) continue;
+		// A row that holds nothing else is lost altogether.
+		const Real effect = per_unit > Real(0) ? lost * per_unit : infinity;
+		if (place.ignored_col >= 0 &&
+		    (effect < entry.ignored_effect ||
+		     (effect == entry.ignored_effect && lost <= entry.ignored_activity)))
+		  continue;
+		entry.ignored_activity = lost;
+		entry.ignored_effect = effect;
+		entry.ignored_coef = std::abs(coeffs[lost_pos]);
+		place.ignored_row = row;
+		place.ignored_col = cols[lost_pos];
+	      }
 	  }
+
+	// The smallest coefficient of the follower objective.
+	Index cost_col = -1;
+	Real cost = infinity;
 	for (Dimension pos = 0; pos < ll_num_vars_; ++pos)
 	  {
-	    const Index col = ll_orig_vars_idxs_[pos];
 	    const Real coef = std::abs(ll_obj_coeffs_[pos]);
-	    if (coef == Real(0) || fixed(col)) continue;
-	    if (Real(1) / coef <= risk.amplification) continue;
-	    risk.amplification = risk.movement = Real(1) / coef;
-	    risk.small_coef = coef;
-	    risk.follower_cost = true;
-	    worst_small = col;
+	    if (coef == Real(0) || coef >= cost || fixed(ll_orig_vars_idxs_[pos])) continue;
+	    cost = coef;
+	    cost_col = ll_orig_vars_idxs_[pos];
 	  }
 
 	// A model given in memory can come without names.
@@ -744,27 +799,34 @@ InstanceLoader::coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_cons
 	    return std::size_t(idx) < names.size() && !names[idx].empty()
 	      ? names[idx] : "[index " + std::to_string(idx) + "]";
 	  };
-	const auto integer = [&](Index col)
+	for (int idx = 0; idx < Risk::kNumTolerances; ++idx)
 	  {
-	    return std::size_t(col) < lp.integrality_.size() &&
-	      lp.integrality_[col] != HighsVarType::kContinuous;
-	  };
-	if (worst_small >= 0)
-	  {
-	    risk.small_col = name(lp.col_names_, worst_small);
-	    risk.small_integer = integer(worst_small);
-	    risk.small_width = lp.col_upper_[worst_small] - lp.col_lower_[worst_small];
-	    if (!risk.follower_cost)
+	    Risk::Entry& entry = entries[idx];
+	    Place& place = places[idx];
+	    if (cost_col >= 0 && Real(1) / cost > entry.amplification)
 	      {
-		risk.row = name(lp.row_names_, worst_row);
-		risk.large_col = name(lp.col_names_, worst_large);
+		entry.amplification = entry.movement = Real(1) / cost;
+		entry.small_coef = cost;
+		entry.follower_cost = true;
+		place.small = cost_col;
 	      }
-	  }
-	if (ignored_col >= 0)
-	  {
-	    risk.ignored_row = name(lp.row_names_, ignored_row);
-	    risk.ignored_col = name(lp.col_names_, ignored_col);
-	    risk.ignored_integer = integer(ignored_col);
+	    if (place.small >= 0)
+	      {
+		entry.small_col = name(lp.col_names_, place.small);
+		entry.small_integer = integer(place.small);
+		entry.small_width = lp.col_upper_[place.small] - lp.col_lower_[place.small];
+		if (!entry.follower_cost)
+		  {
+		    entry.row = name(lp.row_names_, place.row);
+		    entry.large_col = name(lp.col_names_, place.large);
+		  }
+	      }
+	    if (place.ignored_col >= 0)
+	      {
+		entry.ignored_row = name(lp.row_names_, place.ignored_row);
+		entry.ignored_col = name(lp.col_names_, place.ignored_col);
+		entry.ignored_integer = integer(place.ignored_col);
+	      }
 	  }
       }
 
