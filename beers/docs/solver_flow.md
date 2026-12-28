@@ -120,6 +120,7 @@ Pair commits delete no rows or columns, so the loop also continues on complement
 4. **Parallel rows and columns,** at most five calls.
 5. **Strengthening.** Fast loop, inequality strengthening, fast loop.
 6. **Complementarity probing,** once, late, propagation only (`bilevel_presolve_compl_probing`). Each pair side is fixed to zero and propagated; bounds valid in both branches are kept, and an infeasible branch fixes the other side.
+7. **Clique rows.** Before the first probing pass of a model without pairs, outside sub-MIPs, a row -x - y - … ≥ -1 on binaries is negated, so that clique merging can delete it. Models with pairs keep their rows, because a pair is stated over its row.
 
 ### 2.5 Complementarity bound tightening (`bilevel_presolve_compl_tightening`)
 

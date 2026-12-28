@@ -59,12 +59,44 @@ using namespace beers::bnb;
 
 namespace presolve {
 
+void Presolver::negateCliqueRows() {
+  HighsInt numNegated = 0;
+  for (HighsInt row = 0; row < model->num_row_; ++row) {
+    if (rowDeleted[row] || rowsize[row] < 2 ||
+        model->row_lower_[row] != -1.0 || model->row_upper_[row] != kHighsInf)
+      continue;
+
+    bool clique = true;
+    for (const HighsSliceNonzero& nz : getRowVector(row)) {
+      clique = nz.value() == -1.0 && isBinary(nz.index());
+      if (!clique) break;
+    }
+    if (!clique) continue;
+
+    scaleRow(row, -1.0);
+    ++numNegated;
+  }
+
+  if (numNegated > 0)
+    highsLogDev(options->log_options, HighsLogType::kInfo,
+                "Negated %d >= rows to set packing\n",
+                static_cast<int>(numNegated));
+}
+
 Presolver::Result Presolver::prepareProbing(
     PostsolveStack& postsolve_stack, bool& firstCall) {
   VariableDomain& domain = mipsolver->mipdata_->getDomain();
   HighsCliqueTable& cliquetable = mipsolver->mipdata_->cliquetable;
 
   PRESOLVER_CHECKED_CALL(shrinkProblem(postsolve_stack));
+
+  // first call?
+  firstCall = !mipsolver->mipdata_->cliquesExtracted;
+
+  // A pair is stated over its row, so models with pairs keep their rows;
+  // so do sub-MIPs.
+  if (firstCall && !mipsolver->submip && !hasComplementarity())
+    negateCliqueRows();
 
   toCSC(model->a_matrix_.value_, model->a_matrix_.index_,
         model->a_matrix_.start_);
@@ -89,9 +121,6 @@ Presolver::Result Presolver::prepareProbing(
 
   // prepare for domain propagation
   mipsolver->mipdata_->setupDomainPropagation();
-
-  // first call?
-  firstCall = !mipsolver->mipdata_->cliquesExtracted;
 
   domain.propagate();
   if (domain.infeasible()) return Result::kPrimalInfeasible;

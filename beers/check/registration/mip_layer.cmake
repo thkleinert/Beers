@@ -220,6 +220,12 @@ beers_test_executable(beers-test-presolve-row-scaling
   TestPresolveRowScaling.cpp)
 beers_test(NAME beers_unit_presolve_row_scaling
            COMMAND beers-test-presolve-row-scaling)
+# Rows -x - y >= -1 on binaries are negated before probing (from HiGHS
+# #3286); a model with pairs and a sub-MIP keep their rows.
+beers_test_executable(beers-test-presolve-clique-rows
+  TestPresolveCliqueRows.cpp THREADS)
+beers_test(NAME beers_unit_presolve_clique_rows
+           COMMAND beers-test-presolve-clique-rows)
 beers_test_executable(beers-test-strengthen-inequalities
   TestStrengthenInequalities.cpp THREADS)
 beers_test(NAME beers_unit_strengthen_inequalities
