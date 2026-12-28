@@ -73,13 +73,13 @@ HighsLp model() {
 // 1 for inf or a positive value.
 int sign(double v) { return v < 0 ? -1 : (v > 0 ? 1 : 0); }
 
-// min 0 over free x0, .., x5, x0 the multiplier of a pair with x3, subject to
+// min 0 over free x0, .., x5, x0 the multiplier of a pair with x5, subject to
 //   r0: 3e7 x0 + x1    = 1    (2^-25 would put the entry of x1 at 3e-8)
 //   r1: 1e10 x2 + 2 x4 <= 3   (2^-33 would put the entry of x4 at 2.3e-10)
 //   r2: 4 x1 + 8 x3    <= 5   (scaled by 1/8)
 //   r3: 2 x3           <= 4   (scaled by 1/2)
 //   r4: 2e-9 x2 + x4   <= 1   (2^-33 on column x2 would lose this entry)
-//   r5: 3e7 x5 + x1    <= 2   (as r0 but without a multiplier: scaled)
+//   r5: 3e7 x5 + x1    <= 2   (as r0, but x5 is the primal member: scaled)
 HighsLp wideModel() {
   HighsLp lp;
   lp.num_col_ = 6;
@@ -95,7 +95,7 @@ HighsLp wideModel() {
   lp.a_matrix_.start_ = {0, 1, 4, 6, 8, 10, 11};
   lp.a_matrix_.index_ = {0, 0, 2, 5, 1, 4, 2, 3, 1, 4, 5};
   lp.a_matrix_.value_ = {3e7, 1, 4, 1, 1e10, 2e-9, 8, 2, 2, 1, 3e7};
-  lp.bilevel_.pairs.push_back({3, 0});
+  lp.bilevel_.pairs.push_back({5, 0});
   return lp;
 }
 
@@ -135,6 +135,31 @@ void checkFinalScaling() {
     check(entries == expected[size_t(row)],
           "final scaling: entries of r" + std::to_string(row));
   }
+}
+
+// A small_matrix_value above the built-in bounds replaces them: with 1e-6,
+// r5 keeps its scale, since 2^-25 would put the entry of x1 at 3e-8.
+void checkLargerOption() {
+  using beers_test::check;
+  HighsLp lp = wideModel();
+  BeersOptions options;
+  options.output_flag = false;
+  options.small_matrix_value = 1e-6;
+  presolve::Presolver presolve;
+  if (!presolve.okSetInput(lp, options, -1)) {
+    check(false, "larger option: okSetInput");
+    return;
+  }
+  presolve::PostsolveStack stack;
+  stack.initializeIndexMaps(lp.num_row_, lp.num_col_);
+  presolve.scaleMIP(stack);
+  std::vector<HighsInt> index;
+  std::vector<double> value;
+  presolve.getRowEntries(5, index, value);
+  check(index.size() == 2, "larger option: r5 has both entries");
+  for (size_t j = 0; j < index.size(); ++j)
+    if (index[j] == 1)
+      check(value[j] == 1.0, "larger option: r5 is not scaled");
 }
 
 }  // namespace
@@ -194,5 +219,6 @@ int main() {
     }
   }
   checkFinalScaling();
+  checkLargerOption();
   return beers_test::failures ? 1 : 0;
 }

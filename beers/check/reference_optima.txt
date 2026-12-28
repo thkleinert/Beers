@@ -271,6 +271,7 @@ synth_cancelled_coefficient          lp-lp                  19
 synth_dominated_implied_bound        lp-lp                  -2
 synth_parallel_implied_bound         lp-lp                  -2
 synth_scale_big_m                    lp-lp                   0
+synth_scale_row_pair                 lp-lp                   8
 synth_cancelled_aggregator_dense     lp-lp                  19
 synth_cancelled_aggregator           lp-lp                  19
 synth_dominated_implied_lower        lp-lp                  -2
@@ -316,6 +317,7 @@ synth_cancelled_coefficient          mip-lp                 19
 synth_dominated_implied_bound        mip-lp                 -2
 synth_parallel_implied_bound         mip-lp                 -2
 synth_scale_big_m                    mip-lp                  0
+synth_scale_row_pair                 mip-lp                  8
 synth_cancelled_aggregator_dense     mip-lp                 19
 synth_cancelled_aggregator           mip-lp                 19
 synth_dominated_implied_lower        mip-lp                 -2

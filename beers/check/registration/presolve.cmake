@@ -303,6 +303,18 @@ foreach(_relax miplp lplp)
     --solver-arg=-p --solver-arg=off)
 endforeach()
 
+# The multiplier of a row pair counts like that of a column pair.  The
+# follower column y1 is free, so its stationarity row holds multipliers of
+# follower rows only, with coefficients of up to 1e8.  The optimum 8 is exact
+# under both relaxations (leader enumeration, dual supports, rational LPs);
+# with the row scaled the answer is 7.18.
+beers_instance_test(beers_synth_scale_row_pair_miplp
+  "synthetic/synth_scale_row_pair" 30
+  --relaxation mip-lp --threads 1 --require-optimal)
+beers_instance_test(beers_synth_scale_row_pair_lplp
+  "synthetic/synth_scale_row_pair" 30
+  --threads 1 --require-optimal)
+
 # A big-M row has no multiplier and is scaled.  R0 is X <= 1e8 V and RL the
 # follower row 2 X + 2 Y >= 4 with Y <= 5, so X = V = 0 is feasible and the
 # optimum of min V is 0.  Left unscaled beside RL, the row made the root LP
