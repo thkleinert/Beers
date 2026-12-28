@@ -165,6 +165,43 @@ InstanceLoader::resolve_aux_names_to_indices()
       }
 
 void
+InstanceLoader::read_mps_file()
+      {
+	// The first read keeps the small coefficients, down to the least value
+	// the option takes, so that they can be named; the model is then passed
+	// again under the reader's own limit, which removes them.
+	const char* const limit_option = "small_matrix_value";
+	double limit = 0.0;
+	mps_model_.getOptionValue(limit_option, limit);
+	mps_model_.setOptionValue(limit_option, 1e-12);
+	::beers::util::hgs_read(mps_model_, mps_filename_);
+	mps_model_.setOptionValue(limit_option, limit);
+
+	const HighsLp& lp = mps_model_.getLp();
+	const auto small = [&](Real coef) { return std::abs(coef) <= limit; };
+	if (std::none_of(lp.a_matrix_.value_.begin(), lp.a_matrix_.value_.end(), small))
+	  return;
+	HighsLp model = lp;
+	model.ensureColwise();
+	InstanceData::CoefficientRisk& risk = result_.coefficient_risk;
+	for (Index col = 0; col < model.num_col_; ++col)
+	  for (auto pos = model.a_matrix_.start_[col]; pos < model.a_matrix_.start_[col + 1]; ++pos)
+	    {
+	      const Real coef = std::abs(model.a_matrix_.value_[pos]);
+	      const Real activity = coef * std::max(std::abs(model.col_lower_[col]),
+						    std::abs(model.col_upper_[col]));
+	      if (!small(coef) || !(activity > Real(1e-6)) || activity <= risk.ignored_activity)
+		continue;
+	      risk.ignored_activity = activity;
+	      risk.small_coef = coef;
+	      risk.small_col = ::beers::util::hgs_var_name(mps_model_, col);
+	      risk.row = ::beers::util::hgs_constr_name(mps_model_, model.a_matrix_.index_[pos]);
+	    }
+	if (mps_model_.passModel(std::move(model)) == HighsStatus::kError)
+	  throw beers::util::DefaultException("InstanceLoader", "the model without its small coefficients is not valid");
+      }
+
+void
 InstanceLoader::get_mps_data()
       {
 	auto t = std::chrono::steady_clock::now();
@@ -173,7 +210,7 @@ InstanceLoader::get_mps_data()
 	// model indices (sorted); an instance given in memory has both already.
 	if (!in_memory_)
 	  {
-	    ::beers::util::hgs_read(mps_model_, mps_filename_);
+	    read_mps_file();
 	    t = stamp_load(t, "MPS read");
 
 	    resolve_aux_names_to_indices();
@@ -207,7 +244,9 @@ InstanceLoader::get_mps_data()
 	objectives();
 	constraints(all_constrs_lhs);
 	vars();
-	stamp_load(t, "extract obj/rows/vars");
+	t = stamp_load(t, "extract obj/rows/vars");
+	coefficient_risk(all_constrs_lhs);
+	stamp_load(t, "coefficient check");
       }
 
 std::chrono::steady_clock::time_point
@@ -572,6 +611,77 @@ InstanceLoader::constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_l
 		      << std::endl;
 	  }
 
+      }
+
+void
+InstanceLoader::coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs)
+      {
+	const HighsLp& lp = mps_model_.getLp();
+	const auto fixed = [&](Index col)
+	  { return lp.col_lower_[col] == lp.col_upper_[col]; };
+	// The movement of a column that counts: one unit, or the share 1e-4 of
+	// its box (the default relative gap) where that is more.  The width of
+	// an infinite box is unknown, so one unit counts there.
+	const auto noticeable = [&](Index col)
+	  {
+	    const Real range = lp.col_upper_[col] - lp.col_lower_[col];
+	    return range < ::beers::util::hgs_infinity()
+	      ? std::max(Real(1), Real(1e-4) * range) : Real(1);
+	  };
+
+	InstanceData::CoefficientRisk& risk = result_.coefficient_risk;
+	if (risk.ignored_activity > Real(0)) return;
+	Index worst_row = -1;
+	Index worst_large = -1;
+	Index worst_small = -1;
+	for (Index row = 0; row < orig_num_constrs_; ++row)
+	  {
+	    const int begin = all_constrs_lhs.row_start[row];
+	    const int end = begin + int(all_constrs_lhs.num_nz(row));
+	    Index large = -1;
+	    Real large_coef = Real(0);
+	    for (int pos = begin; pos < end; ++pos)
+	      {
+		const Real coef = std::abs(all_constrs_lhs.coeffs[pos]);
+		if (coef > large_coef && !fixed(all_constrs_lhs.var_idxs[pos]))
+		  {
+		    large = all_constrs_lhs.var_idxs[pos];
+		    large_coef = coef;
+		  }
+	      }
+	    for (int pos = begin; pos < end; ++pos)
+	      {
+		const Index col = all_constrs_lhs.var_idxs[pos];
+		const Real coef = std::abs(all_constrs_lhs.coeffs[pos]);
+		if (coef == Real(0) || fixed(col)) continue;
+		const Real movement = std::max(Real(1), large_coef) / coef;
+		if (movement / noticeable(col) <= risk.amplification) continue;
+		risk.amplification = movement / noticeable(col);
+		risk.movement = movement;
+		risk.large_coef = large_coef;
+		risk.small_coef = coef;
+		worst_row = row;
+		worst_large = large;
+		worst_small = col;
+	      }
+	  }
+	for (Dimension pos = 0; pos < ll_num_vars_; ++pos)
+	  {
+	    const Index col = ll_orig_vars_idxs_[pos];
+	    const Real coef = std::abs(ll_obj_coeffs_[pos]);
+	    if (coef == Real(0) || fixed(col)) continue;
+	    if (Real(1) / coef <= risk.amplification) continue;
+	    risk.amplification = risk.movement = Real(1) / coef;
+	    risk.small_coef = coef;
+	    worst_row = worst_large = -1;
+	    worst_small = col;
+	  }
+	if (worst_row >= 0)
+	  risk.row = ::beers::util::hgs_constr_name(mps_model_, worst_row);
+	if (worst_large >= 0)
+	  risk.large_col = ::beers::util::hgs_var_name(mps_model_, worst_large);
+	if (worst_small >= 0)
+	  risk.small_col = ::beers::util::hgs_var_name(mps_model_, worst_small);
       }
 
 void

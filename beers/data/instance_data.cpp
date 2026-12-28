@@ -16,8 +16,10 @@
 #include <beers/util/log_layout.hpp>
 #include <beers/util/env_flag.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <set>
@@ -175,6 +177,70 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
           beers::util::log_out() << "[structure] -> zero-sum coupling holds but no recognized "
                        "unit-cardinality leader budget row was found; leader is "
                        "NOT guaranteed binary at the LP-LP relaxation optimum\n";
+      }
+
+std::string
+InstanceData::CoefficientRisk::warning(Real tolerance) const
+      {
+        const auto number = [](Real value) {
+          std::ostringstream oss;
+          oss << std::setprecision(3) << value;
+          return oss.str();
+        };
+        std::ostringstream text;
+        text << "WARNING: ";
+        if (ignored_activity > Real(0))
+          {
+            text << "Row " << row << " has coefficient " << number(small_coef)
+                 << " of " << small_col << ", which is ignored because it is "
+                    "below 1e-09: the row is off by "
+                 << (std::isfinite(ignored_activity)
+                       ? "up to " + number(ignored_activity)
+                       : std::string("any amount"))
+                 << ", so the answer can be wrong.\n"
+                    "         Multiply the row by a constant, or change the "
+                    "units of " << small_col << ".\n\n";
+            return text.str();
+          }
+        // 0.99 instead of 1: a big-M of 999999 is no better than one of 1e6.
+        if (!(tolerance * amplification >= 0.99)) return {};
+        if (row.empty())
+          text << "The follower objective coefficient " << number(small_coef)
+               << " of " << small_col << " is within the tolerance "
+               << number(tolerance) << ", so the follower's choice of "
+               << small_col << " may not be optimal and the answer wrong.\n"
+               << "         Multiply the follower objective by a constant";
+        else
+          {
+            text << "Row " << row << " has coefficient ";
+            if (large_col != small_col)
+              text << number(large_coef) << " of " << large_col
+                   << " next to ";
+            text << number(small_coef) << " of " << small_col
+                 << ": the tolerance " << number(tolerance) << " moves "
+                 << small_col << " by " << number(tolerance * movement)
+                 << ", so the answer can be wrong.\n         ";
+            // Multiplied until its largest coefficient is 1, a row of small
+            // coefficients keeps this share of the factor.
+            if (large_coef < Real(1) &&
+                tolerance * amplification * large_coef < 1.0)
+              text << "Multiply the row by a constant";
+            else if (large_coef * small_coef > Real(1))
+              text << "Tighten the coefficient of " << large_col
+                   << " if it is a big-M, or change the units of "
+                   << small_col;
+            else
+              text << "Change the units of " << small_col;
+          }
+        // The power of ten that keeps the movement at or below a tenth of
+        // what counts, but no less than 1e-9: there the LPs' dual tolerance,
+        // a tenth of it, is the least their option takes.
+        const Real advised = std::max(
+          Real(1e-9), std::pow(10.0, std::floor(-1.0 - std::log10(amplification) + 0.01)));
+        if (advised < tolerance)
+          text << ", or set mip_feasibility_tolerance to " << number(advised);
+        text << ".\n\n";
+        return text.str();
       }
 
   } // namespace util

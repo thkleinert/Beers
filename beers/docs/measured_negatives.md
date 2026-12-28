@@ -4797,6 +4797,36 @@ undefined rows are errors.  Other solvers do not agree on a name with a space in
 (kept, `_`, deleted; see "MPS reading" in
 [lp_groundwork.md](lp_groundwork.md)), so the reader refuses it with an error instead.
 
+### Other criteria for the coefficient warning
+
+The warning at the instance load compares, in each row, max(1, largest coefficient) with every
+other coefficient, in units of what the other column can move, and takes 1 / |cost| for a
+follower column ([solver_flow.md, Instance load](solver_flow.md#12-instance-load)).
+Measured on 18118 solves of small random instances with exact optima in both relaxations, most
+with one kind of coefficient blown up by up to 1e9; 511 answers are wrong at the default
+tolerance. Flagged at a factor of 1e6:
+
+| criterion | flagged | share of the flagged that is wrong | share of the wrong that is flagged |
+|---|---|---|---|
+| **the warning** | 5024 | 9.9 % | 97 % |
+| largest / smallest coefficient of the model | 7610 | 4.9 % | 73 % |
+| largest / smallest coefficient of a row | 5004 | 5.5 % | 54 % |
+| the warning without the box of the moved column | 5844 | 8.5 % | 97 % |
+| the warning with the whole box as the unit | 4154 | 10.8 % | 88 % |
+| the warning with largest follower coefficient / cost | 6188 | 8.0 % | 96 % |
+| the warning at a factor of 1e5 | 6490 | 7.7 % | 98 % |
+| the warning at a factor of 1e7 | 3032 | 11.6 % | 69 % |
+
+- The ratio over the whole model flags rows that are merely in different units (1e-3 and 1e4 in
+  two rows), and no ratio of coefficients sees a small follower objective.
+- Without the box, x <= M z with x in [0, M] is flagged; none of 606 such cells is wrong.
+- 1e5 also flags about 60 more of the 434 instances, nearly all of them for a big-M of 1e5.
+- A coefficient the reader ignores is the most certain sign: 60 of 76 such cells are wrong, at
+  every tolerance.
+- One limit serves leader and follower rows: families with the large coefficient in leader rows
+  only range from 0 % (one big-M on an integer or a continuous column) to 12 % wrong (two of them
+  with opposite signs in one row).
+
 ## 2. Unsound reductions — do not re-enable
 
 **Forcing a row active from an implied λ bound.** Triggering on `implColLower[λ_i] > ε` and
