@@ -2462,10 +2462,15 @@ LpRelaxation::Status BranchAndBoundData::evaluateRootLp(
         return status;
       }
 
+      // The root LP's point settles the solve only if the original model
+      // accepts it as it is: the repair of a rejected point can become the
+      // incumbent at a worse objective.
+      bool rejected = false;
       if (status == LpRelaxation::Status::kOptimal &&
           getLp().getFractionalIntegers().empty() &&
-          addIncumbent(getLp().colValues(),
-                       getLp().getObjective(), kSolutionSourceEvaluateNode)) {
+          addIncumbent(getLp().colValues(), getLp().getObjective(),
+                       kSolutionSourceEvaluateNode, true, false, &rejected) &&
+          !rejected) {
         mipsolver.modelstatus_ = HighsModelStatus::kOptimal;
         updateLowerBound(upper_bound);
         pruned_treeweight = 1.0;
