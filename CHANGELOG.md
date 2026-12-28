@@ -80,6 +80,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Three presolve rules take a row for tight only if what its activity is off by
+  does not matter for the columns of the row, their other rows and the
+  objective: forcing rows, dual fixing on a single equation and singleton
+  column stuffing.  A difference within the feasibility tolerance cut off the
+  optimum of models with ordinary data, such as a row with coefficients of
+  0.002 beside a big-M row with M = 10000 (#752).
 - A leaf whose point violates the original model no longer closes its node when
   the model has no complementarity pair left, and at the root such a point no
   longer settles the solve at the objective of its repair.  The search branches

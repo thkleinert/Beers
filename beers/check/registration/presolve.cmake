@@ -263,6 +263,14 @@ beers_instance_test(beers_synth_narrow_upper_bound_miplp_literature
   "synthetic/synth_narrow_upper_bound" 30
   --relaxation mip-lp --threads 1 --require-optimal
   --solver-arg=--preset --solver-arg=literature)
+# With the HiGHS simplex, the presolve of the LPs meets a row that is forcing
+# only within the tolerance.  It must not fix the dual there, which made the
+# solve Infeasible.  The value 1 is required, not the status: the branching may
+# stop at a point that only the presolved model accepts.
+beers_instance_test(beers_synth_narrow_upper_bound_miplp_highs_simplex
+  "synthetic/synth_narrow_upper_bound" 30
+  --relaxation mip-lp --threads 1 --require "Primal bound +1$"
+  --solver-arg=--simplex --solver-arg=highs)
 
 # The same loss in the aggregator, which substitutes a column of an equation
 # with more than two entries.  RE is X + Y0 + 0.00495 Y1 = 4951 and RL is
@@ -341,6 +349,30 @@ beers_instance_test(beers_synth_scale_tiny_coefficient_small_option
   --threads 1 --require-optimal
   --solver-arg=-o --solver-arg=small_matrix_value=1e-12
   --solver-arg=--preset --solver-arg=literature)
+
+# A row is forcing only if its columns cannot leave their bounds by a distance
+# that matters elsewhere.  bm gives x0 >= 0.9998, and l1
+# (0.002 x0 + 0.003 x1 - 0.003 y1 <= 0.002, y1 = 0) then has a slack of 4e-7:
+# within the feasibility tolerance, but x0 can still rise by 2e-4.  That is
+# 2 units of bm (y3 <= 10000 x0 - 9998), which y3 = 1 needs, and in _cost 2
+# units of the objective -10000 x0.  _cost has l1 as a >= row.  Optima by
+# hand: -1 and -10000.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case slack slack_cost)
+    beers_instance_test(beers_synth_forcing_row_${_case}_${_relax}
+      "synthetic/synth_forcing_row_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_forcing_row_${_case}_${_relax}_literature
+      "synthetic/synth_forcing_row_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
 
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
