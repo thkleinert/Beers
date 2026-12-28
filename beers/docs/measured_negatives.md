@@ -1970,6 +1970,20 @@ decided answer the reference refutes.
   coefficient, to stay within the feasibility tolerance (`isUpperImpliedInRows`). Applied to the
   consumers that conclude the sign of a row dual, it corrects 1 answer in 4800 cells of the big-M
   family (not counting points within the tolerance) and loses 7.
+- *Letting a pair member without rows keep a box narrower than the tolerance.* `emptyCol` fixes such a
+  column at the lower bound if both bounds lie within the tolerance of the pair's target, also where
+  its cost asks for the upper one. Refusing that when the cost makes the box matter corrects 48 of
+  7296 targeted cells and breaks 30: the pair counts as resolved all the same, is released, and the
+  column is then fixed by its cost alone, whatever its multiplier. It reaches no benchmark instance.
+  Untried on the benchmark set: counting the primal side as resolved only if the width of the box is
+  negligible, which leaves 491 of these cells wrong instead of 587.
+- *Capping the move of a column at its box.* `isRowSlackNegligible` lets only a fixed column off the
+  test in the other rows and the objective. With the width of the box as the limit, 1000 columns with
+  a box of 9e-10 pass one by one and move another row by 9e-4 together. On the 45 benchmark runs where
+  the rules keep a reduction back, the cap changes 6 of 3310 decisions, all in one run, and no
+  presolved size. A fixed column still counts in its own unit: it cannot take a slack up, and what
+  stays in the row is measured in that unit later. With the cap there as well, a feasible model with a
+  coefficient of 0.0004 was reported Infeasible (2 of 10000 cells, none corrected).
 
 **Pinned dual columns are not worth their complexity.** 15–20% of dual columns are dead, but fixed
 columns are already presolve's cheapest reduction, so the change was not worth its complexity.
