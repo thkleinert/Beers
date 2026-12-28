@@ -25,9 +25,11 @@ Reads the `.mps` or `.mps.gz` model and the `.aux` file (BOBILib format). Leader
 
 A ranged follower row is refused. A ranged leader row keeps only its ≥ side, with a warning. Every sign test borrowed from the literature has to be read with the ≤ convention in mind.
 
-The load also looks for coefficients that magnify the feasibility tolerance (`InstanceData::CoefficientRisk`). An allowed error of 1e-6 in a column, or in the row itself, moves another column y of the row by 1e-6 · max(1, largest coefficient of the row) / (coefficient of y). The solve writes one warning, with the names of the worst row and its two columns, when that reaches 1 (0.99, so that a big-M of 999999 counts), or 1e-4 of y's box where the box is wider than 1e4. A follower objective coefficient at or below the tolerance gets the warning too, because the follower's optimality conditions hold only up to the tolerance. The warning does not change the solve. It offers the `mip_feasibility_tolerance` that brings the movement down to a tenth, at least 1e-9; a smaller tolerance raises the ratio at which the warning appears.
+The load also looks for coefficients that magnify the feasibility tolerance (`InstanceData::CoefficientRisk`). An allowed error of 1e-6 in a column, or in the row itself, can move another column y of the row by 1e-6 · max(1, largest coefficient of the row) / (coefficient of y). The solve writes one warning, with the names of the worst row and its two columns, when that reaches 1 (0.99, so that a big-M of 999999 counts), or 1e-4 of y's range where the range is wider than 1e4. The range is what the declared boxes and one pass over the rows leave of y. A follower objective coefficient as small as the tolerance gets the warning too, because the follower's optimality conditions hold only up to the tolerance.
 
-A matrix coefficient of the file of magnitude 1e-9 or less is ignored. If it can be worth more than 1e-6 in its row, the warning names it instead: the solve then answers another model, at any tolerance.
+The warning does not change the solve. Its second line says what to change in the data and offers the `mip_feasibility_tolerance` that brings the movement down to a tenth, at least 1e-9. With a smaller tolerance the solve can end `Unknown`: at 1e-9 the rounding of a row with an activity near 1e8 is larger than the tolerance.
+
+A matrix coefficient of the file of magnitude 1e-9 or less is ignored. If it can be worth more than 1e-6 in its row, the solve answers another model, at any tolerance, and the warning names that coefficient. An amplified error goes first only where the ignored coefficient moves no column of its row by an amount that counts.
 
 ### 1.3 Leader presolve (`bilevel_presolve_upper_level`)
 

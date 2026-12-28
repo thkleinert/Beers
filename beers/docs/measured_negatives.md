@@ -4808,18 +4808,21 @@ tolerance. Flagged at a factor of 1e6:
 
 | criterion | flagged | share of the flagged that is wrong | share of the wrong that is flagged |
 |---|---|---|---|
-| **the warning** | 5024 | 9.9 % | 97 % |
+| **the warning** | 4846 | 10.2 % | 97 % |
+| the declared box in place of the range the rows leave | 5024 | 9.9 % | 97 % |
+| the warning without a range | 5844 | 8.5 % | 97 % |
+| largest / smallest coefficient of a row | 5016 | 5.7 % | 56 % |
 | largest / smallest coefficient of the model | 7610 | 4.9 % | 73 % |
-| largest / smallest coefficient of a row | 5004 | 5.5 % | 54 % |
-| the warning without the box of the moved column | 5844 | 8.5 % | 97 % |
-| the warning with the whole box as the unit | 4154 | 10.8 % | 88 % |
-| the warning with largest follower coefficient / cost | 6188 | 8.0 % | 96 % |
-| the warning at a factor of 1e5 | 6490 | 7.7 % | 98 % |
-| the warning at a factor of 1e7 | 3032 | 11.6 % | 69 % |
+| the warning with largest follower coefficient / cost | 6016 | 8.3 % | 98 % |
+| the warning at a factor of 1e5 | 6250 | 8.0 % | 98 % |
+| the warning at a factor of 1e7 | 2972 | 13.2 % | 77 % |
 
 - The ratio over the whole model flags rows that are merely in different units (1e-3 and 1e4 in
   two rows), and no ratio of coefficients sees a small follower objective.
-- Without the box, x <= M z with x in [0, M] is flagged; none of 606 such cells is wrong.
+- The range matters for x <= M z where M is the size of x: 810 of 1600 such cells are flagged
+  without it, and none is wrong. The declared box alone is not enough in either direction. It
+  misses M = 1e6 as the box of an x that another row keeps below 90 (9 of 500 cells wrong), and
+  it flags a total-cost column without an upper bound (500 of 500, none wrong).
 - 1e5 also flags about 60 more of the 434 instances, nearly all of them for a big-M of 1e5.
 - A coefficient the reader ignores is the most certain sign: 60 of 76 such cells are wrong, at
   every tolerance.

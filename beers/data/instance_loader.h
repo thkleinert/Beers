@@ -136,14 +136,6 @@ namespace beers
       resolve_aux_names_to_indices();
 
       /**
-       *  @brief  Read the mps file.  The reader ignores matrix coefficients
-       *          of magnitude 1e-9 or less; the one whose loss matters most is
-       *          kept for the warning (CoefficientRisk::ignored_activity).
-       */
-      void
-      read_mps_file();
-
-      /**
        *  @brief Get all data from the mps file.
        */
       void
@@ -187,11 +179,12 @@ namespace beers
       constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs); // get all constraints
 
       /**
-       *  @brief  Find the worst pair of coefficients of the original data
-       *          (InstanceData::CoefficientRisk).
+       *  @brief  Find the coefficients of the original data that magnify an
+       *          allowed error most (InstanceData::CoefficientRisk).  The rows
+       *          still hold the coefficients of magnitude `ignored` or less.
        */
       void
-      coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs);
+      coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs, Real ignored);
 
       /**
        *  @brief  Refuse an instance with a quadratic objective

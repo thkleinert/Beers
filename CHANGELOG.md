@@ -19,10 +19,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 - The log warns once when coefficients of the instance magnify the feasibility
   tolerance to a whole unit of some column, such as a big-M of 1e6 next to a
-  coefficient of 1, or when a follower objective coefficient is within the
-  tolerance, or when the reader ignores a coefficient of 1e-9 or less that
-  matters. The warning names the row and the columns and says what to change
-  (#753).
+  coefficient of 1, when a follower objective coefficient is as small as the
+  tolerance, or when a coefficient of 1e-9 or less that matters is ignored.
+  The warning names the row and the columns and says what to change (#753).
 - CI builds and runs the test suite with assertions live (job
   `build-test-assert-linux`, a Debug build at `-O2`); a start point whose row
   values disagree with its columns no longer fails an assertion (#736).

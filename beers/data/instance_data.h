@@ -224,41 +224,52 @@ namespace beers
        *          feasibility tolerance allows does the most harm.
        *
        *  A row with the largest coefficient a_j and another coefficient a_k:
-       *  an error e in column j, or in the row itself, moves column k by
+       *  an error e in column j, or in the row itself, can move column k by
        *  e * max(1, |a_j|) / |a_k|.  `movement` is that factor, and
        *  `amplification` the same in units of a movement that counts: 1, or
-       *  1e-4 of column k's box where that is more, so that a big-M which is
-       *  the real size of column k (x <= M z, x in [0, M]) does not qualify.
-       *  A follower objective coefficient d_k is the right-hand side of a
-       *  stationarity row of the single-level model, which holds within the
-       *  same error, so it counts as 1 / |d_k|.  Fixed columns are left out.
-       *  The loader fills this in, with the names of the instance file.
+       *  1e-4 of column k's range where that is more, so that a big-M which is
+       *  the real size of column k (x <= M z, x up to M) does not qualify.
+       *  The range is what the declared boxes and one pass over the rows
+       *  leave.  A follower objective coefficient d_k is the right-hand side
+       *  of a stationarity row of the single-level model, which holds within
+       *  the same error, so it counts as 1 / |d_k|.  Fixed columns are left
+       *  out.  The loader fills this in, with the names of the instance.
        */
       struct CoefficientRisk
       {
         Real amplification = Real(0);
         /// Movement of column k per unit of error.
         Real movement = Real(0);
-        /// Empty for a follower objective coefficient.
+        /// The entry is a follower objective coefficient (no row, no j).
+        bool follower_cost = false;
         std::string row;
-        /// Column j, the one of the row's largest coefficient; empty with
-        /// `row`.
+        /// Column j, the one of the row's largest coefficient.
         std::string large_col;
         Real large_coef = Real(0);
-        /// Column k.
+        /// Column k, whether it is declared integer, and its declared box.
         std::string small_col;
         Real small_coef = Real(0);
+        bool small_integer = false;
+        Real small_width = Real(0);
 
-        /// Set for a coefficient of the file so small (1e-9 or less) that
-        /// the reader ignores it although it can be worth this much, more
-        /// than the default tolerance, in its row: `row`, `small_col` and
-        /// `small_coef` name it and it goes before every other entry.
+        /// A coefficient of the file so small (1e-9 or less) that it is
+        /// ignored although it can be worth `ignored_activity`, more than the
+        /// default tolerance, in its row; zero where there is none.
+        /// `ignored_effect` is the movement of another column of the row by
+        /// that much, in the units of tolerance * amplification.
         Real ignored_activity = Real(0);
+        Real ignored_effect = Real(0);
+        std::string ignored_row;
+        std::string ignored_col;
+        Real ignored_coef = Real(0);
+        bool ignored_integer = false;
 
-        /// The warning for a solve at this feasibility tolerance: empty while
-        /// tolerance * amplification is below 0.99, that is while an allowed
-        /// error moves no column by an amount that counts, and no coefficient
-        /// that matters is ignored.
+        /// The warning for a solve at this feasibility tolerance, two lines
+        /// and an empty one.  It is on the amplified error where tolerance *
+        /// amplification is at least 0.99, that is where an allowed error
+        /// moves a column by an amount that counts; on the ignored
+        /// coefficient where there is no such error or `ignored_effect`
+        /// counts as well; empty otherwise.
         std::string warning(Real tolerance) const;
       };
       CoefficientRisk coefficient_risk;

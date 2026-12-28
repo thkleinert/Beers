@@ -5,12 +5,15 @@
 
 // The warning about coefficients that magnify the feasibility tolerance
 // (InstanceData::CoefficientRisk): which data it names, at which size it
-// starts, and that a solve writes it once into the run log.
+// starts, what it advises, that a solve writes it once into the run log at
+// the solve's own tolerance, and that an ignored coefficient leaves the model.
 //
 // The model: leader column x (binary) and column v, follower columns y and w,
-//   big    M x + s y      <= M + 1
+//   big    M x + s y      <= max(M, 0) + 1
 //   own    r w - v        <= 1
 // with the follower maximizing d y + w.
+#include <algorithm>
+#include <fstream>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -29,12 +32,16 @@ const double kInf = std::numeric_limits<double>::infinity();
 
 struct Data {
   double big = 1.0;         // M, on x in row "big"
+  double big_side = -1.0;   // right-hand side of row "big", if not negative
   double small = 1.0;       // s, on y in row "big"
   double own_w = 1.0;       // r, on w in row "own"
   double own_v = -1.0;      // on v in row "own"
   double cost_y = 1.0;      // d
   double y_upper = 5.0;
+  double y_lower = 0.0;
   double x_lower = 0.0;
+  bool y_integer = false;
+  bool names = true;
 };
 
 beers::util::InstanceData load(const Data& d) {
@@ -42,12 +49,13 @@ beers::util::InstanceData load(const Data& d) {
   lp.num_col_ = 4;
   lp.num_row_ = 2;
   lp.col_names_ = {"x", "v", "y", "w"};
-  lp.row_names_ = {"big", "own"};
+  if (d.names) lp.row_names_ = {"big", "own"};
   lp.col_cost_ = {-1.0, 0.0, 1.0, 0.0};
-  lp.col_lower_ = {d.x_lower, 0.0, 0.0, 0.0};
+  lp.col_lower_ = {d.x_lower, 0.0, d.y_lower, 0.0};
   lp.col_upper_ = {1.0, 1.0, d.y_upper, 5.0};
   lp.row_lower_ = {-kInf, -kInf};
-  lp.row_upper_ = {d.big + 1.0, 1.0};
+  lp.row_upper_ = {
+      d.big_side < 0.0 ? std::max(d.big, 0.0) + 1.0 : d.big_side, 1.0};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.num_col_ = lp.num_col_;
   lp.a_matrix_.num_row_ = lp.num_row_;
@@ -55,7 +63,9 @@ beers::util::InstanceData load(const Data& d) {
   lp.a_matrix_.index_ = {0, 1, 0, 1};
   lp.a_matrix_.value_ = {d.big, d.own_v, d.small, d.own_w};
   lp.integrality_ = {HighsVarType::kInteger, HighsVarType::kContinuous,
-                     HighsVarType::kContinuous, HighsVarType::kContinuous};
+                     d.y_integer ? HighsVarType::kInteger
+                                 : HighsVarType::kContinuous,
+                     HighsVarType::kContinuous};
   beers::util::InstanceLoader loader(lp, {2, 3}, {d.cost_y, 1.0}, -1, {0, 1});
   return loader.get_instance_data();
 }
@@ -84,18 +94,29 @@ void rows() {
   d.big = 1e6;
   const std::string text = warning(d);
   check(has(text, "Row big ") && has(text, "1e+06 of x ") &&
-            has(text, " 1 of y:") && has(text, "moves y by 1,"),
+            has(text, " 1 of y:") && has(text, "can move y by 1,"),
         "ratio 1e6: the row, both columns and the movement are named");
   check(has(text, "mip_feasibility_tolerance to 1e-07"),
         "the tolerance that leaves a tenth of the movement is offered");
+  check(has(text, "can then end Unknown"), "and what it can cost");
   check(count(text, "\n") == 3, "two lines and an empty one");
+  check(has(text, "Tighten the coefficient of x if it is a big-M, change the "
+                  "units of y, or set"),
+        "the advice for a big-M");
   check(warning(d, 1e-7).empty(), "ratio 1e6 at the tolerance 1e-7: none");
   d.big = 999999;
-  check(has(warning(d), "mip_feasibility_tolerance to 1e-07"),
-        "ratio 999999: as 1e6");
+  check(has(warning(d), "coefficient 999999 of x") &&
+            has(warning(d), "mip_feasibility_tolerance to 1e-07"),
+        "ratio 999999: as 1e6, but printed as it is");
   d.big = 1e10;
   check(has(warning(d), "mip_feasibility_tolerance to 1e-09"),
         "no smaller tolerance than 1e-9 is offered");
+  check(has(warning(d), "(still 5; "), "what is left at 1e-9 is stated");
+  check(has(warning(d), "can move y by 5,"),
+        "the movement stops at the box of y");
+  d.y_integer = true;
+  check(!has(warning(d), "units"), "an integer column keeps its units");
+  d.y_integer = false;
   check(!warning(d, 1e-9).empty(), "ratio 1e10 at the tolerance 1e-9: warns");
   check(!has(warning(d, 1e-9), "mip_feasibility_tolerance"),
         "no smaller tolerance to offer at 1e-9");
@@ -115,17 +136,30 @@ void rows() {
   check(warning(d).empty(), "ordinary rows in different units: no warning");
 }
 
-// x <= M z with x in [0, M]: M is the size of x, not an artificial bound.
-void boxes() {
+// The movement that counts is measured on the range of y: its box, or what
+// the rows leave of it.
+void ranges() {
   Data d;
-  d.big = 1e6;
+  d.big = -1e6;  // y <= 1e6 x + ...
   d.y_upper = 1e6;
   check(warning(d).empty(), "a big-M of the size of the column's box");
-  d.big = 1e8;
-  check(!warning(d).empty(), "a big-M a hundred times the box");
-  d.big = 1e6;
   d.y_upper = kInf;
-  check(!warning(d).empty(), "no box: one unit counts");
+  check(warning(d).empty(), "no box: the row implies the range 1e6");
+  d.y_lower = -kInf;
+  check(!warning(d).empty(), "an unknown range: one unit counts");
+  // A movement of 300 against 1e-4 of a range of 5e6, that is 500.
+  d = Data();
+  d.big = -3e8;
+  d.y_upper = 5e6;
+  check(warning(d).empty(), "less than 1e-4 of the range");
+  d.y_upper = 2e6;
+  check(has(warning(d), "can move y by 300,"), "more than 1e-4 of the range");
+  // 1e6 x + y <= 5 leaves y the range 5, whatever its box says.
+  d = Data();
+  d.big = 1e6;
+  d.big_side = 5.0;
+  d.y_upper = 1e12;
+  check(!warning(d).empty(), "a wide box that the row does not leave");
 }
 
 void smallData() {
@@ -134,24 +168,80 @@ void smallData() {
   d.own_v = -2e-7;
   const std::string row = warning(d);
   check(has(row, "Row own has coefficient 2e-07 of v next to 1e-07 of w") &&
-            has(row, "moves w by 10,") && has(row, "Multiply the row"),
+            has(row, "can move w by 5,") && has(row, "Multiply the row"),
         "a row in small units");
   d.own_v = -1.0;
   const std::string units = warning(d);
   check(has(units, "1 of v next to 1e-07 of w:") &&
-            has(units, "Change the units of w"),
-        "one small coefficient in an ordinary row");
+            has(units, "Remove the coefficient of w if it is round-off, "
+                       "change the units of w"),
+        "one coefficient worth less than the tolerance");
   d = Data();
   d.cost_y = 1e-7;
   const std::string cost = warning(d);
   check(has(cost, "follower objective coefficient 1e-07 of y ") &&
             has(cost, "Multiply the follower objective"),
         "a follower objective coefficient below the tolerance");
+  d.y_lower = d.y_upper;
+  check(warning(d).empty(), "the cost of a fixed follower column");
+  d.y_lower = 0.0;
   d.cost_y = 0.0;
   check(warning(d).empty(), "a zero follower objective coefficient");
 }
 
-std::string solveLog(const Data& d) {
+// A model given in memory needs no row names.
+void unnamed() {
+  Data d;
+  d.names = false;
+  check(warning(d).empty(), "loads without row names");
+  d.big = 1e7;
+  check(has(warning(d), "Row [index 0] has coefficient 1e+07 of x"),
+        "a row without a name is given by its index");
+}
+
+// Rows of a file:  r1: big x + tiny y + z <= 6,   r2: y <= y_upper.
+beers::util::InstanceData loadFile(const std::string& stem,
+                                   const std::string& big,
+                                   const std::string& tiny,
+                                   const std::string& y_upper) {
+  std::ofstream(stem + ".mps")
+      << "NAME t\nROWS\n N obj\n L r1\n L r2\nCOLUMNS\n"
+      << "    x obj 1\n    x r1 " << big << "\n    y r1 " << tiny
+      << "\n    y r2 1\n    z r1 1\nRHS\n    rhs r1 6\n    rhs r2 "
+      << y_upper << "\nBOUNDS\n UP bnd x 1\n UP bnd y " << y_upper
+      << "\n UP bnd z 5\nENDATA\n";
+  std::ofstream(stem + ".aux")
+      << "@NUMVARS\n2\n@NUMCONSTRS\n2\n@VARSBEGIN\ny -1\nz -1\n@VARSEND\n"
+      << "@CONSTRSBEGIN\nr1\nr2\n@CONSTRSEND\n@NAME\nt\n@MPS\nt.mps\n";
+  beers::util::InstanceLoader loader(stem + ".mps", stem + ".aux");
+  return loader.get_instance_data();
+}
+
+void ignored(const std::string& stem) {
+  auto text = [&](const char* big, const char* tiny, const char* upper) {
+    return loadFile(stem, big, tiny, upper).coefficient_risk.warning(1e-6);
+  };
+  const auto data = loadFile(stem, "1", "1e-9", "1e10");
+  // x is the leader's (C), y and z the follower's (D): r1 keeps z, r2 y.
+  check(data.C.num_nonzeros() == 1 && data.D.num_nonzeros() == 2,
+        "a coefficient of 1e-9 is not part of the model");
+  check(loadFile(stem, "1", "2e-9", "1e10").D.num_nonzeros() == 3,
+        "one of 2e-9 is");
+  const std::string lost = data.coefficient_risk.warning(1e-6);
+  check(has(lost, "Row r1 has coefficient 1e-09 of y, which is ignored "
+                  "because it is 1e-09 or less: the row can be off by 10,") &&
+            !has(lost, "mip_feasibility_tolerance"),
+        "it is named, and no tolerance is offered");
+  check(has(text("1", "5e-10", "1e6"), "off by 0.0005,"),
+        "one worth more than the tolerance");
+  check(text("1", "5e-10", "1e3").empty(), "one worth less than it");
+  check(has(text("1e8", "5e-10", "1e6"), "coefficient 1e+08 of x"),
+        "a big-M goes first where the loss moves no column that counts");
+  check(has(text("1e8", "5e-10", "1e10"), "which is ignored"),
+        "the loss does where it moves one");
+}
+
+std::string solveLog(const Data& d, const double tolerance = 1e-6) {
   std::ostringstream log;
   beers::util::set_log_stream(&log);
   {
@@ -161,6 +251,7 @@ std::string solveLog(const Data& d) {
     beers::core::Solver::Options options;
     beers_test::set_option(options, "threads", 1);
     beers_test::set_option(options, "log_to_console", false);
+    beers_test::set_option(options, "mip_feasibility_tolerance", tolerance);
     solver.solve(options);
     check(solver.status() == beers::core::StatusCode::OPTIMAL, "optimal");
   }
@@ -174,13 +265,19 @@ void solves() {
   d.big = 1e7;
   check(count(solveLog(d), "WARNING: Row big ") == 1,
         "a solve writes the warning once");
+  check(count(solveLog(d, 1e-9), "WARNING: Row big ") == 0,
+        "the solve's own tolerance counts");
 }
 }  // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  check(argc == 2, "argument: the stem of a scratch file");
+  if (argc != 2) return 1;
   rows();
-  boxes();
+  ranges();
   smallData();
+  unnamed();
+  ignored(argv[1]);
   solves();
   return beers_test::failures == 0 ? 0 : 1;
 }

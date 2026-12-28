@@ -177,7 +177,8 @@ endif()
 # executable's log on an instance file with such a row and on one without.
 beers_test_executable(beers-test-coefficient-warning TestCoefficientWarning.cpp)
 beers_test(NAME beers_unit_coefficient_warning
-  COMMAND beers-test-coefficient-warning)
+  COMMAND beers-test-coefficient-warning
+    "${CMAKE_CURRENT_BINARY_DIR}/coefficient_warning")
 beers_instance_test(beers_coefficient_warning
   "synthetic/synth_scale_tiny_coefficient" 30 --require-optimal
   --require "WARNING: Row RL has coefficient 1e.06 of X next to 0.001 of Y"
@@ -395,8 +396,10 @@ add_beers_aux_reject(mps_trailing_text
                    "MPS file line 14, RHS section: cannot convert \"100.0abc\" to a number")
 # A quadratic objective (synth_deadrow with a QUADOBJ, QMATRIX or
 # QSECTION section) is refused with one message: Beers solves linear
-# bilevel problems.
-foreach(_quadratic quadratic_objective quadratic_qmatrix quadratic_qsection)
+# bilevel problems.  The last one also has a matrix coefficient of 1e-10,
+# which the loader leaves out of the model.
+foreach(_quadratic quadratic_objective quadratic_qmatrix quadratic_qsection
+    quadratic_small_coefficient)
   add_beers_aux_reject(${_quadratic}
                      "the instance has a quadratic objective, and Beers solves linear bilevel problems only")
 endforeach()
