@@ -121,12 +121,11 @@ ULPresolve::fbbt_leader_boxes(InstanceData& data)
         // Mark distinct leader vars whose box moves, so the report counts
         // tightened variables (not per-round re-tightening events).
         std::vector<char> touched(n_ul_vars, 0);
-        bool infeasible = false;
         const int kMaxRounds = 4;
-        for (int round = 0; round < kMaxRounds && !infeasible; ++round)
+        for (int round = 0; round < kMaxRounds; ++round)
           {
             bool changed = false;
-            for (Index r = 0; r < n_ul_rows && !infeasible; ++r)
+            for (Index r = 0; r < n_ul_rows; ++r)
               {
                 const char sense = data.constraint_sense[r];
                 // Constraint activity bracket [L, U]:
@@ -191,19 +190,17 @@ ULPresolve::fbbt_leader_boxes(InstanceData& data)
                     if (vUp < newUp && improves(vUp, newUp)) newUp = vUp;
                     if (newLo == l && newUp == u) continue;
 
-                    // Never loosen; guard a tiny crossing from round-off.
-                    newLo = std::max(newLo, l);
-                    newUp = std::min(newUp, u);
                     if (is_integer(v))
                       {
                         newLo = std::ceil(newLo - int_tol);
                         newUp = std::floor(newUp + int_tol);
-                        // A rounded box that crosses is not round-off: no
-                        // integer value is left, so stop (see the header).
-                        if (newLo > newUp) { infeasible = true; break; }
-                        if (newLo == l && newUp == u) continue;
                       }
-                    if (newLo > newUp) newLo = newUp;  // clamp (near-fixed)
+                    // No value of the box satisfies the row, or the two bounds
+                    // of an equation cross by round-off.  A crossing box is
+                    // not written, and no point is picked in its place (see
+                    // the header).
+                    if (newLo > newUp) continue;
+                    if (newLo == l && newUp == u) continue;
 
                     data.primal_vars.add_entry(v, newLo, newUp,
                                                data.primal_vars.type(v),

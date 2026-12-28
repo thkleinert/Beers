@@ -164,6 +164,12 @@ synth_large_sides            lp-lp    -5700287174.4
 synth_large_sides            mip-lp   -5700287174.4
 synth_large_sides_rounding   lp-lp    -1600000000.00975
 synth_large_sides_rounding   mip-lp   -1600000000.00975
+# synth_crossed_leader_box: 2 t - x is at most 2 for t, x in [0, 1], not 5.
+synth_crossed_leader_box     lp-lp    infeasible
+synth_crossed_leader_box     mip-lp   infeasible
+# synth_leader_box_roundoff: 0.1 t = 72604576.46 - 7.1 a - 8.1 b = 0.12.
+synth_leader_box_roundoff    lp-lp    -1.2
+synth_leader_box_roundoff    mip-lp   -1.2
 # synth_unbrel_infeasible: follower min y s.t. y >= x gives y = x, against
 # the leader row y >= x + 1.  synth_unbrel_plainlp: no follower row, the
 # follower min y over [0, 5] fixes y = 0, and the leader min -x over x >= 0
