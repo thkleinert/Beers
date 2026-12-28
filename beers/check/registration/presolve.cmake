@@ -596,6 +596,20 @@ beers_instance_test(beers_synth_settled_restart
   "synthetic/synth_settled_restart" 30 --require-optimal --relaxation mip-lp
   --require "solving again without presolve")
 # With gap tolerances of 0 the offset does not loosen the comparison.
+# A rounding error is no positive dual.  In 5e-8 y <= x, x binary, y <= 40, the
+# row's dual enters the stationarity row of y (follower cost 300) with 5e-8:
+# the last place of 300 over 5e-8 exceeds the tolerance of 1e-6.  Taken for a
+# lower bound of the dual it pins the row active, which leaves only y = 0.
+# By hand: min 9 x - 4 y with y = 40 for x = 1 gives -151; for a continuous x
+# the follower takes y = x / 5e-8, so x = 2e-6 and -160 + 1.8e-5.
+beers_instance_test(beers_synth_dual_rounding
+  "synthetic/synth_dual_rounding" 30 --require-optimal --relaxation mip-lp)
+beers_instance_test(beers_synth_dual_rounding_lplp
+  "synthetic/synth_dual_rounding" 30 --require-optimal)
+beers_instance_test(beers_synth_dual_rounding_literature
+  "synthetic/synth_dual_rounding" 30 --require-optimal --relaxation mip-lp
+  --solver-arg=--preset --solver-arg=literature)
+
 beers_instance_test(beers_synth_settled_offset
   "synthetic/synth_settled_offset" 30 --require-optimal --relaxation mip-lp
   --solver-arg=-o --solver-arg=mip_rel_gap=0

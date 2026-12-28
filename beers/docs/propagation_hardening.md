@@ -632,7 +632,22 @@ propagator or bound-derived cut:
 `Presolver::complementarityBoundTighten` and its `freshImpliedBounds`
 (`beers/presolve/PresolveComplTighten.cpp`).
 
-The scratch floor (`lb = max(lb, scratchLb[col])`) is left UNMARGINED because
+The scratch floor (`lb = max(lb, scratchLb[col])`) carries its rounding error
+and no margin of the size of the tolerance.
+
+The rounding error is not optional. A bound on a dual is a residual divided by
+the dual's coefficient, so a small coefficient lifts the last place of the
+residual above the tolerance: in 5e-8 y <= x with a follower cost of 300 on y,
+the "lower bound" 1e-6 of the row's dual is rounding only, and a dual taken for
+positive pins the row active, which leaves y = 0 (`synth_dual_rounding`). The
+same happens at a cost of 2 with a tolerance of 5e-9. `ComplScratchBounds`
+therefore keeps with every scratch bound and activity what rounding can have
+added, carried from bound to bound, and the certificate tests read the bounds
+outward by it. The committed upper bounds of the duals stay as computed (see
+`kComplMemberUbCap`). Not covered: the error of a bound committed by an earlier
+call counts as four roundings of its value from then on, whatever it was.
+
+A margin of the size of the tolerance is left out because
 scratchLb/Ub can be the result of up to complFbbtRounds() rounds of chained
 propagation through DIFFERENT rows each round, and that recurrence has no
 fixpoint: successive rounds' worst-case amplification measured

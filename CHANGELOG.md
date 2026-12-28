@@ -80,6 +80,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Presolve no longer takes a rounding error for a positive multiplier of a
+  follower row with a small coefficient. The row was then fixed as active: with
+  `5e-8 y <= x`, x binary, and a follower cost of 300 on y, the solve ended at 0
+  in place of -151 (#758).
 - A leaf whose point violates the original model no longer closes its node when
   the model has no complementarity pair left, and at the root such a point no
   longer settles the solve at the objective of its repair.  The search branches

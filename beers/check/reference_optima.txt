@@ -144,6 +144,8 @@ synth_rejected_leaf_infeasible   mip-lp        -1.0
 synth_rejected_leaf_open         mip-lp        -7.5
 synth_rejected_leaf_unbounded    mip-lp        -7.5
 synth_rejected_leaf_split        mip-lp       -13.0
+synth_dual_rounding          lp-lp   -159.999982
+synth_dual_rounding          mip-lp      -151.0
 synth_rejected_leaf_restart      mip-lp   -34.9999999
 synth_rejected_root              mip-lp        -1.0
 # synth_dominated_incumbent: a covering problem at cost 1 per column; the

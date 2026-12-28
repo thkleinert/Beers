@@ -34,11 +34,18 @@ struct ComplScratchBounds {
   bool valid = false;
   // scratch column bounds over ALL non-deleted columns, members included
   std::vector<double> lb, ub;
+  // What rounding can have added to each finite bound: the true bound is at
+  // least lb - lbErr and at most ub + ubErr.  The certificate tests read the
+  // bounds with it.  lb and ub stay as computed, since the finite upper
+  // bounds of the duals are committed as they are (kComplMemberUbCap).
+  std::vector<double> lbErr, ubErr;
   // Finite-part activity sums per row and the number of infinite
   // contributors per side (standard n_inf trick, so a column whose own
   // contribution is the only infinite one still gets a finite residual
   // and a single infinite bound does not poison the whole row).
   std::vector<double> actLo, actHi;
+  // The same for the activity sums.
+  std::vector<double> actLoErr, actHiErr;
   std::vector<HighsInt> nInfLo, nInfHi;
 };
 
