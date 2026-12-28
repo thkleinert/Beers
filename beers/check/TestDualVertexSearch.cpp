@@ -914,11 +914,14 @@ TEST_CASE("round-measures-against-its-own-call", "[dvs][driver]") {
   gap.abs_gap = 1e-6;
   CHECK(rc.at_bound(-12.0, gap));
   CHECK_FALSE(rc.at_bound(-11.0, gap));
-  // an integral objective: the tree's rounding closes a gap below 1
-  gap.integral_scale = 1.0;
+  // an integral objective: the tree's rounding closes a gap below 1, and a
+  // point between two values leaves the lower one open
+  out.mip_dual_bound = -11.5;
+  const RoundPoints half = RoundPoints::of(out, &cands);
   gap.feastol = 1e-6;
-  CHECK(rc.at_bound(-11.5, gap));
-  gap.integral_scale = 0.0;
+  CHECK_FALSE(half.at_bound(-11.0, gap));
+  gap.integral_scale = 1.0;
+  CHECK(half.at_bound(-11.0, gap));
   CHECK_FALSE(rc.at_bound(-11.5, gap));
 }
 
@@ -955,9 +958,10 @@ TEST_CASE("padm-gap-test-on-the-objective-with-its-constant",
   CHECK_FALSE(closed(31.0));
   // the integral rounding of the tree reaches the run too
   h.facts.gap.integral_scale = 1.0;
+  h.out.mip_dual_bound = 30.5;
   const auto closed_int = driver.padm_gap_test(h.points());
-  CHECK(closed_int(30.5));
-  CHECK_FALSE(closed_int(31.0));
+  CHECK(closed_int(31.0));
+  CHECK_FALSE(closed_int(32.0));
 }
 
 TEST_CASE("padm-objective-and-cut-include-the-objective-constant",

@@ -115,6 +115,13 @@ beers_instance_test(beers_synth_dominated_incumbent
   --relaxation mip-lp --threads 1 --require-optimal --solver-arg=-V
   --forbid "untransformed violations"
   --require "^ +PADM .*final incumbent")
+# The cutoff of an integral objective under an incumbent whose objective no
+# point of the presolved model has (TestIncumbentOutsideModel.cpp): the best
+# value below it stays in the search.  Control: an incumbent on such a value.
+beers_test_executable(beers-test-incumbent-outside-model
+  TestIncumbentOutsideModel.cpp)
+beers_test(NAME beers_unit_incumbent_outside_model
+  COMMAND beers-test-incumbent-outside-model)
 # Two root solves keep to the solve's limits (TestRootSolveLimits.cpp):
 # the analytic centre's interior point solve on a random LP with 600000
 # columns (52 s without a limit) ends within its 2 s limit plus 5 s with
