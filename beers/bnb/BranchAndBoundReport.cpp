@@ -738,18 +738,18 @@ void BranchAndBound::reportRejectedPoints(const ReportRows& report) const {
   const int64_t leaves_retried = mipdata_->counters_.rejected_leaves_retried_;
   const int64_t leaves_rescued = mipdata_->counters_.rejected_leaves_rescued_;
   const int64_t leaves_branched = mipdata_->counters_.rejected_leaves_branched_;
-  const int64_t leaves_pruned = mipdata_->counters_.rejected_leaves_pruned_;
+  const int64_t leaves_closed = mipdata_->counters_.rejected_leaves_closed_;
   const bool pair_model = orig_model_->bilevel_.hasComplementarityPairs();
   if (pair_model &&
       (mipdata_->counters_.num_rejected_points_ || leaves_retried)) {
     char rj[200];
     std::snprintf(rj, sizeof(rj),
                   "%lld (max violation %.3g; leaves %lld re-solved tight, "
-                  "%lld accepted, %lld re-branched, %lld pruned)",
+                  "%lld accepted, %lld branched, %lld closed unproven)",
                   (long long)mipdata_->counters_.num_rejected_points_,
                   mipdata_->counters_.max_rejected_violation_,
                   (long long)leaves_retried, (long long)leaves_rescued,
-                  (long long)leaves_branched, (long long)leaves_pruned);
+                  (long long)leaves_branched, (long long)leaves_closed);
     report.row("Rejected points", rj);
     if (!hasAcceptedIncumbent() && mipdata_->counters_.num_rejected_points_)
       highsLogUser(options_mip_->log_options, HighsLogType::kWarning,

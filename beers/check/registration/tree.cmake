@@ -55,6 +55,80 @@ beers_test(NAME beers_unit_tolerance_sized_gain
 beers_test_executable(beers-test-settled-presolve TestSettledPresolve.cpp)
 beers_test(NAME beers_unit_settled_presolve
   COMMAND beers-test-settled-presolve)
+# Leaves whose point the original-space check rejects, in models that presolve
+# leaves without a pair (derivations in reference_optima.txt).  One unit of an
+# integer column is 2e-7 to 5e-7 of the scaled row, so the LP accepts points
+# that violate an original row by 1 or 2.  Each at 1, 2 and 4 threads.
+# - synth_rejected_leaf: closing the leaf ends the solve Optimal at -8.
+# - synth_rejected_root: the root LP's point is rejected and its repair is
+#   worse than the optimum; settling the solve at the repair gives -0.5.
+# - synth_rejected_leaf_open: presolve fixes x1 at 1, which no solution has,
+#   so nothing is left to branch on: the solve ends Unknown (exit code 4) at
+#   the optimum, with the leaf's bound.
+# - synth_rejected_leaf_unbounded: the same with two integer columns without
+#   an upper bound, which no branching on the leaf has to exclude: the limit
+#   of these branchings ends the solve.
+# Without the heuristics, so that the tree has to find the optimum:
+# - synth_rejected_leaf_infeasible: closing the leaf ends the solve
+#   Infeasible.
+# - synth_rejected_leaf_split: the re-solve at the tight tolerance does not
+#   settle the leaf, only branching on an integer column does.
+# - synth_rejected_leaf_restart: the tree restarts after a leaf was closed
+#   without a proof.  The leaf stays inside the global domain, so the
+#   restarted search closes it again and ends Unknown.
+set(_no_heuristics --solver-arg=-P --solver-arg=off
+  --solver-arg=--no-builtin-root-heur
+  --solver-arg=-o --solver-arg=mip_heuristic_effort=0)
+foreach(_threads 1 2 4)
+  foreach(_case leaf root)
+    beers_instance_test(beers_synth_rejected_${_case}_j${_threads}
+      "synthetic/synth_rejected_${_case}" 30
+      --relaxation mip-lp --threads ${_threads} --require-optimal)
+  endforeach()
+  foreach(_case open unbounded)
+    beers_instance_test(beers_synth_rejected_leaf_${_case}_j${_threads}
+      "synthetic/synth_rejected_leaf_${_case}" 30
+      --relaxation mip-lp --threads ${_threads} --expect-exit 4
+      --require "^  Reason +numerical trouble: .*: -p off .option presolve=off.$")
+  endforeach()
+  foreach(_case infeasible split)
+    beers_instance_test(beers_synth_rejected_leaf_${_case}_j${_threads}
+      "synthetic/synth_rejected_leaf_${_case}" 30
+      --relaxation mip-lp --threads ${_threads} --require-optimal
+      ${_no_heuristics})
+  endforeach()
+  beers_instance_test(beers_synth_rejected_leaf_restart_j${_threads}
+    "synthetic/synth_rejected_leaf_restart" 30
+    --relaxation mip-lp --threads ${_threads} --expect-exit 4
+    ${_no_heuristics} --require "^Model after restart"
+    --require "^  Reason +numerical trouble: ")
+endforeach()
+beers_instance_test(beers_synth_rejected_leaf_no_heuristics
+  "synthetic/synth_rejected_leaf" 30
+  --relaxation mip-lp --threads 1 --require-optimal ${_no_heuristics}
+  --require "leaves 1 re-solved tight")
+# Presolve fixes a dominated column at 0 that PADM's point, an optimum, has at
+# 1: the point's image in the presolved model is infeasible.  The point is
+# stored as it is and is the final incumbent.
+beers_instance_test(beers_synth_dominated_incumbent
+  "synthetic/synth_dominated_incumbent" 30
+  --relaxation mip-lp --threads 1 --require-optimal --solver-arg=-V
+  --forbid "untransformed violations"
+  --require "^ +PADM .*final incumbent")
+# The report of a solve that ends Unknown (TestUnsettledLeafReport.cpp): one
+# Reason row for a leaf whose point the original model rejects, with the hint
+# at presolve only if presolve is on, and none for another cause.
+beers_test_executable(beers-test-unsettled-leaf-report
+  TestUnsettledLeafReport.cpp)
+beers_test(NAME beers_unit_unsettled_leaf_report
+  COMMAND beers-test-unsettled-leaf-report)
+# The cutoff of an integral objective under an incumbent whose objective no
+# point of the presolved model has (TestIncumbentOutsideModel.cpp): the best
+# value below it stays in the search.  Control: an incumbent on such a value.
+beers_test_executable(beers-test-incumbent-outside-model
+  TestIncumbentOutsideModel.cpp)
+beers_test(NAME beers_unit_incumbent_outside_model
+  COMMAND beers-test-incumbent-outside-model)
 # Two root solves keep to the solve's limits (TestRootSolveLimits.cpp):
 # the analytic centre's interior point solve on a random LP with 600000
 # columns (52 s without a limit) ends within its 2 s limit plus 5 s with

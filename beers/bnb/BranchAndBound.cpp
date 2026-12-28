@@ -723,6 +723,15 @@ void BranchAndBound::solvingReport(const std::string& solutionstatus) const {
                         : utilModelStatusToString(modelstatus_));
   if (bl && modelstatus_ == HighsModelStatus::kUnbounded)
     rows.row("Reason", beers::util::kUnboundedRelaxationReason);
+  if (!submip && rejected_leaf_open_)
+    rows.row("Reason",
+             std::string("numerical trouble: a node's point satisfies the "
+                         "presolved model but not the original one, and the "
+                         "node cannot be branched on further") +
+                 (options_mip_->presolve != kHighsOffString
+                      ? "; solving without presolve can help: -p off (option "
+                        "presolve=off)"
+                      : ""));
   rows.row("Primal bound", rows.num(primal_bound_));
   rows.row("Dual bound", rows.num(dual_bound_));
   rows.row("Gap", gapString.data());
@@ -1265,24 +1274,31 @@ void BranchAndBound::withdrawUnacceptedPairOptimum(bool feasible,
     modelstatus_ = HighsModelStatus::kNotset;
 }
 
-// A node the tree closed without an LP answer (NodeSearch::branch, a node
-// with every pair and integer column fixed): an exhausted tree proves neither
-// optimality nor infeasibility unless the incumbent is within the
-// optimality limit of that node's bound.
+// A node the tree closed without a proof (BranchAndBoundData::
+// noteUnsolvedNode): an exhausted tree proves neither optimality nor
+// infeasibility unless the incumbent is within the optimality limit of that
+// node's bound, or better than it by a tolerance-sized gain at most.
 void BranchAndBound::markIncompleteSearch(bool feasible, bool havesolution) {
-  const double unsolved_lb =
-      mipdata_->unsolved_node_lb_.load(std::memory_order_relaxed);
-  if (unsolved_lb < kHighsInf &&
-      (modelstatus_ == HighsModelStatus::kNotset ||
-       modelstatus_ == HighsModelStatus::kInfeasible) &&
-      !(feasible && havesolution &&
-        unsolved_lb >= mipdata_->optimality_limit)) {
+  auto open = [&](const std::atomic<double>& bound) {
+    const double lb = bound.load(std::memory_order_relaxed);
+    return lb < kHighsInf &&
+           !(feasible && havesolution &&
+             (lb >= mipdata_->optimality_limit ||
+              mipdata_->withinToleranceSizedGain(lb, mipdata_->upper_bound)));
+  };
+  if ((modelstatus_ != HighsModelStatus::kNotset &&
+       modelstatus_ != HighsModelStatus::kInfeasible) ||
+      !open(mipdata_->unsolved_node_lb_))
+    return;
+  modelstatus_ = HighsModelStatus::kUnknown;
+  // The report's Reason row names a rejected point (solvingReport).
+  rejected_leaf_open_ = open(mipdata_->rejected_leaf_lb_);
+  if (!rejected_leaf_open_)
     highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
                  "A node with lower bound %g was closed without an LP "
                  "answer: the search is incomplete\n",
-                 unsolved_lb + model_->offset_);
-    modelstatus_ = HighsModelStatus::kUnknown;
-  }
+                 mipdata_->unsolved_node_lb_.load(std::memory_order_relaxed) +
+                     model_->offset_);
 }
 
 // kUnboundedOrInfeasible says that presolve found a dual infeasibility, or

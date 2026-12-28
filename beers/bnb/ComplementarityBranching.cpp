@@ -1276,7 +1276,6 @@ bool NodeSearch::complementarityBranch(NodeData& currnode, double childLb,
       candidates.push_back(makeCandidate(localdom, i, pairval, false));
       candidates.back().no_pseudocost = true;
     }
-    if (!candidates.empty()) ++mipdata.counters_.rejected_leaves_branched_;
     rejectedLeafPairs_.clear();
   }
 

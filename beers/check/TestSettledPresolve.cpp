@@ -205,6 +205,10 @@ int main() {
   // but a start with w = 0 is better, so presolve's bound is wrong.
   const Model beaten = {{0.0, 0.0, 0.0, 1e3}, 5e-4, kInf, 1.0, 0.0, 1.0};
   run("beaten by the start", beaten, {0.0, 1e6, -1e6, 0.0}, 0.0, 0.5);
+  // A start that is better than presolve's point and not optimal: it refutes
+  // presolve's bound, also where the difference is small against the offset.
+  run("beaten by a start that is not optimal", beaten,
+      {0.0, 9e5, -9e5, 5e-5}, 0.0, 0.5);
   // The same at a cost where the start is better by 8e-6 only.
   const Model beaten_small = {{0.0, 0.0, 0.0, 1.6e-2}, 5e-4, kInf, 1.0, 0.0,
                               1.0};

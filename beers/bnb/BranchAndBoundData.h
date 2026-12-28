@@ -356,15 +356,27 @@ struct BranchAndBoundData {
   bool asyncTreeMemoryReached() const;
   // The shared incumbent limits (see AsyncIncumbentLimits).
   beers::bnb::AsyncIncumbentLimits async_limits_;
-  // The smallest lower bound of a node the tree closed without an LP answer
-  // (a fully fixed node that no LP solve answered, bilevel_simplex_solver
-  // =beers-lp: NodeSearch::branch); the global lower bound never exceeds
-  // it, and an exhausted tree with an incumbent above it does not end
-  // Optimal (BranchAndBound::cleanupSolve).  kHighsInf: none.
+  // The smallest lower bound of a node the tree closed without a proof: a
+  // node with every integer column fixed and no pair to branch on that no LP
+  // solve answered (NodeSearch::closeUnsolvedFixedNode), or whose point the
+  // original-space check rejected (NodeSearch::evaluateLeaf).  The global
+  // lower bound never exceeds it, and an exhausted tree with an incumbent
+  // above it does not end Optimal (BranchAndBound::markIncompleteSearch).  A
+  // restart searches the whole global domain again and drops it: while there
+  // is such a node, the global domain takes no bound from the open nodes, which
+  // do not include it (TreeSearchDriver::run).  kHighsInf: none.
   std::atomic<double> unsolved_node_lb_{kHighsInf};
-  void noteUnsolvedNode(double lb) {
-    double cur = unsolved_node_lb_.load(std::memory_order_relaxed);
-    while (lb < cur && !unsolved_node_lb_.compare_exchange_weak(
+  // The same bound over the nodes of the second kind alone: the report names
+  // their cause.
+  std::atomic<double> rejected_leaf_lb_{kHighsInf};
+  void noteUnsolvedNode(double lb) { lowerTo(unsolved_node_lb_, lb); }
+  void noteRejectedLeaf(double lb) {
+    lowerTo(rejected_leaf_lb_, lb);
+    noteUnsolvedNode(lb);
+  }
+  static void lowerTo(std::atomic<double>& bound, double lb) {
+    double cur = bound.load(std::memory_order_relaxed);
+    while (lb < cur && !bound.compare_exchange_weak(
                            cur, lb, std::memory_order_relaxed)) {
     }
   }
@@ -633,15 +645,18 @@ struct BranchAndBoundData {
   void traceSetupInfeasibility();
   bool bilevelRulesOutSymmetry() const;
   void logSetupModel(const beers::bnb::SetupColumnCounts& counts) const;
+  bool withinToleranceSizedGain(double obj, double ub) const;
   bool toleranceSizedGain(const HighsSolution& solution, double solobj,
                           double ub) const;
   // `rejected`, when given, is set to true iff the point was transformed and
   // failed the original-space check AS IS (before any repair LP), or its gain
   // is tolerance-sized (toleranceSizedGain) and the repair LP gave no point.
+  // `original_point`: see addIncumbent.
   double transformNewIntegerFeasibleSolution(
       const std::vector<double>& sol,
       const bool possibly_store_as_new_incumbent = true,
-      bool* rejected = nullptr);
+      bool* rejected = nullptr,
+      const std::vector<double>* original_point = nullptr);
   // Postsolves a presolved point and returns the indices (in the
   // PairValuation::numPairs() space) of the presolved pairs it violates in
   // the ORIGINAL space, by complPairBranchable: complPairViolation (the
@@ -854,12 +869,17 @@ struct BranchAndBoundData {
                                         double fixingRate,
                                         bool check_terminate);
 
-  // `rejected`: see transformNewIntegerFeasibleSolution.
+  // `rejected`: see transformNewIntegerFeasibleSolution.  `original_point`:
+  // the certified point of the original model whose image in this model is
+  // `sol`.  It is checked and stored instead of the postsolved image:
+  // presolve keeps some optimal solution, not every feasible point, so the
+  // image of a feasible point can be infeasible.
   bool addIncumbent(const std::vector<double>& sol, double solobj,
                     const int solution_source,
                     const bool print_display_line = true,
                     const bool is_user_solution = false,
-                    bool* rejected = nullptr);
+                    bool* rejected = nullptr,
+                    const std::vector<double>* original_point = nullptr);
   // Offers the points the tree workers buffered to addIncumbent, with no
   // worker running.
   void syncSolutions();

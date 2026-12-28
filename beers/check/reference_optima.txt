@@ -117,6 +117,47 @@ synth_settled_rejected       mip-lp         -9.0
 synth_settled_repaired       lp-lp   -7.888888888888889
 synth_settled_repaired       mip-lp  -7.888888888888889
 
+# synth_rejected_*: x binary, u in [0,1], M = 5e6, and a follower max w,
+# w <= 1, apart from the leader's rows.  Optima by hand.
+#   leaf: min -x1 - 8 x2 - 4 x3 - 5 x4 - 7 x5 + u1.  The rows
+#   u2 <= u1 <= u0 and x1 + x5 + M (u0 - u2) <= 0 give x1 = x5 = 0 and
+#   u0 = u1 = u2; then 2 x4 + M (u0 - u1) <= 1 gives x4 = 0, and
+#   x2 + x3 + x4 + x5 + M (u1 - u2) <= 2 holds at x2 = x3 = 1: -12 at u = 0.
+#   leaf_infeasible: min -x1 - x2.  u0 <= u1 and x1 + M (u1 - u0) <= 0 give
+#   x1 = 0; x1 + x2 + M (u2 - u0) <= 1 with u0 <= u2 holds at x2 = 1: -1.
+#   leaf_open: min -x1 - 7 x2 - u0.  u2 <= u1 and 2 x1 + M (u1 - u2) <= 1
+#   give x1 = 0; x2 + u0 + u2 <= 2 with u0 <= u2 gives u0 = 1/2 at x2 = 1:
+#   -7.5.
+#   leaf_unbounded: leaf_open and integers p, q >= 0 without cost under
+#   3 p - 2 q + 5 x2 <= 8 and 3 p - 2 q + 4 x2 >= 7, which p = q = 3 meets at
+#   x2 = 1: -7.5.
+#   leaf_split: min -7 x1 - 8 x2 - 8 x3 - 5 x4 + u0 - 2 u1.  u1 <= u0 and
+#   2 x1 + x2 + x3 + x4 + 2e6 (u0 - u1) <= 2 leave x1 alone or two of the
+#   others; x2 + 2 x3 + x4 + u0 <= 2 then allows x2 = x4 = 1 at u = 0: -13.
+#   x3 = 1 excludes x2, x4 and u0 > 0: -8.  x1 = 1 or at most one of x2, x4
+#   gives at least -8 - 1.
+#   leaf_restart: min -19 x1 - 6 x2 - 16 x3 - 10 x4 - 14 x5 + u3, x1 <= 2.
+#   x1 <= 2M u1 and u1 <= u2 <= u3 cost 1e-7 for x1 = 1; 7 x1 + 5 x5 <= 8
+#   excludes x1 = 2 and x5; 7 x1 + x2 + x3 + 7 x4 + 5 x5 <= 12 excludes x4;
+#   3 x2 + x3 + M (u3 - u2) <= 3 allows one of x2, x3: -35 + 1e-7.  With
+#   x1 = 0 at most -16 - 14 (x3, x5) is reached.
+#   root: min -4 x1 - x2 + u1 + u2 + 3.5 t, t in [0,3].  u1 <= u0 and
+#   x1 + M (u0 - u1) <= t: x1 = 1 costs t = 1.  2 x1 + 2 x2 + M (u2 - u1) <= 2
+#   with u1 <= u2 allows one of x1, x2: x1 = 1 gives -0.5, x2 = 1 gives -1.
+synth_rejected_leaf              mip-lp       -12.0
+synth_rejected_leaf_infeasible   mip-lp        -1.0
+synth_rejected_leaf_open         mip-lp        -7.5
+synth_rejected_leaf_unbounded    mip-lp        -7.5
+synth_rejected_leaf_split        mip-lp       -13.0
+synth_rejected_leaf_restart      mip-lp   -34.9999999
+synth_rejected_root              mip-lp        -1.0
+# synth_dominated_incumbent: a covering problem at cost 1 per column; the
+# follower max y, y <= 1, y >= 1 adds 1.  t1 + t2, t2 + t3, t1 + t3 >= 1 cost
+# 3/2.  The binaries x1 to x7 need three columns: x4 + x5 >= 1 takes x4 or x5,
+# which are in none of x6 + x7, x1 + x2 + x7 and x1 + x2 + x6 >= 1, and no
+# single column covers these three; x4, x6, x1 is a cover.  Total 1 + 3/2 + 3.
+synth_dominated_incumbent        mip-lp         5.5
+
 # Infeasible and unbounded (TestUnboundedRelaxation.cpp has the models).
 # synth_settled_infeasible: the follower takes y6 = 4, y3 = 4, y2 = 0.003 and
 # with e0 y0 = 160 - 30 x2 >= 70, so the leader row c0 (0.1 y0 + y6 <= 9) fails

@@ -101,6 +101,17 @@ inline double mipNewUpperLimit(double ub, double abs_gap, double rel_gap,
                                const MipGapTolerances& t) {
   double new_upper_limit;
   if (t.integral_scale > 0.0) {
+    // The objective of every point of the solving model is a multiple of
+    // 1 / integral_scale, but that of the incumbent need not be: a start, a
+    // certified original point and a point from before a restart can lie
+    // outside the solving model.  The next multiple above it then stands for
+    // it, so that the first one below it stays in the search.  A distance that
+    // a tolerance-sized gain explains counts as none.
+    const double scaled = t.integral_scale * ub;
+    if (std::fabs(scaled - std::round(scaled)) >
+        10 * t.feastol * t.integral_scale *
+            std::max(1.0, std::fabs(ub + t.offset)))
+      ub = std::ceil(scaled) / t.integral_scale;
     new_upper_limit =
         (std::floor(t.integral_scale * ub - 0.5) / t.integral_scale);
 
