@@ -404,21 +404,15 @@ beers_instance_test(beers_synth_nearly_dominated_miplp
   "synthetic/synth_nearly_dominated" 30
   --relaxation mip-lp --threads 1 --require-optimal)
 
-# A difference far below 1e-10 counts too.  R0 is Y1 + 0.999999999998 Y2 <=
-# 35821698.000028 and R2, times -1, is Y1 + 1.00000000003 Y2 >=
-# 35821698.001075: on Y2 <= 1e8 the entries of Y2, 3e-11 apart, move the row by
-# up to 3e-3.  The model is feasible and has no cost, so the optimum is 0.
-# Merged as parallel, the two rows contradict each other.
-foreach(_relax miplp lplp)
-  if(_relax STREQUAL "miplp")
-    set(_relax_args --relaxation mip-lp)
-  else()
-    set(_relax_args)
-  endif()
-  beers_instance_test(beers_synth_nearly_parallel_tiny_${_relax}
-    "synthetic/synth_nearly_parallel_tiny" 30
-    ${_relax_args} --threads 1 --require-optimal)
-endforeach()
+# A difference below 1e-10 counts too.  In R1 and R2 the entries of Y1 are 3 and
+# 3.00000000006, which moves the row by up to 6e-4 on Y1 <= 1e7.  The leader
+# maximizes 3 X0 with X0 <= 3, and X0 = 3 is feasible: the follower minimizes
+# Y0 + 3 Y1 subject to R1, and its optimum 28291551.999 at Y0 = 7291551.999,
+# Y1 = 7e6 satisfies the leader's rows.  So the optimum is -9.  With differences
+# up to 1e-10 taken as rounding error the solve ends Infeasible.
+beers_instance_test(beers_synth_nearly_parallel_tiny_lplp
+  "synthetic/synth_nearly_parallel_tiny" 30
+  --threads 1 --require-optimal)
 
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more

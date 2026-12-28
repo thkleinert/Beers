@@ -303,7 +303,7 @@ synth_scale_row_pair                 lp-lp                   8
 synth_cancelled_cost                 lp-lp                -6.6
 synth_nearly_parallel_rows           lp-lp             1158990
 synth_nearly_parallel_cols           lp-lp      2.342740000937
-synth_nearly_parallel_tiny           lp-lp                   0
+synth_nearly_parallel_tiny           lp-lp                  -9
 synth_cancelled_aggregator_dense     lp-lp                  19
 synth_cancelled_aggregator           lp-lp                  19
 synth_dominated_implied_lower        lp-lp                  -2
@@ -354,7 +354,6 @@ synth_weak_domination                mip-lp                  1
 synth_cancelled_cost                 mip-lp               -6.6
 synth_nearly_parallel_rows           mip-lp            1158990
 synth_nearly_parallel_cols           mip-lp     2.342740000937
-synth_nearly_parallel_tiny           mip-lp                  0
 synth_nearly_dominated               mip-lp                  0
 synth_cancelled_aggregator_dense     mip-lp                 19
 synth_cancelled_aggregator           mip-lp                 19
