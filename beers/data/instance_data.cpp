@@ -192,6 +192,19 @@ InstanceData::CoefficientRisk::at(Real tolerance) const
         return entries[std::size_t(std::max(0.0, std::min(idx, kNumTolerances - 1.0)))];
       }
 
+InstanceData::Real
+InstanceData::CoefficientRisk::offered(Real tolerance) const
+      {
+        // 1e-9 is at the index 1.  The slack covers the rounding of a product
+        // that is a tenth.
+        if (tolerance <= tolerance_of(1) * 1.001) return Real(0);
+        for (int idx = kNumTolerances - 1; idx > 1; --idx)
+          if (tolerance_of(idx) * 1.001 < tolerance &&
+              tolerance_of(idx) * entries[std::size_t(idx)].amplification <= 0.1001)
+            return tolerance_of(idx);
+        return tolerance_of(1);
+      }
+
 std::string
 InstanceData::CoefficientRisk::warning(Real tolerance) const
       {
@@ -215,10 +228,13 @@ InstanceData::CoefficientRisk::warning(Real tolerance) const
           {
             text << "Row " << entry.ignored_row << " has coefficient "
                  << coef(entry.ignored_coef) << " of " << entry.ignored_col
-                 << ", which is ignored because it is 1e-09 or less: the row "
-                    "can be off by "
-                 << (std::isfinite(entry.ignored_activity)
-                       ? number(entry.ignored_activity, 3) : std::string("any amount"));
+                 << ", which is ignored because it is 1e-09 or less: ";
+            if (entry.ignored_untied)
+              text << "nothing ties " << entry.ignored_col << " to the row any more";
+            else
+              text << "the row can be off by "
+                   << (std::isfinite(entry.ignored_activity)
+                         ? number(entry.ignored_activity, 3) : std::string("any amount"));
             advice.push_back("multiply the row by a constant");
             if (!entry.ignored_integer)
               advice.push_back("change the units of " + entry.ignored_col);
@@ -258,16 +274,14 @@ InstanceData::CoefficientRisk::warning(Real tolerance) const
                 else if (units)
                   advice.push_back("change the units of " + entry.small_col);
               }
-            // The power of ten that keeps the movement at or below a tenth of
-            // what counts, but no less than 1e-9: there the LPs' dual
-            // tolerance, a tenth of it, is the least their option takes.
-            const Real advised = std::max(
-              Real(1e-9), std::pow(10.0, std::floor(-1.0 - std::log10(entry.amplification) + 0.01)));
-            if (advised < tolerance)
+            const Real tighter = offered(tolerance);
+            if (tighter > Real(0))
               {
-                std::string set = "set mip_feasibility_tolerance to " + number(advised, 3) + " (";
-                if (!entry.follower_cost && advised * entry.amplification >= 0.99)
-                  set += "still " + number(std::min(advised * entry.movement, entry.small_width), 3) + "; ";
+                const Entry& left = at(tighter);
+                std::string set = "set mip_feasibility_tolerance to " + number(tighter, 3) + " (";
+                if (!left.follower_cost && tighter * left.amplification >= 0.99)
+                  set += left.small_col + " can still move by " +
+                         number(std::min(tighter * left.movement, left.small_width), 3) + "; ";
                 advice.push_back(set + "the solve can then end Unknown)");
               }
           }

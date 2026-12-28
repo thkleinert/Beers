@@ -111,7 +111,8 @@ void rows() {
   d.big = 1e10;
   check(has(warning(d), "mip_feasibility_tolerance to 1e-09"),
         "no smaller tolerance than 1e-9 is offered");
-  check(has(warning(d), "(still 5; "), "what is left at 1e-9 is stated");
+  check(has(warning(d), "(y can still move by 5; "),
+        "what is left at 1e-9 is stated");
   check(has(warning(d), "can move y by 5,"),
         "the movement stops at the box of y");
   d.y_integer = true;
@@ -226,6 +227,34 @@ beers::util::InstanceData loadFile(const std::string& stem,
       << "@CONSTRSBEGIN\nr1\nr2\n@CONSTRSEND\n@NAME\nt\n@MPS\nt.mps\n";
   beers::util::InstanceLoader loader(stem + ".mps", stem + ".aux");
   return loader.get_instance_data();
+}
+
+// The row  tiny y <= x  with x binary or continuous, y in [0, 40], read from a
+// file.
+std::string tiedWarning(const std::string& stem, const std::string& tiny,
+                        const bool binary) {
+  std::ofstream(stem + ".mps")
+      << "NAME t\nROWS\n N obj\n L r1\n L r2\nCOLUMNS\n"
+      << (binary ? "    M1 'MARKER' 'INTORG'\n" : "")
+      << "    x obj 1\n    x r1 -1\n    x r2 1\n"
+      << (binary ? "    M2 'MARKER' 'INTEND'\n" : "") << "    y r1 " << tiny
+      << "\n    y r2 1\nRHS\n    rhs r2 50\nBOUNDS\n UP bnd x 1\n"
+      << " UP bnd y 40\nENDATA\n";
+  std::ofstream(stem + ".aux")
+      << "@NUMVARS\n1\n@NUMCONSTRS\n2\n@VARSBEGIN\ny -1\n@VARSEND\n"
+      << "@CONSTRSBEGIN\nr1\nr2\n@CONSTRSEND\n@NAME\nt\n@MPS\nt.mps\n";
+  beers::util::InstanceLoader loader(stem + ".mps", stem + ".aux");
+  return loader.get_instance_data().coefficient_risk.warning(1e-6);
+}
+
+void ignoredTie(const std::string& stem) {
+  const std::string tied = tiedWarning(stem, "5e-10", true);
+  check(has(tied, "Row r1 has coefficient 5e-10 of y, which is ignored") &&
+            has(tied, "nothing ties y to the row any more, so") &&
+            !has(tied, "off by"),
+        "5e-10 y <= x with binary x: named, without a figure");
+  check(tiedWarning(stem, "5e-10", false).empty(),
+        "with a continuous x it is worth nothing");
 }
 
 void ignored(const std::string& stem) {
@@ -350,6 +379,41 @@ void rangePasses() {
                     open)
              .empty(),
         "a bound that follows from three rows");
+  // y <= 1e6 x, y <= 200 s, s <= 0.1 with a box of 9000 for s: the first pass
+  // cuts s only.
+  check(!rowWarning({{-kInf, {-1e6, 0.0, 1.0, 0.0, 0.0}, 0.0},
+                     {-kInf, {0.0, 0.0, 1.0, -200.0, 0.0}, 0.0},
+                     {-kInf, {0.0, 0.0, 0.0, 1.0, 0.0}, 0.1}},
+                    {0.0, 1e6}, {0.0, 9000.0})
+             .empty(),
+        "a second pass after a cut of a range below 1e4");
+  // y >= 0.1 + 0.2 and y <= 0.3 meet up to rounding: y is fixed.
+  check(!rowWarning({{-kInf, {-1e7, 0.0, 1.0, 0.0, 0.0}, 0.0},
+                     {-kInf, {0.0, 0.0, 1.0, 0.0, 0.0}, 0.3}},
+                    {0.1 + 0.2, 1e12})
+             .empty(),
+        "a bound that misses the opposite one by rounding");
+  // y <= 0 and y >= 5 contradict each other: the range stays that of the box.
+  check(rowWarning({{-kInf, {-1e7, 0.0, 1.0, 0.0, 0.0}, 0.0},
+                    {-kInf, {0.0, 0.0, 1.0, 0.0, 0.0}, 0.0}},
+                   {5.0, 1e12})
+            .empty(),
+        "a bound beyond the opposite one is not used");
+}
+
+// The offered tolerance is silent afterwards: the entries that count only at
+// a smaller tolerance are part of the choice.
+void offers() {
+  const TestRow first{-kInf, {0.0, 1.0, 0.0, 2e-7, 0.0}, 1.0};
+  const TestRow second{-kInf, {0.0, 1.0, 0.0, 0.0, 2e-9}, 1.0};
+  const Box y{0.0, 5.0};
+  const Box wide{0.0, 20.0};
+  check(has(rowWarning({first}, y, wide, wide),
+            "mip_feasibility_tolerance to 1e-08 ("),
+        "one entry: a tenth of its movement");
+  check(has(rowWarning({first, second}, y, wide, wide),
+            "mip_feasibility_tolerance to 1e-09 (the solve"),
+        "an entry worth 4e-8 counts at 1e-8 and asks for 1e-9");
 }
 
 std::string solveLog(const Data& d, const double tolerance = 1e-6) {
@@ -389,8 +453,10 @@ int main(int argc, char** argv) {
   smallData();
   smallTerms();
   rangePasses();
+  offers();
   unnamed();
   ignored(argv[1]);
+  ignoredTie(argv[1]);
   solves();
   return beers_test::failures == 0 ? 0 : 1;
 }

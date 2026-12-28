@@ -264,16 +264,20 @@ namespace beers
           Real small_width = Real(0);
 
           /// A coefficient of the file so small (1e-9 or less) that it is
-          /// ignored although it can be worth `ignored_activity`, more than
-          /// the tolerance, in its row; zero where there is none.
-          /// `ignored_effect` is the movement of another column of the row
-          /// by that much, in the units of tolerance * amplification.
+          /// ignored although it matters: it can be worth
+          /// `ignored_activity`, more than the tolerance, in its row, or it
+          /// is worth less and ties its column to the row all the same (no
+          /// larger term can take up an error; `ignored_untied`).  Zero
+          /// where there is none.
+          /// `ignored_effect` is the movement of a column that follows, in
+          /// the units of tolerance * amplification.
           Real ignored_activity = Real(0);
           Real ignored_effect = Real(0);
           std::string ignored_row;
           std::string ignored_col;
           Real ignored_coef = Real(0);
           bool ignored_integer = false;
+          bool ignored_untied = false;
         };
 
         /// The tolerances 1e-10 (the least the option takes) to 1e-3.
@@ -292,6 +296,12 @@ namespace beers
         /// coefficient where there is no such error or `ignored_effect`
         /// counts as well; empty otherwise.
         std::string warning(Real tolerance) const;
+        /// The largest power of ten below `tolerance`, down to 1e-9, at which
+        /// the worst entry at that tolerance moves a column by at most a
+        /// tenth of what counts; 1e-9 if there is none, 0 if `tolerance` is
+        /// 1e-9 or less.  At 1e-9 the LPs' dual tolerance, a tenth of it, is
+        /// the least their option takes.
+        Real offered(Real tolerance) const;
       };
       CoefficientRisk coefficient_risk;
 

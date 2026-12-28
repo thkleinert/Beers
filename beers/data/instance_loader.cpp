@@ -605,10 +605,9 @@ InstanceLoader::remaining_boxes(const ::beers::util::HgsAllConstrsLhs& all_const
 	const std::vector<double>& coeffs = all_constrs_lhs.coeffs;
 	lower = lp.col_lower_;
 	upper = lp.col_upper_;
-	// Another pass only where one has cut a range above 1e4, the size from
-	// which the range decides what movement counts.
+	// Another pass only where one has found a first finite bound or at least
+	// halved a range.
 	bool again = true;
-	const auto wide = [&](Index col) { return upper[col] - lower[col] > Real(1e4); };
 	for (int pass = 0; pass < 3 && again; ++pass)
 	  {
 	    again = false;
@@ -644,15 +643,27 @@ InstanceLoader::remaining_boxes(const ::beers::util::HgsAllConstrsLhs& all_const
 		      if (num_infinite == 1 && term > -infinity) continue;
 		      const Real rest = term > -infinity ? activity - term : activity;
 		      const Real coef = sign * coeffs[pos];
-		      const Real bound = (side - rest) / coef;
-		      // A bound beyond the opposite one belongs to an infeasible
-		      // model and says nothing about the range.
 		      const Index col = cols[pos];
-		      if (coef > 0 ? bound < upper[col] && bound >= lower[col]
-			  : bound > lower[col] && bound <= upper[col])
+		      Real bound = (side - rest) / coef;
+		      // A bound beyond the opposite one meets it where the two
+		      // agree up to rounding.  Otherwise it belongs to an
+		      // infeasible model and says nothing about the range.
+		      const Real opposite = coef > 0 ? lower[col] : upper[col];
+		      const Real beyond = coef > 0 ? opposite - bound : bound - opposite;
+		      if (beyond > Real(0))
 			{
-			  again = again || wide(col);
-			  (coef > 0 ? upper : lower)[col] = bound;
+			  if (beyond > Real(1e-9) * std::max(Real(1), std::abs(opposite)))
+			    continue;
+			  bound = opposite;
+			}
+		      if (coef > 0 ? bound < upper[col] : bound > lower[col])
+			{
+			  Real& improved = coef > 0 ? upper[col] : lower[col];
+			  const Real range = upper[col] - lower[col];
+			  const bool first = std::isinf(improved);
+			  improved = bound;
+			  again = again || first ||
+			    (range < infinity && upper[col] - lower[col] <= Real(0.5) * range);
 			}
 		    }
 		}
@@ -747,7 +758,11 @@ InstanceLoader::coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_cons
 		      {
 			const Real activity = coef > Real(0)
 			  ? coef * std::max(std::abs(lower[col]), std::abs(upper[col])) : Real(0);
-			if (activity > tolerance && activity > lost)
+			// Worth less than the tolerance, it still ties its column
+			// to a row in which nothing else takes up an error.
+			if (activity > lost &&
+			    (activity > tolerance ||
+			     (yielding <= tolerance && !fixed(col) && range(col) > Real(0))))
 			  {
 			    lost = activity;
 			    lost_pos = pos;
@@ -769,13 +784,18 @@ InstanceLoader::coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_cons
 		  }
 		if (lost_pos < 0) continue;
 		// A row that holds nothing else is lost altogether.
-		const Real effect = per_unit > Real(0) ? lost * per_unit : infinity;
+		Real effect = per_unit > Real(0) ? lost * per_unit : infinity;
+		// A column that is no longer tied to the row moves over its range.
+		const bool untied = lost <= tolerance;
+		if (untied)
+		  effect = range(cols[lost_pos]) / noticeable(cols[lost_pos]);
 		if (place.ignored_col >= 0 &&
 		    (effect < entry.ignored_effect ||
 		     (effect == entry.ignored_effect && lost <= entry.ignored_activity)))
 		  continue;
 		entry.ignored_activity = lost;
 		entry.ignored_effect = effect;
+		entry.ignored_untied = untied;
 		entry.ignored_coef = std::abs(coeffs[lost_pos]);
 		place.ignored_row = row;
 		place.ignored_col = cols[lost_pos];
