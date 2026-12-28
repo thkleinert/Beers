@@ -18,9 +18,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 ### Added
 
 - CI builds and runs the test suite with assertions live (job
-  `build-test-assert-linux`, a Debug build at `-O2` with
-  `BEERS_CHEAP_ASSERTS`); a start point whose row values disagree with its
-  columns no longer fails an assertion (#736).
+  `build-test-assert-linux`, a Debug build at `-O2`); a start point whose row
+  values disagree with its columns no longer fails an assertion (#736).
+- Builds with assertions compare the incremental row activities and the
+  objective's lower bound with a recomputation on a sample of the updates,
+  so CI checks them; the define `BEERS_CHEAP_ASSERTS` is gone (#754).
 
 ### Changed
 
