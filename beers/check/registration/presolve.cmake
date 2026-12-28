@@ -399,6 +399,32 @@ foreach(_relax miplp lplp)
   endforeach()
 endforeach()
 
+# Column stuffing fixes the singleton columns of a row at a bound by the
+# activity that the row has left.  _excess: bm gives v0 >= 0.9998, and in sm
+# (0.004 v0 - 0.004 v5 + 0.004 v6 <= 0.004) v0 and v6 at their upper bounds
+# exceed the side by 8e-7, which asks for v5 = 1.0002 > 1 and makes the model
+# infeasible.  At v5 = 1 the row leaves v0 + v6 = 2; v6 is worth more than v0,
+# so v0 = 0.9998, v6 = 1.0002 and the optimum is -8999.2.  _room: in sm
+# (0.002 x0 + 0.003 x2 <= 0.002) x0 >= 0.9998 leaves a room of 4e-7, and x0 at
+# its lower bound loses 2 units of the objective -10000 x0.  The optimum is
+# -10000.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case excess room)
+    beers_instance_test(beers_synth_stuffing_${_case}_${_relax}
+      "synthetic/synth_stuffing_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_stuffing_${_case}_${_relax}_literature
+      "synthetic/synth_stuffing_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the

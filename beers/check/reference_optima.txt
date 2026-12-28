@@ -295,6 +295,8 @@ synth_forcing_row_slack              lp-lp                  -1
 synth_forcing_row_slack_cost         lp-lp              -10000
 synth_equation_slack                 lp-lp                  -2
 synth_equation_slack_neg             lp-lp                  -3
+synth_stuffing_excess                lp-lp             -8999.2
+synth_stuffing_room                  lp-lp              -10000
 synth_scale_big_follower             lp-lp             -786474
 synth_scale_tiny_coefficient         lp-lp                3000
 synth_scale_row_tolerance            lp-lp     1.333333333333333
@@ -345,6 +347,8 @@ synth_forcing_row_slack              mip-lp                 -1
 synth_forcing_row_slack_cost         mip-lp              -10000
 synth_equation_slack                 mip-lp                 -2
 synth_equation_slack_neg             mip-lp                 -3
+synth_stuffing_excess                mip-lp            -8999.2
+synth_stuffing_room                  mip-lp             -10000
 synth_scale_big_follower             mip-lp            -786474
 synth_scale_tiny_coefficient         mip-lp               3000
 synth_scale_row_tolerance            mip-lp    1.333333333333333
