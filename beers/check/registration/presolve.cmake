@@ -476,19 +476,27 @@ endforeach()
 # Dropped as redundant it loses y0 at 0 while its multiplier of 250 stays in
 # the strong-duality row, and v1 pays 600 for the difference.  The optimum of
 # 10000 v0 + 400 v1 is 9999 at v0 = 0.9999, v1 = 0.
+# In the other two only one side of the equation is off.  With y0 in [0.9999, 1]
+# and y1 in [0, 1e-4], 0.004 (y0 + y1) lies in [0.0039996, 0.0040004].  _low has
+# the upper end as its side, so y0 = 1, and minimizes 10000 y0; _high has the
+# lower end, so y0 = 0.9999, and maximizes it.  With an offset of 9990 the optima
+# are 10 and -9.  Without the equation y0 goes to its other bound: 9 and -10.
 foreach(_relax miplp lplp)
   if(_relax STREQUAL "miplp")
     set(_relax_args --relaxation mip-lp)
   else()
     set(_relax_args)
   endif()
-  beers_instance_test(beers_synth_redundant_equation_${_relax}
-    "synthetic/synth_redundant_equation" 30
-    ${_relax_args} --threads 1 --require-optimal)
-  beers_instance_test(beers_synth_redundant_equation_${_relax}_literature
-    "synthetic/synth_redundant_equation" 30
-    ${_relax_args} --threads 1 --require-optimal
-    --solver-arg=--preset --solver-arg=literature)
+  foreach(_case "" _low _high)
+    beers_instance_test(beers_synth_redundant_equation${_case}_${_relax}
+      "synthetic/synth_redundant_equation${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(
+      beers_synth_redundant_equation${_case}_${_relax}_literature
+      "synthetic/synth_redundant_equation${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
 endforeach()
 
 # The bound of a singleton column counts as implied for the sign of a row dual
@@ -497,19 +505,24 @@ endforeach()
 # the upper bound 0.33363343 of v4 implies it but for 4e-8.  Fixing v4 at that
 # bound leaves r2 off by 2.4e-4, which was Infeasible.  By r2 the objective is
 # v3 / 3 - 7 / 3 + (v3 + v5), at least 7 / 6 by r3 (v3 + v5 >= 3.5).
+# _upper is the same model in u0 = 5 - v0, whose upper bound is the implied one;
+# its objective is larger by 5.
 foreach(_relax miplp lplp)
   if(_relax STREQUAL "miplp")
     set(_relax_args --relaxation mip-lp)
   else()
     set(_relax_args)
   endif()
-  beers_instance_test(beers_synth_singleton_implied_bound_${_relax}
-    "synthetic/synth_singleton_implied_bound" 30
-    ${_relax_args} --threads 1 --require-optimal)
-  beers_instance_test(beers_synth_singleton_implied_bound_${_relax}_literature
-    "synthetic/synth_singleton_implied_bound" 30
-    ${_relax_args} --threads 1 --require-optimal
-    --solver-arg=--preset --solver-arg=literature)
+  foreach(_case "" _upper)
+    beers_instance_test(beers_synth_singleton_implied_bound${_case}_${_relax}
+      "synthetic/synth_singleton_implied_bound${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(
+      beers_synth_singleton_implied_bound${_case}_${_relax}_literature
+      "synthetic/synth_singleton_implied_bound${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
 endforeach()
 
 # Strong-duality root rows appended to a nearly empty presolved model.
