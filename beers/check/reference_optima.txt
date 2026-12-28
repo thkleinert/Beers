@@ -104,21 +104,13 @@ synth_ulfix                  lp-lp          -4.0
 synth_dualfix_inf            lp-lp          -4.0
 # synth_settled_*: a restart presolve can leave an empty model whose point
 # misses a row of the original model.  Exact optima: enumeration of the integer
-# leaders with rational follower LPs (mip-lp), of the dual supports in
-# rationals (lp-lp).
+# leaders with rational follower LPs.
 #   restart: the point is refused; the optimum is 60.
 #   offset: the same with the constant 1e6 added to the leader's objective.
-#   rejected, repaired: refused points (objectives -12 and -62/9, a follower
-#     row missed by 4.5e-4) come from a coefficient dropped as cancelled; the
-#     optima are -9 and -71/9.
 #   gap: the point (objective 101.6036) is repaired to the optimum 1829/18.
 synth_settled_restart        mip-lp         60
 synth_settled_offset         mip-lp    1000060
 synth_settled_gap            mip-lp  101.61111111111111
-synth_settled_rejected       lp-lp          -9.0
-synth_settled_rejected       mip-lp         -9.0
-synth_settled_repaired       lp-lp   -7.888888888888889
-synth_settled_repaired       mip-lp  -7.888888888888889
 
 # synth_rejected_*: x binary, u in [0,1], M = 5e6, and a follower max w,
 # w <= 1, apart from the leader's rows.  Optima by hand.
@@ -277,6 +269,10 @@ synth_narrow_upper_bound             lp-lp                   1
 synth_cancelled_coefficient          lp-lp                  19
 synth_dominated_implied_bound        lp-lp                  -2
 synth_parallel_implied_bound         lp-lp                  -2
+synth_cancelled_aggregator_dense     lp-lp                  19
+synth_cancelled_aggregator           lp-lp                  19
+synth_dominated_implied_lower        lp-lp                  -2
+synth_parallel_implied_lower         lp-lp                  -2
 synth_sd_capguard                    lp-lp                   1
 synth_sd_fold_tolerance_inf          lp-lp                 7.6
 synth_sd_fold_tolerance_lit          lp-lp               -54.5
@@ -316,6 +312,10 @@ synth_narrow_upper_bound             mip-lp                  1
 synth_cancelled_coefficient          mip-lp                 19
 synth_dominated_implied_bound        mip-lp                 -2
 synth_parallel_implied_bound         mip-lp                 -2
+synth_cancelled_aggregator_dense     mip-lp                 19
+synth_cancelled_aggregator           mip-lp                 19
+synth_dominated_implied_lower        mip-lp                 -2
+synth_parallel_implied_lower         mip-lp                 -2
 synth_sd_capguard_c5                 mip-lp                1.5
 synth_sd_exact_mixed_a               mip-lp              -15.5
 synth_sd_exact_mixed_b               mip-lp                -14

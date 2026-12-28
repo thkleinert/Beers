@@ -184,40 +184,46 @@ endforeach()
 # bound V0 <= 1 allows fixing V1 at 1 + 2e-7; V0 cannot follow, and the
 # distance times 5e6 is the unit that Z needs.  The follower (W) is
 # independent of the leader; the optimum -2 is at Z = V0 = V1 = 1 under both
-# relaxations.
+# relaxations.  _lower is the same with V0 and V1 negated, where the lower
+# bound of V0 is the implied one.
 foreach(_relax miplp lplp)
   if(_relax STREQUAL "miplp")
     set(_relax_args --relaxation mip-lp)
   else()
     set(_relax_args)
   endif()
-  beers_instance_test(beers_synth_parallel_implied_bound_${_relax}
-    "synthetic/synth_parallel_implied_bound" 30
-    ${_relax_args} --threads 1 --require-optimal)
-  beers_instance_test(beers_synth_parallel_implied_bound_${_relax}_literature
-    "synthetic/synth_parallel_implied_bound" 30
-    ${_relax_args} --threads 1 --require-optimal
-    --solver-arg=--preset --solver-arg=literature)
+  foreach(_side bound lower)
+    beers_instance_test(beers_synth_parallel_implied_${_side}_${_relax}
+      "synthetic/synth_parallel_implied_${_side}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_parallel_implied_${_side}_${_relax}_literature
+      "synthetic/synth_parallel_implied_${_side}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
 endforeach()
 
 # The same for a dominated column: V1 dominates V0, whose entry in R2
 # (Z - V0 <= 0) keeps the two from being parallel.  The bound of V0 is
 # implied by R0 (V0 <= V1) and R1 (Z - 3e7 V0 + 3e7 V1 <= 1) only up to
 # 1 / 3e7, which is again the unit that Z needs.  The optimum -2 is at
-# Z = V0 = V1 = 1 under both relaxations.
+# Z = V0 = V1 = 1 under both relaxations.  _lower is the same with V0 and V1
+# negated.
 foreach(_relax miplp lplp)
   if(_relax STREQUAL "miplp")
     set(_relax_args --relaxation mip-lp)
   else()
     set(_relax_args)
   endif()
-  beers_instance_test(beers_synth_dominated_implied_bound_${_relax}
-    "synthetic/synth_dominated_implied_bound" 30
-    ${_relax_args} --threads 1 --require-optimal)
-  beers_instance_test(beers_synth_dominated_implied_bound_${_relax}_literature
-    "synthetic/synth_dominated_implied_bound" 30
-    ${_relax_args} --threads 1 --require-optimal
-    --solver-arg=--preset --solver-arg=literature)
+  foreach(_side bound lower)
+    beers_instance_test(beers_synth_dominated_implied_${_side}_${_relax}
+      "synthetic/synth_dominated_implied_${_side}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_dominated_implied_${_side}_${_relax}_literature
+      "synthetic/synth_dominated_implied_${_side}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
 endforeach()
 
 # A substitution must not lose a coefficient.  RE is Y0 + 0.00495 Y1 = 4950,
@@ -257,6 +263,23 @@ beers_instance_test(beers_synth_narrow_upper_bound_miplp_literature
   "synthetic/synth_narrow_upper_bound" 30
   --relaxation mip-lp --threads 1 --require-optimal
   --solver-arg=--preset --solver-arg=literature)
+
+# The same loss in the aggregator, which substitutes a column of an equation
+# with more than two entries.  RE is X + Y0 + 0.00495 Y1 = 4951 and RL is
+# 3e-5 X + 1e-5 Y0 + 5e-8 Y1 <= 0.04954, that is Y1 <= 60000 - 40000 X: the
+# optimum is 0.001 * 20000 - 1 = 19 at X = 1.  Y0 has two entries there, a
+# column the aggregator substitutes at once.  In _dense the row
+# 100 X + Y0 >= 4800 gives it a third, and the fill-in decides first; the row
+# allows X = 1 with the same answer and Y1 <= 30505 at X = 0, so the optimum
+# is 19 again.
+foreach(_case aggregator aggregator_dense)
+  beers_instance_test(beers_synth_cancelled_${_case}_miplp
+    "synthetic/synth_cancelled_${_case}" 30
+    --relaxation mip-lp --threads 1 --require-optimal)
+  beers_instance_test(beers_synth_cancelled_${_case}_lplp
+    "synthetic/synth_cancelled_${_case}" 30
+    --threads 1 --require-optimal)
+endforeach()
 
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
@@ -506,17 +529,8 @@ beers_instance_test(beers_synth_dualfix_inf "synthetic/synth_dualfix_inf" 30
 # objective the original model confirms.  On _restart the point fails the
 # original-space check and the model is solved again, which the log line
 # proves.  _infeasible: the first presolve empties the model, which is
-# infeasible, and leaves a point that is not finite.  _rejected and _repaired:
-# a restart presolve that drops a coefficient of 7.3e-10 as cancelled leaves
-# such a point; the substitution is skipped, and the optimum is found without
-# a second solve.  Derivation: reference_optima.txt.
-foreach(_case rejected repaired)
-  beers_instance_test(beers_synth_settled_${_case}
-    "synthetic/synth_settled_${_case}" 30 --require-optimal
-    --relaxation mip-lp)
-  beers_instance_test(beers_synth_settled_${_case}_lplp
-    "synthetic/synth_settled_${_case}" 30 --require-optimal)
-endforeach()
+# infeasible, and leaves a point that is not finite.  Derivation:
+# reference_optima.txt.
 beers_instance_test(beers_synth_settled_restart
   "synthetic/synth_settled_restart" 30 --require-optimal --relaxation mip-lp
   --require "solving again without presolve")

@@ -23,6 +23,9 @@
 //                                   row-active branching that the maximal
 //                                   activity can no longer reach makes the
 //                                   node infeasible at the bound update.
+//   narrow-bounds                   propagation keeps a bound of a continuous
+//                                   column that is within 1e-9 of the
+//                                   opposite one.
 //   no-fixing-by-rounding           HiGHS issue 3768's model: presolve fixes
 //                                   only columns whose bounds meet, and the
 //                                   stored optimum is reached (#3772).
@@ -190,6 +193,33 @@ void pinnedRowInfeasibility() {
               int(atUpdate), int(dom.infeasible()));
   check(atUpdate, "pinned-row-infeasibility: the update finds the node "
                   "infeasible");
+}
+
+// Continuous columns 0 in [0, 10] and 1 in [-10, 0] with the rows
+// 1e10 x0 <= 2.2 and 1e10 x1 >= -2.2.  The bounds 2.2e-10 and -2.2e-10 are
+// within 1e-9 of the opposite ones, and a row with a coefficient of 1e10 tells
+// them apart: they are not moved inward to 0.
+void narrowBounds() {
+  HighsLp lp = boxModel(2, 10.0, false);
+  lp.col_lower_[1] = -10.0;
+  lp.col_upper_[1] = 0.0;
+  lp.num_row_ = 2;
+  lp.row_lower_ = {-kHighsInf, -2.2};
+  lp.row_upper_ = {2.2, kHighsInf};
+  lp.a_matrix_.num_row_ = 2;
+  lp.a_matrix_.start_ = {0, 1, 2};
+  lp.a_matrix_.index_ = {0, 1};
+  lp.a_matrix_.value_ = {1e10, 1e10};
+  DomainFixture f(lp);
+  VariableDomain& dom = f.domain();
+  dom.propagate();
+  std::printf("narrow-bounds: x0 <= %g, x1 >= %g\n", dom.col_upper_[0],
+              dom.col_lower_[1]);
+  check(!dom.infeasible(), "narrow-bounds: feasible");
+  check(std::fabs(dom.col_upper_[0] - 2.2e-10) < 1e-20,
+        "narrow-bounds: the upper bound stays above the lower one");
+  check(std::fabs(dom.col_lower_[1] + 2.2e-10) < 1e-20,
+        "narrow-bounds: the lower bound stays below the upper one");
 }
 
 bool objectiveOk(double obj, double optimum) {
@@ -424,6 +454,7 @@ int main(int argc, char** argv) {
   run("redundancy-at-large-sides", redundancyAtLargeSides);
   run("rand-numer-mps", randNumerMps);
   run("pinned-row-infeasibility", pinnedRowInfeasibility);
+  run("narrow-bounds", narrowBounds);
   run("no-fixing-by-rounding", noFixingByRounding);
   run("implication-chain-domain", implicationChainDomain);
   run("implication-chain-mip", implicationChainMip);
