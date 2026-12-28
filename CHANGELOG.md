@@ -80,6 +80,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- An infeasible instance whose leader rows contradict the boxes of the leader
+  variables was reported optimal: bound tightening on the leader rows could
+  move a box out of the original one (#757).
+- The reported point is checked against the instance as loaded, not only
+  against the model built behind presolve.  A point that violates a bound, a
+  row or the integrality of the instance ends the solve with "Numerical
+  trouble" and a reason, without a primal or dual bound.  A point that violates
+  a complementarity ends the same way; its status was "Solve error", with the
+  bounds of the refuted point (#757).
+- An instance with a ranged leader row is refused, like one with a ranged
+  follower row.  The row lost its lower side with a warning, and the answer was
+  that of another problem (#757).
 - A leaf whose point violates the original model no longer closes its node when
   the model has no complementarity pair left, and at the root such a point no
   longer settles the solve at the objective of its repair.  The search branches
