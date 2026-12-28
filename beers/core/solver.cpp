@@ -1284,6 +1284,9 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
                       << lg::log_row("Status", exit_msg(status_));
             if (status_ == StatusCode::UNBOUNDED)
               beers::util::log_out() << lg::log_row("Reason", lg::kUnboundedReason);
+            if (!problem_.model().refusal_reason().empty())
+              beers::util::log_out()
+                << lg::log_row("Reason", problem_.model().refusal_reason());
             beers::util::log_out() << lg::log_row("Primal bound", pbuf)
                       << lg::log_row("Dual bound", dbuf)
                       << lg::log_row("Gap", status_ == StatusCode::OPTIMAL

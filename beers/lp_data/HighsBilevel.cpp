@@ -115,6 +115,11 @@ HighsStatus Highs::setBilevelFollowerObjective(
   return HighsStatus::kOk;
 }
 
+HighsStatus Highs::setInstancePointCheck(const InstancePointCheck* check) {
+  model_.lp_.bilevel_.instance_point_check = check;
+  return HighsStatus::kOk;
+}
+
 HighsStatus Highs::setFollowerFreeDuals(
     const HighsLp::BilevelAnnotations::FollowerFreeDuals& fd) {
   model_.lp_.bilevel_.follower_free_duals = fd;

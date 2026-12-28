@@ -137,6 +137,13 @@ beers_test_executable(beers-test-unsettled-leaf-report
   TestUnsettledLeafReport.cpp)
 beers_test(NAME beers_unit_unsettled_leaf_report
   COMMAND beers-test-unsettled-leaf-report)
+# The report of a solve whose incumbent the final checks refute, by the instance
+# or by a complementarity (TestRefutedPointReport.cpp): "Numerical trouble", one
+# Reason row, no bound, no gap and no solution.
+beers_test_executable(beers-test-refuted-point-report
+  TestRefutedPointReport.cpp)
+beers_test(NAME beers_unit_refuted_point_report
+  COMMAND beers-test-refuted-point-report)
 # The cutoff of an integral objective under an incumbent whose objective no
 # point of the presolved model has (TestIncumbentOutsideModel.cpp): the best
 # value below it stays in the search.  Control: an incumbent on such a value.

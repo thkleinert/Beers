@@ -1228,6 +1228,14 @@ class Highs {
           obj);
 
   /**
+   * @brief Bilevel wrapper: the check of the point a MIP solve reports against
+   * the instance the model was built from (beers/bnb/InstancePointCheck.h); a
+   * point that fails it ends the solve with kSolveError.  Not owned, must
+   * outlive every subsequent run() call; nullptr removes it.
+   */
+  HighsStatus setInstancePointCheck(const InstancePointCheck* check);
+
+  /**
    * @brief Bilevel wrapper: the follower's free duals (lambda of the '='
    * lower-level rows) as column indices of this model, stamped with its
    * width.  Scope for Presolver's early free-dual upper-bound pass; see

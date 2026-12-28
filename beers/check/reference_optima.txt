@@ -159,6 +159,11 @@ synth_dominated_incumbent        mip-lp         5.5
 # for every x2 <= 3.  Under mip-lp the first presolve leaves an empty model
 # whose point is not finite.
 synth_settled_infeasible     mip-lp   infeasible
+# synth_large_sides*: exact optima in rational arithmetic, no integer column.
+synth_large_sides            lp-lp    -5700287174.4
+synth_large_sides            mip-lp   -5700287174.4
+synth_large_sides_rounding   lp-lp    -1600000000.00975
+synth_large_sides_rounding   mip-lp   -1600000000.00975
 # synth_unbrel_infeasible: follower min y s.t. y >= x gives y = x, against
 # the leader row y >= x + 1.  synth_unbrel_plainlp: no follower row, the
 # follower min y over [0, 5] fixes y = 0, and the leader min -x over x >= 0

@@ -125,7 +125,7 @@ beers_instance_test(beers_synth_root_probe_nested_miplp_tightening_off
 # the tightened rows -x0 + 3 x1 <= -1 and x1 <= 0 are tight at the leader
 # point where the original rows have slack 1.  The pair then took the row
 # as active, freed its dual, and the solution violated the original pair:
-# Solve error.  The optima are brute-force values under mip-lp (_round -4,
+# Numerical trouble.  The optima are brute-force values under mip-lp (_round -4,
 # _scale 2), the same under the literature preset.
 foreach(_case round scale)
   beers_instance_test(beers_synth_compl_row_int_${_case}_miplp
@@ -684,6 +684,24 @@ foreach(_relax lplp miplp)
     "benchmark-mixed-integer/neos-3754480-nidda_50_50" 30 ${_relax_args}
     --expect-exit 2
     --require "Duality fixings +126 [(]lb 26, ub 50, row 50[)]$")
+endforeach()
+
+# The point a solve reports is checked against the instance as loaded
+# (TestInstanceCheck.cpp): a model with a wider box, a lost integrality or a
+# lost row ends with "Numerical trouble", not Optimal.
+beers_test_executable(beers-test-instance-check TestInstanceCheck.cpp)
+beers_test(NAME beers_unit_instance_check COMMAND beers-test-instance-check)
+# Rows with large sides, where doubles are further apart than the tolerance.
+# synth_large_sides: presolve makes the follower row r2 (<= 110000000180) an
+# equation, and the optimum is 5e-6 below the side: the row counts as loaded.
+# _rounding: the optimum is 3e-5 off a leader row, less than one unit in the
+# last place of its side.
+foreach(_relax mip-lp lp-lp)
+  foreach(_case "" _rounding)
+    beers_instance_test(beers_synth_large_sides${_case}_${_relax}
+      "synthetic/synth_large_sides${_case}" 30
+      --relaxation ${_relax} --threads 1 --require-optimal)
+  endforeach()
 endforeach()
 
 # Unit test pinning the duality-fixing SIGN CONVENTION (the spec's #1 trap:

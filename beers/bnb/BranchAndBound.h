@@ -176,11 +176,14 @@ class BranchAndBound {
   // The heuristics report's MIP side (MipHeuristicHook::reportHeuristics).
   MipHeuristicReport heuristicReport() const;
   bool verifyComplementarityInOriginalSpace(bool havesolution);
+  // The stored solution violates the instance the model was built from
+  // (InstancePointCheck).  Raises the violations of the report to it.
+  bool instanceRefutesSolution();
   // The stored solution exists and passed the original-space check.
   bool storedSolutionFeasible() const;
   bool hasAcceptedIncumbent() const;
   void finalizeModelStatus(bool feasible, bool havesolution,
-                           bool complementarity_failed,
+                           bool point_refuted,
                            bool search_incumbent);
   void solvingReport(const std::string& solutionstatus) const;
   // The Beers sections of the solving report, each printed at its place in
@@ -294,6 +297,9 @@ class BranchAndBound {
   // The solve ends Unknown because of a leaf whose point the original model
   // rejects (BranchAndBoundData::noteRejectedLeaf).
   bool rejected_leaf_open_ = false;
+  // The report's `Reason` row if the solution violates the instance or a
+  // complementarity.
+  std::string refusal_reason_;
   // The tree search (workers, per-node steps, sync, restart votes, the
   // barrier and asynchronous loops) is TreeSearchDriver, which reads
   // the solver's state directly.
