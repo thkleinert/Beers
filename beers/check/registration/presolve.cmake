@@ -469,6 +469,28 @@ foreach(_relax miplp lplp)
   endforeach()
 endforeach()
 
+# An equation is redundant only if what its activity can still be off by does
+# not matter for its columns.  bm gives v0 >= 0.9999, so the follower row sm
+# (0.004 v0 + 0.004 y0 + 0.006 y2 <= 0.004) is worth its slack of 4e-7 to the
+# follower, who takes it with y0 = 1e-4, and presolve makes sm an equation.
+# Dropped as redundant it loses y0 at 0 while its multiplier of 250 stays in
+# the strong-duality row, and v1 pays 600 for the difference.  The optimum of
+# 10000 v0 + 400 v1 is 9999 at v0 = 0.9999, v1 = 0.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_redundant_equation_${_relax}
+    "synthetic/synth_redundant_equation" 30
+    ${_relax_args} --threads 1 --require-optimal)
+  beers_instance_test(beers_synth_redundant_equation_${_relax}_literature
+    "synthetic/synth_redundant_equation" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=--preset --solver-arg=literature)
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the

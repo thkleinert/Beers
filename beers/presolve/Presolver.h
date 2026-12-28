@@ -1061,10 +1061,17 @@ inline bool Presolver::isRanged(HighsInt row) const {
 }
 
 inline bool Presolver::isRedundant(HighsInt row) const {
-  return (impliedRowBounds.getSumLower(row) >=
-              model->row_lower_[row] - primal_feastol &&
-          impliedRowBounds.getSumUpper(row) <=
-              model->row_upper_[row] + primal_feastol);
+  const double lower = impliedRowBounds.getSumLower(row);
+  const double upper = impliedRowBounds.getSumUpper(row);
+  if (lower < model->row_lower_[row] - primal_feastol ||
+      upper > model->row_upper_[row] + primal_feastol)
+    return false;
+  // Without an inequality the model is relaxed within the tolerance, no more.
+  // An equation can have a multiplier that is not zero: other rows keep it,
+  // and they rely on the columns where the equation puts them.
+  return !isEquation(row) ||
+         isRowSlackNegligible(row, std::max(model->row_lower_[row] - lower,
+                                            upper - model->row_upper_[row]));
 }
 
 inline bool Presolver::yieldsImpliedLowerBound(HighsInt row, double val) const {
