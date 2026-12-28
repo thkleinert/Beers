@@ -342,6 +342,14 @@ beers_instance_test(beers_synth_scale_tiny_coefficient_small_option
   --solver-arg=-o --solver-arg=small_matrix_value=1e-12
   --solver-arg=--preset --solver-arg=literature)
 
+# A reduced cost within the dual tolerance does not make a wide column free to
+# move.  R0 is V + 9e9 X >= 9e9 with V <= 1e10 and the leader minimizes
+# X + 5e-10 V: X = 1, V = 0 costs 1 and X = 0, V = 9e9 costs 4.5.  Fixed at its
+# upper bound as weakly dominated, V costs 5.
+beers_instance_test(beers_synth_weak_domination_miplp
+  "synthetic/synth_weak_domination" 30
+  --relaxation mip-lp --threads 1 --require-optimal)
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the

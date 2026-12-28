@@ -1776,6 +1776,13 @@ Presolver::Result Presolver::detectDominatedCol(
     if (direction * dualBound < -options->dual_feasibility_tolerance)
       return Result::kOk;
     if (direction * bound != -kHighsInf) {
+      // a dual bound on the wrong side of zero costs up to its size times the
+      // range of the column, which may be wide
+      if (direction * dualBound < 0.0 &&
+          costLossOf(dualBound, model->col_cost_[col],
+                     std::abs(otherBound - bound)) >
+              options->dual_feasibility_tolerance)
+        return Result::kOk;
       if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleDominatedCol);
       // fix variable
       if (direction > 0)

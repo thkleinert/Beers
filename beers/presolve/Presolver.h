@@ -503,6 +503,16 @@ class Presolver {
     return std::abs(sum) <= 1e-12 * std::abs(term);
   }
 
+  // What a reduction loses that takes cost as zero: its size times range, the
+  // amount its column can move.  0 if cost is the rounding error of a number
+  // of size term; costs collect it over many substitutions.
+  static double costLossOf(double cost, double term, double range) {
+    constexpr double kCostRounding = 1e-10;
+    if (std::abs(cost) <= kCostRounding * std::max(1.0, std::abs(term)))
+      return 0.0;
+    return std::abs(cost) * range;
+  }
+
   // Whether substituting col through row leaves a coefficient at or below
   // small_matrix_value in another row that is no rounding error.
   // addToMatrix would drop it, and an LP solver ignores it; on a wide or

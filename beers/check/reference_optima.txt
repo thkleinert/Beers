@@ -346,6 +346,7 @@ synth_dominated_implied_bound        mip-lp                 -2
 synth_parallel_implied_bound         mip-lp                 -2
 synth_scale_big_m                    mip-lp                  0
 synth_scale_row_pair                 mip-lp                  8
+synth_weak_domination                mip-lp                  1
 synth_cancelled_aggregator_dense     mip-lp                 19
 synth_cancelled_aggregator           mip-lp                 19
 synth_dominated_implied_lower        mip-lp                 -2
