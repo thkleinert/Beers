@@ -174,7 +174,8 @@ void smallData() {
   // Next to an ordinary coefficient: 5e-7 at most is no reason, 5e-6 is.
   d.own_v = -1.0;
   check(warning(d).empty(), "a term worth less than the tolerance");
-  check(!warning(d, 1e-7).empty(), "it counts at the tolerance 1e-7");
+  check(warning(d, 1e-7).empty() && warning(d, 1e-9).empty(),
+        "nor does it count at a smaller one");
   d.big = 1e6;
   d.own_w = 1e-8;
   check(has(warning(d), "Row big has coefficient 1e+06 of x next to 1 of y"),
@@ -275,10 +276,10 @@ void ignored(const std::string& stem) {
   check(has(text("1", "5e-10", "1e6"), "off by 0.0005,"),
         "one worth more than the tolerance");
   check(text("1", "5e-10", "1e3").empty(), "one worth less than it");
-  check(!loadFile(stem, "1", "5e-10", "1e3")
-             .coefficient_risk.warning(1e-7)
-             .empty(),
-        "that counts at the tolerance 1e-7");
+  check(loadFile(stem, "1", "5e-10", "1e3")
+            .coefficient_risk.warning(1e-9)
+            .empty(),
+        "nor does that count at a smaller one");
   check(loadFile(stem, "1", "5e-10", "1e3", "1e10")
             .coefficient_risk.warning(1e-6)
             .empty(),
@@ -302,7 +303,8 @@ struct Box {
 };
 
 std::string rowWarning(const std::vector<TestRow>& rows, const Box y,
-                       const Box s = {0.0, kInf}, const Box t = {0.0, kInf}) {
+                       const Box s = {0.0, kInf}, const Box t = {0.0, kInf},
+                       const double tolerance = 1e-6) {
   HighsLp lp;
   lp.num_col_ = 5;
   lp.num_row_ = static_cast<HighsInt>(rows.size());
@@ -331,7 +333,7 @@ std::string rowWarning(const std::vector<TestRow>& rows, const Box y,
   lp.integrality_.assign(5, HighsVarType::kContinuous);
   lp.integrality_[0] = HighsVarType::kInteger;
   beers::util::InstanceLoader loader(lp, {2}, {1.0}, -1, {});
-  return loader.get_instance_data().coefficient_risk.warning(1e-6);
+  return loader.get_instance_data().coefficient_risk.warning(tolerance);
 }
 
 // A small term counts where nothing else in the row can take up an error.
@@ -401,19 +403,20 @@ void rangePasses() {
         "a bound beyond the opposite one is not used");
 }
 
-// The offered tolerance is silent afterwards: the entries that count only at
-// a smaller tolerance are part of the choice.
+// The warning does not come back at the tolerance it offers, whatever terms
+// lie between that tolerance and 1e-6.
 void offers() {
-  const TestRow first{-kInf, {0.0, 1.0, 0.0, 2e-7, 0.0}, 1.0};
-  const TestRow second{-kInf, {0.0, 1.0, 0.0, 0.0, 2e-9}, 1.0};
+  const std::vector<TestRow> rows{
+      {-kInf, {0.0, 1.0, 0.0, 2e-7, 0.0}, 1.0},   // worth 4e-6
+      {-kInf, {0.0, 1.0, 0.0, 0.0, 2e-9}, 1.0}};  // worth 4e-8
   const Box y{0.0, 5.0};
   const Box wide{0.0, 20.0};
-  check(has(rowWarning({first}, y, wide, wide),
-            "mip_feasibility_tolerance to 1e-08 ("),
-        "one entry: a tenth of its movement");
-  check(has(rowWarning({first, second}, y, wide, wide),
-            "mip_feasibility_tolerance to 1e-09 (the solve"),
-        "an entry worth 4e-8 counts at 1e-8 and asks for 1e-9");
+  const std::string text = rowWarning(rows, y, wide, wide);
+  check(has(text, "next to 2e-07 of s:") &&
+            has(text, "mip_feasibility_tolerance to 1e-08 (the solve"),
+        "a tolerance is offered");
+  check(rowWarning(rows, y, wide, wide, 1e-8).empty(),
+        "no warning at that tolerance");
 }
 
 std::string solveLog(const Data& d, const double tolerance = 1e-6) {

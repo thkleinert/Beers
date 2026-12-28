@@ -181,34 +181,9 @@ InstanceData::report_structure(bool ul_relaxed, bool ll_relaxed,
                        "NOT guaranteed binary at the LP-LP relaxation optimum\n";
       }
 
-InstanceData::Real
-InstanceData::CoefficientRisk::tolerance_of(int idx)
-      { return std::pow(10.0, idx - 10); }
-
-const InstanceData::CoefficientRisk::Entry&
-InstanceData::CoefficientRisk::at(Real tolerance) const
-      {
-        const Real idx = std::round(std::log10(tolerance)) + 10.0;
-        return entries[std::size_t(std::max(0.0, std::min(idx, kNumTolerances - 1.0)))];
-      }
-
-InstanceData::Real
-InstanceData::CoefficientRisk::offered(Real tolerance) const
-      {
-        // 1e-9 is at the index 1.  The slack covers the rounding of a product
-        // that is a tenth.
-        if (tolerance <= tolerance_of(1) * 1.001) return Real(0);
-        for (int idx = kNumTolerances - 1; idx > 1; --idx)
-          if (tolerance_of(idx) * 1.001 < tolerance &&
-              tolerance_of(idx) * entries[std::size_t(idx)].amplification <= 0.1001)
-            return tolerance_of(idx);
-        return tolerance_of(1);
-      }
-
 std::string
 InstanceData::CoefficientRisk::warning(Real tolerance) const
       {
-        const Entry& entry = at(tolerance);
         const auto number = [](Real value, int digits) {
           std::ostringstream oss;
           oss << std::setprecision(digits) << value;
@@ -219,69 +194,72 @@ InstanceData::CoefficientRisk::warning(Real tolerance) const
         std::ostringstream text;
         text << "WARNING: ";
         std::vector<std::string> advice;
-        const Real effect = tolerance * entry.amplification;
+        const Real effect = tolerance * amplification;
         // 0.99 instead of 1: a big-M of 999999 is no better than one of 1e6.
         const bool amplified = effect >= 0.99;
         // An ignored coefficient that moves a column by an amount that counts
         // goes first, since no tolerance repairs it.
-        if (entry.ignored_activity > Real(0) && (!amplified || entry.ignored_effect >= 0.99))
+        if (ignored_activity > Real(0) && (!amplified || ignored_effect >= 0.99))
           {
-            text << "Row " << entry.ignored_row << " has coefficient "
-                 << coef(entry.ignored_coef) << " of " << entry.ignored_col
+            text << "Row " << ignored_row << " has coefficient "
+                 << coef(ignored_coef) << " of " << ignored_col
                  << ", which is ignored because it is 1e-09 or less: ";
-            if (entry.ignored_untied)
-              text << "nothing ties " << entry.ignored_col << " to the row any more";
+            if (ignored_untied)
+              text << "nothing ties " << ignored_col << " to the row any more";
             else
               text << "the row can be off by "
-                   << (std::isfinite(entry.ignored_activity)
-                         ? number(entry.ignored_activity, 3) : std::string("any amount"));
+                   << (std::isfinite(ignored_activity)
+                         ? number(ignored_activity, 3) : std::string("any amount"));
             advice.push_back("multiply the row by a constant");
-            if (!entry.ignored_integer)
-              advice.push_back("change the units of " + entry.ignored_col);
+            if (!ignored_integer)
+              advice.push_back("change the units of " + ignored_col);
           }
         else if (!amplified)
           return {};
         else
           {
-            if (entry.follower_cost)
+            if (follower_cost)
               {
-                text << "The follower objective coefficient " << coef(entry.small_coef)
-                     << " of " << entry.small_col << " is as small as the tolerance "
+                text << "The follower objective coefficient " << coef(small_coef)
+                     << " of " << small_col << " is as small as the tolerance "
                      << number(tolerance, 3) << ": the follower's choice of "
-                     << entry.small_col << " may not be optimal";
+                     << small_col << " may not be optimal";
                 advice.push_back("multiply the follower objective by a constant");
               }
             else
               {
-                text << "Row " << entry.row << " has coefficient ";
-                if (entry.large_col != entry.small_col)
-                  text << coef(entry.large_coef) << " of " << entry.large_col << " next to ";
-                text << coef(entry.small_coef) << " of " << entry.small_col
+                text << "Row " << row << " has coefficient ";
+                if (large_col != small_col)
+                  text << coef(large_coef) << " of " << large_col << " next to ";
+                text << coef(small_coef) << " of " << small_col
                      << ": an allowed error of " << number(tolerance, 3)
-                     << " can move " << entry.small_col << " by "
-                     << number(std::min(tolerance * entry.movement, entry.small_width), 3);
-                const bool units = !entry.small_integer;
+                     << " can move " << small_col << " by "
+                     << number(std::min(tolerance * movement, small_width), 3);
+                const bool units = !small_integer;
                 // Multiplied until its largest coefficient is 1, a row of
                 // small coefficients keeps this share of the factor.
-                if (entry.large_coef < Real(1) && effect * entry.large_coef < 1.0)
+                if (large_coef < Real(1) && effect * large_coef < 1.0)
                   advice.push_back("multiply the row by a constant");
-                else if (entry.large_coef * entry.small_coef > Real(1))
+                else if (large_coef * small_coef > Real(1))
                   {
-                    advice.push_back("tighten the coefficient of " + entry.large_col +
+                    advice.push_back("tighten the coefficient of " + large_col +
                                      " if it is a big-M");
-                    if (units) advice.push_back("change the units of " + entry.small_col);
+                    if (units) advice.push_back("change the units of " + small_col);
                   }
                 else if (units)
-                  advice.push_back("change the units of " + entry.small_col);
+                  advice.push_back("change the units of " + small_col);
               }
-            const Real tighter = offered(tolerance);
-            if (tighter > Real(0))
+            // The power of ten that keeps the movement at or below a tenth of
+            // what counts, but no less than 1e-9: there the LPs' dual
+            // tolerance, a tenth of it, is the least their option takes.
+            const Real advised = std::max(
+              Real(1e-9), std::pow(10.0, std::floor(-1.0 - std::log10(amplification) + 0.01)));
+            if (advised < tolerance)
               {
-                const Entry& left = at(tighter);
-                std::string set = "set mip_feasibility_tolerance to " + number(tighter, 3) + " (";
-                if (!left.follower_cost && tighter * left.amplification >= 0.99)
-                  set += left.small_col + " can still move by " +
-                         number(std::min(tighter * left.movement, left.small_width), 3) + "; ";
+                std::string set = "set mip_feasibility_tolerance to " + number(advised, 3) + " (";
+                if (!follower_cost && advised * amplification >= 0.99)
+                  set += small_col + " can still move by " +
+                         number(std::min(advised * movement, small_width), 3) + "; ";
                 advice.push_back(set + "the solve can then end Unknown)");
               }
           }
