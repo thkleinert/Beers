@@ -19,12 +19,13 @@ assertions live (job `build-test-assert-linux`); the same build locally:
 
 ```shell
 cmake -S . -B build-assert -DCMAKE_BUILD_TYPE=Debug -DALL_TESTS=ON \
-  -DCMAKE_C_FLAGS_DEBUG=-O2 "-DCMAKE_CXX_FLAGS_DEBUG=-O2 -DBEERS_CHEAP_ASSERTS"
+  -DCMAKE_C_FLAGS_DEBUG=-O2 -DCMAKE_CXX_FLAGS_DEBUG=-O2
 ```
 
-`BEERS_CHEAP_ASSERTS` leaves out the assertions that recompute a row activity or the objective's
-lower bound from scratch on every bound change; with them a solve on dense rows is several
-times slower, and some timed tests run out of time. A Debug build without the define runs them.
+The assertions that recompute a row activity or the objective's lower bound from scratch run on a
+sample of the updates (`scratchCheckDue` in `beers/bnb/VariableDomain.cpp`): on every update they
+make a solve on dense rows several times slower, and some timed tests run out of time. When you
+change that bookkeeping, also run the tests with `scratchCheckDue` returning true.
 
 ## Performance changes
 

@@ -41,16 +41,26 @@
 
 using namespace beers::bnb;
 
-// The assertions that recompute a row's activity or the objective's lower
-// bound from scratch run on every bound change and cost the length of the
-// row or of the objective each time; on a model with dense rows they make a
-// solve many times slower.  A build that defines BEERS_CHEAP_ASSERTS keeps
-// every other assertion and leaves these out.
-#if !defined(NDEBUG) && !defined(BEERS_CHEAP_ASSERTS)
-#define BEERS_DOMAIN_SCRATCH_CHECKS
-#endif
+#ifndef NDEBUG
+// Whether to recompute the row activity or the objective's lower bound just
+// updated from scratch and compare.  That reads `length` entries, and on
+// dense rows a check of every update makes a solve many times slower.  So a
+// check is paid off by the updates after it, kEntriesPerUpdate entries each,
+// before the thread checks its next update: short rows are checked often,
+// long ones seldom, and the cost per update is bounded on every model.  An
+// error stays in the incremental value, so a later check of the row still
+// finds it.
+static bool scratchCheckDue(size_t length) {
+  constexpr int64_t kEntriesPerUpdate = 2;
+  static thread_local int64_t unpaid = 0;
+  if (unpaid > 0) {
+    unpaid -= kEntriesPerUpdate;
+    return false;
+  }
+  unpaid = static_cast<int64_t>(length);
+  return true;
+}
 
-#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
 // The incremental activity update and computeMin/MaxActivity sum the same row
 // in different orders, so they agree only to ROUNDING -- not to an absolute
 // tolerance.  Comparing them against feastol works while activities are
@@ -1149,8 +1159,10 @@ bool VariableDomain::ObjectivePropagation::shouldBePropagated() const {
 }
 
 void VariableDomain::ObjectivePropagation::debugCheckObjectiveLower() const {
-#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
-  if (domain->infeasible_) return;
+#ifndef NDEBUG
+  if (domain->infeasible_ ||
+      !scratchCheckDue(objFunc->getObjectiveNonzeros().size()))
+    return;
   HighsCDouble lowerFromScratch = 0.0;
   HighsInt numInf = 0;
   const HighsInt numPartitions = objFunc->getNumCliquePartitions();
@@ -1851,8 +1863,10 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
           mip->a_matrix_.value_[i], activitymininf_[mip->a_matrix_.index_[i]]);
       activitymin_[mip->a_matrix_.index_[i]] += deltamin;
 
-#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
-      {
+#ifndef NDEBUG
+      if (scratchCheckDue(
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i] + 1] -
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i]])) {
         HighsInt tmpinf;
         HighsCDouble tmpminact;
         computeMinActivity(
@@ -1901,8 +1915,10 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
           mip->a_matrix_.value_[i], activitymaxinf_[mip->a_matrix_.index_[i]]);
       activitymax_[mip->a_matrix_.index_[i]] += deltamax;
 
-#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
-      {
+#ifndef NDEBUG
+      if (scratchCheckDue(
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i] + 1] -
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i]])) {
         HighsInt tmpinf;
         HighsCDouble tmpmaxact;
         computeMaxActivity(
@@ -2040,8 +2056,10 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
           mip->a_matrix_.value_[i], activitymaxinf_[mip->a_matrix_.index_[i]]);
       activitymax_[mip->a_matrix_.index_[i]] += deltamax;
 
-#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
-      {
+#ifndef NDEBUG
+      if (scratchCheckDue(
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i] + 1] -
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i]])) {
         HighsInt tmpinf;
         HighsCDouble tmpmaxact;
         computeMaxActivity(
@@ -2091,8 +2109,10 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
           mip->a_matrix_.value_[i], activitymininf_[mip->a_matrix_.index_[i]]);
       activitymin_[mip->a_matrix_.index_[i]] += deltamin;
 
-#ifdef BEERS_DOMAIN_SCRATCH_CHECKS
-      {
+#ifndef NDEBUG
+      if (scratchCheckDue(
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i] + 1] -
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i]])) {
         HighsInt tmpinf;
         HighsCDouble tmpminact;
         computeMinActivity(
