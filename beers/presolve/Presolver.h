@@ -406,7 +406,7 @@ class Presolver {
 
   bool isLowerImplied(HighsInt col) const;
 
-  bool isLowerStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
+  bool isLowerStrictlyImplied(HighsInt col) const;
 
   bool isUpperImplied(HighsInt col) const;
 
@@ -419,7 +419,7 @@ class Presolver {
 
   bool isUpperImpliedInRows(HighsInt col) const;
 
-  bool isUpperStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
+  bool isUpperStrictlyImplied(HighsInt col) const;
 
   bool isStrictlyImpliedForDual(HighsInt col, bool isLowerBound) const;
 
@@ -1003,12 +1003,9 @@ inline bool Presolver::isLowerImplied(HighsInt col) const {
           implColLower[col] >= model->col_lower_[col] - primal_feastol);
 }
 
-inline bool Presolver::isLowerStrictlyImplied(HighsInt col,
-                                              double* tolerance) const {
+inline bool Presolver::isLowerStrictlyImplied(HighsInt col) const {
   return (model->col_lower_[col] == -kHighsInf ||
-          implColLower[col] >
-              model->col_lower_[col] +
-                  (tolerance != nullptr ? *tolerance : primal_feastol));
+          implColLower[col] > model->col_lower_[col] + primal_feastol);
 }
 
 inline bool Presolver::isUpperImplied(HighsInt col) const {
@@ -1016,12 +1013,9 @@ inline bool Presolver::isUpperImplied(HighsInt col) const {
           implColUpper[col] <= model->col_upper_[col] + primal_feastol);
 }
 
-inline bool Presolver::isUpperStrictlyImplied(HighsInt col,
-                                              double* tolerance) const {
+inline bool Presolver::isUpperStrictlyImplied(HighsInt col) const {
   return (model->col_upper_[col] == kHighsInf ||
-          implColUpper[col] <
-              model->col_upper_[col] -
-                  (tolerance != nullptr ? *tolerance : primal_feastol));
+          implColUpper[col] < model->col_upper_[col] - primal_feastol);
 }
 
 inline bool Presolver::isLowerImpliedInRows(HighsInt col) const {

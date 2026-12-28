@@ -491,6 +491,27 @@ foreach(_relax miplp lplp)
     --solver-arg=--preset --solver-arg=literature)
 endforeach()
 
+# The bound of a singleton column counts as implied for the sign of a row dual
+# only if the row can take what is missing.  With v1 = v0 - 4, bm1 gives
+# v0 >= 4.99969994, and r2 (6000 v0 - 6000 v2 + 2000 v3 + 6000 v4 = 14000) with
+# the upper bound 0.33363343 of v4 implies it but for 4e-8.  Fixing v4 at that
+# bound leaves r2 off by 2.4e-4, which was Infeasible.  By r2 the objective is
+# v3 / 3 - 7 / 3 + (v3 + v5), at least 7 / 6 by r3 (v3 + v5 >= 3.5).
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_singleton_implied_bound_${_relax}
+    "synthetic/synth_singleton_implied_bound" 30
+    ${_relax_args} --threads 1 --require-optimal)
+  beers_instance_test(beers_synth_singleton_implied_bound_${_relax}_literature
+    "synthetic/synth_singleton_implied_bound" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=--preset --solver-arg=literature)
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the
