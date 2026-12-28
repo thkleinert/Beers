@@ -60,7 +60,8 @@
 // - the simplex iteration count is 0.
 //
 // Sizes.  The enumeration model is small enough that a few rows finish
-// within the limit, which the dropped-row check needs.  Measured with a
+// within the limit, which the dropped-row check needs: 2-3 rows in a plain
+// Debug build (no -O2), where at 20000 binaries none does.  Measured with a
 // Release build on the reference machine, an i7-11700K (with other jobs on
 // it, so coarse); "unchecked" is the wall time of the run() solve against a
 // library whose check of the loop is disabled (without
@@ -71,7 +72,7 @@
 // | part | binaries | loop reached | with the check | unchecked |
 // |---|---|---|---|---|
 // | columns | 100000 | 0.15 s | 3.1 s for 3 s | over 60 s |
-// | enumeration | 32000 | 0.05 s | 2.0 s for 2 s (8-11 rows) | 66 s |
+// | enumeration | 8000 | 0.04 s | 2.0 s for 2 s (45-46 rows) | 17 s |
 //
 // So the loop is reached within a fifth of the limit, and the unchecked
 // run is more than five times the bound (columns 8 s, enumeration 3 s).
@@ -338,7 +339,7 @@ int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   const std::string part = argc > 1 ? argv[1] : "";
   const HighsInt columnsSize = 100000;
-  const HighsInt enumerationSize = 32000;
+  const HighsInt enumerationSize = 8000;
   if (part != "enumeration")
     solvePart("columns", pairKnapsackModel(columnsSize), 3.0, 5.0, true);
   if (part != "columns") {

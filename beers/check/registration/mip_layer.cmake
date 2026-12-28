@@ -203,7 +203,7 @@ beers_test(NAME beers_unit_dependent_equations_deadline
 # enumeration, so finaliseProbing applies the fixings at a reduction count
 # of 0, where a clock read could stop it after its first column; after a
 # time-limit stop it applies everything without one.  Unchecked (check
-# disabled), the tests run over 60 s and 66 s in a Release build on an
+# disabled), the tests run over 60 s and 17 s in a Release build on an
 # i7-11700K, over 5x their bounds.
 beers_test_executable(beers-test-presolve-time-limit TestPresolveTimeLimit.cpp)
 beers_test(NAME beers_unit_presolve_time_limit_columns
