@@ -180,6 +180,11 @@ namespace
     h.var(0, 5, 0.0);
     h.row({{1, 1.0}, {2, 1.0}}, 5.0, true);
     expect(h, "", "lower side of an equation");
+    Follower one;        // the leader decides y1 = x
+    one.var(0, 1);
+    one.var(0, 5, 1.0);
+    one.row({{0, -1.0}, {1, 1.0}}, 0.0, true);
+    expect(one, "", "an equation in one open variable");
   }
 
   // z <= x, z <= M w, x - z + M w <= M, w <= 1: z = x and w = 1 is feasible
@@ -283,6 +288,22 @@ namespace
           "chain and a dense row: work " + std::to_string(fixing.work));
     check(fixing.pins.size() == 2 && fixing.pins[0].col == n,
           "chain and a dense row: the last link and the lone variable");
+
+    // y_k + z_k + x <= 2 asks for x <= 0, and none of the rows -x <= 0 gives
+    // it: each of these sides walks over all of them.
+    Follower skipped;
+    const int x = skipped.var(0, 1);
+    for (int k = 0; k < n; ++k) skipped.row({{x, -1.0}}, 0.0);
+    for (int k = 0; k < n; ++k)
+      {
+        const int yk = skipped.var(0, 1, 1.0);
+        const int zk = skipped.var(0, 1, 1.0);
+        skipped.row({{yk, 1.0}, {zk, 1.0}, {x, 1.0}}, 2.0);
+      }
+    const long half = 500000;
+    const long work = skipped.solve(2 * half).work;
+    check(work > half && work <= half + 32L * n,
+          "rows of the wrong sign: work " + std::to_string(work));
   }
 
   // Past the work limit only what stands alone is fixed.

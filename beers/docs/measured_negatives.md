@@ -2003,8 +2003,9 @@ under both relaxations).
   rows whose other follower variables are fixed: nothing on any instance.
 - **Subtracting rows from sides that still contain an open follower
   variable**: 40 more variables on `momentum1_50_50` (solved in 1 s either
-  way) and 10 on `snp-02-004-104`, and the search reaches its work limit on
-  45 instances instead of 5.
+  way) and 10 on `snp-02-004-104`. Without counting the rows scanned again,
+  the search then reaches its work limit on 45 instances instead of 5; with
+  them the rule as it is reaches it on 10.
 
 ### Strong duality, cuts, and the root strong-duality block
 

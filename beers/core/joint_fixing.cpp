@@ -254,6 +254,8 @@ namespace beers
           int tried = 0;
           for (const Entry& e : cols_[c])
             {
+              ++work_;
+              if (exhausted()) return false;
               const double t = a / e.val;
               if (!(t > 0.0) && !in_.rows[e.row].eq) continue;
               if (++tried > kMaxCancelRows) return false;
