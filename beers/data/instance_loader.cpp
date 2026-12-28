@@ -413,15 +413,10 @@ InstanceLoader::constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_l
 	// RANGED rows (both bounds finite, lb != ub) cannot be represented in
 	// the single-sense normalization below: hgs_constr_sense/hgs_rhs map
 	// them to '<' with rhs = row_upper, dropping the LOWER side of the
-	// original model.  Counted per LEVEL below, once the ordered index is
-	// known: an upper-level drop enlarges the leader's feasible set (warn),
-	// a LOWER-level drop enlarges the FOLLOWER's, which changes phi(x)
-	// itself -- every KKT row, the SD row and every lambda bound then
-	// describe a different bilevel problem, so that one is refused.
+	// original model.  They are counted here and refused behind the loop.
 	Count num_ranged_rows = 0;
-	Count num_ranged_ll_rows = 0;
 	std::string first_ranged_row_name;
-	std::string first_ranged_ll_row_name;
+	bool first_ranged_row_is_leader = false;
 	for (Index orig_constraint_idx = 0;
 	     orig_constraint_idx < orig_num_constrs_;
 	       ++ orig_constraint_idx)
@@ -445,18 +440,15 @@ InstanceLoader::constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_l
 	    // get ordered constraint idx
 	    const Index ordered_constraint_idx = orig_constraint_idx_to_ordered_constraint_idx_[orig_constraint_idx];
 
-	    // Ranged-row bookkeeping, split by level (see the note above).
+	    // Ranged-row bookkeeping (see the note above).
 	    if (::beers::util::hgs_constr_is_ranged(mps_model_, orig_constraint_idx))
 	      {
 		if (num_ranged_rows == 0)
-		  first_ranged_row_name = ::beers::util::hgs_constr_name(mps_model_, orig_constraint_idx);
-		++num_ranged_rows;
-		if (ordered_constraint_idx >= ul_num_constrs_)
 		  {
-		    if (num_ranged_ll_rows == 0)
-		      first_ranged_ll_row_name = ::beers::util::hgs_constr_name(mps_model_, orig_constraint_idx);
-		    ++num_ranged_ll_rows;
+		    first_ranged_row_name = ::beers::util::hgs_constr_name(mps_model_, orig_constraint_idx);
+		    first_ranged_row_is_leader = ordered_constraint_idx < ul_num_constrs_;
 		  }
+		++num_ranged_rows;
 	      }
 
 	    /// read out the constraint: slice directly into the bulk-fetched
@@ -542,35 +534,21 @@ InstanceLoader::constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_l
 
 	  } // run through all constraints
 
-	// A ranged LOWER-LEVEL row is not a relaxation we may solve and report:
-	// dropping its lower side enlarges the FOLLOWER's feasible set, so the
-	// optimal-value function phi(x) changes and the KKT reformulation, the
-	// strong-duality row and every lambda bound characterize a DIFFERENT
-	// bilevel problem.  The reported optimum can then be wrong in either
-	// direction, with nothing downstream able to detect it.  Refuse the
-	// instance instead of solving the wrong one.
-	if (num_ranged_ll_rows > 0)
+	// Without its lower side a ranged row is another row.  In the leader's
+	// rows that enlarges the leader's feasible set; in the follower's it
+	// also changes the optimal-value function phi(x), and with it the KKT
+	// reformulation, the strong-duality row and every lambda bound.  Either
+	// way the solve would answer a DIFFERENT problem, and nothing behind the
+	// loader could detect it.  Refuse the instance.
+	if (num_ranged_rows > 0)
 	  throw ::beers::util::DefaultException(
 	    "INSTANCE_LOADER::constraints",
-	    std::to_string(num_ranged_ll_rows)
-	    + " RANGED lower-level row(s) (e.g. row '" + first_ranged_ll_row_name
-	    + "'). The loader normalizes every row to a single sense and keeps"
-	      " only the upper side, which would change the follower's feasible"
-	      " set and therefore the bilevel problem itself. Split these rows"
-	      " into two one-sided rows in the input model.");
-
-	if (num_ranged_rows > 0)
-	  {
-	    std::cerr << "WARNING: " << num_ranged_rows
-		      << " RANGED upper-level row(s) in the original model "
-		      << "(e.g. row '" << first_ranged_row_name
-		      << "'): the loader normalizes every row to a single "
-		      << "sense and keeps only the UPPER side (<= row_upper); "
-		      << "the lower sides of these rows are DROPPED.  The "
-		      << "leader's feasible set is ENLARGED, so the reported "
-		      << "solution may be infeasible for the original model."
-		      << std::endl;
-	  }
+	    "the instance has " + std::to_string(num_ranged_rows)
+	    + " ranged row(s), with two different finite sides (the first is the "
+	    + (first_ranged_row_is_leader ? "leader" : "follower") + " row '"
+	    + first_ranged_row_name + "'). Beers keeps one side per row and does"
+	      " not solve such an instance. Split each of these rows into two"
+	      " one-sided rows in the input model.");
 
       }
 

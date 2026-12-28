@@ -374,6 +374,12 @@ add_beers_aux_reject(aux_spaced_constraint
                    "Lower-level constraint name not found in instance: RF 2; names cannot contain spaces: replace the blanks \\(for example with \"_\"\\) in the MPS and the \\.aux file")
 add_beers_aux_reject(mps_trailing_text
                    "MPS file line 14, RHS section: cannot convert \"100.0abc\" to a number")
+# A ranged row, of the leader or the follower: without one of its sides it is
+# another problem.  1 <= t + x <= 2 with min t + x has the optimum 1, not 0.
+add_beers_aux_reject(ranged_leader_row
+                   "the instance has 1 ranged row\\(s\\), with two different finite sides \\(the first is the leader row 'q'\\)")
+add_beers_aux_reject(ranged_follower_row
+                   "the first is the follower row 'f'")
 # A quadratic objective (synth_deadrow with a QUADOBJ, QMATRIX or
 # QSECTION section) is refused with one message: Beers solves linear
 # bilevel problems.
