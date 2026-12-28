@@ -239,6 +239,52 @@ namespace
     expect(f, "1:r0", "a scaled copy of the defining row");
   }
 
+  // The limit bounds the work, whatever the shape of the rows.
+  void work_is_bounded()
+  {
+    const int n = 2000;
+    const long limit = 20000;
+    auto bounded = [&](const Follower& f, const std::string& what) {
+      long entries = 0;
+      for (const LLRow& r : f.rows) entries += (long) r.idx.size();
+      const JointFixing fixing = f.solve(limit);
+      check(fixing.cut_short, what + ": the limit is reached");
+      check(fixing.work <= limit + 8 * entries,
+            what + ": work " + std::to_string(fixing.work));
+      check(fixing.pins.size() == 1 && fixing.pins[0].col == n + 1,
+            what + ": the variable that needs no proof is fixed");
+    };
+    // y <= x_1 + ... + x_n defines y, and y <= n + k has to be respected for
+    // every k: each comparison substitutes the dense row.
+    Follower values;
+    values.n_leader = n;
+    std::vector<std::pair<int, double>> dense;
+    for (int i = 0; i < n; ++i) dense.push_back({values.var(0, 1), -1.0});
+    const int y = values.var(0, kInf, 1.0);
+    dense.push_back({y, 1.0});
+    values.row(dense, 0.0);
+    for (int k = 0; k < n; ++k) values.row({{y, 1.0}}, n + k);
+    values.var(0, 1, 1.0);
+    bounded(values, "rows competing for a value");
+
+    // y_1 <= y_2 <= ... <= y_n with a short end: the variables leave one by
+    // one, and each has the dense row checked again.
+    Follower chain;
+    chain.var(0, 1);
+    dense.clear();
+    for (int i = 0; i < n; ++i)
+      dense.push_back({chain.var(0, i + 1 < n ? 5 : 4, 1.0), -1.0});
+    chain.row(dense, 0.0);
+    for (int i = 1; i < n; ++i) chain.row({{i, 1.0}, {i + 1, -1.0}}, 0.0);
+    chain.var(0, 1, 1.0);
+    const JointFixing fixing = chain.solve(limit);
+    check(fixing.cut_short, "chain and a dense row: the limit is reached");
+    check(fixing.work <= limit + 8L * 3 * n,
+          "chain and a dense row: work " + std::to_string(fixing.work));
+    check(fixing.pins.size() == 2 && fixing.pins[0].col == n,
+          "chain and a dense row: the last link and the lone variable");
+  }
+
   // Past the work limit only what stands alone is fixed.
   void work_limit()
   {
@@ -266,6 +312,7 @@ int main()
   large_right_hand_sides();
   rounded_quotients();
   work_limit();
+  work_is_bounded();
   if (beers_test::failures)
     {
       std::fprintf(stderr, "%d check(s) FAILED\n", beers_test::failures);

@@ -90,6 +90,7 @@ namespace beers
         bool is_free(int c) const
         { return c >= in_.n_leader && in_.ub[c] > in_.lb[c]; }
         bool up(int j) const { return in_.dl[j] > 0.0; }
+        bool exhausted() const { return work_ > in_.work_limit; }
         double best_bound(int j) const { return up(j) ? in_.ub[j] : in_.lb[j]; }
         // In J, and does moving y_j to u_j push the row's upper side (its
         // lower side when `upper` is false) towards violation?
@@ -104,7 +105,7 @@ namespace beers
         // The minimum (maximum) of the improving bound and of the values at
         // which the rows whose only free follower variable is y_j are tight.
         // It is used where ONE of them respects all others at every leader
-        // point.
+        // point.  Past the work limit a variable with such a row gets none.
         void choose_value(int j)
         {
           if (!is_free(j) || !(std::fabs(in_.dl[j]) > in_.obj_eps)) return;
@@ -116,10 +117,15 @@ namespace beers
           const bool bounded = std::fabs(best_bound(j)) < inf_;
           Entry best{bounded ? kBound : kNone, 0.0};
           for (const Entry& e : rows)
-            if (best.row == kNone || !respects_row(j, best, e)) best = e;
+            {
+              if (exhausted()) return;
+              if (best.row == kNone || !respects_row(j, best, e)) best = e;
+            }
           if (best.row == kNone) return;
           for (const Entry& e : rows)
-            if (e.row != best.row && !respects_row(j, best, e)) return;
+            if (exhausted() ||
+                (e.row != best.row && !respects_row(j, best, e)))
+              return;
           if (best.row >= 0 && bounded && !respects_bound(j, best)) return;
           source_[j] = best;
         }
@@ -264,39 +270,40 @@ namespace beers
 
         // ---- the greatest J -------------------------------------------------
         // All variables with a harmful entry in a side that is not proven leave
-        // J, and the other rows they are in are checked again.
+        // J, and the other rows they are in are checked again.  At the work
+        // limit all variables that need any such proof leave at once.
         void drop_failing()
         {
           const int m = (int) in_.rows.size();
+          // choose_value has settled the inequalities in one variable.
+          auto open = [&](int r) { return n_free_[r] > 1 || in_.rows[r].eq; };
           std::vector<char> queued(m, 0);
           std::deque<int> queue;
           auto push = [&](int r) {
-            if (queued[r]) return;
-            // choose_value has settled the inequalities in one variable.
-            if (n_free_[r] < 2 && !in_.rows[r].eq) return;
+            if (queued[r] || !open(r)) return;
             queued[r] = 1;
             queue.push_back(r);
           };
           for (int r = 0; r < m; ++r) push(r);
           std::vector<int> out;
-          while (!queue.empty())
+          auto collect_harmful = [&](int r, bool upper) {
+            const LLRow& row = in_.rows[r];
+            out.clear();
+            for (std::size_t p = 0; p < row.idx.size(); ++p)
+              if (harmful(row.idx[p], row.val[p], upper))
+                out.push_back(row.idx[p]);
+            work_ += (long) row.idx.size();
+          };
+          while (!queue.empty() && !exhausted())
             {
               const int r = queue.front();
-              const LLRow& row = in_.rows[r];
               queue.pop_front();
               queued[r] = 0;
               for (const bool upper : {true, false})
                 {
-                  if (!upper && !row.eq) break;
-                  out.clear();
-                  for (std::size_t p = 0; p < row.idx.size(); ++p)
-                    if (harmful(row.idx[p], row.val[p], upper))
-                      out.push_back(row.idx[p]);
-                  // Past the limit every open check counts as failing: the
-                  // sides of the variables left are proven or need no check.
-                  if (out.empty() ||
-                      (work_ <= in_.work_limit && side_holds(r, upper)))
-                    continue;
+                  if (!upper && !in_.rows[r].eq) break;
+                  collect_harmful(r, upper);
+                  if (out.empty() || side_holds(r, upper)) continue;
                   for (int j : out)
                     {
                       source_[j].row = kNone;
@@ -304,6 +311,14 @@ namespace beers
                     }
                 }
             }
+          if (queue.empty()) return;
+          for (int r = 0; r < m; ++r)
+            for (const bool upper : {true, false})
+              if (open(r) && (upper || in_.rows[r].eq))
+                {
+                  collect_harmful(r, upper);
+                  for (int j : out) source_[j].row = kNone;
+                }
         }
 
         JointFixing collect() const
@@ -312,7 +327,7 @@ namespace beers
           for (int j = in_.n_leader; j < n_; ++j)
             if (in_J(j)) out.pins.push_back({j, source_[j].row, up(j)});
           out.work = work_;
-          out.cut_short = work_ > in_.work_limit;
+          out.cut_short = exhausted();
           return out;
         }
 

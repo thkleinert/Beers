@@ -694,7 +694,7 @@ LLPresolve::build_ll_structure(const InstanceData& data)
         // FBBT rows over the GLOBAL variable index space.  LL inequality rows
         // are always '<=' internally (loader normalization); '=' stays '='.
         ll_rows_.assign(n_ll_rows, FbbtRow());
-        // D column view for the duality-fixing scan (per follower var:
+        // D column view for the stationarity rows (per follower var:
         // (local row, coeff) pairs)
         dcol_idx_.assign(n_vars, std::vector<Index>());
         dcol_val_.assign(n_vars, std::vector<Real>());

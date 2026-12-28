@@ -11,8 +11,9 @@
 // sum is the sign of its largest component, without rounding.  Products
 // whose split may not be exact (|p| below 1.2e-271 ~ 2^-900, where e can
 // underflow, or above 1e301, where the sums can overflow) make the sign
-// unknown.  Used only where a claim needs an exact certificate (Unbounded
-// rays): the cost is O(terms x expansion length).
+// unknown.  For claims that need an exact certificate (Unbounded rays, the
+// follower presolve's duality fixing): the cost is O(terms x expansion
+// length).
 #ifndef BEERS_LP_EXACT_SIGN_H_
 #define BEERS_LP_EXACT_SIGN_H_
 
