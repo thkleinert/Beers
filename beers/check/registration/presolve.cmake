@@ -447,6 +447,28 @@ foreach(_relax miplp lplp)
   endforeach()
 endforeach()
 
+# A follower column whose bound pair is live is fixed at the bound when it
+# cannot leave it.  bm gives v0 >= 0.9995, so ti (v0 + 5000 y0 <= 1) lets y0
+# reach 1e-7; fixed at 0 it leaves the follower, who maximizes y0, an optimum
+# only at v0 = 1, 5 units more in the objective 10000 v0.  The optimum is 9995.
+# _upper is the same for the upper bound of 1 - y0.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case residual residual_upper)
+    beers_instance_test(beers_synth_pair_column_${_case}_${_relax}
+      "synthetic/synth_pair_column_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_pair_column_${_case}_${_relax}_literature
+      "synthetic/synth_pair_column_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the

@@ -863,8 +863,10 @@ Presolver::Result Presolver::complementarityBoundTighten(
         logFix("col-dual-zero", lam_col);
         PRESOLVER_CHECKED_CALL(changeColUpper(lam_col, 0.0));
         ++numFixed;
-      } else if (r_ub <= eps && near_side_ok) {
-        // residual provably zero: pin the s side at its reference bound
+      } else if (r_ub <= eps && near_side_ok &&
+                 isMoveWithinTolerance(s_col, r_ub)) {
+        // residual provably zero, or negligible in the rows of the column and
+        // the objective: pin the s side at its reference bound
         scratchPaid = scratchPaid || rHard_ub > eps;
         logFix("col-slack-zero", s_col);
         PRESOLVER_CHECKED_CALL(pinAtBound());
