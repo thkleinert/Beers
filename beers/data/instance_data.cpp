@@ -243,14 +243,8 @@ InstanceData::CoefficientRisk::warning(Real tolerance) const
                                      " if it is a big-M");
                     if (units) advice.push_back("change the units of " + small_col);
                   }
-                else
-                  {
-                    // All of the column is worth less than the tolerance.
-                    if (small_coef * small_width <= tolerance)
-                      advice.push_back("remove the coefficient of " + small_col +
-                                       " if it is round-off");
-                    if (units) advice.push_back("change the units of " + small_col);
-                  }
+                else if (units)
+                  advice.push_back("change the units of " + small_col);
               }
             // The power of ten that keeps the movement at or below a tenth of
             // what counts, but no less than 1e-9: there the LPs' dual

@@ -170,12 +170,19 @@ void smallData() {
   check(has(row, "Row own has coefficient 2e-07 of v next to 1e-07 of w") &&
             has(row, "can move w by 5,") && has(row, "Multiply the row"),
         "a row in small units");
+  // Next to an ordinary coefficient: 5e-7 at most is no reason, 5e-6 is.
   d.own_v = -1.0;
+  check(warning(d).empty(), "a term worth less than the tolerance");
+  d.big = 1e6;
+  d.own_w = 1e-8;
+  check(has(warning(d), "Row big has coefficient 1e+06 of x next to 1 of y"),
+        "such a term hides no big-M");
+  d.big = 1.0;
+  d.own_w = 1e-6;
   const std::string units = warning(d);
-  check(has(units, "1 of v next to 1e-07 of w:") &&
-            has(units, "Remove the coefficient of w if it is round-off, "
-                       "change the units of w"),
-        "one coefficient worth less than the tolerance");
+  check(has(units, "1 of v next to 1e-06 of w:") &&
+            has(units, "Change the units of w, or set"),
+        "a small coefficient that is worth more");
   d = Data();
   d.cost_y = 1e-7;
   const std::string cost = warning(d);

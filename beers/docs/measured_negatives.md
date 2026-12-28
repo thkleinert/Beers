@@ -4808,14 +4808,15 @@ tolerance. Flagged at a factor of 1e6:
 
 | criterion | flagged | share of the flagged that is wrong | share of the wrong that is flagged |
 |---|---|---|---|
-| **the warning** | 4846 | 10.2 % | 97 % |
-| the declared box in place of the range the rows leave | 5024 | 9.9 % | 97 % |
+| **the warning** | 4820 | 10.3 % | 97 % |
+| the warning with terms worth less than the tolerance | 4846 | 10.2 % | 97 % |
+| the declared box in place of the range the rows leave | 5022 | 9.9 % | 97 % |
 | the warning without a range | 5844 | 8.5 % | 97 % |
 | largest / smallest coefficient of a row | 5016 | 5.7 % | 56 % |
 | largest / smallest coefficient of the model | 7610 | 4.9 % | 73 % |
-| the warning with largest follower coefficient / cost | 6016 | 8.3 % | 98 % |
-| the warning at a factor of 1e5 | 6250 | 8.0 % | 98 % |
-| the warning at a factor of 1e7 | 2972 | 13.2 % | 77 % |
+| the warning with largest follower coefficient / cost | 5994 | 8.3 % | 98 % |
+| the warning at a factor of 1e5 | 6210 | 8.1 % | 98 % |
+| the warning at a factor of 1e7 | 2948 | 13.3 % | 77 % |
 
 - The ratio over the whole model flags rows that are merely in different units (1e-3 and 1e4 in
   two rows), and no ratio of coefficients sees a small follower objective.
@@ -4823,6 +4824,9 @@ tolerance. Flagged at a factor of 1e6:
   without it, and none is wrong. The declared box alone is not enough in either direction. It
   misses M = 1e6 as the box of an x that another row keeps below 90 (9 of 500 cells wrong), and
   it flags a total-cost column without an upper bound (500 of 500, none wrong).
+- An entry near 1e-9 next to ordinary ones is mostly round-off. Counted, it flags 500 of 500 such
+  cells, none of them wrong, and on ran14x18-disj-8 and momentum1 it hides the row with a real
+  spread.
 - 1e5 also flags about 60 more of the 434 instances, nearly all of them for a big-M of 1e5.
 - A coefficient the reader ignores is the most certain sign: 60 of 76 such cells are wrong, at
   every tolerance.

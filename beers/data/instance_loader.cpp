@@ -644,10 +644,11 @@ InstanceLoader::coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_cons
 	// The movement of a column that counts: one unit, or the share 1e-4 of
 	// its range (the default relative gap) where that is more.  One unit
 	// where the range stays infinite.
+	const auto range = [&](Index col)
+	  { return std::max(Real(0), upper[col] - lower[col]); };
 	const auto noticeable = [&](Index col)
 	  {
-	    const Real range = upper[col] - lower[col];
-	    return range < infinity ? std::max(Real(1), Real(1e-4) * range) : Real(1);
+	    return range(col) < infinity ? std::max(Real(1), Real(1e-4) * range(col)) : Real(1);
 	  };
 
 	InstanceData::CoefficientRisk& risk = result_.coefficient_risk;
@@ -662,15 +663,23 @@ InstanceLoader::coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_cons
 	    const int end = all_constrs_lhs.row_start[row + 1];
 	    Index large = -1;
 	    Real large_coef = Real(0);
+	    Real large_term = Real(0);
 	    for (int pos = begin; pos < end; ++pos)
 	      {
 		const Real coef = std::abs(coeffs[pos]);
-		if (coef > ignored && coef > large_coef && !fixed(cols[pos]))
+		if (coef <= ignored || fixed(cols[pos])) continue;
+		large_term = std::max(large_term, coef * range(cols[pos]));
+		if (coef > large_coef)
 		  {
 		    large = cols[pos];
 		    large_coef = coef;
 		  }
 	      }
+	    // A term that is worth no more than the tolerance over the column's
+	    // whole range does not tie the column to the row, unless the row
+	    // holds only such terms.
+	    const Real negligible =
+	      large_term > Real(kDefaultMipTolerance) ? Real(kDefaultMipTolerance) : Real(-1);
 	    // The most a unit of error in the row's activity moves a column.
 	    Real per_unit = Real(0);
 	    Real lost = Real(0);
@@ -692,7 +701,7 @@ InstanceLoader::coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_cons
 		      }
 		    continue;
 		  }
-		if (fixed(col)) continue;
+		if (fixed(col) || coef * range(col) <= negligible) continue;
 		per_unit = std::max(per_unit, Real(1) / (coef * noticeable(col)));
 		const Real movement = std::max(Real(1), large_coef) / coef;
 		if (movement / noticeable(col) <= risk.amplification) continue;

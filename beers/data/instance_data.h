@@ -230,10 +230,12 @@ namespace beers
        *  1e-4 of column k's range where that is more, so that a big-M which is
        *  the real size of column k (x <= M z, x up to M) does not qualify.
        *  The range is what the declared boxes and one pass over the rows
-       *  leave.  A follower objective coefficient d_k is the right-hand side
-       *  of a stationarity row of the single-level model, which holds within
-       *  the same error, so it counts as 1 / |d_k|.  Fixed columns are left
-       *  out.  The loader fills this in, with the names of the instance.
+       *  leave.  A term worth no more than 1e-6 over its column's range is
+       *  left out where the row holds a larger one.  A follower objective
+       *  coefficient d_k is the right-hand side of a stationarity row of the
+       *  single-level model, which holds within the same error, so it counts
+       *  as 1 / |d_k|.  Fixed columns are left out.  The loader fills this
+       *  in, with the names of the instance.
        */
       struct CoefficientRisk
       {
