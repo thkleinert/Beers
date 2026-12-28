@@ -171,6 +171,10 @@ class NodeSearch {
   // Set by evaluateNode on a rejected leaf: the next evaluation of the same
   // node re-solves its LP once at a tighter primal feasibility tolerance.
   bool tightLeafRetry_ = false;
+  // Branchings of this search on an integer column at a rejected leaf that
+  // violates no pair (evaluateLeaf), and their limit.
+  static constexpr HighsInt kMaxRejectedLeafSplits = 1000;
+  HighsInt rejectedLeafSplits_ = 0;
   // Set by evaluateNode on an accepted leaf that cannot close its node
   // because its point does not attain the node's valid bound: branch()
   // recovers the node instead of branching on it.

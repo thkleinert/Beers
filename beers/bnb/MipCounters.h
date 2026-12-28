@@ -194,7 +194,8 @@ struct MipCounters {
   // postsolve: re-solved once at a tighter LP tolerance (retried), accepted
   // after that re-solve (rescued), kept open to branch on an unfixed integer
   // column or on a pair violated in the original space (branched), or closed
-  // without a proof because nothing was left to branch on (closed).
+  // without a proof, with nothing to branch on or at the limit of such
+  // branchings (closed).
   std::atomic<int64_t> rejected_leaves_retried_{0};
   std::atomic<int64_t> rejected_leaves_rescued_{0};
   std::atomic<int64_t> rejected_leaves_branched_{0};

@@ -2604,11 +2604,15 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
     if (rejected) {
       // The node stays open while branch() has something to branch on: an
       // unfixed integer column, or a pair the point violates in the original
-      // space.  Either child fixes or tightens a bound exactly, which no
-      // tolerance can undo.
+      // space.  A split of an integer column's domain need not exclude the
+      // point, so without such a pair the branchings of this search are
+      // limited: on unbounded columns they would not end.
       mipsolver.mipdata_->originalSpaceViolatedPairs(sol, rejectedLeafPairs_);
       filterBranchableRejectedPairs(sol);
-      if (!rejectedLeafPairs_.empty() || hasUnfixedIntegerColumn()) {
+      const bool violates_pair = !rejectedLeafPairs_.empty();
+      if (violates_pair || (rejectedLeafSplits_ < kMaxRejectedLeafSplits &&
+                            hasUnfixedIntegerColumn())) {
+        if (!violates_pair) ++rejectedLeafSplits_;
         ++mipsolver.mipdata_->counters_.rejected_leaves_branched_;
         return LeafExit::kOpen;
       }
@@ -2631,8 +2635,8 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
       return LeafExit::kOpen;
     }
     if (rejected) {
-      // Nothing is left to branch on and no point settles the node: it is
-      // closed without a proof, so its bound stays in the global lower
+      // The node is not branched on and no point settles it: it is closed
+      // without a proof, so its bound stays in the global lower
       // bound.  A heuristic search closes it without keeping the bound.
       ++mipsolver.mipdata_->counters_.rejected_leaves_closed_;
       if (!inheuristic)
