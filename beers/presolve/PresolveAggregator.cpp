@@ -67,6 +67,24 @@ HighsInt Presolver::countFillin(HighsInt row) {
   return fillin;
 }
 
+bool Presolver::substitutionLosesEntry(HighsInt row, HighsInt col) const {
+  const double substrowscale = -1.0 / getEntry(row, col);
+  for (const HighsSliceNonzero& colNz : getColumnVector(col)) {
+    if (colNz.index() == row) continue;
+    const double scale = colNz.value() * substrowscale;
+    for (const HighsSliceNonzero& rowNz : getRowVector(row)) {
+      if (rowNz.index() == col) continue;
+      const double entry = getEntry(colNz.index(), rowNz.index());
+      const double added = scale * rowNz.value();
+      if (std::abs(entry + added) <= options->small_matrix_value &&
+          !isCancellation(entry + added,
+                          std::max(std::abs(entry), std::abs(added))))
+        return true;
+    }
+  }
+  return false;
+}
+
 void Presolver::substitute(HighsInt row, HighsInt col, double rhs) {
   // Complementarity-member columns must never reach here: they are excluded
   // from free-column substitution and from being the substituted column in
@@ -250,6 +268,10 @@ Presolver::Result Presolver::aggregator(PostsolveStack& postsolve_stack) {
     // in the case where the row has length two or the column has length two
     // we always do the substitution since the fillin can never be problematic
     if (rowsize[row] == 2 || colsize[col] == 2) {
+      if (substitutionLosesEntry(row, col)) {
+        substitutionOpportunities[i].first = -1;
+        continue;
+      }
       storeRow(row);
       substituteFreeCol(postsolve_stack, row, col, true);
       substitutionOpportunities[i].first = -1;
@@ -289,6 +311,10 @@ Presolver::Result Presolver::aggregator(PostsolveStack& postsolve_stack) {
     }
 
     nfail = 0;
+    if (substitutionLosesEntry(row, col)) {
+      substitutionOpportunities[i].first = -1;
+      continue;
+    }
     substituteFreeCol(postsolve_stack, row, col, true);
     substitutionOpportunities[i].first = -1;
     PRESOLVER_CHECKED_CALL(removeRowSingletons(postsolve_stack));

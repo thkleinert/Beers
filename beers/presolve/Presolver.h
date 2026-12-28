@@ -196,6 +196,8 @@ class Presolver {
   std::vector<HighsInt> colRowPairCount;
   bool colPairIndexValid = false;
   void buildColPairIndex();
+  // Whether col is the multiplier (second member) of a pair or row pair.
+  bool isPairMultiplier(HighsInt col);
 
   // flag marking rows that are the primal side of a row-based complementarity
   // pair (row_i, lambda_i).  These rows are branched on (forced active), so
@@ -318,6 +320,9 @@ class Presolver {
 
   double getMaxAbsColVal(HighsInt col) const;
 
+  // The coefficient of col in row, 0 if there is none.
+  double getEntry(HighsInt row, HighsInt col) const;
+
   double getMaxAbsRowVal(HighsInt row) const;
 
   bool checkUpdateColImpliedBounds(HighsInt row, double* rowLower = nullptr,
@@ -396,6 +401,15 @@ class Presolver {
   bool isLowerStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
 
   bool isUpperImplied(HighsInt col) const;
+
+  // Whether the rows imply the bound of col for a reduction that fixes
+  // another column and lets col take over its part in the rows.  The implied
+  // bound may pass the bound by the feasibility tolerance (isLowerImplied),
+  // but col cannot follow it there, and the rows then miss that distance
+  // times the coefficient of col: it has to be within the tolerance as well.
+  bool isLowerImpliedInRows(HighsInt col) const;
+
+  bool isUpperImpliedInRows(HighsInt col) const;
 
   bool isUpperStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
 
@@ -481,6 +495,20 @@ class Presolver {
 
   void substitute(HighsInt row, HighsInt col, double rhs);
 
+  // Whether sum, a sum of two coefficients the larger of which is term, is
+  // rounding error of a cancellation.  Rounding leaves about 1e-16 of the
+  // terms per operation; a sum above 1e-12 of them is a coefficient of the
+  // model, however small it is.
+  static bool isCancellation(double sum, double term) {
+    return std::abs(sum) <= 1e-12 * std::abs(term);
+  }
+
+  // Whether substituting col through row leaves a coefficient at or below
+  // small_matrix_value in another row that is no rounding error.
+  // addToMatrix would drop it, and an LP solver ignores it; on a wide or
+  // unbounded column that changes the feasible set.
+  bool substitutionLosesEntry(HighsInt row, HighsInt col) const;
+
   Result changeColUpper(HighsInt col, double newUpper);
 
   Result changeColLower(HighsInt col, double newLower);
@@ -506,13 +534,20 @@ class Presolver {
   // The factor by which scaleMIP multiplies a row or column whose largest
   // entry is maxAbsVal and whose smallest is minAbsVal: the power of two that
   // brings maxAbsVal closest to 1, or 1 (no scaling) if that would put
-  // minAbsVal at or below small_matrix_value.  An LP solver ignores such an
-  // entry, and on an unbounded or wide column that changes the feasible set:
-  // the stationarity row 4e9 lambda + mu = d scaled by 2^-32 loses the free
-  // bound dual mu and fixes lambda.  A scale that puts minAbsVal just above
-  // the value is no better: the row then holds within the feasibility
-  // tolerance for values of mu that are wrong by hundreds.
-  double finalScale(double maxAbsVal, double minAbsVal) const;
+  // minAbsVal at or below minScaledVal (or small_matrix_value, if larger).
+  //
+  // The LPs drop an entry at or below kLpDropTolerance, whatever the option
+  // says, and on an unbounded or wide column that changes the feasible set.
+  // A row with a multiplier needs more.  It is a stationarity row and holds
+  // within the feasibility tolerance: 3e7 lambda - mu = 3 scaled to
+  // 0.9 lambda - 3e-8 mu = 9e-8 holds at lambda = 0, and the follower
+  // constraint of lambda then need not be tight.  Other rows keep the lower
+  // bound: a big-M row x - M v <= 0 left unscaled beside rows of ordinary
+  // size loses optima (synth_scale_big_m).
+  static constexpr double kMinMultiplierRowVal = 1e-7;
+  static constexpr double kLpDropTolerance = 1e-9;
+  double finalScale(double maxAbsVal, double minAbsVal,
+                    double minScaledVal) const;
 
   Result applyConflictGraphSubstitutions(PostsolveStack& postsolve_stack,
                                          HighsInt& numDelCol,
@@ -969,6 +1004,18 @@ inline bool Presolver::isUpperStrictlyImplied(HighsInt col,
           implColUpper[col] <
               model->col_upper_[col] -
                   (tolerance != nullptr ? *tolerance : primal_feastol));
+}
+
+inline bool Presolver::isLowerImpliedInRows(HighsInt col) const {
+  if (!isLowerImplied(col)) return false;
+  const double excess = model->col_lower_[col] - implColLower[col];
+  return !(excess > 0.0) || excess * getMaxAbsColVal(col) <= primal_feastol;
+}
+
+inline bool Presolver::isUpperImpliedInRows(HighsInt col) const {
+  if (!isUpperImplied(col)) return false;
+  const double excess = implColUpper[col] - model->col_upper_[col];
+  return !(excess > 0.0) || excess * getMaxAbsColVal(col) <= primal_feastol;
 }
 
 inline bool Presolver::isImpliedFree(HighsInt col) const {

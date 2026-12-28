@@ -418,7 +418,8 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
         } else {
           // for MIP we do not need dual postsolve so the reduction is valid if
           // the bound is weakly redundant
-          return colScale > 0 ? isUpperImplied(col) : isLowerImplied(col);
+          return colScale > 0 ? isUpperImpliedInRows(col)
+                              : isLowerImpliedInRows(col);
         }
       };
 
@@ -428,7 +429,8 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
           return colScale > 0 ? isLowerStrictlyImplied(col)
                               : isUpperStrictlyImplied(col);
         } else {
-          return colScale > 0 ? isLowerImplied(col) : isUpperImplied(col);
+          return colScale > 0 ? isLowerImpliedInRows(col)
+                              : isUpperImpliedInRows(col);
         }
       };
 
@@ -437,7 +439,7 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
         if (mipsolver == nullptr) {
           return isUpperStrictlyImplied(duplicateCol);
         } else {
-          return isUpperImplied(duplicateCol);
+          return isUpperImpliedInRows(duplicateCol);
         }
       };
 
@@ -446,7 +448,7 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
         if (mipsolver == nullptr) {
           return isLowerStrictlyImplied(duplicateCol);
         } else {
-          return isLowerImplied(duplicateCol);
+          return isLowerImpliedInRows(duplicateCol);
         }
       };
 

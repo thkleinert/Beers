@@ -159,6 +159,14 @@ double Presolver::getMaxAbsRowVal(HighsInt row) const {
   return maxVal;
 }
 
+double Presolver::getEntry(HighsInt row, HighsInt col) const {
+  // the search of findNonzero without its reordering of the row's tree
+  HighsInt pos = rowroot[row];
+  while (pos != -1 && Acol[pos] != col)
+    pos = col < Acol[pos] ? ARleft[pos] : ARright[pos];
+  return pos == -1 ? 0.0 : Avalue[pos];
+}
+
 HighsInt Presolver::findNonzero(HighsInt row, HighsInt col) {
   if (complTimingEnabled) ++complTiming.nFindNonzero;
   if (rowroot[row] == -1) return -1;
