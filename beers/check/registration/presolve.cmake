@@ -374,6 +374,31 @@ foreach(_relax miplp lplp)
   endforeach()
 endforeach()
 
+# Dual fixing on a single equation: columns that only help when moved to a
+# bound are fixed there if the rest of the equation can take it.  Here it
+# cannot by 1e-6: sm is 0.002 v0 + 0.005 v4 + 0.009 v6 = 0.002, and bm
+# (v1 <= 2000 v0 - 1998) with v1 >= 1 gives v0 >= 0.9995.  With v4 or v6 fixed
+# too high, sm asks for a v0 that bm or its bound excludes: Infeasible, or in
+# _neg, with sm negated and v4 worth 10000, a gain of 1.  Optima by hand: v0 = 1
+# leaves v4 = v6 = 0 and v1 = 2, so -2; in _neg v0 = 0.9995 leaves v4 = 0.0002
+# and v1 = 1, so -3.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case slack slack_neg)
+    beers_instance_test(beers_synth_equation_${_case}_${_relax}
+      "synthetic/synth_equation_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_equation_${_case}_${_relax}_literature
+      "synthetic/synth_equation_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
+
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more
 # nonzeros than that, so Highs::addRow stores the matrix row-wise; the

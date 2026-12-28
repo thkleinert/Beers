@@ -293,6 +293,8 @@ synth_release_dualred_inf            lp-lp                  -1
 synth_release_dualred_opt            lp-lp     47.333333333333
 synth_forcing_row_slack              lp-lp                  -1
 synth_forcing_row_slack_cost         lp-lp              -10000
+synth_equation_slack                 lp-lp                  -2
+synth_equation_slack_neg             lp-lp                  -3
 synth_scale_big_follower             lp-lp             -786474
 synth_scale_tiny_coefficient         lp-lp                3000
 synth_scale_row_tolerance            lp-lp     1.333333333333333
@@ -341,6 +343,8 @@ synth_release_dualred_opt            mip-lp    47.333333333333
 synth_root_probe_nested              mip-lp                -32
 synth_forcing_row_slack              mip-lp                 -1
 synth_forcing_row_slack_cost         mip-lp              -10000
+synth_equation_slack                 mip-lp                 -2
+synth_equation_slack_neg             mip-lp                 -3
 synth_scale_big_follower             mip-lp            -786474
 synth_scale_tiny_coefficient         mip-lp               3000
 synth_scale_row_tolerance            mip-lp    1.333333333333333
