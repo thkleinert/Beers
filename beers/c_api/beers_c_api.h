@@ -23,9 +23,8 @@
  * and rows.  Every column is continuous: Beers solves LP-LP problems.  The
  * follower minimizes; its objective has coefficients on its own columns only.
  * The optimistic convention applies.  An infinite bound is +-INFINITY (or any
- * value of magnitude at least 1e20).  A follower row cannot be ranged (both
- * sides finite and different); a ranged leader row loses its lower side (the
- * file input does the same, with a warning).
+ * value of magnitude at least 1e20).  No row can be ranged (both sides finite
+ * and different), as in the file input: pass such a row as two rows.
  *
  * A function returning int returns BEERS_OK or BEERS_ERROR; after an error,
  * beers_get_last_error() says what went wrong.  No exception crosses this

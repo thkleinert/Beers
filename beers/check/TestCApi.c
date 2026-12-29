@@ -130,6 +130,18 @@ int main(void)
   check(beers_get_status(problem) == BEERS_STATUS_TIME_LIMIT,
         "the option time_limit wins over beers_set_time_limit");
 
+  /* A ranged leader row, 1 <= x <= 3.5, is refused. */
+  {
+    const double lower4[] = { -INFINITY, -INFINITY, -INFINITY, -INFINITY, 1. };
+    check(beers_pass_model(problem, 2, 5, cost, 1., col_lower, col_upper, lower4, row_upper,
+                           a_start, a_index, a_value) == BEERS_OK, "pass a ranged row");
+    check(beers_pass_follower(problem, 1, follower_cols, follower_cost, 4, follower_rows) ==
+          BEERS_OK, "pass the follower of the ranged model");
+    check(beers_solve(problem) == BEERS_ERROR, "a ranged leader row");
+    check(strstr(beers_get_last_error(problem), "ranged row") != NULL,
+          "the error names the ranged row");
+  }
+
   /* Errors are reported, not thrown. */
   {
     const int bad_cols[] = { 2 };

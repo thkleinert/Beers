@@ -20,6 +20,8 @@
 #include "util/HighsCDouble.h"
 #include "util/HighsInt.h"
 
+class InstancePointCheck;
+
 namespace beers {
 
 // Bilevel annotations attached to this model: `pairs`, `row_pairs`,
@@ -376,6 +378,12 @@ struct BilevelAnnotations {
   };
   BilevelFollowerObjective follower_obj;
 
+  // The check of the point the top-level MIP solve of this model reports
+  // against the instance the model was built from; null: none.  Not owned.
+  // It reads a point of the ORIGINAL model, so only cleanupSolve calls it,
+  // and not in a sub-MIP.  Like prep_time NOT part of empty().
+  const InstancePointCheck* instance_point_check = nullptr;
+
   // The follower's FREE duals: the lambda_r of the follower's '=' rows
   // (dual box lb = -inf after the bilevel presolve's facts), as ORIGINAL
   // KKT column indices.  A scope selector only: it tells
@@ -471,6 +479,7 @@ struct BilevelAnnotations {
     sd_template = SdTemplate();
     follower_free_duals.clear();
     prep_time.clear();
+    instance_point_check = nullptr;
     from_driver = false;
     sd_exact_rows = false;
   }

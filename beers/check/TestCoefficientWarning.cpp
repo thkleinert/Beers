@@ -370,7 +370,9 @@ void rangePasses() {
                     open, open, free)
              .empty(),
         "no bound from a row with another unbounded column");
-  check(!rowWarning({{-1e12, {1e7, 0.0, 1.0, 1.0, 0.0}, 1e12}}, free, free)
+  check(!rowWarning({{-kInf, {1e7, 0.0, 1.0, 1.0, 0.0}, 1e12},
+                     {-1e12, {1e7, 0.0, 1.0, 1.0, 0.0}, kInf}},
+                    free, free)
              .empty(),
         "nor from one with two unbounded columns");
   // y <= 1e7 x, y <= s, s <= t, t <= 20: three passes in this order.

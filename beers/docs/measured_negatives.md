@@ -5052,7 +5052,7 @@ candidate for row-pair models should reproduce that instance first.**
 the original model rejects is solved again at a thousandth of the tolerance, and an infeasible
 answer there closes the leaf as proven, although a reduction made within the tolerance may already
 have cut the optimum off. Where the best rejected candidate violates a pair, the run then ends
-"Solve error"; where it violates a bound or a row, it ends Infeasible. A small negative dual of a
+"Numerical trouble"; where it violates a bound or a row, it ends Infeasible. A small negative dual of a
 follower row with a large coefficient violates its bound (`solutionFeasible`). Of 48000 random runs
 351 reject points for that alone, and two of them, one instance under `lp-lp` and `mip-lp` with the
 literature preset, end Infeasible although a solution exists. Such a leaf should keep its bound, so
