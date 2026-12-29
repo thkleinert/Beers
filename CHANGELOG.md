@@ -33,6 +33,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The README, the module map and the website match the solver on exit code 4,
+  the warning about coefficients and the modules (#760).
 - Follower presolve: duality fixing (`bilevel_ll_duality_fixing`) fixes
   variables that depend on each other in one search, and takes a variable's
   value from a follower row as well as from its bound. Every check is exact.

@@ -65,9 +65,9 @@ sides, from a RANGES section) is refused: write it as two rows. [The MPS reading
 notes](beers/docs/lp_groundwork.md) list each case, with the two kinds of spaced names that
 read wrongly without a message. Sample instances are vendored in [`beers/check/instances`](beers/check/instances).
 
-If coefficients are so far apart that an error within the feasibility tolerance can change the
-answer, the run writes a warning that names them and says what to change
-([solver flow, instance load](beers/docs/solver_flow.md#12-instance-load)).
+If coefficients are so far apart, or so small, that an error within the feasibility tolerance or
+an ignored coefficient can change the answer, the run writes a warning that names them and says
+what to change ([solver flow, instance load](beers/docs/solver_flow.md#12-instance-load)).
 
 `beers --help` lists the flags — instance, time limit, thread count, relaxation,
 branching rule, cut mode, PADM on or off, presolve mode, random seed, tree memory limit, the

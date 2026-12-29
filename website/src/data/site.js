@@ -21,7 +21,7 @@ export const exitCodes = [
   [1, "Wrong bar", "No result: usage error, missing instance, exception"],
   [2, "Empty glass", "Proven infeasible, including a follower that some leader choice leaves unbounded. A valid answer, not a failure"],
   [3, "Last call", "Time limit reached; there may be an incumbent"],
-  [4, "Gone flat", "Numerical trouble. If the point found fails the final check, the report names the reason and gives no solution. If the search could not settle a node, the report gives the incumbent and the bound, names the cause and, with presolve on, suggests -p off"],
+  [4, "Gone flat", "Numerical trouble, or a search that ends undecided. If the point found fails the final check, the report names the reason and claims no incumbent and no bound. If the search could not settle a node, the report gives the bound and the incumbent, if there is one; where the cause is a point that only the presolved model accepts, it says so and, with presolve on, suggests -p off"],
   [7, "Overflowing", "Memory limit; there may be an incumbent"],
   [8, "Tab closed", "Node, solution or iteration limit; there may be an incumbent"],
   [9, "Round reached", "Objective target reached: the incumbent is at least as good as the target, and the bound is valid"],

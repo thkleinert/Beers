@@ -21,7 +21,7 @@ export const phases = [
       {
         name: "Read and check",
         sum: "Options and preset are resolved and validated, and the instance is loaded (BOBILib format).",
-        gist: "The load writes one warning if the coefficients of a row are so far apart that an error within the feasibility tolerance can change the answer. It names them and says what to change; the solve itself stays the same.",
+        gist: "The run writes one warning if coefficients are so far apart, or so small, that an error within the feasibility tolerance, or ignoring a coefficient, can change the answer. It names them and says what to change; the warning does not change the solve.",
       },
       {
         name: "Presolve both levels",
