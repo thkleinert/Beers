@@ -256,13 +256,21 @@ Presolver::Result Presolver::singletonColStuffing(
           t.multiplier * t.val *
           (static_cast<HighsCDouble>(model->col_upper_[t.col]) -
            static_cast<HighsCDouble>(model->col_lower_[t.col]));
-      // check if variable can be fixed
-      if (sumUpperFinite &&
-          delta - (direction * rhs - sumUpper) <= primal_feastol) {
+      // Check if variable can be fixed.  At its better bound the row can
+      // exceed its side by the excess, which the other columns have to take
+      // up; it counts the candidates fixed before, so the last one bounds them
+      // all.  At its worse bound the variable loses the room that the row has
+      // left; it shrinks from candidate to candidate, so the first one bounds
+      // them all.
+      const HighsCDouble excess = delta - (direction * rhs - sumUpper);
+      const HighsCDouble room = direction * rhs - sumLower;
+      if (sumUpperFinite && excess <= primal_feastol &&
+          isRowSlackNegligible(row, static_cast<double>(excess))) {
         numFixedCols++;
         PRESOLVER_CHECKED_CALL(fixCol(t.col, t.multiplier));
       } else if (sumLowerFinite &&
-                 delta - (sumLower - direction * rhs) <= primal_feastol) {
+                 delta + room <= primal_feastol &&
+                 isRowSlackNegligible(row, static_cast<double>(room))) {
         // Previously
         //
         // direction * rhs <= sumLower + primal_feastol

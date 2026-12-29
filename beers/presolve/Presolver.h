@@ -325,6 +325,14 @@ class Presolver {
 
   double getMaxAbsRowVal(HighsInt row) const;
 
+  // Whether a move of col by distance changes the activity of each of its
+  // rows by at most the feasibility tolerance.  A small distance is not
+  // enough: a coefficient of 1e4 turns 1e-4 into a unit.
+  bool isMoveWithinRowTolerance(HighsInt col, double distance) const;
+
+  // The same with the objective as a further row.
+  bool isMoveWithinTolerance(HighsInt col, double distance) const;
+
   bool checkUpdateColImpliedBounds(HighsInt row, double* rowLower = nullptr,
                                    double* rowUpper = nullptr) const;
 
@@ -837,6 +845,16 @@ class Presolver {
     return {rowDualLower[row], rowDualUpper[row]};
   }
 
+  // Whether a rule may treat row as tight although its activity can still move
+  // by slack.  Any of its columns may have to take the slack up, over its
+  // coefficient: that move has to be within the tolerance for the column, its
+  // rows and the objective.  Several columns share the slack, so they stay
+  // within the tolerance together if each of them does with all of it.  A fixed
+  // column does not move, so its other rows and its cost do not count.  The
+  // slack stays in the row then, where later rules measure it in the unit of a
+  // column, so its distance counts all the same.
+  bool isRowSlackNegligible(HighsInt row, double slack) const;
+
   void scaleRow(HighsInt row, double scale, bool integral = false);
 
   // Scales the rows and continuous columns of the final model by powers of
@@ -1007,15 +1025,26 @@ inline bool Presolver::isUpperStrictlyImplied(HighsInt col,
 }
 
 inline bool Presolver::isLowerImpliedInRows(HighsInt col) const {
-  if (!isLowerImplied(col)) return false;
-  const double excess = model->col_lower_[col] - implColLower[col];
-  return !(excess > 0.0) || excess * getMaxAbsColVal(col) <= primal_feastol;
+  return isLowerImplied(col) &&
+         isMoveWithinRowTolerance(col,
+                                  model->col_lower_[col] - implColLower[col]);
 }
 
 inline bool Presolver::isUpperImpliedInRows(HighsInt col) const {
-  if (!isUpperImplied(col)) return false;
-  const double excess = implColUpper[col] - model->col_upper_[col];
-  return !(excess > 0.0) || excess * getMaxAbsColVal(col) <= primal_feastol;
+  return isUpperImplied(col) &&
+         isMoveWithinRowTolerance(col,
+                                  implColUpper[col] - model->col_upper_[col]);
+}
+
+inline bool Presolver::isMoveWithinRowTolerance(HighsInt col,
+                                                double distance) const {
+  return !(distance > 0.0) || distance * getMaxAbsColVal(col) <= primal_feastol;
+}
+
+inline bool Presolver::isMoveWithinTolerance(HighsInt col,
+                                             double distance) const {
+  return isMoveWithinRowTolerance(col, distance) &&
+         !(distance * std::abs(model->col_cost_[col]) > primal_feastol);
 }
 
 inline bool Presolver::isImpliedFree(HighsInt col) const {

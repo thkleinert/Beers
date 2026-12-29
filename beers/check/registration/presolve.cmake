@@ -263,6 +263,14 @@ beers_instance_test(beers_synth_narrow_upper_bound_miplp_literature
   "synthetic/synth_narrow_upper_bound" 30
   --relaxation mip-lp --threads 1 --require-optimal
   --solver-arg=--preset --solver-arg=literature)
+# With the HiGHS simplex, the presolve of the LPs meets a row that is forcing
+# only within the tolerance.  It must not fix the dual there, which made the
+# solve Infeasible.  The value 1 is required, not the status: the branching may
+# stop at a point that only the presolved model accepts.
+beers_instance_test(beers_synth_narrow_upper_bound_miplp_highs_simplex
+  "synthetic/synth_narrow_upper_bound" 30
+  --relaxation mip-lp --threads 1 --require "Primal bound +1$"
+  --solver-arg=--simplex --solver-arg=highs)
 
 # The same loss in the aggregator, which substitutes a column of an equation
 # with more than two entries.  RE is X + Y0 + 0.00495 Y1 = 4951 and RL is
@@ -341,6 +349,125 @@ beers_instance_test(beers_synth_scale_tiny_coefficient_small_option
   --threads 1 --require-optimal
   --solver-arg=-o --solver-arg=small_matrix_value=1e-12
   --solver-arg=--preset --solver-arg=literature)
+
+# A row is forcing only if its columns cannot leave their bounds by a distance
+# that matters elsewhere.  bm gives x0 >= 0.9998, and l1
+# (0.002 x0 + 0.003 x1 - 0.003 y1 <= 0.002, y1 = 0) then has a slack of 4e-7:
+# within the feasibility tolerance, but x0 can still rise by 2e-4.  That is
+# 2 units of bm (y3 <= 10000 x0 - 9998), which y3 = 1 needs, and in _cost 2
+# units of the objective -10000 x0.  _cost has l1 as a >= row.  Optima by
+# hand: -1 and -10000.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case slack slack_cost)
+    beers_instance_test(beers_synth_forcing_row_${_case}_${_relax}
+      "synthetic/synth_forcing_row_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_forcing_row_${_case}_${_relax}_literature
+      "synthetic/synth_forcing_row_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
+
+# Dual fixing on a single equation: columns that only help when moved to a
+# bound are fixed there if the rest of the equation can take it.  Here it
+# cannot by 1e-6: sm is 0.002 v0 + 0.005 v4 + 0.009 v6 = 0.002, and bm
+# (v1 <= 2000 v0 - 1998) with v1 >= 1 gives v0 >= 0.9995.  With v4 or v6 fixed
+# too high, sm asks for a v0 that bm or its bound excludes: Infeasible, or in
+# _neg, with sm negated and v4 worth 10000, a gain of 1.  Optima by hand: v0 = 1
+# leaves v4 = v6 = 0 and v1 = 2, so -2; in _neg v0 = 0.9995 leaves v4 = 0.0002
+# and v1 = 1, so -3.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case slack slack_neg)
+    beers_instance_test(beers_synth_equation_${_case}_${_relax}
+      "synthetic/synth_equation_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_equation_${_case}_${_relax}_literature
+      "synthetic/synth_equation_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
+
+# Column stuffing fixes the singleton columns of a row at a bound by the
+# activity that the row has left.  _excess: bm gives v0 >= 0.9998, and in sm
+# (0.004 v0 - 0.004 v5 + 0.004 v6 <= 0.004) v0 and v6 at their upper bounds
+# exceed the side by 8e-7, which asks for v5 = 1.0002 > 1 and makes the model
+# infeasible.  At v5 = 1 the row leaves v0 + v6 = 2; v6 is worth more than v0,
+# so v0 = 0.9998, v6 = 1.0002 and the optimum is -8999.2.  _room: in sm
+# (0.002 x0 + 0.003 x2 <= 0.002) x0 >= 0.9998 leaves a room of 4e-7, and x0 at
+# its lower bound loses 2 units of the objective -10000 x0.  The optimum is
+# -10000.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case excess room)
+    beers_instance_test(beers_synth_stuffing_${_case}_${_relax}
+      "synthetic/synth_stuffing_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_stuffing_${_case}_${_relax}_literature
+      "synthetic/synth_stuffing_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
+
+# A follower row with a pair is made an equation when its activity cannot leave
+# the side.  bm gives v0 >= 0.9998, so sm (0.004 v0 + 0.008 y3 <= 0.004) can
+# leave it by 8e-7, and as an equation it asks for v0 = 1, 2 units more in the
+# objective 10000 v0.  The follower keeps y3 = 0 at any v0, so the optimum is
+# 9998.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case residual)
+    beers_instance_test(beers_synth_pair_row_${_case}_${_relax}
+      "synthetic/synth_pair_row_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_pair_row_${_case}_${_relax}_literature
+      "synthetic/synth_pair_row_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
+
+# A follower column whose bound pair is live is fixed at the bound when it
+# cannot leave it.  bm gives v0 >= 0.9995, so ti (v0 + 5000 y0 <= 1) lets y0
+# reach 1e-7; fixed at 0 it leaves the follower, who maximizes y0, an optimum
+# only at v0 = 1, 5 units more in the objective 10000 v0.  The optimum is 9995.
+# _upper is the same for the upper bound of 1 - y0.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  foreach(_case residual residual_upper)
+    beers_instance_test(beers_synth_pair_column_${_case}_${_relax}
+      "synthetic/synth_pair_column_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal)
+    beers_instance_test(beers_synth_pair_column_${_case}_${_relax}_literature
+      "synthetic/synth_pair_column_${_case}" 30
+      ${_relax_args} --threads 1 --require-optimal
+      --solver-arg=--preset --solver-arg=literature)
+  endforeach()
+endforeach()
 
 # Strong-duality root rows appended to a nearly empty presolved model.
 # Presolve leaves one row with two nonzeros, and the corner rows carry more

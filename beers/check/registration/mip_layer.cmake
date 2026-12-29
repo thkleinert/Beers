@@ -219,6 +219,10 @@ beers_test_executable(beers-test-presolve-row-scaling
   TestPresolveRowScaling.cpp)
 beers_test(NAME beers_unit_presolve_row_scaling
            COMMAND beers-test-presolve-row-scaling)
+# The slack within the tolerance that presolve may ignore in a row.
+beers_test_executable(beers-test-presolve-row-slack TestPresolveRowSlack.cpp)
+beers_test(NAME beers_unit_presolve_row_slack
+           COMMAND beers-test-presolve-row-slack)
 # Rows -x - y >= -1 on binaries are negated before probing (from HiGHS
 # #3286); a model with pairs and a sub-MIP keep their rows.
 beers_test_executable(beers-test-presolve-clique-rows
