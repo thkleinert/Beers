@@ -196,7 +196,7 @@ InstanceData::CoefficientRisk::warning(Real tolerance) const
         std::vector<std::string> advice;
         const Real effect = tolerance * amplification;
         // 0.99 instead of 1: a big-M of 999999 is no better than one of 1e6.
-        const bool amplified = effect >= 0.99;
+        const bool amplified = amplification > kHarmlessAmplification && effect >= 0.99;
         // An ignored coefficient that moves a column by an amount that counts
         // goes first, since no tolerance repairs it.
         if (ignored_activity > Real(0) && (!amplified || ignored_effect >= 0.99))

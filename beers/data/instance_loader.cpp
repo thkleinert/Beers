@@ -648,9 +648,37 @@ InstanceLoader::remaining_boxes(const ::beers::util::HgsAllConstrsLhs& all_const
 	  }
       }
 
+bool
+InstanceLoader::harmless_coefficients(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs) const
+      {
+	const HighsLp& lp = mps_model_.getLp();
+	const Real harmless = InstanceData::CoefficientRisk::kHarmlessAmplification;
+	for (Index row = 0; row < orig_num_constrs_; ++row)
+	  {
+	    Real largest = Real(1);
+	    Real smallest = ::beers::util::hgs_infinity();
+	    for (int pos = all_constrs_lhs.row_start[row]; pos < all_constrs_lhs.row_start[row + 1]; ++pos)
+	      {
+		const Real coef = std::abs(all_constrs_lhs.coeffs[pos]);
+		largest = std::max(largest, coef);
+		smallest = std::min(smallest, coef);
+	      }
+	    if (largest / smallest > harmless) return false;
+	  }
+	for (Dimension pos = 0; pos < ll_num_vars_; ++pos)
+	  {
+	    const Index col = ll_orig_vars_idxs_[pos];
+	    const Real coef = std::abs(ll_obj_coeffs_[pos]);
+	    if (coef == Real(0) || lp.col_lower_[col] == lp.col_upper_[col]) continue;
+	    if (Real(1) / coef > harmless) return false;
+	  }
+	return true;
+      }
+
 void
 InstanceLoader::coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs, Real ignored)
       {
+	if (harmless_coefficients(all_constrs_lhs)) return;
 	const HighsLp& lp = mps_model_.getLp();
 	const Real infinity = ::beers::util::hgs_infinity();
 	const std::vector<int>& cols = all_constrs_lhs.var_idxs;

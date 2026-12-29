@@ -33,6 +33,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
+- The warning about coefficients leaves out factors of 1000 or less at every
+  `mip_feasibility_tolerance`, which changes it only at tolerances of about
+  1e-3 and above. Where the coefficients alone rule out a larger factor, as on
+  326 of the 434 curated instances, the load skips the rest of the check
+  (#761).
 - The README, the module map and the website match the solver on exit code 4,
   the warning about coefficients and the modules (#760).
 - Follower presolve: duality fixing (`bilevel_ll_duality_fixing`) fixes
