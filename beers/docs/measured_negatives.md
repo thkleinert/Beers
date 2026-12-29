@@ -1965,11 +1965,6 @@ decided answer the reference refutes.
   (517 without either), and on the benchmark instances it reaches (neos-3754224-navua_0_100,
   momentum1, ran14x18-disj-8_0_100) the coefficient is still below 1e-9 in the final model, where
   the LPs drop it and the strong-duality root block gives up.
-- *The stricter implied-bound test for the implied bounds on row duals.* The parallel-column and
-  dominated-column rules require the excess of an implied bound, times the column's largest
-  coefficient, to stay within the feasibility tolerance (`isUpperImpliedInRows`). Applied to the
-  consumers that conclude the sign of a row dual, it corrects 1 answer in 4800 cells of the big-M
-  family (not counting points within the tolerance) and loses 7.
 - *Letting a pair member without rows keep a box narrower than the tolerance.* `emptyCol` fixes such a
   column at the lower bound if both bounds lie within the tolerance of the pair's target, also where
   its cost asks for the upper one. Refusing that when the cost makes the box matter corrects 48 of

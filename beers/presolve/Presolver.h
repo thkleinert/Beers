@@ -406,7 +406,7 @@ class Presolver {
 
   bool isLowerImplied(HighsInt col) const;
 
-  bool isLowerStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
+  bool isLowerStrictlyImplied(HighsInt col) const;
 
   bool isUpperImplied(HighsInt col) const;
 
@@ -419,7 +419,7 @@ class Presolver {
 
   bool isUpperImpliedInRows(HighsInt col) const;
 
-  bool isUpperStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
+  bool isUpperStrictlyImplied(HighsInt col) const;
 
   bool isStrictlyImpliedForDual(HighsInt col, bool isLowerBound) const;
 
@@ -1003,12 +1003,9 @@ inline bool Presolver::isLowerImplied(HighsInt col) const {
           implColLower[col] >= model->col_lower_[col] - primal_feastol);
 }
 
-inline bool Presolver::isLowerStrictlyImplied(HighsInt col,
-                                              double* tolerance) const {
+inline bool Presolver::isLowerStrictlyImplied(HighsInt col) const {
   return (model->col_lower_[col] == -kHighsInf ||
-          implColLower[col] >
-              model->col_lower_[col] +
-                  (tolerance != nullptr ? *tolerance : primal_feastol));
+          implColLower[col] > model->col_lower_[col] + primal_feastol);
 }
 
 inline bool Presolver::isUpperImplied(HighsInt col) const {
@@ -1016,12 +1013,9 @@ inline bool Presolver::isUpperImplied(HighsInt col) const {
           implColUpper[col] <= model->col_upper_[col] + primal_feastol);
 }
 
-inline bool Presolver::isUpperStrictlyImplied(HighsInt col,
-                                              double* tolerance) const {
+inline bool Presolver::isUpperStrictlyImplied(HighsInt col) const {
   return (model->col_upper_[col] == kHighsInf ||
-          implColUpper[col] <
-              model->col_upper_[col] -
-                  (tolerance != nullptr ? *tolerance : primal_feastol));
+          implColUpper[col] < model->col_upper_[col] - primal_feastol);
 }
 
 inline bool Presolver::isLowerImpliedInRows(HighsInt col) const {
@@ -1061,10 +1055,17 @@ inline bool Presolver::isRanged(HighsInt row) const {
 }
 
 inline bool Presolver::isRedundant(HighsInt row) const {
-  return (impliedRowBounds.getSumLower(row) >=
-              model->row_lower_[row] - primal_feastol &&
-          impliedRowBounds.getSumUpper(row) <=
-              model->row_upper_[row] + primal_feastol);
+  const double lower = impliedRowBounds.getSumLower(row);
+  const double upper = impliedRowBounds.getSumUpper(row);
+  if (lower < model->row_lower_[row] - primal_feastol ||
+      upper > model->row_upper_[row] + primal_feastol)
+    return false;
+  // Without an inequality the model is relaxed within the tolerance, no more.
+  // An equation can have a multiplier that is not zero: other rows keep it,
+  // and they rely on the columns where the equation puts them.
+  return !isEquation(row) ||
+         isRowSlackNegligible(row, std::max(model->row_lower_[row] - lower,
+                                            upper - model->row_upper_[row]));
 }
 
 inline bool Presolver::yieldsImpliedLowerBound(HighsInt row, double val) const {

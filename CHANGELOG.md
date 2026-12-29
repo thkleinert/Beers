@@ -80,6 +80,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Presolve removes an equation as redundant, and takes the bound of a singleton
+  column as implied for the sign of a row dual, only if what is missing within
+  the feasibility tolerance is negligible.  Otherwise a follower row could go
+  while its multiplier stayed, and a feasible model could be reported
+  Infeasible (#756).
 - Five presolve rules take a row for tight, or a column for fixed at a bound,
   only if what is missing does not matter for the columns of the row, their
   other rows and the objective: forcing rows, dual fixing on a single

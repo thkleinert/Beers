@@ -300,6 +300,11 @@ synth_stuffing_room                  lp-lp              -10000
 synth_pair_row_residual              lp-lp                9998
 synth_pair_column_residual           lp-lp                9995
 synth_pair_column_residual_upper     lp-lp                9995
+synth_redundant_equation             lp-lp                9999
+synth_redundant_equation_low         lp-lp                  10
+synth_redundant_equation_high        lp-lp                  -9
+synth_singleton_implied_bound        lp-lp   1.166666666666667
+synth_singleton_implied_bound_upper  lp-lp   6.166666666666667
 synth_scale_big_follower             lp-lp             -786474
 synth_scale_tiny_coefficient         lp-lp                3000
 synth_scale_row_tolerance            lp-lp     1.333333333333333
@@ -355,6 +360,11 @@ synth_stuffing_room                  mip-lp             -10000
 synth_pair_row_residual              mip-lp               9998
 synth_pair_column_residual           mip-lp               9995
 synth_pair_column_residual_upper     mip-lp               9995
+synth_redundant_equation             mip-lp               9999
+synth_redundant_equation_low         mip-lp                 10
+synth_redundant_equation_high        mip-lp                 -9
+synth_singleton_implied_bound        mip-lp  1.166666666666667
+synth_singleton_implied_bound_upper  mip-lp  6.166666666666667
 synth_scale_big_follower             mip-lp            -786474
 synth_scale_tiny_coefficient         mip-lp               3000
 synth_scale_row_tolerance            mip-lp    1.333333333333333
