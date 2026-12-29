@@ -179,6 +179,24 @@ namespace beers
       constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs); // get all constraints
 
       /**
+       *  @brief  The range the declared boxes and three passes over the rows
+       *          leave each column of the model.  Three, since a bound can
+       *          need another one first; coefficients of magnitude `ignored`
+       *          or less are not part of the rows.
+       */
+      void
+      remaining_boxes(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs, Real ignored,
+		      RealVector& lower, RealVector& upper) const;
+
+      /**
+       *  @brief  Find the coefficients of the original data that magnify an
+       *          allowed error most (InstanceData::CoefficientRisk).  The rows
+       *          still hold the coefficients of magnitude `ignored` or less.
+       */
+      void
+      coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs, Real ignored);
+
+      /**
        *  @brief  Refuse an instance with a quadratic objective
        *          (kQuadraticObjectiveRefusal).
        */

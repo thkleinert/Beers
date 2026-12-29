@@ -126,7 +126,7 @@ reported as `agrees`, `drift` and `disagrees`, never as correct or wrong.
 | `drift` | `Optimal` with a value off by more than that but within the default gap tolerance, `max(1e-6, 1e-4 * abs(ref))` (for `lp-lp`: above the bound by that much; for continuous leaders: apart from the presolve-off optimum by that much) |
 | `wrong` | a decided status (`Optimal`, `Infeasible`, `Unbounded`) the reference refutes |
 | `undecided` | `Unbounded relaxation` (exit code 10), or a time, memory or solution limit |
-| `crash` | anything else: no status line, a signal, a status such as `Numerical trouble` or `Solve error`, or a run that does not end within the time limit plus 60 s |
+| `crash` | anything else: no status line, a signal, a status such as `Numerical trouble`, or a run that does not end within the time limit plus 60 s |
 | `agrees`, `disagrees` | continuous leaders: the answer against the presolve-off run |
 | `unscored` | continuous leaders: the presolve-off run did not decide the instance |
 
@@ -159,7 +159,7 @@ one instance:
 | implied row-dual bounds read after the last pair is released | `bin00063`, `bin00092`, `feq00015` | all four |
 | a row pair's stored bound read in presolve probing after presolve moved the row | `ub00330`, `tall02578` | `mip-lp` |
 | simple probing on an equation substituting with a reset implied bound | `lb00822`, `ub02606`, `ub03019` | both `mip-lp` arms |
-| integral rounding of a complementarity row, ending in a violated pair | `mix00600`, `mix00674` | both `mip-lp` arms (`Solve error`, a crash) |
+| integral rounding of a complementarity row, ending in a violated pair | `mix00600`, `mix00674` | both `mip-lp` arms (numerical trouble, a crash) |
 | a root probe pass started inside a running one | `coup11061` | `mip-lp` (segmentation fault) |
 | a dual fixed at its margined bound, folded into the strong-duality rows | `lb00739`, `lb03442`, `ub03099`, `coup01004`, `feq00015` | all four |
 | strong-duality root rows appended to a presolved model whose matrix then turns row-wise | `lb01997`, `lb02104`, `mix10714` (segmentation fault), `ub02086`, `ub03936` (wrong `Infeasible`) | `lp-lp` |

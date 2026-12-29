@@ -449,6 +449,8 @@ std::string bilevelStatusText(HighsModelStatus status) {
   if (status == HighsModelStatus::kObjectiveTarget)
     return "Objective target reached";
   if (status == HighsModelStatus::kUnbounded) return "Unbounded relaxation";
+  // The words of the Solver API (Solver::exit_msg, StatusCode::NUMERIC).
+  if (status == HighsModelStatus::kSolveError) return "Numerical trouble";
   return utilModelStatusToString(status);
 }
 

@@ -4856,6 +4856,49 @@ undefined rows are errors.  Other solvers do not agree on a name with a space in
 (kept, `_`, deleted; see "MPS reading" in
 [lp_groundwork.md](lp_groundwork.md)), so the reader refuses it with an error instead.
 
+### Other criteria for the coefficient warning
+
+The warning at the instance load compares, in each row, max(1, largest coefficient) with every
+other coefficient, in units of what the other column can move, and takes 1 / |cost| for a
+follower column ([solver_flow.md, Instance load](solver_flow.md#12-instance-load)).
+Measured on 18118 solves of small random instances with exact optima in both relaxations, most
+with one kind of coefficient blown up by up to 1e9; 511 answers are wrong at the default
+tolerance. Flagged at a factor of 1e6:
+
+| criterion | flagged | share of the flagged that is wrong | share of the wrong that is flagged |
+|---|---|---|---|
+| **the warning** | 4840 | 10.2 % | 97 % |
+| every term worth less than the tolerance left out | 4822 | 10.3 % | 97 % |
+| the declared box in place of the range the rows leave | 5022 | 9.9 % | 97 % |
+| the warning without a range | 5844 | 8.5 % | 97 % |
+| largest / smallest coefficient of a row | 5016 | 5.7 % | 56 % |
+| largest / smallest coefficient of the model | 7610 | 4.9 % | 73 % |
+| the warning with largest follower coefficient / cost | 6012 | 8.3 % | 98 % |
+| the warning at a factor of 1e5 | 6240 | 8.0 % | 98 % |
+| the warning at a factor of 1e7 | 2976 | 13.1 % | 77 % |
+
+- The ratio over the whole model flags rows that are merely in different units (1e-3 and 1e4 in
+  two rows), and no ratio of coefficients sees a small follower objective.
+- The range matters for x <= M z where M is the size of x: 810 of 1600 such cells are flagged
+  without it, and none is wrong. The declared box alone is not enough in either direction. It
+  misses M = 1e6 as the box of an x that another row keeps below 90 (9 of 500 cells wrong), and
+  it flags a total-cost column without an upper bound (500 of 500, none wrong).
+- An entry near 1e-9 next to ordinary ones is mostly round-off. Counted, it flags 500 of 500 such
+  cells, none of them wrong, and on ran14x18-disj-8 and momentum1 it hides the row with a real
+  spread.
+- Leaving every such term out is wrong for a big-M row divided by M, eps y <= x with binary x:
+  445 of the 549 cells of that shape it passes over are wrong. The term is kept where every larger
+  one belongs to an integer column with an integral coefficient, which finds all of them.
+- One pass over the rows misses a bound that needs two of them (16 of 400 cells of such a shape
+  wrong and silent).
+- 1e5 also flags about 60 more of the 434 instances, nearly all of them for a big-M of 1e5.
+- A coefficient the reader ignores is the most certain sign: 60 of 76 such cells are wrong, at
+  every tolerance.
+- One limit serves leader and follower rows: families with the large coefficient in leader rows
+  only range from 0 % (one big-M on an integer or a continuous column) to 12 % wrong (two of them
+  with opposite signs in one row).
+- A bound above 1e6 is no sign: 1474 cells have one, 7 % of them wrong, a fifth of all wrong ones.
+
 ## 2. Unsound reductions — do not re-enable
 
 **Forcing a row active from an implied λ bound.** Triggering on `implColLower[λ_i] > ε` and
@@ -5009,7 +5052,7 @@ candidate for row-pair models should reproduce that instance first.**
 the original model rejects is solved again at a thousandth of the tolerance, and an infeasible
 answer there closes the leaf as proven, although a reduction made within the tolerance may already
 have cut the optimum off. Where the best rejected candidate violates a pair, the run then ends
-"Solve error"; where it violates a bound or a row, it ends Infeasible. A small negative dual of a
+"Numerical trouble"; where it violates a bound or a row, it ends Infeasible. A small negative dual of a
 follower row with a large coefficient violates its bound (`solutionFeasible`). Of 48000 random runs
 351 reject points for that alone, and two of them, one instance under `lp-lp` and `mip-lp` with the
 literature preset, end Infeasible although a solution exists. Such a leaf should keep its bound, so
