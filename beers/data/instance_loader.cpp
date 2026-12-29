@@ -164,15 +164,49 @@ InstanceLoader::resolve_aux_names_to_indices()
 	std::sort(ll_orig_constrs_idxs_.begin(), ll_orig_constrs_idxs_.end());
       }
 
+namespace
+{
+// Removes the coefficients of magnitude `limit` or less from the rows.
+void
+remove_small_coefficients(::beers::util::HgsAllConstrsLhs& rows, double limit)
+      {
+	int kept = 0;
+	int begin = 0;
+	for (std::size_t row = 0; row + 1 < rows.row_start.size(); ++row)
+	  {
+	    const int end = rows.row_start[row + 1];
+	    for (int pos = begin; pos < end; ++pos)
+	      if (std::abs(rows.coeffs[pos]) > limit)
+		{
+		  rows.var_idxs[kept] = rows.var_idxs[pos];
+		  rows.coeffs[kept] = rows.coeffs[pos];
+		  ++kept;
+		}
+	    begin = end;
+	    rows.row_start[row + 1] = kept;
+	  }
+	rows.var_idxs.resize(kept);
+	rows.coeffs.resize(kept);
+      }
+} // namespace
+
 void
 InstanceLoader::get_mps_data()
       {
 	auto t = std::chrono::steady_clock::now();
 
+	// Matrix coefficients of this magnitude or less are not part of the
+	// model.  The reader keeps those above 1e-12 (the least its option
+	// takes), so that the warning can name them; they leave the rows below,
+	// the only copy of the matrix the loader uses.
+	Real ignored = Real(0);
+	mps_model_.getOptionValue("small_matrix_value", ignored);
+
 	// 1. read mps-file, and 2. resolve aux variable/constraint names to
 	// model indices (sorted); an instance given in memory has both already.
 	if (!in_memory_)
 	  {
+	    mps_model_.setOptionValue("small_matrix_value", 1e-12);
 	    ::beers::util::hgs_read(mps_model_, mps_filename_);
 	    t = stamp_load(t, "MPS read");
 
@@ -197,8 +231,10 @@ InstanceLoader::get_mps_data()
 	/// is never mutated after this point (get_constraint_index_conversion_map
 	/// does not remove rows), so a single fetch here is valid for both
 	/// that function and constraints() below.
-	const ::beers::util::HgsAllConstrsLhs all_constrs_lhs =
+	::beers::util::HgsAllConstrsLhs all_constrs_lhs =
 	  ::beers::util::hgs_all_constrs_lhs(mps_model_);
+	coefficient_risk(all_constrs_lhs, ignored);
+	remove_small_coefficients(all_constrs_lhs, ignored);
 	/// generate maps to reorder constraints
 	orig_constraint_idx_to_ordered_constraint_idx_ = get_constraint_index_conversion_map(all_constrs_lhs);
 	t = stamp_load(t, "index maps + row fetch");
@@ -248,28 +284,13 @@ InstanceLoader::vars()
 	    var_vector_.add_entry(ordered_var_idx, lb, ub, type, name);
 
 	    // 3. also store variables with bounds separately
-	    const Real soft_bound = 1e6;
 	    if (lb > -::beers::util::hgs_infinity())
 	      {
-		// ensure that we have a reasonably scaled bound
-		if (lb < -soft_bound)
-		  {
-		    beers::util::log_out() << "Warning: model is scaled poorly! "
-			      << "Lower bound of variable " << orig_var_idx
-			      << " is " << lb << std::endl;
-		  }
 		if (ordered_var_idx >= ul_num_vars_)
 		  ll_var_with_lb_idxs_.push_back(ordered_var_idx);
 	      }
 	    if (ub < ::beers::util::hgs_infinity())
 	      {
-		// ensure that we have a reasonably scaled bound
-		if (ub > soft_bound)
-		  {
-		    beers::util::log_out() << "Warning: model is scaled poorly! "
-			      << "Upper bound of variable " << orig_var_idx
-			      << " is " << ub << std::endl;
-		  }
 		if (ordered_var_idx >= ul_num_vars_)
 		  ll_var_with_ub_idxs_.push_back(ordered_var_idx);
 	      }
@@ -550,6 +571,227 @@ InstanceLoader::constraints(const ::beers::util::HgsAllConstrsLhs& all_constrs_l
 	      " not solve such an instance. Split each of these rows into two"
 	      " one-sided rows in the input model.");
 
+      }
+
+void
+InstanceLoader::remaining_boxes(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs, Real ignored,
+				RealVector& lower, RealVector& upper) const
+      {
+	const HighsLp& lp = mps_model_.getLp();
+	const Real infinity = ::beers::util::hgs_infinity();
+	const std::vector<int>& cols = all_constrs_lhs.var_idxs;
+	const std::vector<double>& coeffs = all_constrs_lhs.coeffs;
+	lower = lp.col_lower_;
+	upper = lp.col_upper_;
+	// Another pass only where one has found a first finite bound or at least
+	// halved a range.
+	bool again = true;
+	for (int pass = 0; pass < 3 && again; ++pass)
+	  {
+	    again = false;
+	    for (Index row = 0; row < orig_num_constrs_; ++row)
+	      // The row as sign * (a x) <= side, for each of its finite sides.
+	      for (const Real sign : {Real(1), Real(-1)})
+		{
+		  const Real side = sign > 0 ? lp.row_upper_[row] : -lp.row_lower_[row];
+		  if (!(side < infinity)) continue;
+		  const int begin = all_constrs_lhs.row_start[row];
+		  const int end = all_constrs_lhs.row_start[row + 1];
+		  // The least value of a term; the bound the row gives its column
+		  // is the opposite one, so the terms stay valid below.
+		  const auto least = [&](int pos)
+		    {
+		      const Real coef = sign * coeffs[pos];
+		      return coef * (coef > 0 ? lower[cols[pos]] : upper[cols[pos]]);
+		    };
+		  Real activity = Real(0);
+		  int num_infinite = 0;
+		  for (int pos = begin; pos < end && num_infinite < 2; ++pos)
+		    {
+		      if (std::abs(coeffs[pos]) <= ignored) continue;
+		      const Real term = least(pos);
+		      if (term > -infinity) activity += term;
+		      else ++num_infinite;
+		    }
+		  if (num_infinite > 1) continue;
+		  for (int pos = begin; pos < end; ++pos)
+		    {
+		      if (std::abs(coeffs[pos]) <= ignored) continue;
+		      const Real term = least(pos);
+		      if (num_infinite == 1 && term > -infinity) continue;
+		      const Real rest = term > -infinity ? activity - term : activity;
+		      const Real coef = sign * coeffs[pos];
+		      const Index col = cols[pos];
+		      Real bound = (side - rest) / coef;
+		      // A bound beyond the opposite one meets it where the two
+		      // agree up to rounding.  Otherwise it belongs to an
+		      // infeasible model and says nothing about the range.
+		      const Real opposite = coef > 0 ? lower[col] : upper[col];
+		      const Real beyond = coef > 0 ? opposite - bound : bound - opposite;
+		      if (beyond > Real(0))
+			{
+			  if (beyond > Real(1e-9) * std::max(Real(1), std::abs(opposite)))
+			    continue;
+			  bound = opposite;
+			}
+		      if (coef > 0 ? bound < upper[col] : bound > lower[col])
+			{
+			  Real& improved = coef > 0 ? upper[col] : lower[col];
+			  const Real range = upper[col] - lower[col];
+			  const bool first = std::isinf(improved);
+			  improved = bound;
+			  again = again || first ||
+			    (range < infinity && upper[col] - lower[col] <= Real(0.5) * range);
+			}
+		    }
+		}
+	  }
+      }
+
+void
+InstanceLoader::coefficient_risk(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs, Real ignored)
+      {
+	const HighsLp& lp = mps_model_.getLp();
+	const Real infinity = ::beers::util::hgs_infinity();
+	const std::vector<int>& cols = all_constrs_lhs.var_idxs;
+	const std::vector<double>& coeffs = all_constrs_lhs.coeffs;
+	RealVector lower;
+	RealVector upper;
+	remaining_boxes(all_constrs_lhs, ignored, lower, upper);
+	const auto fixed = [&](Index col)
+	  { return lp.col_lower_[col] == lp.col_upper_[col]; };
+	const auto integer = [&](Index col)
+	  {
+	    return std::size_t(col) < lp.integrality_.size() &&
+	      lp.integrality_[col] != HighsVarType::kContinuous;
+	  };
+	const auto range = [&](Index col)
+	  { return std::max(Real(0), upper[col] - lower[col]); };
+	// The movement of a column that counts: one unit, or the share 1e-4 of
+	// its range (the default relative gap) where that is more.  One unit
+	// where the range stays infinite.
+	const auto noticeable = [&](Index col)
+	  {
+	    return range(col) < infinity ? std::max(Real(1), Real(1e-4) * range(col)) : Real(1);
+	  };
+
+	const Real negligible = InstanceData::CoefficientRisk::kNegligibleTerm;
+	InstanceData::CoefficientRisk& risk = result_.coefficient_risk;
+	Index worst_row = -1;
+	Index worst_large = -1;
+	Index worst_small = -1;
+	Index ignored_row = -1;
+	Index ignored_col = -1;
+	for (Index row = 0; row < orig_num_constrs_; ++row)
+	  {
+	    const int begin = all_constrs_lhs.row_start[row];
+	    const int end = all_constrs_lhs.row_start[row + 1];
+	    Index large = -1;
+	    Real large_coef = Real(0);
+	    // The largest term that can take up a small error.
+	    Real yielding = Real(0);
+	    for (int pos = begin; pos < end; ++pos)
+	      {
+		const Index col = cols[pos];
+		const Real coef = std::abs(coeffs[pos]);
+		if (coef <= ignored || fixed(col)) continue;
+		if (!integer(col) || coef != std::floor(coef))
+		  yielding = std::max(yielding, coef * range(col));
+		if (coef > large_coef)
+		  {
+		    large = col;
+		    large_coef = coef;
+		  }
+	      }
+	    // The most a unit of error in the row's activity moves a column.
+	    Real per_unit = Real(0);
+	    Real lost = Real(0);
+	    int lost_pos = -1;
+	    for (int pos = begin; pos < end; ++pos)
+	      {
+		const Index col = cols[pos];
+		const Real coef = std::abs(coeffs[pos]);
+		if (coef <= ignored)
+		  {
+		    const Real activity = coef > Real(0)
+		      ? coef * std::max(std::abs(lower[col]), std::abs(upper[col])) : Real(0);
+		    // Worth less than that, it still ties its column to a row in
+		    // which nothing else takes up an error.
+		    if (activity > lost &&
+			(activity > negligible ||
+			 (yielding <= negligible && !fixed(col) && range(col) > Real(0))))
+		      {
+			lost = activity;
+			lost_pos = pos;
+		      }
+		    continue;
+		  }
+		if (fixed(col)) continue;
+		if (yielding > negligible && coef * range(col) <= negligible) continue;
+		per_unit = std::max(per_unit, Real(1) / (coef * noticeable(col)));
+		const Real movement = std::max(Real(1), large_coef) / coef;
+		if (movement / noticeable(col) <= risk.amplification) continue;
+		risk.amplification = movement / noticeable(col);
+		risk.movement = movement;
+		risk.large_coef = large_coef;
+		risk.small_coef = coef;
+		worst_row = row;
+		worst_large = large;
+		worst_small = col;
+	      }
+	    if (lost_pos < 0) continue;
+	    // A row that holds nothing else is lost altogether.
+	    Real effect = per_unit > Real(0) ? lost * per_unit : infinity;
+	    // A column that is no longer tied to the row moves over its range.
+	    const bool untied = lost <= negligible;
+	    if (untied)
+	      effect = range(cols[lost_pos]) / noticeable(cols[lost_pos]);
+	    if (ignored_col >= 0 &&
+		(effect < risk.ignored_effect ||
+		 (effect == risk.ignored_effect && lost <= risk.ignored_activity)))
+	      continue;
+	    risk.ignored_activity = lost;
+	    risk.ignored_effect = effect;
+	    risk.ignored_untied = untied;
+	    risk.ignored_coef = std::abs(coeffs[lost_pos]);
+	    ignored_row = row;
+	    ignored_col = cols[lost_pos];
+	  }
+	for (Dimension pos = 0; pos < ll_num_vars_; ++pos)
+	  {
+	    const Index col = ll_orig_vars_idxs_[pos];
+	    const Real coef = std::abs(ll_obj_coeffs_[pos]);
+	    if (coef == Real(0) || fixed(col)) continue;
+	    if (Real(1) / coef <= risk.amplification) continue;
+	    risk.amplification = risk.movement = Real(1) / coef;
+	    risk.small_coef = coef;
+	    risk.follower_cost = true;
+	    worst_small = col;
+	  }
+
+	// A model given in memory can come without names.
+	const auto name = [](const std::vector<std::string>& names, Index idx)
+	  {
+	    return std::size_t(idx) < names.size() && !names[idx].empty()
+	      ? names[idx] : "[index " + std::to_string(idx) + "]";
+	  };
+	if (worst_small >= 0)
+	  {
+	    risk.small_col = name(lp.col_names_, worst_small);
+	    risk.small_integer = integer(worst_small);
+	    risk.small_width = lp.col_upper_[worst_small] - lp.col_lower_[worst_small];
+	    if (!risk.follower_cost)
+	      {
+		risk.row = name(lp.row_names_, worst_row);
+		risk.large_col = name(lp.col_names_, worst_large);
+	      }
+	  }
+	if (ignored_col >= 0)
+	  {
+	    risk.ignored_row = name(lp.row_names_, ignored_row);
+	    risk.ignored_col = name(lp.col_names_, ignored_col);
+	    risk.ignored_integer = integer(ignored_col);
+	  }
       }
 
 void

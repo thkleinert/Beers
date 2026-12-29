@@ -1275,9 +1275,11 @@ class Highs {
    * name its side explicitly and carries one pair per registration, so both
    * sides take two calls.  Equality rows are rejected (the pair would be
    * trivially resolved), free rows and an infinite chosen bound too.
+   * `dual_weight`: see HighsLp::ComplementarityRowPair.
    */
   HighsStatus addComplementarityRowPair(HighsInt row, HighsInt lam_col,
-                                        HighsInt at_upper = -1);
+                                        HighsInt at_upper = -1,
+                                        double dual_weight = 1.0);
 
   HighsStatus ensureColwise() {
     this->model_.lp_.ensureColwise();

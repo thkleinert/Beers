@@ -167,6 +167,19 @@ double Presolver::getEntry(HighsInt row, HighsInt col) const {
   return pos == -1 ? 0.0 : Avalue[pos];
 }
 
+bool Presolver::isRowSlackNegligible(HighsInt row, double slack) const {
+  if (!(slack > 0.0)) return true;
+  for (const HighsSliceNonzero& nz : getRowVector(row)) {
+    const HighsInt col = nz.index();
+    const double distance = slack / std::abs(nz.value());
+    const bool fixed = model->col_lower_[col] == model->col_upper_[col];
+    if (distance > primal_feastol ||
+        (!fixed && !isMoveWithinTolerance(col, distance)))
+      return false;
+  }
+  return true;
+}
+
 HighsInt Presolver::findNonzero(HighsInt row, HighsInt col) {
   if (complTimingEnabled) ++complTiming.nFindNonzero;
   if (rowroot[row] == -1) return -1;
@@ -780,7 +793,7 @@ void Presolver::removeRow(HighsInt row) {
       complRowDeletedResolved.resize(model->num_row_, 0);
     const HighsInt lam = rowComplDual[row];
     const bool dual_pinned =
-        lam >= 0 && model->col_upper_[lam] <= primal_feastol;
+        lam >= 0 && model->col_upper_[lam] <= dualZeroTolerance(lam);
     complRowDeletedResolved[row] =
         (dual_pinned || isEquation(row)) ? uint8_t{1} : uint8_t{2};
   }

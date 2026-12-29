@@ -25,6 +25,14 @@ Reads the `.mps` or `.mps.gz` model and the `.aux` file (BOBILib format). Leader
 
 An instance with a ranged row (two different finite sides, from a `RANGES` section) is refused, at either level: write such a row as two rows. Every sign test borrowed from the literature has to be read with the ≤ convention in mind.
 
+The load also looks for coefficients that magnify the feasibility tolerance (`InstanceData::CoefficientRisk`). At the default tolerance, an allowed error of 1e-6 in a column, or in the row itself, can move another column y of the row by 1e-6 · max(1, largest coefficient of the row) / (coefficient of y). The solve writes one warning, with the names of the worst row and its two columns, when that reaches 1 (0.99, so that a big-M of 999999 counts), or 1e-4 of y's range where the range is wider than 1e4. The range is what the declared boxes and at most three passes over the rows leave of y. A pass takes the rows in the order of the file and uses each new bound at once, so a chain of bounds in the opposite order needs one pass per row, and one of more than three rows can be missed. A follower objective coefficient as small as the tolerance gets the warning too, because the follower's optimality conditions hold only up to the tolerance.
+
+A term worth no more than 1e-6 over the range of its column is mostly round-off and left out, where a larger term of the row can take up such an error. An integer column with an integral coefficient cannot: in 5e-9 · y ≤ x with binary x, the error of 1e-6 in x frees y up to 200, however little the term is worth. The limit of 1e-6 is a statement on the data and does not follow `mip_feasibility_tolerance`: at a smaller tolerance the warning does not name terms worth less than 1e-6, although an error the tolerance allows can still move their columns, and at a larger one it names terms worth less than the tolerance.
+
+The warning does not change the solve. Its second line says what to change in the data and offers the `mip_feasibility_tolerance` that brings the movement down to a tenth, as a power of ten of at least 1e-9; at that tolerance the warning is silent, unless 1e-9 is not enough. With a smaller tolerance the solve can end `Unknown`: at 1e-9 the rounding of a row with an activity near 1e8 is larger than the tolerance.
+
+A matrix coefficient of the file of magnitude 1e-9 or less is ignored. If it can be worth more than 1e-6 in its row, over the range the rows leave its column, the solve answers another model, at any tolerance, and the warning names that coefficient. So it does where the term is worth less but nothing else in the row can take up an error, as in 5e-10 · y ≤ x with binary x: without the coefficient y is free. Not seen is a row whose only other column that could give way sits at its bound, as in x + s + 2e-10 · y ≤ 1 with s ≥ 0 and binary x: x = 1 forces y = 0. An amplified error goes first only where the ignored coefficient moves no column of its row by an amount that counts.
+
 ### 1.3 Leader presolve (`bilevel_presolve_upper_level`)
 
 Bound propagation on the leader rows, at most four rounds, tightens the leader's variable boxes.
@@ -60,7 +68,7 @@ The follower results are facts about the follower LP, so they are collected per 
 3. **Dual block.** Dual columns at those bounds, plus the stationarity rows.
 4. **Free duals published.** The duals of follower equality rows belong to no pair; they are handed to the MIP presolve, which can bound them.
 5. **Exact strong-duality rows** (`bilevel_sd_exact_row`). The rows are built when two facts hold, whatever their source: the linking leader columns are binary, and every follower row dual that multiplies one has a finite box at this point (after the bilevel presolve and the dual-bound writers of the build, before the MIP presolve: the state the strong-duality template of 1.7 reads). Binarity is answered per column: declared (an integer column of the model with a box inside `[0,1]`; under `-r mip-lp`, where the model keeps the leader's types) or implied by the structure (the certificate of an integral leader polytope, a zero-sum objective and a gated network that is the whole lower level; valid in both relaxations, for all linking columns or none; the columns then become binary columns). The dual boxes are the model's dual columns, lowered by the sources of the dual-bound oracle; the reachability bound of the gated-network structure is one that the oracle hands out only where the linking columns are binary. Each product of a dual and a leader column gets one column and one McCormick row, exact at binary leader values. The rows replace only the root strong-duality block of 1.7: the pairs are registered as usual, everything that works on pairs keeps working (the dual vertex search walks with the integer columns fixed at its start point's rounded values), and the model is marked (`BilevelAnnotations::sd_exact_rows`) so that the generic MIP separators and the stock primal heuristics, which a pair model switches off, run next to the pair machinery. The tree branches on integer columns before pairs, and at an integral leader the rows imply complementarity, so a pair is branched on only where tolerances leave one violated. One limit applies to the generic separators in this mode: a sub-MIP of such a model runs without them (its budget counts LP iterations, not separation work). A mix per term (exact products where the leader column is binary and the dual boxed, the root block for the rest) is a possible extension with no known instances at the moment ([measured_negatives.md](measured_negatives.md#exact-strong-duality-rows-a-per-term-mix-considered-not-built)).
-6. **Pairs registered.** A pair whose dual upper bound or primal residual range is at most 1e-8 is already satisfied and is never created.
+6. **Pairs registered.** A pair whose dual upper bound or primal residual range is at most 1e-8 is already satisfied and is never created. The bound of a follower row's dual is multiplied by the row's largest coefficient on a follower variable first: next to a coefficient of 1e10 a dual of 1e-10 carries a whole unit of reduced cost.
 
 ### 1.7 Strong-duality template (skipped in exact strong-duality mode)
 
@@ -93,6 +101,8 @@ A start solution read through `read_solution_file` is used only as it is: a comp
 ## 2. MIP presolve and the root model
 
 The complementarity work is interleaved into the stock presolve rather than bolted on as a separate pass, and the stock rules are gated by pair membership.
+
+Presolve takes the dual of a follower row for zero, and drops its pair, only when the product of the dual and the row's largest coefficient on a follower variable is within the tolerance ([implementation_details.md](implementation_details.md)). Next to a coefficient of 1e6 a dual of 1e-6 still moves a stationarity row by 1, and without its pair a follower variable could leave its optimum.
 
 ### 2.1 Free-dual bounds
 
@@ -350,7 +360,7 @@ The parallel tree is not deterministic. The incumbent restart of a pure-pair mod
 
 ### 5.1 Original-space check
 
-The incumbent is mapped back through presolve and complementarity is checked again in the original space. A point that fails is never reported as a solution.
+The incumbent is mapped back through presolve and complementarity is checked again in the original space, with the duals of the follower rows weighed as in section 2. A point that fails is never reported as a solution.
 
 The original model of the MIP solver is the KKT model, and that is built with the variable boxes the leader and follower presolve leave. So the leader and follower part of the point is also checked against the instance as loaded: the boxes from before these presolves, every row of both levels, and the integrality the relaxation keeps (`InstanceCheck`). Rows and bounds are judged by the same test as in the incumbent gate (`sideViolation`), so the two agree on every point. A model that presolve reduces to a plain LP gets this check too.
 

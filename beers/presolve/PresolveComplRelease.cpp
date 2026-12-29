@@ -502,7 +502,7 @@ Presolver::Result Presolver::complRedundancyRelease(
 }
 
 bool Presolver::complSideFixedAtZero(HighsInt col) const {
-  const double eps = primal_feastol;
+  const double eps = dualZeroTolerance(col);
   if (colDeleted[col]) {
     auto it = complColFixValue.find(col);
     return it != complColFixValue.end() && std::fabs(it->second) <= eps;
@@ -511,12 +511,12 @@ bool Presolver::complSideFixedAtZero(HighsInt col) const {
 }
 
 bool Presolver::complSidePositive(HighsInt col) const {
-  const double eps = primal_feastol;
   if (colDeleted[col]) {
+    // the value is final: zero for complSideFixedAtZero, or positive
     auto it = complColFixValue.find(col);
-    return it != complColFixValue.end() && it->second > eps;
+    return it != complColFixValue.end() && it->second > dualZeroTolerance(col);
   }
-  return model->col_lower_[col] > eps;
+  return model->col_lower_[col] > primal_feastol;
 }
 
 bool Presolver::complPrimalSideResolved(
@@ -701,6 +701,7 @@ void Presolver::dropResolvedComplementarityPairs() {
                      "still be positive and its dual is not pinned at zero; "
                      "model may be relaxed\n",
                      (int)row, (int)lam);
+      assert(!removed_unresolved);
       rowPairs[k] = rowPairs.back();
       rowPairs.pop_back();
       anyReleased = true;

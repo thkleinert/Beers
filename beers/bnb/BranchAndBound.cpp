@@ -1052,8 +1052,13 @@ bool BranchAndBound::solutionFeasible(const HighsLp* lp,
         // the two tests agree on every activity
         const double viol = complPairViolation(
             row_value_p[row], pair.bound_val, pair.at_upper,
-            col_value[pair.second], mip_feasibility_tolerance);
+            col_value[pair.second], mip_feasibility_tolerance,
+            pair.dual_weight);
         complementarity_violation = std::max(complementarity_violation, viol);
+        // the bound 0 of the dual, weighed as well
+        const double negative = -col_value[pair.second] * pair.dual_weight;
+        if (negative > mip_feasibility_tolerance)
+          bound_violation = std::max(bound_violation, negative);
       }
     }
   }
@@ -1231,10 +1236,10 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
       orig_pairs.size(), num_row_pairs_checked, solution_.data(),
       activity.data(), locateCol, locateRow,
       [&](bool is_row, size_t index, double value, double bound_val,
-          bool at_upper, double dual) {
+          bool at_upper, double dual, double weight) {
         const double a = complPairResidual(at_upper, bound_val, value);
         const double viol =
-            complPairViolation(value, bound_val, at_upper, dual, ctol);
+            complPairViolation(value, bound_val, at_upper, dual, ctol, weight);
         if (viol > ctol) {
           ++num_viol;
           if (viol > max_viol) {

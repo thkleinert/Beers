@@ -17,6 +17,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- The log warns once when coefficients of the instance magnify the feasibility
+  tolerance to a whole unit of some column, such as a big-M of 1e6 next to a
+  coefficient of 1, when a follower objective coefficient is as small as the
+  tolerance, or when a coefficient of 1e-9 or less that matters is ignored.
+  The warning names the row and the columns and says what to change. It
+  replaces the lines "model is scaled poorly!", one per column with a bound
+  above 1e6 (#753).
 - CI builds and runs the test suite with assertions live (job
   `build-test-assert-linux`, a Debug build at `-O2`); a start point whose row
   values disagree with its columns no longer fails an assertion (#736).
@@ -92,6 +99,26 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - An instance with a ranged leader row is refused, like one with a ranged
   follower row.  The row lost its lower side with a warning, and the answer was
   that of another problem (#757).
+- Presolve keeps small costs and coefficients that are no rounding error: a
+  column is no longer fixed as weakly dominated where its reduced cost,
+  though within the dual tolerance, matters on the column's range; a
+  substitution that would drop a cost is skipped where the cost matters on
+  that range; rows and columns whose coefficients differ slightly count as
+  parallel or dominated unless the difference exceeds the tolerance on the
+  finite ranges of the columns, so harmless near-copies are still merged.
+  Each could end in a wrong optimum or a wrong `Infeasible` (#755).
+- Presolve removes an equation as redundant, and takes the bound of a singleton
+  column as implied for the sign of a row dual, only if what is missing within
+  the feasibility tolerance is negligible.  Otherwise a follower row could go
+  while its multiplier stayed, and a feasible model could be reported
+  Infeasible (#756).
+- Five presolve rules take a row for tight, or a column for fixed at a bound,
+  only if what is missing does not matter for the columns of the row, their
+  other rows and the objective: forcing rows, dual fixing on a single
+  equation, singleton column stuffing, and the tightening of row pairs and
+  column pairs with a residual of zero.  A difference within the feasibility
+  tolerance cut off the optimum of models with ordinary data, such as a row
+  with coefficients of 0.002 beside a big-M row with M = 10000 (#752).
 - A leaf whose point violates the original model no longer closes its node when
   the model has no complementarity pair left, and at the root such a point no
   longer settles the solve at the objective of its repair.  The search branches
@@ -108,6 +135,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   continuous column inward to the opposite bound; and the final scaling
   leaves a stationarity row alone where an entry would fall to 1e-7 or below
   (#750).
+- The dual of a follower row with large coefficients is no longer taken for
+  zero because it is small: it counts as zero when its product with the row's
+  largest follower coefficient is within the tolerance. The pair of such a dual
+  was dropped, and the solve ended Infeasible or at a value better than the
+  optimum. Where the LP cannot tell the dual from zero, the run ends Unknown. A
+  point with such a violated pair, or with a negative dual of that size, is no
+  longer accepted (#751).
 - When a presolve, the first one or that of a restart, reduces the model to
   nothing, its objective settles the solve, as the dual bound, only if the
   original model accepts a solution within the gap tolerances of it and none

@@ -739,10 +739,11 @@ namespace beers
     // single sense -- so callers pass nothing.  A RANGED row must name its
     // side and takes one call per side.
     inline void hgs_add_compl_row_pair(Highs& m, int row, int lam_col,
-                                       int at_upper = -1)
+                                       int at_upper = -1,
+                                       double dual_weight = 1.0)
     {
       hgs_check(m.addComplementarityRowPair((HighsInt)row, (HighsInt)lam_col,
-                                            (HighsInt)at_upper),
+                                            (HighsInt)at_upper, dual_weight),
                 "addComplementarityRowPair");
     }
 

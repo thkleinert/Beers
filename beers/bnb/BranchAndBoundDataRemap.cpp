@@ -222,11 +222,13 @@ void BranchAndBoundData::remapComplementarityPairs() {
         // A surviving row pinned to equality has its residual identically
         // zero -- the pair is trivially satisfied and must not be branched
         // on; likewise a dual pinned at zero by bounds.
+        const double weight =
+            orig_rpair.dual_weight * postSolveStack.columnScale(lam);
         const double prl = presolvedModel.row_lower_[pr];
         const double pru = presolvedModel.row_upper_[pr];
         if (prl >= pru - eps) {
           ++row_primal_active;
-        } else if (presolvedModel.col_upper_[pl] <= eps) {
+        } else if (presolvedModel.col_upper_[pl] * weight <= eps) {
           ++row_dual_fixed;
         } else {
           // Re-derive the pair's side metadata FROM THE PRESOLVED ROW rather
@@ -257,6 +259,7 @@ void BranchAndBoundData::remapComplementarityPairs() {
             continue;
           }
           row_pairs.push_back({pr, pl, at_upper, at_upper ? pru : prl});
+          row_pairs.back().dual_weight = weight;
           ++row_kept;
         }
       } else {

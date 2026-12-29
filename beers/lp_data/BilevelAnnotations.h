@@ -284,14 +284,24 @@ struct ComplementarityPair {
 // never from bound_val.  The other MIP consumers (cuts, search, root
 // probing) run against a static model_, where bound_val is authoritative.
 //
+// dual_weight >= 1 says when the dual counts as zero: when |value| times the
+// weight is within the feasibility tolerance.  It is the largest coefficient
+// of the follower row on a follower variable.  The dual enters the
+// stationarity rows with these coefficients, so at 1e-6 it moves a row with a
+// coefficient of 1e6 by 1, and a pair dropped for it lets a follower variable
+// leave its optimum.  The weight belongs to the column of this HighsLp; for a
+// presolved column see PostsolveStack::columnScale.
+//
 // Constructors are deliberately explicit-and-complete (no default
 // arguments): a rebuild site writing `{row, lam}` must not silently get
 // at_upper=false/bound_val=0 -- the same trap the column pair documents.
+// A site that rebuilds a pair carries dual_weight over.
 struct ComplementarityRowPair {
   HighsInt first;    // row index
   HighsInt second;   // dual (lambda) column index
   bool at_upper;     // residual measured from row_upper (true) / row_lower
   double bound_val;  // that bound's value (see above for validity domain)
+  double dual_weight = 1.0;  // see above
   ComplementarityRowPair(HighsInt first_, HighsInt second_,
                               bool at_upper_, double bound_val_)
       : first(first_),

@@ -1965,14 +1965,73 @@ decided answer the reference refutes.
   (517 without either), and on the benchmark instances it reaches (neos-3754224-navua_0_100,
   momentum1, ran14x18-disj-8_0_100) the coefficient is still below 1e-9 in the final model, where
   the LPs drop it and the strong-duality root block gives up.
-- *The stricter implied-bound test for the implied bounds on row duals.* The parallel-column and
-  dominated-column rules require the excess of an implied bound, times the column's largest
-  coefficient, to stay within the feasibility tolerance (`isUpperImpliedInRows`). Applied to the
-  consumers that conclude the sign of a row dual, it corrects 1 answer in 4800 cells of the big-M
-  family (not counting points within the tolerance) and loses 7.
+- *Keeping a small cost that a substitution creates.* `Presolver::substitutionLosesCost` skips the
+  substitution. Keeping the cost instead gives 16 new wrong answers in 11200 cells against 18
+  corrected; a reduced cost below the dual tolerance is then left to the dual reductions.
+- *Skipping such a substitution without the range test on weakly dominated columns.* The cost then
+  reaches `detectDominatedCol`, which moved the column to the more expensive bound: 12 new wrong
+  answers in 8000 cells against 4 corrected.
+- *Merging rows and columns only where they differ by rounding.* Parallel and dominated rows and
+  columns merge unless the difference, on finite column ranges, exceeds the feasibility tolerance
+  (`Presolver::coefLossOf`). Merging only where the difference is rounding error (1e-12 of the
+  coefficient) keeps near-copies that are harmless: on OR5x250-0.25_7.dat-100, interKP-500-100-1-2
+  and ran14x18-disj-8_0_100 the merges it refuses move a row by at most 2e-7.
+- *The same test on infinite column ranges, where any difference counts as a loss.* It keeps column
+  pairs on neos-3754480-nidda_0_100 and ran14x18-disj-8_0_100. On the second (`mip-lp`, 300 s, seeds
+  0-2) the LPs solved again as a standalone solve go from 15, 21, 29 to 30, 29, 212 and the nodes
+  fall by 1 to 7 %. The incumbents were better, the dual bound was lower on two of the three seeds.
+- *1e-10 instead of 1e-12 as the rounding error of a coefficient.* On a range of 3.6e7 a difference
+  of 3e-11 moves a row by 1e-3. It leaves 462 against 408 of 11200 cells wrong, and 14 against 3
+  cells become `Infeasible` that are solved without the tests (measured with the rounding error of
+  costs changed along with it).
+- *The range of one column only for dominance between parallel columns.* The amount that moves is
+  limited by both ranges. With the range of the column that is removed the wrong answers are the same
+  up to 5 of 24000 cells, but a merge is refused that loses nothing, and the root LP over the kept
+  near-parallel columns can end at a wrong optimum.
+- *Not scaling the continuous column of an integral equation to integral values where that puts an
+  entry at or below 1e-9.* The LPs drop such an entry, but on 6000 cells of integral equations with
+  a coefficient of up to 1e9 the guard corrects 16 answers and makes 16 others wrong (102 wrong with
+  and without it): the unscaled equation reaches the implied-integer test, which takes an entry of
+  1e-9 for the integer 0. Not counting a coefficient below 0.5 as integral there leaves 88 wrong on
+  its own and 76 with the guard, and makes 8 and 12 others wrong. No benchmark instance reaches the
+  guard.
+- *Letting a pair member without rows keep a box narrower than the tolerance.* `emptyCol` fixes such a
+  column at the lower bound if both bounds lie within the tolerance of the pair's target, also where
+  its cost asks for the upper one. Refusing that when the cost makes the box matter corrects 48 of
+  7296 targeted cells and breaks 30: the pair counts as resolved all the same, is released, and the
+  column is then fixed by its cost alone, whatever its multiplier. It reaches no benchmark instance.
+  Untried on the benchmark set: counting the primal side as resolved only if the width of the box is
+  negligible, which leaves 491 of these cells wrong instead of 587.
+- *Capping the move of a column at its box.* `isRowSlackNegligible` lets only a fixed column off the
+  test in the other rows and the objective. With the width of the box as the limit, 1000 columns with
+  a box of 9e-10 pass one by one and move another row by 9e-4 together. On the 45 benchmark runs where
+  the rules keep a reduction back, the cap changes 6 of 3310 decisions, all in one run, and no
+  presolved size. A fixed column still counts in its own unit: it cannot take a slack up, and what
+  stays in the row is measured in that unit later. With the cap there as well, a feasible model with a
+  coefficient of 0.0004 was reported Infeasible (2 of 10000 cells, none corrected).
 
 **Pinned dual columns are not worth their complexity.** 15–20% of dual columns are dead, but fixed
 columns are already presolve's cheapest reduction, so the change was not worth its complexity.
+
+**Other tests for a zero row-pair dual.** A follower row's dual counts as zero when its product
+with the row's largest follower coefficient is within the tolerance (`dual_weight`,
+[implementation_details.md](implementation_details.md)). The columns keep their scale. Not kept:
+
+- *Scaling the dual's column by that coefficient, for the LP and the tree as well.* It corrects the
+  same answers. The stationarity rows are then no longer scaled down by their largest entry, and the
+  cut pool keeps other cuts: `neos-3627168-kasai_0_100` stops after 5 separation rounds without
+  moving the root bound, instead of 63, and is unsolved after 100 s instead of 0.5 s. Applied to
+  every row with a coefficient above 1, it gives four `general20`/`general30` instances 2.4 times
+  the nodes under `lp-lp`.
+- *Scaling the column for presolve only and undoing it before the final scaling.* The LP and the
+  tree are then those of the unscaled model, but each way a pair or its column can leave presolve (a
+  released pair, a limit, a second presolve, the final scaling) needs its own step to undo it. It
+  decides a few more random cells than the kept form, where the LP cannot see the dual.
+- *Taking the weight from the whole column of the dual*: the column also has an entry in every
+  strong-duality row, which holds right-hand sides.
+- *Weighing only rows with a coefficient above 1e3*: as many wrong answers on 9600 random cells,
+  and one more constant.
+- *A test of dual times slack where presolve releases a pair*: repairs one of four traced instances.
 
 ### Joint duality fixing: variants not kept
 
@@ -4797,6 +4856,49 @@ undefined rows are errors.  Other solvers do not agree on a name with a space in
 (kept, `_`, deleted; see "MPS reading" in
 [lp_groundwork.md](lp_groundwork.md)), so the reader refuses it with an error instead.
 
+### Other criteria for the coefficient warning
+
+The warning at the instance load compares, in each row, max(1, largest coefficient) with every
+other coefficient, in units of what the other column can move, and takes 1 / |cost| for a
+follower column ([solver_flow.md, Instance load](solver_flow.md#12-instance-load)).
+Measured on 18118 solves of small random instances with exact optima in both relaxations, most
+with one kind of coefficient blown up by up to 1e9; 511 answers are wrong at the default
+tolerance. Flagged at a factor of 1e6:
+
+| criterion | flagged | share of the flagged that is wrong | share of the wrong that is flagged |
+|---|---|---|---|
+| **the warning** | 4840 | 10.2 % | 97 % |
+| every term worth less than the tolerance left out | 4822 | 10.3 % | 97 % |
+| the declared box in place of the range the rows leave | 5022 | 9.9 % | 97 % |
+| the warning without a range | 5844 | 8.5 % | 97 % |
+| largest / smallest coefficient of a row | 5016 | 5.7 % | 56 % |
+| largest / smallest coefficient of the model | 7610 | 4.9 % | 73 % |
+| the warning with largest follower coefficient / cost | 6012 | 8.3 % | 98 % |
+| the warning at a factor of 1e5 | 6240 | 8.0 % | 98 % |
+| the warning at a factor of 1e7 | 2976 | 13.1 % | 77 % |
+
+- The ratio over the whole model flags rows that are merely in different units (1e-3 and 1e4 in
+  two rows), and no ratio of coefficients sees a small follower objective.
+- The range matters for x <= M z where M is the size of x: 810 of 1600 such cells are flagged
+  without it, and none is wrong. The declared box alone is not enough in either direction. It
+  misses M = 1e6 as the box of an x that another row keeps below 90 (9 of 500 cells wrong), and
+  it flags a total-cost column without an upper bound (500 of 500, none wrong).
+- An entry near 1e-9 next to ordinary ones is mostly round-off. Counted, it flags 500 of 500 such
+  cells, none of them wrong, and on ran14x18-disj-8 and momentum1 it hides the row with a real
+  spread.
+- Leaving every such term out is wrong for a big-M row divided by M, eps y <= x with binary x:
+  445 of the 549 cells of that shape it passes over are wrong. The term is kept where every larger
+  one belongs to an integer column with an integral coefficient, which finds all of them.
+- One pass over the rows misses a bound that needs two of them (16 of 400 cells of such a shape
+  wrong and silent).
+- 1e5 also flags about 60 more of the 434 instances, nearly all of them for a big-M of 1e5.
+- A coefficient the reader ignores is the most certain sign: 60 of 76 such cells are wrong, at
+  every tolerance.
+- One limit serves leader and follower rows: families with the large coefficient in leader rows
+  only range from 0 % (one big-M on an integer or a continuous column) to 12 % wrong (two of them
+  with opposite signs in one row).
+- A bound above 1e6 is no sign: 1474 cells have one, 7 % of them wrong, a fifth of all wrong ones.
+
 ## 2. Unsound reductions — do not re-enable
 
 **Forcing a row active from an implied λ bound.** Triggering on `implColLower[λ_i] > ε` and
@@ -4945,6 +5047,16 @@ assumption the substitution relies on. The code it was observed in is gone, but 
 root-aggregation template still carries compl-substituted overestimator forms — certified as a
 whole, never root-caused against this record. **Anyone building a new compl-substituted
 candidate for row-pair models should reproduce that instance first.**
+
+**A point rejected for a bound, not for a pair, can leave a wrong Infeasible.** A leaf whose point
+the original model rejects is solved again at a thousandth of the tolerance, and an infeasible
+answer there closes the leaf as proven, although a reduction made within the tolerance may already
+have cut the optimum off. Where the best rejected candidate violates a pair, the run then ends
+"Solve error"; where it violates a bound or a row, it ends Infeasible. A small negative dual of a
+follower row with a large coefficient violates its bound (`solutionFeasible`). Of 48000 random runs
+351 reject points for that alone, and two of them, one instance under `lp-lp` and `mip-lp` with the
+literature preset, end Infeasible although a solution exists. Such a leaf should keep its bound, so
+that the run ends Unknown.
 
 **Root separation can run hundreds of rounds without moving the bound,** and can overrun the
 time limit (totals landing past a 300 s limit while the root LP itself finished inside it).
