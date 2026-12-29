@@ -60,6 +60,24 @@ using namespace beers::bnb;
 
 namespace presolve {
 
+void Presolver::meetCrossedBounds(HighsInt col, double& lb, double& ub,
+                                  bool& lowerTightened,
+                                  bool& upperTightened) const {
+  if (ub >= lb) return;
+  // To get rid of numerical errors heuristically we choose the bound that was
+  // not tightened, or the midpoint if both were tightened.  Bounds that are
+  // apart stay apart: a column snapped to one bound moves its other rows, and
+  // such moves add up.
+  if (lowerTightened && upperTightened)
+    lb = ub = 0.5 * (ub + lb);
+  else if (lowerTightened)
+    lb = ub;
+  else
+    ub = lb;
+  lowerTightened = lowerTightened && lb > model->col_lower_[col];
+  upperTightened = upperTightened && ub < model->col_upper_[col];
+}
+
 Presolver::Result Presolver::doubletonEq(PostsolveStack& postsolve_stack,
                                          HighsInt row,
                                          PostsolveStack::RowType rowType) {
@@ -218,14 +236,24 @@ Presolver::Result Presolver::doubletonEq(PostsolveStack& postsolve_stack,
                                               staycoef);
   }
 
-  // possibly tighten bounds of the column that stays
-  bool lowerTightened = stayImplLower > oldStayLower + primal_feastol;
+  // Possibly tighten the bounds of the column that stays.  They replace the
+  // bounds of the deleted column and are compared without a tolerance: one
+  // left out would let the deleted column pass its own bound by up to the
+  // tolerance times |staycoef / substcoef|.  (changeColLower and
+  // changeColUpper still round the bounds of an integer column.)
+  bool lowerTightened = stayImplLower > oldStayLower;
+  bool upperTightened = stayImplUpper < oldStayUpper;
+  double stayLower = lowerTightened ? stayImplLower : oldStayLower;
+  double stayUpper = upperTightened ? stayImplUpper : oldStayUpper;
+  // Bounds that cross within the tolerance do so by rounding; left crossed,
+  // they make a row with a large coefficient on the column infeasible.
+  if (stayUpper >= stayLower - primal_feastol)
+    meetCrossedBounds(staycol, stayLower, stayUpper, lowerTightened,
+                      upperTightened);
   if (lowerTightened)
-    PRESOLVER_CHECKED_CALL(changeColLower(staycol, stayImplLower));
-
-  bool upperTightened = stayImplUpper < oldStayUpper - primal_feastol;
+    PRESOLVER_CHECKED_CALL(changeColLower(staycol, stayLower));
   if (upperTightened)
-    PRESOLVER_CHECKED_CALL(changeColUpper(staycol, stayImplUpper));
+    PRESOLVER_CHECKED_CALL(changeColUpper(staycol, stayUpper));
 
   postsolve_stack.doubletonEquation(
       row, substcol, staycol, substcoef, staycoef, rhs, substLower, substUpper,
@@ -343,25 +371,7 @@ Presolver::Result Presolver::singletonRow(PostsolveStack& postsolve_stack,
     // bounds could be infeasible or equal in tolerances, first check infeasible
     if (ub < lb - primal_feastol) return Result::kPrimalInfeasible;
 
-    // Bounds that cross within the tolerance are made equal.  To get rid of
-    // numerical errors heuristically we choose the bound that was not
-    // tightened, or the midpoint if both were tightened.  Bounds that are
-    // apart stay apart: a column snapped to one bound moves its other rows,
-    // and such moves add up.
-    if (ub < lb) {
-      if (lowerTightened && upperTightened) {
-        ub = 0.5 * (ub + lb);
-        lb = ub;
-        lowerTightened = lb > model->col_lower_[col];
-        upperTightened = ub < model->col_upper_[col];
-      } else if (lowerTightened) {
-        lb = ub;
-        lowerTightened = lb > model->col_lower_[col];
-      } else {
-        ub = lb;
-        upperTightened = ub < model->col_upper_[col];
-      }
-    }
+    meetCrossedBounds(col, lb, ub, lowerTightened, upperTightened);
   }
 
   // printf("final bounds: [%.15g,%.15g]\n", lb, ub);

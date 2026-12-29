@@ -1,0 +1,23 @@
+NAME synth_doubleton_small_bound
+ROWS
+ N OBJ
+ L F0
+ L F1
+ L F2
+COLUMNS
+    M1 'MARKER' 'INTORG'
+    x0 F0 100000
+    M2 'MARKER' 'INTEND'
+    y0 OBJ 1
+    y0 F2 200000000
+    y1 F0 100000
+    y1 F1 100000000
+    y2 F2 100000000
+RHS
+    RHS F0 50000
+    RHS F1 50000000
+    RHS F2 450000000
+BOUNDS
+ UP B x0 1
+ UP B y2 2
+ENDATA
