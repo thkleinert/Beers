@@ -1468,6 +1468,11 @@ Presolver::Result Presolver::rowPresolve(PostsolveStack& postsolve_stack,
 
     if (nfixings != rowsize[row]) return Result::kOk;
 
+    // The activity can still move away from the side by the difference, and
+    // the columns away from the bounds they would be fixed at.
+    if (!isRowSlackNegligible(row, direction * (impliedRowBound - rowSide)))
+      return Result::kOk;
+
     if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleForcingRow);
     postsolve_stack.forcingRow(row, rowVector, rowSide, rowType);
     // already mark the row as deleted, since otherwise it would be

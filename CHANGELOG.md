@@ -88,6 +88,18 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   parallel or dominated unless the difference exceeds the tolerance on the
   finite ranges of the columns, so harmless near-copies are still merged.
   Each could end in a wrong optimum or a wrong `Infeasible` (#755).
+- Presolve removes an equation as redundant, and takes the bound of a singleton
+  column as implied for the sign of a row dual, only if what is missing within
+  the feasibility tolerance is negligible.  Otherwise a follower row could go
+  while its multiplier stayed, and a feasible model could be reported
+  Infeasible (#756).
+- Five presolve rules take a row for tight, or a column for fixed at a bound,
+  only if what is missing does not matter for the columns of the row, their
+  other rows and the objective: forcing rows, dual fixing on a single
+  equation, singleton column stuffing, and the tightening of row pairs and
+  column pairs with a residual of zero.  A difference within the feasibility
+  tolerance cut off the optimum of models with ordinary data, such as a row
+  with coefficients of 0.002 beside a big-M row with M = 10000 (#752).
 - A leaf whose point violates the original model no longer closes its node when
   the model has no complementarity pair left, and at the root such a point no
   longer settles the solve at the objective of its repair.  The search branches
