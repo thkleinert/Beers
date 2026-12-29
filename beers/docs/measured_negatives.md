@@ -1974,6 +1974,26 @@ decided answer the reference refutes.
 **Pinned dual columns are not worth their complexity.** 15–20% of dual columns are dead, but fixed
 columns are already presolve's cheapest reduction, so the change was not worth its complexity.
 
+**Other tests for a zero row-pair dual.** A follower row's dual counts as zero when its product
+with the row's largest follower coefficient is within the tolerance (`dual_weight`,
+[implementation_details.md](implementation_details.md)). The columns keep their scale. Not kept:
+
+- *Scaling the dual's column by that coefficient, for the LP and the tree as well.* It corrects the
+  same answers. The stationarity rows are then no longer scaled down by their largest entry, and the
+  cut pool keeps other cuts: `neos-3627168-kasai_0_100` stops after 5 separation rounds without
+  moving the root bound, instead of 63, and is unsolved after 100 s instead of 0.5 s. Applied to
+  every row with a coefficient above 1, it gives four `general20`/`general30` instances 2.4 times
+  the nodes under `lp-lp`.
+- *Scaling the column for presolve only and undoing it before the final scaling.* The LP and the
+  tree are then those of the unscaled model, but each way a pair or its column can leave presolve (a
+  released pair, a limit, a second presolve, the final scaling) needs its own step to undo it. It
+  decides a few more random cells than the kept form, where the LP cannot see the dual.
+- *Taking the weight from the whole column of the dual*: the column also has an entry in every
+  strong-duality row, which holds right-hand sides.
+- *Weighing only rows with a coefficient above 1e3*: as many wrong answers on 9600 random cells,
+  and one more constant.
+- *A test of dual times slack where presolve releases a pair*: repairs one of four traced instances.
+
 ### Joint duality fixing: variants not kept
 
 Rule C1.a ([ll_presolve_spec.md](ll_presolve_spec.md#c1a-joint-duality-fixing))
@@ -4945,6 +4965,15 @@ assumption the substitution relies on. The code it was observed in is gone, but 
 root-aggregation template still carries compl-substituted overestimator forms — certified as a
 whole, never root-caused against this record. **Anyone building a new compl-substituted
 candidate for row-pair models should reproduce that instance first.**
+
+**A point rejected for a bound, not for a pair, can leave a wrong Infeasible.** A leaf whose point
+the original model rejects is solved again at a thousandth of the tolerance, and an infeasible
+answer there closes the leaf as proven, although a reduction made within the tolerance may already
+have cut the optimum off. Where the best rejected candidate violates a pair, the run then ends
+"Solve error"; where it violates a bound or a row, it ends Infeasible. A small negative dual of a
+follower row with a large coefficient violates its bound (`solutionFeasible`). On 14200 random
+cells 16 runs reject a point for that alone, and none of them ends Infeasible. Such a leaf should
+keep its bound, so that the run ends Unknown.
 
 **Root separation can run hundreds of rounds without moving the bound,** and can overrun the
 time limit (totals landing past a 300 s limit while the root LP itself finished inside it).

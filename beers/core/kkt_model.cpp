@@ -929,9 +929,20 @@ KktModel::add_complementarity_pairs()
             ::beers::util::hgs_add_compl_pair(model_, c.primal_col,
                                                        c.dual_col, up);
           }
+        // The weight of a row's dual (ComplementarityRowPair::dual_weight).
+        RealVector weight(data_.ll_num_primal_constraints, Real(1));
+        for (Count k = 0; k < data_.D.num_nonzeros(); ++k)
+          {
+            Real& w = weight[data_.D.row(k) - data_.ul_num_primal_constraints];
+            w = std::max(w, std::abs(data_.D.value(k)));
+          }
         for (const auto& p : compl_row_pairs_)
-          if (::beers::util::hgs_ub(model_, p.second) > eps_fixed)
-            ::beers::util::hgs_add_compl_row_pair(model_, p.first, p.second);
+          {
+            const Real w = weight[p.second - first_dual_var_idx_];
+            if (::beers::util::hgs_ub(model_, p.second) * w > eps_fixed)
+              ::beers::util::hgs_add_compl_row_pair(model_, p.first, p.second,
+                                                    -1, w);
+          }
 
       }
 

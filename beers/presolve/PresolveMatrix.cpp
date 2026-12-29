@@ -780,7 +780,7 @@ void Presolver::removeRow(HighsInt row) {
       complRowDeletedResolved.resize(model->num_row_, 0);
     const HighsInt lam = rowComplDual[row];
     const bool dual_pinned =
-        lam >= 0 && model->col_upper_[lam] <= primal_feastol;
+        lam >= 0 && model->col_upper_[lam] <= dualZeroTolerance(lam);
     complRowDeletedResolved[row] =
         (dual_pinned || isEquation(row)) ? uint8_t{1} : uint8_t{2};
   }

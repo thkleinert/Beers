@@ -67,12 +67,14 @@ endif()
 # completeSolutionFromDiscreteAssignment): the solver's own optimal point,
 # read back, is a feasible MIP start under -r lp-lp and -r mip-lp; a point
 # outside its bounds is not completed (the rest would be a model with
-# pairs, not an LP) and is reported as not used.
+# pairs, not an LP) and is reported as not used; a point with a violated row
+# pair whose dual is only small, or with a small negative dual, is not taken.
 beers_test(NAME beers_start_solution_file
   COMMAND ${Python3_EXECUTABLE}
     "${CMAKE_CURRENT_SOURCE_DIR}/check_start_solution_file.py"
     "$<TARGET_FILE:beers>"
     "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/hp1.dat-100"
+    "${BEERS_INSTANCE_ROOT}/synthetic/synth_row_dual_small"
     "${CMAKE_CURRENT_BINARY_DIR}/start_solution_file")
 
 # Small random bilevel instances against an exact brute force

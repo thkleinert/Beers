@@ -15,7 +15,14 @@ bilevel model, under -r lp-lp and -r mip-lp.
     (that would solve a model with pairs as an LP): one warning says the
     point is not used, and the run ends Optimal at the same value.
 
-usage: check_start_solution_file.py <beers> <instance> <work dir>
+synth_row_dual_small (optimum 1) gets a KKT point with objective 0 whose
+follower row has slack 1e6 and dual 1e-6: with the row's coefficient of 1e6
+that dual is not zero, the pair is violated, and the point is not taken.
+Neither is the optimal point with the dual -9e-7: its reduced cost is -0.9.
+Duality fixing would settle the follower and is off.
+
+usage: check_start_solution_file.py <beers> <instance> <synth_row_dual_small>
+       <work dir>
 """
 import os
 import re
@@ -24,7 +31,7 @@ import sys
 
 from beers_check_lib import environ_without
 
-solver, instance, work = sys.argv[1], sys.argv[2], sys.argv[3]
+solver, instance, small, work = sys.argv[1:5]
 os.makedirs(work, exist_ok=True)
 ENV = environ_without("BEERS_")
 NOT_USED = ("WARNING: User-supplied solution is infeasible and is not used: "
@@ -32,7 +39,7 @@ NOT_USED = ("WARNING: User-supplied solution is infeasible and is not used: "
             "that satisfies the bounds, rows and integrality")
 
 
-def run(relaxation, *options):
+def run(relaxation, *options, instance=instance):
     cmd = [solver, "-i", instance, "-r", relaxation, "-t", "60"]
     for o in options:
         cmd += ["-o", o]
@@ -76,3 +83,35 @@ for relaxation in ("lp-lp", "mip-lp"):
     assert abs(obj - opt) <= 1e-6 * max(1.0, abs(opt)), (relaxation, obj, opt)
     print("%s: start point taken (objective %.10g), point outside its bounds "
           "not used, Optimal at %.10g both times" % (relaxation, opt, obj))
+
+    # Follower: max y0 + y1 + y2, y0 + 1e6 y1 <= 1e6 + 1.  At y1 = 0 the
+    # dual 1e-6 covers the reduced cost of y1.
+    wrong = os.path.join(work, "start-%s-pair.sol" % relaxation)
+    if os.path.exists(sol):
+        os.remove(sol)
+    fixing_off = "bilevel_ll_duality_fixing=off"
+    opt, _ = run(relaxation, "solution_file=" + sol, fixing_off,
+                 instance=small)
+    assert abs(opt - 1) <= 1e-6, (relaxation, opt)
+    solved = open(sol).read()
+    pair = (("Y0", "1"), ("Y1", "0"), ("lambda_0", "1e-06"),
+            ("lambda_ub_Y0", "0.999999"), ("lambda_ub_Y1", "0"),
+            ("lower_0", "1"))
+    sign = (("Y0", "1"), ("Y1", "1"), ("lambda_0", "-9e-07"),
+            ("lambda_ub_Y0", "1.0000009"), ("lambda_ub_Y1", "1.9"),
+            ("lower_0", "1000001"))
+    for what, values in (("violated row pair", pair), ("negative dual", sign)):
+        text = solved
+        for name, value in values + (("stationarity_constr_for_var_1", "-1"),
+                                     ("stationarity_constr_for_var_2", "-1")):
+            text, n = re.subn(r"^%s \S+$" % name, "%s %s" % (name, value),
+                              text, count=1, flags=re.M)
+            assert n == 1, (name, text)
+        with open(wrong, "w") as f:
+            f.write(text)
+        obj, out = run(relaxation, "read_solution_file=" + wrong, fixing_off,
+                       instance=small)
+        assert re.search(r"^MIP start solution is infeasible", out, re.M), (
+            what, out)
+        assert abs(obj - 1) <= 1e-6, (relaxation, what, obj)
+        print("%s: start point with a %s not taken" % (relaxation, what))

@@ -550,6 +550,7 @@ Presolver::Result Presolver::shrinkProblem(
                      "because a member was deleted without a recorded "
                      "resolution; model may be relaxed\n",
                      (int)pair.first, (int)pair.second);
+        assert(false);
       }
     }
     model->bilevel_.row_pairs = std::move(remapped);
@@ -1264,6 +1265,11 @@ double Presolver::problemSizeReduction() const {
 
 HighsModelStatus Presolver::run(PostsolveStack& postsolve_stack) {
   runPostsolveStack = &postsolve_stack;
+  dualWeight.clear();
+  const HighsLp& orig = mipsolver ? *mipsolver->orig_model_ : *model;
+  if (!orig.bilevel_.row_pairs.empty()) dualWeight.resize(orig.num_col_, 0.0);
+  for (const auto& pair : orig.bilevel_.row_pairs)
+    dualWeight[pair.second] = pair.dual_weight;
   presolve_status_ = HighsPresolveStatus::kNotSet;
   shrinkProblemEnabled = true;
   postsolve_stack.debug_prev_numreductions = 0;

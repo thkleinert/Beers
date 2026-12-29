@@ -52,11 +52,20 @@ inline bool complResidualWithinTol(double value, double bound, double tol) {
 // `tol`, so `violation <= tol` is the verdict "residual side within tol (bound
 // form) OR |dual| <= tol".  Values the residual form already accepted are
 // reported unchanged.
+//
+// `weight` is a row pair's dual_weight: the dual is zero when |dual| * weight
+// is within `tol`.  A dual that is within `tol` only without the weight still
+// passes where residual * dual, the pair's share of the follower's optimality
+// gap, is at most `tol`: next to coefficients of 1e10 the activity of a tight
+// row is rounded by more than `tol`.
 inline double complPairViolation(double value, double bound, bool at_upper,
-                                 double dual, double tol) {
+                                 double dual, double tol,
+                                 double weight = 1.0) {
   const double resid = complPairResidual(at_upper, bound, value);
-  const double viol = complMinViolation(resid, dual);
+  const double viol = complMinViolation(resid, dual * weight);
   if (viol > tol && complResidualWithinTol(value, bound, tol)) return tol;
+  if (viol > tol && std::fabs(dual) <= tol && resid * dual <= tol)
+    return std::fabs(dual);
   return viol;
 }
 
@@ -73,8 +82,8 @@ inline bool complMinViolated(double primal, double dual, double tol) {
 // verdict of the incumbent gate (solutionFeasible) and of the final
 // original-space check (verifyComplementarityInOriginalSpace).
 inline bool complPairViolated(double value, double bound, bool at_upper,
-                              double dual, double tol) {
-  return complPairViolation(value, bound, at_upper, dual, tol) > tol;
+                              double dual, double tol, double weight = 1.0) {
+  return complPairViolation(value, bound, at_upper, dual, tol, weight) > tol;
 }
 
 // The pair can be branched on after the original-space check rejected a
@@ -83,8 +92,9 @@ inline bool complPairViolated(double value, double bound, bool at_upper,
 // complPairViolated alone does not name, so this verdict is not the
 // incumbent gate's.
 inline bool complPairBranchable(double value, double bound, bool at_upper,
-                                double dual, double tol) {
-  return complPairViolated(value, bound, at_upper, dual, tol) || dual < -tol;
+                                double dual, double tol, double weight = 1.0) {
+  return complPairViolated(value, bound, at_upper, dual, tol, weight) ||
+         dual < -tol;
 }
 
 // Both sides of the pair are positive beyond tol: residual > tol and
@@ -112,9 +122,10 @@ struct OriginalPairSite {
 // caller maps and guards each pair: locate_col(i) and locate_row(k) return
 // an OriginalPairSite for column pair i and row pair k.  For every located
 // pair, in order, column pairs first, visit(is_row, index, value, bound,
-// at_upper, dual) receives the pair's value (x[site.value] or
+// at_upper, dual, weight) receives the pair's value (x[site.value] or
 // ax[site.value]), the judging pair's bound_val and at_upper, and
-// x[site.dual].  The caller judges the pair with its own verdict.
+// x[site.dual], and the dual's weight (1 for a column pair).  The caller judges
+// the pair with its own verdict.
 template <class LocateCol, class LocateRow, class Visit>
 void forEachOriginalSpacePair(std::size_t num_col_pairs,
                               std::size_t num_row_pairs, const double* x,
@@ -124,13 +135,13 @@ void forEachOriginalSpacePair(std::size_t num_col_pairs,
     const auto site = locate_col(i);
     if (!site.pair) continue;
     visit(false, i, x[site.value], site.pair->bound_val, site.pair->at_upper,
-          x[site.dual]);
+          x[site.dual], 1.0);
   }
   for (std::size_t k = 0; k < num_row_pairs; ++k) {
     const auto site = locate_row(k);
     if (!site.pair) continue;
     visit(true, k, ax[site.value], site.pair->bound_val, site.pair->at_upper,
-          x[site.dual]);
+          x[site.dual], site.pair->dual_weight);
   }
 }
 

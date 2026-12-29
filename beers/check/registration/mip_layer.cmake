@@ -219,6 +219,13 @@ beers_test_executable(beers-test-presolve-row-scaling
   TestPresolveRowScaling.cpp)
 beers_test(NAME beers_unit_presolve_row_scaling
            COMMAND beers-test-presolve-row-scaling)
+# When the dual of a follower row counts as zero: the weights of the pairs, the
+# scale of a presolved column, the verdict in the original space.
+beers_test_executable(beers-test-row-pair-dual-weight
+  TestRowPairDualWeight.cpp)
+beers_test(NAME beers_unit_row_pair_dual_weight
+           COMMAND beers-test-row-pair-dual-weight
+             "${BEERS_INSTANCE_ROOT}/synthetic/synth_row_dual_tiny")
 # Rows -x - y >= -1 on binaries are negated before probing (from HiGHS
 # #3286); a model with pairs and a sub-MIP keep their rows.
 beers_test_executable(beers-test-presolve-clique-rows

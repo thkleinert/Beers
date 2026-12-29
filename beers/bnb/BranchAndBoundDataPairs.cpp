@@ -198,8 +198,9 @@ void BranchAndBoundData::originalSpaceViolatedPairs(
       pairs.size(), row_pairs.size(), x.data(), ax.data(), locateCol,
       locateRow,
       [&](bool is_row, size_t index, double value, double bound_val,
-          bool at_upper, double lam) {
-        if (complPairBranchable(value, bound_val, at_upper, lam, feastol))
+          bool at_upper, double lam, double weight) {
+        if (complPairBranchable(value, bound_val, at_upper, lam, feastol,
+                                weight))
           violated.push_back(is_row ? (HighsInt)(pairs.size() + index)
                                     : (HighsInt)index);
       });
