@@ -409,6 +409,11 @@ synth_row_dual_positive              lp-lp                  16
 synth_row_dual_remap                 lp-lp                -7.5
 synth_row_dual_scale                 lp-lp                 0.6
 synth_row_dual_scale_release         mip-lp                0.5
+# synth_doubleton_small_bound: UL min Y0, X in {0,1}; LL max Y0 + Y1 + Y2 over
+# Y >= 0, Y2 <= 2 s.t. 1e5*X + 1e5*Y1 <= 5e4, 1e8*Y1 <= 5e7,
+# 2e8*Y0 + 1e8*Y2 <= 4.5e8.  X = 0, Y1 = 1/2, Y2 = 2, Y0 = 5/4.
+synth_doubleton_small_bound          lp-lp                1.25
+synth_doubleton_small_bound          mip-lp               1.25
 synth_sd_capguard_c5                 mip-lp                1.5
 synth_sd_exact_mixed_a               mip-lp              -15.5
 synth_sd_exact_mixed_b               mip-lp                -14

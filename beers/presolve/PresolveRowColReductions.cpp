@@ -218,12 +218,15 @@ Presolver::Result Presolver::doubletonEq(PostsolveStack& postsolve_stack,
                                               staycoef);
   }
 
-  // possibly tighten bounds of the column that stays
-  bool lowerTightened = stayImplLower > oldStayLower + primal_feastol;
+  // Possibly tighten bounds of the column that stays.  They replace the bounds
+  // of the deleted column, so any tighter one counts: a bound given up for
+  // being tighter by the tolerance only would let the deleted column pass its
+  // own by the tolerance times |staycoef / substcoef|.
+  bool lowerTightened = stayImplLower > oldStayLower;
   if (lowerTightened)
     PRESOLVER_CHECKED_CALL(changeColLower(staycol, stayImplLower));
 
-  bool upperTightened = stayImplUpper < oldStayUpper - primal_feastol;
+  bool upperTightened = stayImplUpper < oldStayUpper;
   if (upperTightened)
     PRESOLVER_CHECKED_CALL(changeColUpper(staycol, stayImplUpper));
 
