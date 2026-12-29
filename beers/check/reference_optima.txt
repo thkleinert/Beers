@@ -288,6 +288,7 @@ rndgraph-25_2-2-2_015        lp-lp          19.0
 OR10x100-0.50_10.dat-50              lp-lp       26100.1384554
 rndgraph-50_1-3-3_002                lp-lp                   9
 rndgraph-50_1-3-3_012                lp-lp   9.857142857142858
+synth_ignored_coefficient            lp-lp                 100
 synth_intbound_fbbt                  lp-lp      4.454545454545
 synth_release_dualred_inf            lp-lp                  -1
 synth_release_dualred_opt            lp-lp     47.333333333333

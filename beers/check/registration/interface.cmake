@@ -174,6 +174,26 @@ if(UNIX)
              TIMEOUT 120)
 endif()
 
+# The warning about coefficients that magnify the feasibility tolerance: what
+# it names and where it starts (TestCoefficientWarning.cpp), and the
+# executable's log on an instance file with such a row and on one without.
+beers_test_executable(beers-test-coefficient-warning TestCoefficientWarning.cpp)
+beers_test(NAME beers_unit_coefficient_warning
+  COMMAND beers-test-coefficient-warning
+    "${CMAKE_CURRENT_BINARY_DIR}/coefficient_warning")
+beers_instance_test(beers_coefficient_warning
+  "synthetic/synth_scale_tiny_coefficient" 30 --require-optimal
+  --require "WARNING: Row RL has coefficient 1e.06 of X next to 0.001 of Y"
+  --require "Tighten the coefficient of X")
+# The reader ignores the 5e-10 of the row r1, which is worth 5 at y = 1e10.
+# The row is slack at the optimum, so the answer is right all the same.
+beers_instance_test(beers_coefficient_warning_ignored
+  "synthetic/synth_ignored_coefficient" 30 --require-optimal
+  --require "WARNING: Row r1 has coefficient 5e-10 of y, which is ignored")
+beers_instance_test(beers_coefficient_warning_absent
+  "benchmark-interdiction/hp1.dat-100" 60 --require-optimal
+  --forbid "WARNING")
+
 # The settings history of the options object and how a solve reads it
 # (sources, refusals, copies, the direct-write refusal).
 beers_test_executable(beers-test-options-history TestOptionsHistory.cpp)
@@ -378,8 +398,10 @@ add_beers_aux_reject(mps_trailing_text
                    "MPS file line 14, RHS section: cannot convert \"100.0abc\" to a number")
 # A quadratic objective (synth_deadrow with a QUADOBJ, QMATRIX or
 # QSECTION section) is refused with one message: Beers solves linear
-# bilevel problems.
-foreach(_quadratic quadratic_objective quadratic_qmatrix quadratic_qsection)
+# bilevel problems.  The last one also has a matrix coefficient of 1e-10,
+# which the loader leaves out of the model.
+foreach(_quadratic quadratic_objective quadratic_qmatrix quadratic_qsection
+    quadratic_small_coefficient)
   add_beers_aux_reject(${_quadratic}
                      "the instance has a quadratic objective, and Beers solves linear bilevel problems only")
 endforeach()

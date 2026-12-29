@@ -15,6 +15,7 @@
 // includes
 // ----------------------------------------------------------------------------
 
+#include <string>
 #include <vector>
 
 #include <beers/data/sparse_matrix.hpp>
@@ -217,6 +218,75 @@ namespace beers
       void
       report_structure(bool ul_relaxed, bool ll_relaxed,
                         bool budget_polytope_integral = false) const;
+
+      /**
+       *  @brief  The place in the original data where an error the
+       *          feasibility tolerance allows does the most harm.
+       *
+       *  A row with the largest coefficient a_j and another coefficient a_k:
+       *  an error e in column j, or in the row itself, can move column k by
+       *  e * max(1, |a_j|) / |a_k|.  `movement` is that factor, and
+       *  `amplification` the same in units of a movement that counts: 1, or
+       *  1e-4 of column k's range where that is more, so that a big-M which is
+       *  the real size of column k (x <= M z, x up to M) does not qualify.
+       *  The range is what the declared boxes and three passes over the rows
+       *  leave.
+       *
+       *  A term worth no more than 1e-6 (kNegligibleTerm) over its column's
+       *  range is mostly round-off and left out, but only where a larger term
+       *  of the row can take up such an error.  An integer column with an
+       *  integral coefficient cannot: eps * y <= x with binary x ties y to x
+       *  however small eps * y is.  The limit is a statement on the data, so
+       *  it does not follow the tolerance of the solve.
+       *
+       *  A follower objective coefficient d_k is the right-hand side of a
+       *  stationarity row of the single-level model, which holds within the
+       *  same error, so it counts as 1 / |d_k|.  Fixed columns are left out.
+       *  The loader fills this in, with the names of the instance.
+       */
+      struct CoefficientRisk
+      {
+        static constexpr Real kNegligibleTerm = 1e-6;
+
+        Real amplification = Real(0);
+        /// Movement of column k per unit of error.
+        Real movement = Real(0);
+        /// The entry is a follower objective coefficient (no row, no j).
+        bool follower_cost = false;
+        std::string row;
+        /// Column j, the one of the row's largest coefficient.
+        std::string large_col;
+        Real large_coef = Real(0);
+        /// Column k, whether it is declared integer, and its declared box.
+        std::string small_col;
+        Real small_coef = Real(0);
+        bool small_integer = false;
+        Real small_width = Real(0);
+
+        /// A coefficient of the file so small (1e-9 or less) that it is
+        /// ignored although it matters: it can be worth `ignored_activity`,
+        /// more than kNegligibleTerm, in its row, or it is worth less and
+        /// ties its column to the row all the same (no larger term can take
+        /// up an error; `ignored_untied`).  Zero where there is none.
+        /// `ignored_effect` is the movement of a column that follows, in the
+        /// units of tolerance * amplification.
+        Real ignored_activity = Real(0);
+        Real ignored_effect = Real(0);
+        std::string ignored_row;
+        std::string ignored_col;
+        Real ignored_coef = Real(0);
+        bool ignored_integer = false;
+        bool ignored_untied = false;
+
+        /// The warning for a solve at this feasibility tolerance, two lines
+        /// and an empty one.  It is on the amplified error where tolerance *
+        /// amplification is at least 0.99, that is where an allowed error
+        /// moves a column by an amount that counts; on the ignored
+        /// coefficient where there is no such error or `ignored_effect`
+        /// counts as well; empty otherwise.
+        std::string warning(Real tolerance) const;
+      };
+      CoefficientRisk coefficient_risk;
 
     }; // class InstanceData
 
