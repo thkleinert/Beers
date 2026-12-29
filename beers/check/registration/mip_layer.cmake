@@ -230,6 +230,12 @@ beers_test(NAME beers_unit_row_pair_dual_weight
 beers_test_executable(beers-test-presolve-row-slack TestPresolveRowSlack.cpp)
 beers_test(NAME beers_unit_presolve_row_slack
            COMMAND beers-test-presolve-row-slack)
+# The rounding errors that the scratch bounds of the complementarity presolve
+# carry, against the same bounds in about twice the precision.
+beers_test_executable(beers-test-scratch-bound-rounding
+  TestScratchBoundRounding.cpp)
+beers_test(NAME beers_unit_scratch_bound_rounding
+           COMMAND beers-test-scratch-bound-rounding)
 # Rows -x - y >= -1 on binaries are negated before probing (from HiGHS
 # #3286); a model with pairs and a sub-MIP keep their rows.
 beers_test_executable(beers-test-presolve-clique-rows

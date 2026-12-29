@@ -613,10 +613,6 @@ class Presolver {
   // The C2 scratch fixpoint FBBT pass of complementarityBoundTighten (see
   // the soundness contract at the definition).
   void complScratchFbbt(ComplScratchBounds& scratch);
-  // Its interval rounds over `rows` (nullptr = all rows); shared with
-  // complFreeDualUbPass.
-  void complScratchFbbtRounds(ComplScratchBounds& scratch, HighsInt rounds,
-                              const std::vector<HighsInt>* rows);
 
   // Early free-dual upper-bound pass, before initialRowAndColPresolve (see
   // the definition): commits finite scratch ubs on the follower's free
@@ -900,6 +896,12 @@ class Presolver {
   // slack stays in the row then, where later rules measure it in the unit of a
   // column, so its distance counts all the same.
   bool isRowSlackNegligible(HighsInt row, double slack) const;
+
+  // The interval rounds of complScratchFbbt over `rows` (nullptr = all rows);
+  // shared with complFreeDualUbPass, and open for checks of its bounds from
+  // outside.
+  void complScratchFbbtRounds(ComplScratchBounds& scratch, HighsInt rounds,
+                              const std::vector<HighsInt>* rows);
 
   void scaleRow(HighsInt row, double scale, bool integral = false);
 
