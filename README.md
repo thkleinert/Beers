@@ -65,6 +65,10 @@ sides, from a RANGES section) is refused: write it as two rows. [The MPS reading
 notes](beers/docs/lp_groundwork.md) list each case, with the two kinds of spaced names that
 read wrongly without a message. Sample instances are vendored in [`beers/check/instances`](beers/check/instances).
 
+If coefficients are so far apart, or so small, that an error within the feasibility tolerance or
+an ignored coefficient can change the answer, the run writes a warning that names them and says
+what to change ([solver flow, instance load](beers/docs/solver_flow.md#12-instance-load)).
+
 `beers --help` lists the flags — instance, time limit, thread count, relaxation,
 branching rule, cut mode, PADM on or off, presolve mode, random seed, tree memory limit, the
 follower-unboundedness check and its budget, the verbose log. The relaxation `-r` is `lp-lp`
@@ -112,7 +116,7 @@ cmake --build build -j                 # ctest runs the programs as last built
 ctest --test-dir build -R beers
 ```
 
-Every bilevel case is named `beers_*`. The suite is about seventy unit-test binaries (presolve
+Every bilevel case is named `beers_*`. The suite is about a hundred unit-test binaries (presolve
 sign conventions and rules, strong-duality certificates and their refusals, cut validity and
 rounding, root aggregate delivery, complementarity branching policies, user-defined heuristics,
 Beers LP, the parallel tree) plus end-to-end solves checked against
