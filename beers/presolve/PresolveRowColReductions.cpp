@@ -457,6 +457,7 @@ Presolver::Result Presolver::singletonCol(PostsolveStack& postsolve_stack,
       PRESOLVER_CHECKED_CALL(static_cast<Result>(impliedIntegral));
       if (!impliedIntegral) return Result::kOk;
     }
+    if (substitutionLosesCost(row, col)) return Result::kOk;
     const bool logging_on = analysis_.logging_on_;
 
     if (logging_on)
@@ -1467,6 +1468,11 @@ Presolver::Result Presolver::rowPresolve(PostsolveStack& postsolve_stack,
 
     if (nfixings != rowsize[row]) return Result::kOk;
 
+    // The activity can still move away from the side by the difference, and
+    // the columns away from the bounds they would be fixed at.
+    if (!isRowSlackNegligible(row, direction * (impliedRowBound - rowSide)))
+      return Result::kOk;
+
     if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleForcingRow);
     postsolve_stack.forcingRow(row, rowVector, rowSide, rowType);
     // already mark the row as deleted, since otherwise it would be
@@ -1776,6 +1782,13 @@ Presolver::Result Presolver::detectDominatedCol(
     if (direction * dualBound < -options->dual_feasibility_tolerance)
       return Result::kOk;
     if (direction * bound != -kHighsInf) {
+      // a dual bound on the wrong side of zero costs up to its size times the
+      // range of the column, which may be wide
+      if (direction * dualBound < 0.0 &&
+          costLossOf(dualBound, model->col_cost_[col],
+                     std::abs(otherBound - bound)) >
+              options->dual_feasibility_tolerance)
+        return Result::kOk;
       if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleDominatedCol);
       // fix variable
       if (direction > 0)

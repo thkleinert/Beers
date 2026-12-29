@@ -96,13 +96,21 @@ Presolver::Result Presolver::dominatedColumns(
     signatures[col].second |= rowUpperFinite << rowHashedPos;
   };
 
+  // the largest amount domination moves from column k to column j
+  double exchange = kHighsInf;
+
+  // whether the coefficients count as equal in a row
+  auto equalInRow = [&](double aj, double ak) {
+    return std::abs(aj - ak) <= options->small_matrix_value &&
+           coefLossOf(aj - ak, aj, exchange) <= primal_feastol;
+  };
+
   auto checkDominationNonZero = [&](HighsInt row, double aj, double ak) {
     if (isRanged(row)) {
       // the row is an equality or ranged row, therefore the coefficients must
       // be parallel, otherwise one of the inequalities given by the row rules
       // out domination
-      if (std::abs(aj - ak) > options->small_matrix_value) return false;
-      return true;
+      return equalInRow(aj, ak);
     }
 
     // normalize row to a <= constraint
@@ -113,8 +121,7 @@ Presolver::Result Presolver::dominatedColumns(
 
     // the coefficient of the dominating column needs to be smaller than or
     // equal to the coefficient of the dominated column
-    if (aj > ak + options->small_matrix_value) return false;
-    return true;
+    return aj <= ak || equalInRow(aj, ak);
   };
 
   auto checkDomination = [&](HighsInt scalj, HighsInt j, HighsInt scalk,
@@ -151,6 +158,8 @@ Presolver::Result Presolver::dominatedColumns(
       return false;
 
     // finally check the column vectors
+    exchange = std::min(model->col_upper_[j] - model->col_lower_[j],
+                        model->col_upper_[k] - model->col_lower_[k]);
     for (const HighsSliceNonzero& nonz : getColumnVector(j)) {
       HighsInt row = nonz.index();
       HighsInt akPos = findNonzero(row, k);

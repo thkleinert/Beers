@@ -325,6 +325,14 @@ class Presolver {
 
   double getMaxAbsRowVal(HighsInt row) const;
 
+  // Whether a move of col by distance changes the activity of each of its
+  // rows by at most the feasibility tolerance.  A small distance is not
+  // enough: a coefficient of 1e4 turns 1e-4 into a unit.
+  bool isMoveWithinRowTolerance(HighsInt col, double distance) const;
+
+  // The same with the objective as a further row.
+  bool isMoveWithinTolerance(HighsInt col, double distance) const;
+
   bool checkUpdateColImpliedBounds(HighsInt row, double* rowLower = nullptr,
                                    double* rowUpper = nullptr) const;
 
@@ -398,7 +406,7 @@ class Presolver {
 
   bool isLowerImplied(HighsInt col) const;
 
-  bool isLowerStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
+  bool isLowerStrictlyImplied(HighsInt col) const;
 
   bool isUpperImplied(HighsInt col) const;
 
@@ -411,7 +419,7 @@ class Presolver {
 
   bool isUpperImpliedInRows(HighsInt col) const;
 
-  bool isUpperStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
+  bool isUpperStrictlyImplied(HighsInt col) const;
 
   bool isStrictlyImpliedForDual(HighsInt col, bool isLowerBound) const;
 
@@ -503,11 +511,40 @@ class Presolver {
     return std::abs(sum) <= 1e-12 * std::abs(term);
   }
 
+  // What a reduction loses that takes cost as zero: its size times range, the
+  // amount its column can move.  0 if cost is the rounding error of a number
+  // of size term; costs collect it over many substitutions.
+  static double costLossOf(double cost, double term, double range) {
+    constexpr double kCostRounding = 1e-10;
+    if (std::abs(cost) <= kCostRounding * std::max(1.0, std::abs(term)))
+      return 0.0;
+    return std::abs(cost) * range;
+  }
+
+  // The same for diff, the difference of two coefficients that are to count as
+  // equal.  Rows and columns that nearly agree make the LPs hard to solve, so
+  // an infinite range, which bounds no loss, counts as no loss here.
+  static double coefLossOf(double diff, double term, double range) {
+    if (range == kHighsInf ||
+        isCancellation(diff, std::max(1.0, std::abs(term))))
+      return 0.0;
+    return std::abs(diff) * range;
+  }
+
+  double maxAbsColValue(HighsInt col) const {
+    return std::max(std::abs(model->col_lower_[col]),
+                    std::abs(model->col_upper_[col]));
+  }
+
   // Whether substituting col through row leaves a coefficient at or below
-  // small_matrix_value in another row that is no rounding error.
-  // addToMatrix would drop it, and an LP solver ignores it; on a wide or
-  // unbounded column that changes the feasible set.
+  // small_matrix_value in another row that is no rounding error, or a cost
+  // that matters on the range of its column.  It would be dropped (addToMatrix,
+  // substitute), and an LP solver ignores such a matrix entry; on a wide or
+  // unbounded column that changes the feasible set or the optimum.
   bool substitutionLosesEntry(HighsInt row, HighsInt col) const;
+
+  // The same for the objective alone, which is all a singleton column changes.
+  bool substitutionLosesCost(HighsInt row, HighsInt col) const;
 
   Result changeColUpper(HighsInt col, double newUpper);
 
@@ -854,6 +891,16 @@ class Presolver {
     return {rowDualLower[row], rowDualUpper[row]};
   }
 
+  // Whether a rule may treat row as tight although its activity can still move
+  // by slack.  Any of its columns may have to take the slack up, over its
+  // coefficient: that move has to be within the tolerance for the column, its
+  // rows and the objective.  Several columns share the slack, so they stay
+  // within the tolerance together if each of them does with all of it.  A fixed
+  // column does not move, so its other rows and its cost do not count.  The
+  // slack stays in the row then, where later rules measure it in the unit of a
+  // column, so its distance counts all the same.
+  bool isRowSlackNegligible(HighsInt row, double slack) const;
+
   void scaleRow(HighsInt row, double scale, bool integral = false);
 
   // Scales the rows and continuous columns of the final model by powers of
@@ -1002,12 +1049,9 @@ inline bool Presolver::isLowerImplied(HighsInt col) const {
           implColLower[col] >= model->col_lower_[col] - primal_feastol);
 }
 
-inline bool Presolver::isLowerStrictlyImplied(HighsInt col,
-                                              double* tolerance) const {
+inline bool Presolver::isLowerStrictlyImplied(HighsInt col) const {
   return (model->col_lower_[col] == -kHighsInf ||
-          implColLower[col] >
-              model->col_lower_[col] +
-                  (tolerance != nullptr ? *tolerance : primal_feastol));
+          implColLower[col] > model->col_lower_[col] + primal_feastol);
 }
 
 inline bool Presolver::isUpperImplied(HighsInt col) const {
@@ -1015,24 +1059,32 @@ inline bool Presolver::isUpperImplied(HighsInt col) const {
           implColUpper[col] <= model->col_upper_[col] + primal_feastol);
 }
 
-inline bool Presolver::isUpperStrictlyImplied(HighsInt col,
-                                              double* tolerance) const {
+inline bool Presolver::isUpperStrictlyImplied(HighsInt col) const {
   return (model->col_upper_[col] == kHighsInf ||
-          implColUpper[col] <
-              model->col_upper_[col] -
-                  (tolerance != nullptr ? *tolerance : primal_feastol));
+          implColUpper[col] < model->col_upper_[col] - primal_feastol);
 }
 
 inline bool Presolver::isLowerImpliedInRows(HighsInt col) const {
-  if (!isLowerImplied(col)) return false;
-  const double excess = model->col_lower_[col] - implColLower[col];
-  return !(excess > 0.0) || excess * getMaxAbsColVal(col) <= primal_feastol;
+  return isLowerImplied(col) &&
+         isMoveWithinRowTolerance(col,
+                                  model->col_lower_[col] - implColLower[col]);
 }
 
 inline bool Presolver::isUpperImpliedInRows(HighsInt col) const {
-  if (!isUpperImplied(col)) return false;
-  const double excess = implColUpper[col] - model->col_upper_[col];
-  return !(excess > 0.0) || excess * getMaxAbsColVal(col) <= primal_feastol;
+  return isUpperImplied(col) &&
+         isMoveWithinRowTolerance(col,
+                                  implColUpper[col] - model->col_upper_[col]);
+}
+
+inline bool Presolver::isMoveWithinRowTolerance(HighsInt col,
+                                                double distance) const {
+  return !(distance > 0.0) || distance * getMaxAbsColVal(col) <= primal_feastol;
+}
+
+inline bool Presolver::isMoveWithinTolerance(HighsInt col,
+                                             double distance) const {
+  return isMoveWithinRowTolerance(col, distance) &&
+         !(distance * std::abs(model->col_cost_[col]) > primal_feastol);
 }
 
 inline bool Presolver::isImpliedFree(HighsInt col) const {
@@ -1049,10 +1101,17 @@ inline bool Presolver::isRanged(HighsInt row) const {
 }
 
 inline bool Presolver::isRedundant(HighsInt row) const {
-  return (impliedRowBounds.getSumLower(row) >=
-              model->row_lower_[row] - primal_feastol &&
-          impliedRowBounds.getSumUpper(row) <=
-              model->row_upper_[row] + primal_feastol);
+  const double lower = impliedRowBounds.getSumLower(row);
+  const double upper = impliedRowBounds.getSumUpper(row);
+  if (lower < model->row_lower_[row] - primal_feastol ||
+      upper > model->row_upper_[row] + primal_feastol)
+    return false;
+  // Without an inequality the model is relaxed within the tolerance, no more.
+  // An equation can have a multiplier that is not zero: other rows keep it,
+  // and they rely on the columns where the equation puts them.
+  return !isEquation(row) ||
+         isRowSlackNegligible(row, std::max(model->row_lower_[row] - lower,
+                                            upper - model->row_upper_[row]));
 }
 
 inline bool Presolver::yieldsImpliedLowerBound(HighsInt row, double val) const {
