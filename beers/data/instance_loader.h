@@ -189,8 +189,18 @@ namespace beers
 		      RealVector& lower, RealVector& upper) const;
 
       /**
+       *  @brief  Whether no row and no follower cost can have a factor above
+       *          InstanceData::CoefficientRisk::kHarmlessAmplification, seen
+       *          from the coefficients alone.  A coefficient small enough to be
+       *          ignored (1e-9 or less) exceeds it in any row.
+       */
+      bool
+      harmless_coefficients(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs) const;
+
+      /**
        *  @brief  Find the coefficients of the original data that magnify an
-       *          allowed error most (InstanceData::CoefficientRisk).  The rows
+       *          allowed error most (InstanceData::CoefficientRisk); nothing
+       *          is recorded where harmless_coefficients() holds.  The rows
        *          still hold the coefficients of magnitude `ignored` or less.
        */
       void

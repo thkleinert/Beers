@@ -199,6 +199,43 @@ void smallData() {
   check(warning(d).empty(), "a zero follower objective coefficient");
 }
 
+// A factor of 1000 or less is never reported.  Where the coefficients alone
+// show that there is no larger one, the load records nothing.
+void harmless() {
+  const auto silent = [](const Data& d) {
+    return warning(d, 1e-2).empty() && warning(d, 1.0).empty() &&
+           warning(d, kInf).empty();
+  };
+  const auto judged = [](const Data& d) {
+    return load(d).coefficient_risk.amplification > 0.0;
+  };
+  Data d;
+  d.big = 1000.0;
+  check(silent(d) && !judged(d), "ratio 1000: no warning at any tolerance");
+  d.big = 1001.0;
+  check(has(warning(d, 1e-2), "Row big has coefficient 1001 of x"),
+        "ratio 1001: a warning at the tolerance 1e-2");
+  d.x_lower = 1.0;
+  check(silent(d) && judged(d), "nor is a small factor that the ranges leave");
+  d = Data();
+  d.own_w = 1e-3;
+  check(silent(d) && !judged(d), "1 next to 1e-3");
+  d.own_w = d.own_v = 9e-4;
+  check(has(warning(d, 1e-2), "Row own "),
+        "equal coefficients of 9e-4: an error in the row itself counts");
+  d = Data();
+  d.cost_y = 1e-3;
+  check(silent(d) && !judged(d), "a follower cost of 1e-3");
+  d.cost_y = -9e-4;
+  check(has(warning(d, 1e-2), "follower objective coefficient 0.0009 of y"),
+        "one of 9e-4");
+  d.y_lower = d.y_upper;
+  check(silent(d) && !judged(d), "one of 9e-4 on a fixed column");
+  d = Data();
+  d.cost_y = 0.0;
+  check(silent(d) && !judged(d), "a follower cost of zero");
+}
+
 // A model given in memory needs no row names.
 void unnamed() {
   Data d;
@@ -288,6 +325,12 @@ void ignored(const std::string& stem) {
         "a big-M goes first where the loss moves no column that counts");
   check(has(text("1e8", "5e-10", "1e10"), "which is ignored"),
         "the loss does where it moves one");
+  // All other coefficients are 1, a factor that is not reported.
+  const auto alone = loadFile(stem, "1", "5e-10", "1e6").coefficient_risk;
+  check(has(alone.warning(1e-6), "which is ignored") &&
+            alone.warning(1.0) == alone.warning(1e-6) &&
+            alone.warning(kInf) == alone.warning(1e-6),
+        "an ignored coefficient next to harmless ones, at every tolerance");
 }
 
 // Columns x (binary), v in [0, 1], y, s and t (continuous); the rows as
@@ -352,6 +395,20 @@ void smallTerms() {
         "a continuous column next to x");
 }
 
+// The worst row is named wherever it stands.
+void worstRow() {
+  const Box y{0.0, 40.0};
+  const TestRow big{-kInf, {2e6, 1.0, 0.0, 0.0, 0.0}, 2e6};
+  const TestRow bigger{-kInf, {5e6, 1.0, 0.0, 0.0, 0.0}, 5e6};
+  const TestRow small_units{-kInf, {1e-7, 0.0, 1e-7, 0.0, 0.0}, 1.0};
+  check(has(rowWarning({big, bigger}, y), "Row r1 ") &&
+            has(rowWarning({bigger, big}, y), "Row r0 "),
+        "the larger of two factors, in either order");
+  check(has(rowWarning({big, small_units}, y), "Row r1 ") &&
+            has(rowWarning({small_units, big}, y), "Row r0 "),
+        "a row of equal small coefficients");
+}
+
 // The range the rows leave y, seen in whether a factor of 1e7 counts.
 void rangePasses() {
   const Box open{0.0, kInf};
@@ -403,6 +460,12 @@ void rangePasses() {
                    {5.0, 1e12})
             .empty(),
         "a bound beyond the opposite one is not used");
+  // The factor 1e7 counts for y up to a range of 1.01e5.
+  check(!rowWarning({{-kInf, {1e7, 0.0, -1.0, 0.0, 0.0}, 1e7},
+                     {-kInf, {0.0, 0.0, 1.0, 0.0, 0.0}, 9e4}},
+                    {0.0, 1.2e5})
+             .empty(),
+        "a row that cuts a quarter of the range");
 }
 
 // The warning does not come back at the tolerance it offers, whatever terms
@@ -456,7 +519,9 @@ int main(int argc, char** argv) {
   rows();
   ranges();
   smallData();
+  harmless();
   smallTerms();
+  worstRow();
   rangePasses();
   offers();
   unnamed();

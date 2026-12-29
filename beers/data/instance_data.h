@@ -242,11 +242,16 @@ namespace beers
        *  A follower objective coefficient d_k is the right-hand side of a
        *  stationarity row of the single-level model, which holds within the
        *  same error, so it counts as 1 / |d_k|.  Fixed columns are left out.
-       *  The loader fills this in, with the names of the instance.
+       *
+       *  An amplification of kHarmlessAmplification or less is never reported.
+       *  The loader fills this in, with the names of the instance, and leaves
+       *  the defaults where the coefficients alone rule out a larger one.
        */
       struct CoefficientRisk
       {
         static constexpr Real kNegligibleTerm = 1e-6;
+        /// The largest amplification that no tolerance makes worth a warning.
+        static constexpr Real kHarmlessAmplification = 1000;
 
         Real amplification = Real(0);
         /// Movement of column k per unit of error.
@@ -281,9 +286,9 @@ namespace beers
         /// The warning for a solve at this feasibility tolerance, two lines
         /// and an empty one.  It is on the amplified error where tolerance *
         /// amplification is at least 0.99, that is where an allowed error
-        /// moves a column by an amount that counts; on the ignored
-        /// coefficient where there is no such error or `ignored_effect`
-        /// counts as well; empty otherwise.
+        /// moves a column by an amount that counts, and amplification is above
+        /// kHarmlessAmplification; on the ignored coefficient where there is no
+        /// such error or `ignored_effect` counts as well; empty otherwise.
         std::string warning(Real tolerance) const;
       };
       CoefficientRisk coefficient_risk;
