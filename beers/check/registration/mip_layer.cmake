@@ -230,7 +230,8 @@ beers_test(NAME beers_unit_row_pair_dual_weight
 beers_test_executable(beers-test-presolve-row-slack TestPresolveRowSlack.cpp)
 beers_test(NAME beers_unit_presolve_row_slack
            COMMAND beers-test-presolve-row-slack)
-# A doubleton equation hands every tighter bound of the deleted column on.
+# A doubleton equation hands the bounds of the deleted column on, without a
+# tolerance, and postsolve knows them.
 beers_test_executable(beers-test-presolve-doubleton-bound
   TestPresolveDoubletonBound.cpp)
 beers_test(NAME beers_unit_presolve_doubleton_bound

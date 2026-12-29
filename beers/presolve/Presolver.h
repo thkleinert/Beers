@@ -931,6 +931,12 @@ class Presolver {
 
   Result dominatedColumns(PostsolveStack& postsolve_stack);
 
+  // Make the new bounds [lb, ub] of a column equal where they cross.  The flags
+  // say which of them are tighter than the model's; the caller has checked that
+  // they cross by no more than the tolerance.
+  void meetCrossedBounds(HighsInt col, double& lb, double& ub,
+                         bool& lowerTightened, bool& upperTightened) const;
+
   Result doubletonEq(PostsolveStack& postsolve_stack, HighsInt row,
                      PostsolveStack::RowType rowType);
 
