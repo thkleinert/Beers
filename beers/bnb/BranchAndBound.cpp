@@ -1176,7 +1176,7 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
   HighsInt num_viol = 0;
   double max_viol = 0.0;
   HighsInt max_viol_first = -1, max_viol_second = -1;
-  double max_viol_a = 0.0, max_viol_b = 0.0;
+  double max_viol_a = 0.0, max_viol_b = 0.0, max_viol_weight = 1.0;
   const auto& orig_pairs = orig_model_->bilevel_.pairs;
   const auto& orig_row_pairs = orig_model_->bilevel_.row_pairs;
   // Row activities from calculateRowValuesQuad: the activities
@@ -1250,6 +1250,7 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
                                      : orig_pairs[index].second;
             max_viol_a = a;
             max_viol_b = dual;
+            max_viol_weight = weight;
           }
         }
       });
@@ -1262,9 +1263,11 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
     highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
                  "MIP solution violates %d complementarity pair(s) of the "
                  "original model (max violation %g, at pair "
-                 "col/row=%d,col=%d with terms %g and %g)\n",
+                 "col/row=%d,col=%d with terms %g and %g, the latter times "
+                 "%g)\n",
                  (int)num_viol, max_viol, (int)max_viol_first,
-                 (int)max_viol_second, max_viol_a, max_viol_b);
+                 (int)max_viol_second, max_viol_a, max_viol_b,
+                 max_viol_weight);
 }
   return complementarity_unverified;
 }

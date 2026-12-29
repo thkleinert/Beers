@@ -15,6 +15,11 @@
 ///         to end with "Numerical trouble", one Reason row that names the
 ///         check, no bound, no gap and no solution.  Control: with neither, it
 ///         ends Optimal at 8.
+///
+///         A row pair is judged with the weight of its dual, as at the
+///         incumbent gate (complPairViolation): a slack of 8 and a dual of 1e-6
+///         violate it by 1 with a weight of 1e6, and not at all with a weight
+///         of 1.
 // -----------------------------------------------------------------------------
 
 #include <string>
@@ -30,7 +35,13 @@
 namespace {
 using beers_test::check;
 
-enum class Refuted { kNot, kByInstance, kByComplementarity };
+enum class Refuted {
+  kNot,
+  kByInstance,
+  kByComplementarity,
+  kByWeighedDual,
+  kNotByPlainDual  // the same row pair with a weight of 1
+};
 
 // Every point violates the instance by 1.5.
 struct Refusal final : InstancePointCheck {
@@ -44,7 +55,8 @@ struct Refusal final : InstancePointCheck {
 };
 
 // min sum x over binary x with x_i + x_{i+1} >= 1 on a cycle of 15: 8.  Two
-// neighbours are 1 in every optimum.
+// neighbours are 1 in every optimum.  A last column z, fixed at 1e-6, is the dual
+// of the row pair, and a last row, sum x >= 0, its row.
 constexpr HighsInt n = 15;
 HighsLp buildModel() {
   HighsLp lp;
@@ -55,15 +67,24 @@ HighsLp buildModel() {
   lp.row_lower_.assign(n, 1.0);
   lp.row_upper_.assign(n, kHighsInf);
   lp.integrality_.assign(n, HighsVarType::kInteger);
+  lp.num_col_ = lp.num_row_ = n + 1;
+  lp.col_cost_.push_back(0.0);
+  lp.col_lower_.push_back(1e-6);
+  lp.col_upper_.push_back(1e-6);
+  lp.integrality_.push_back(HighsVarType::kContinuous);
+  lp.row_lower_.push_back(0.0);
+  lp.row_upper_.push_back(kHighsInf);
   auto& a = lp.a_matrix_;
   a.format_ = MatrixFormat::kColwise;
-  a.num_col_ = a.num_row_ = n;
+  a.num_col_ = a.num_row_ = n + 1;
   a.start_ = {0};
   for (HighsInt j = 0; j < n; ++j) {
     a.index_.push_back(j);
     a.index_.push_back((j + n - 1) % n);
+    a.index_.push_back(n);
     a.start_.push_back(HighsInt(a.index_.size()));
   }
+  a.start_.push_back(HighsInt(a.index_.size()));
   a.value_.assign(a.index_.size(), 1.0);
   lp.bilevel_.from_driver = true;
   return lp;
@@ -79,10 +100,14 @@ std::string row(const std::string& out, const std::string& label) {
 }
 
 void run(const Refuted refuted) {
-  const std::string tag = refuted == Refuted::kNot ? "accepted: "
-                          : refuted == Refuted::kByInstance
-                              ? "refuted by the instance: "
-                              : "refuted by a complementarity: ";
+  const bool accepted =
+      refuted == Refuted::kNot || refuted == Refuted::kNotByPlainDual;
+  const std::string tag =
+      refuted == Refuted::kNot                 ? "accepted: "
+      : refuted == Refuted::kByInstance        ? "refuted by the instance: "
+      : refuted == Refuted::kByComplementarity ? "refuted by a complementarity: "
+      : refuted == Refuted::kByWeighedDual     ? "refuted by a weighed dual: "
+                                           : "accepted with a weight of 1: ";
   Highs owner;
   owner.setOptionValue("output_flag", false);
   owner.setOptionValue("threads", 1);
@@ -98,14 +123,23 @@ void run(const Refuted refuted) {
   HighsCallback callback(nullptr);
   const HighsSolution start;
   BranchAndBound mip(callback, options, lp, start);
+  bool pair_added = false;
   callback.user_callback = [&](int, const std::string&,
                                const HighsCallbackOutput* data,
                                HighsCallbackInput*, void*) {
-    if (refuted != Refuted::kByComplementarity ||
-        data->objective_function_value > 8.5 || !lp.bilevel_.pairs.empty())
+    if (data->objective_function_value > 8.5 ||
+        lp.bilevel_.hasComplementarityPairs())
       return;
-    for (HighsInt j = 0; j < n; ++j)
-      lp.bilevel_.pairs.push_back({j, (j + 1) % n, /*at_upper=*/false, 0.0});
+    if (refuted == Refuted::kByComplementarity) {
+      for (HighsInt j = 0; j < n; ++j)
+        lp.bilevel_.pairs.push_back({j, (j + 1) % n, /*at_upper=*/false, 0.0});
+    } else if (refuted == Refuted::kByWeighedDual ||
+               refuted == Refuted::kNotByPlainDual) {
+      lp.bilevel_.row_pairs.push_back({n, n, /*at_upper=*/false, 0.0});
+      lp.bilevel_.row_pairs.back().dual_weight =
+          refuted == Refuted::kByWeighedDual ? 1e6 : 1.0;
+      pair_added = true;
+    }
   };
   callback.active[kCallbackMipImprovingSolution] = true;
   HighsProfiling profiling;
@@ -123,7 +157,9 @@ void run(const Refuted refuted) {
        {"Status", "Reason", "Primal bound", "Dual bound", "Gap"})
     std::printf("%s%s = \"%s\"\n", tag.c_str(), label, row(out, label).c_str());
 
-  if (refuted == Refuted::kNot) {
+  if (refuted == Refuted::kByWeighedDual || refuted == Refuted::kNotByPlainDual)
+    check(pair_added, tag + "the row pair is there at the final check");
+  if (accepted) {
     check(mip.modelstatus_ == HighsModelStatus::kOptimal &&
               mip.solution_objective_ == 8.0,
           tag + "optimal");
@@ -154,8 +190,9 @@ void run(const Refuted refuted) {
 }  // namespace
 
 int main() {
-  for (const Refuted refuted : {Refuted::kNot, Refuted::kByInstance,
-                                Refuted::kByComplementarity})
+  for (const Refuted refuted :
+       {Refuted::kNot, Refuted::kByInstance, Refuted::kByComplementarity,
+        Refuted::kByWeighedDual, Refuted::kNotByPlainDual})
     run(refuted);
   return beers_test::failures ? 1 : 0;
 }
