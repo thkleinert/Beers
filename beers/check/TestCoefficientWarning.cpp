@@ -11,7 +11,7 @@
 // The model: leader column x (binary) and column v, follower columns y and w,
 //   big    M x + s y      <= max(M, 0) + 1
 //   own    r w - v        <= 1
-// with the follower maximizing d y + w.
+// with the follower maximizing d y + e w.
 #include <algorithm>
 #include <fstream>
 #include <limits>
@@ -37,6 +37,7 @@ struct Data {
   double own_w = 1.0;       // r, on w in row "own"
   double own_v = -1.0;      // on v in row "own"
   double cost_y = 1.0;      // d
+  double cost_w = 1.0;      // e
   double y_upper = 5.0;
   double y_lower = 0.0;
   double x_lower = 0.0;
@@ -66,7 +67,8 @@ beers::util::InstanceData load(const Data& d) {
                      d.y_integer ? HighsVarType::kInteger
                                  : HighsVarType::kContinuous,
                      HighsVarType::kContinuous};
-  beers::util::InstanceLoader loader(lp, {2, 3}, {d.cost_y, 1.0}, -1, {0, 1});
+  beers::util::InstanceLoader loader(lp, {2, 3}, {d.cost_y, d.cost_w}, -1,
+                                   {0, 1});
   return loader.get_instance_data();
 }
 
@@ -234,6 +236,10 @@ void harmless() {
   d = Data();
   d.cost_y = 0.0;
   check(silent(d) && !judged(d), "a follower cost of zero");
+  d = Data();
+  d.cost_w = 1e-7;
+  check(has(warning(d), "follower objective coefficient 1e-07 of w"),
+        "the cost of the second follower column");
 }
 
 // A model given in memory needs no row names.
@@ -409,6 +415,22 @@ void worstRow() {
         "a row of equal small coefficients");
 }
 
+// The limit of 1000 holds for the factor of an instance judged in full, not
+// for the ratio of its coefficients.
+void harmlessFactor() {
+  // The second row has the ratio 1e5, but s is fixed.
+  check(rowWarning({{-kInf, {1000.0, 0.0, 1.0, 0.0, 0.0}, 1000.0},
+                    {-kInf, {0.0, 0.0, 0.0, 1e5, 1.0}, 2e5}},
+                   {0.0, 5.0}, {1.0, 1.0}, {0.0, 5.0}, 1.0)
+            .empty(),
+        "a factor of 1000 next to a large coefficient of a fixed column");
+  // y moves by 5000 per unit of error, 500 times what counts for its range.
+  check(rowWarning({{-kInf, {5000.0, 0.0, -1.0, 0.0, 0.0}, 5000.0}},
+                   {0.0, 1e5}, {0.0, kInf}, {0.0, kInf}, 1.0)
+            .empty(),
+        "a movement of 5000 on a range of 1e5");
+}
+
 // The range the rows leave y, seen in whether a factor of 1e7 counts.
 void rangePasses() {
   const Box open{0.0, kInf};
@@ -522,6 +544,7 @@ int main(int argc, char** argv) {
   harmless();
   smallTerms();
   worstRow();
+  harmlessFactor();
   rangePasses();
   offers();
   unnamed();

@@ -191,8 +191,9 @@ namespace beers
       /**
        *  @brief  Whether no row and no follower cost can have a factor above
        *          InstanceData::CoefficientRisk::kHarmlessAmplification, seen
-       *          from the coefficients alone.  A coefficient small enough to be
-       *          ignored (1e-9 or less) exceeds it in any row.
+       *          from the coefficients alone.  In a row with a coefficient
+       *          small enough to be ignored (1e-9 or less) the ratio of the
+       *          coefficients is above that limit.
        */
       bool
       harmless_coefficients(const ::beers::util::HgsAllConstrsLhs& all_constrs_lhs) const;
