@@ -146,6 +146,9 @@ synth_rejected_leaf_unbounded    mip-lp        -7.5
 synth_rejected_leaf_split        mip-lp       -13.0
 synth_rejected_leaf_restart      mip-lp   -34.9999999
 synth_rejected_root              mip-lp        -1.0
+# synth_dual_rounding: min 9 x - 4 y, x binary; the follower takes the largest
+# y <= 40 with 5e-8 y <= x.  x = 1 gives y = 40 and 9 - 160, x = 0 gives 0.
+synth_dual_rounding              mip-lp      -151.0
 # synth_dominated_incumbent: a covering problem at cost 1 per column; the
 # follower max y, y <= 1, y >= 1 adds 1.  t1 + t2, t2 + t3, t1 + t3 >= 1 cost
 # 3/2.  The binaries x1 to x7 need three columns: x4 + x5 >= 1 takes x4 or x5,

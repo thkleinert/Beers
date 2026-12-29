@@ -87,6 +87,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Presolve no longer takes a rounding error for a positive multiplier of a
+  follower row with a small coefficient. The row was then fixed as active: with
+  `5e-8 y <= x`, x binary, and a follower cost of 300 on y, the solve ended at 0
+  in place of -151 (#758).
 - An infeasible instance whose leader rows contradict the boxes of the leader
   variables was reported optimal: bound tightening on the leader rows could
   move a box out of the original one (#757).

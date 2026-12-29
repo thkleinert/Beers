@@ -83,8 +83,11 @@ constexpr double kComplFbbtBudget = 1e8;
 // information.  The bound is committed as computed, with no outward margin,
 // like the implied bounds of presolve and domain propagation.  An interval
 // bound carries only the rounding error of its row sums, of order 1e-16
-// times the magnitude of the terms (over the curated benchmark set at most
-// 2e-13 absolute), far inside the feasibility tolerance.  A margined bound
+// times the magnitude of the terms, divided by the coefficient of the column.
+// Over the curated benchmark set that is at most 2e-13 absolute; with a
+// coefficient of 1e-8 it can exceed the feasibility tolerance, so the
+// certificate tests read the bound with its error (ComplScratchBounds::ubErr).
+// The committed value stays without it, because a margined bound
 // is not a value for the multiplier: a reduction that later
 // fixes the dual at it, or derives another bound from it, leaves the
 // strong-duality block a folded multiplier that misses the exact one by the
@@ -94,6 +97,15 @@ constexpr double kComplMemberUbCap = 1e14;
 // still made, but does not count as progress: fastPresolveLoop must not be
 // re-entered for floating-point dust.
 constexpr double kComplMemberUbProgressTol = 1e-6;
+
+// The largest relative error of one rounded operation, 2^-53.
+constexpr double kUnitRoundoff = std::numeric_limits<double>::epsilon() / 2;
+// The error assumed in a finite hard bound: a unit or two in the last place.
+// Presolve computes such bounds too, and one operation puts them that far off.
+inline double hardBoundError(double bound) {
+  return std::fabs(bound) < kHighsInf ? 4.0 * kUnitRoundoff * std::fabs(bound)
+                                      : 0.0;
+}
 }  // namespace
 
 // --- C2 scratch fixpoint FBBT ----------------------------------------------
@@ -138,6 +150,14 @@ void Presolver::complScratchFbbtRounds(ComplScratchBounds& scratch,
                                        const std::vector<HighsInt>* rows) {
   scratch.lb = model->col_lower_;
   scratch.ub = model->col_upper_;
+  scratch.lbErr.resize(model->num_col_);
+  scratch.ubErr.resize(model->num_col_);
+  for (HighsInt col = 0; col < model->num_col_; ++col) {
+    scratch.lbErr[col] = hardBoundError(scratch.lb[col]);
+    scratch.ubErr[col] = hardBoundError(scratch.ub[col]);
+  }
+  scratch.actLoErr.resize(model->num_row_);
+  scratch.actHiErr.resize(model->num_row_);
   scratch.actLo.resize(model->num_row_);
   scratch.actHi.resize(model->num_row_);
   scratch.nInfLo.resize(model->num_row_);
@@ -153,40 +173,91 @@ void Presolver::complScratchFbbtRounds(ComplScratchBounds& scratch,
         // vector would hold (the arrays are reused across calls).
         scratch.actLo[row] = 0.0;
         scratch.actHi[row] = 0.0;
+        scratch.actLoErr[row] = 0.0;
+        scratch.actHiErr[row] = 0.0;
         scratch.nInfLo[row] = 0;
         scratch.nInfHi[row] = 0;
         continue;
       }
       double lo = 0.0, hi = 0.0;
+      // Sums of the magnitudes of the terms and of the errors they carry over
+      // from the bounds.
+      double loMag = 0.0, hiMag = 0.0, loErr = 0.0, hiErr = 0.0;
+      auto addTerm = [](double term, double err, double& sum, double& mag,
+                        double& sumErr) {
+        sum += term;
+        mag += std::fabs(term);
+        sumErr += err;
+      };
       HighsInt nInfLo = 0, nInfHi = 0;
       for (const HighsSliceNonzero& nz : getRowVector(row)) {
         const double val = nz.value();
         const double lb = scratch.lb[nz.index()];
         const double ub = scratch.ub[nz.index()];
+        const double lbErr = std::fabs(val) * scratch.lbErr[nz.index()];
+        const double ubErr = std::fabs(val) * scratch.ubErr[nz.index()];
         if (val > 0) {
           if (ub == kHighsInf)
             ++nInfHi;
           else
-            hi += val * ub;
+            addTerm(val * ub, ubErr, hi, hiMag, hiErr);
           if (lb == -kHighsInf)
             ++nInfLo;
           else
-            lo += val * lb;
+            addTerm(val * lb, lbErr, lo, loMag, loErr);
         } else {
           if (lb == -kHighsInf)
             ++nInfHi;
           else
-            hi += val * lb;
+            addTerm(val * lb, lbErr, hi, hiMag, hiErr);
           if (ub == kHighsInf)
             ++nInfLo;
           else
-            lo += val * ub;
+            addTerm(val * ub, ubErr, lo, loMag, loErr);
         }
       }
+      // A sum of n rounded products is off by at most about (n + 1) roundings
+      // of the sum of the magnitudes; one more each for the coefficients and
+      // for the term a residual takes out again.
+      const double roundings = (rowsize[row] + 3) * kUnitRoundoff;
+      scratch.actLoErr[row] = loErr + roundings * loMag;
+      scratch.actHiErr[row] = hiErr + roundings * hiMag;
       scratch.actLo[row] = lo;
       scratch.actHi[row] = hi;
       scratch.nInfLo[row] = nInfLo;
       scratch.nInfHi[row] = nInfHi;
+    }
+  };
+
+  // A bound (side - residual) / val with its error: that of the residual and
+  // of the two operations.  The bound of an integer column is rounded inward
+  // to an integer, across the error where that exceeds the tolerance, and is
+  // exact from there on.
+  auto boundError = [](double side, double residual, double residualErr,
+                       double val, double bound) {
+    return (residualErr +
+            kUnitRoundoff * (std::fabs(side) + std::fabs(residual))) /
+               std::fabs(val) +
+           kUnitRoundoff * std::fabs(bound);
+  };
+  auto tightenUb = [&](HighsInt col, double bound, double err) {
+    if (model->integrality_[col] != HighsVarType::kContinuous) {
+      bound = std::floor(bound + std::max(primal_feastol, err));
+      err = 0.0;
+    }
+    if (bound < scratch.ub[col]) {
+      scratch.ub[col] = bound;
+      scratch.ubErr[col] = err;
+    }
+  };
+  auto tightenLb = [&](HighsInt col, double bound, double err) {
+    if (model->integrality_[col] != HighsVarType::kContinuous) {
+      bound = std::ceil(bound - std::max(primal_feastol, err));
+      err = 0.0;
+    }
+    if (bound > scratch.lb[col]) {
+      scratch.lb[col] = bound;
+      scratch.lbErr[col] = err;
     }
   };
 
@@ -235,31 +306,21 @@ void Presolver::complScratchFbbtRounds(ComplScratchBounds& scratch,
                                   : -kHighsInf;
         if (ru != kHighsInf && resMin != -kHighsInf) {
           const double bound = (ru - resMin) / val;
-          if (val > 0) {
-            double newUb = bound;
-            if (model->integrality_[col] != HighsVarType::kContinuous)
-              newUb = std::floor(newUb + primal_feastol);
-            scratch.ub[col] = std::min(scratch.ub[col], newUb);
-          } else {
-            double newLb = bound;
-            if (model->integrality_[col] != HighsVarType::kContinuous)
-              newLb = std::ceil(newLb - primal_feastol);
-            scratch.lb[col] = std::max(scratch.lb[col], newLb);
-          }
+          const double err =
+              boundError(ru, resMin, scratch.actLoErr[row], val, bound);
+          if (val > 0)
+            tightenUb(col, bound, err);
+          else
+            tightenLb(col, bound, err);
         }
         if (rl != -kHighsInf && resMax != kHighsInf) {
           const double bound = (rl - resMax) / val;
-          if (val > 0) {
-            double newLb = bound;
-            if (model->integrality_[col] != HighsVarType::kContinuous)
-              newLb = std::ceil(newLb - primal_feastol);
-            scratch.lb[col] = std::max(scratch.lb[col], newLb);
-          } else {
-            double newUb = bound;
-            if (model->integrality_[col] != HighsVarType::kContinuous)
-              newUb = std::floor(newUb + primal_feastol);
-            scratch.ub[col] = std::min(scratch.ub[col], newUb);
-          }
+          const double err =
+              boundError(rl, resMax, scratch.actHiErr[row], val, bound);
+          if (val > 0)
+            tightenLb(col, bound, err);
+          else
+            tightenUb(col, bound, err);
         }
         // Crossed scratch bounds (empty box) are left as they are: they
         // mean the feasible set is empty, every certificate below is
@@ -325,11 +386,16 @@ double Presolver::complCertMargin(
 // scratch-free (pre-C2) certificate alongside, so callers can attribute a
 // firing to the scratch pass for the dry-out latch.
 //
-// NOTE on the scratch floor (`lb = max(lb, scratch.lb[col])` below): it is
-// deliberately left UNMARGINED -- and that is a MEASURED decision, not
-// just a modelling one.  scratch.lb/ub are the result of
-// multi-round chained propagation through DIFFERENT rows, a recurrence with
-// no fixpoint and no defensible per-round error bound; everything else in
+// NOTE on the scratch floor (`lb = max(lb, scratch.lb[col] - ...)` below): it
+// carries its own ROUNDING error (ComplScratchBounds::lbErr) and no margin of
+// the size of the tolerance.  The rounding error is needed: divided by a
+// small coefficient it exceeds the tolerance.  With 5e-8 y <= x and a follower
+// cost of 300 on y, the last place of 300 becomes a "positive" lower bound of
+// 1e-6 on the row's dual, and the row would be pinned active.  Leaving out the
+// other margin is a MEASURED decision, not just a modelling one.
+// scratch.lb/ub are the result of multi-round chained propagation through
+// DIFFERENT rows, a recurrence with no fixpoint and no defensible per-round
+// bound on what violations within the tolerance add up to; everything else in
 // complementarityBoundTighten reads a SINGLE row's activity or one-hop
 // residual and is margined below.  Adding even the smallest margin of the
 // complCertMargin family to the floor flips ALL 262403 scratch-only
@@ -345,8 +411,8 @@ void Presolver::complFreshImpliedBounds(
   lb = model->col_lower_[col];
   ub = model->col_upper_[col];
   if (scratch.valid) {
-    lb = std::max(lb, scratch.lb[col]);
-    ub = std::min(ub, scratch.ub[col]);
+    lb = std::max(lb, scratch.lb[col] - scratch.lbErr[col]);
+    ub = std::min(ub, scratch.ub[col] + scratch.ubErr[col]);
   }
   lbHard = model->col_lower_[col];
   ubHard = model->col_upper_[col];
@@ -553,8 +619,9 @@ Presolver::Result Presolver::complInfeasiblePrescan() {
     return Result::kOk;
   const double eps = primal_feastol;
   // Deliberately INVALID scratch: the prescan uses only the one-hop
-  // certificates, never the multi-round chained scratch bounds whose
-  // unmargined floor is a documented open gap (see complFreshImpliedBounds).
+  // certificates, never the multi-round chained scratch bounds, which carry
+  // their rounding error but no margin of the size of the tolerance (a
+  // documented open gap, see complFreshImpliedBounds).
   ComplScratchBounds noScratch;
   noScratch.valid = false;
   std::unordered_map<HighsInt, double> rowScaleCache;
@@ -766,14 +833,17 @@ Presolver::Result Presolver::complementarityBoundTighten(
   }
 
   // Scratch activity bounds of a row (whole-row versions for the row-pair
-  // tests): finite only when the pass ran and no contributor is infinite.
+  // tests), outward by their rounding error: finite only when the pass ran
+  // and no contributor is infinite.
   auto scratchRowActLo = [&](HighsInt row) {
-    return scratch.valid && scratch.nInfLo[row] == 0 ? scratch.actLo[row]
-                                                     : -kHighsInf;
+    return scratch.valid && scratch.nInfLo[row] == 0
+               ? scratch.actLo[row] - scratch.actLoErr[row]
+               : -kHighsInf;
   };
   auto scratchRowActHi = [&](HighsInt row) {
-    return scratch.valid && scratch.nInfHi[row] == 0 ? scratch.actHi[row]
-                                                     : kHighsInf;
+    return scratch.valid && scratch.nInfHi[row] == 0
+               ? scratch.actHi[row] + scratch.actHiErr[row]
+               : kHighsInf;
   };
 
   // Per-fixing evidence log (BEERS_COMPL_FBBT_LOG), original model indices.
@@ -801,9 +871,10 @@ Presolver::Result Presolver::complementarityBoundTighten(
   rowScaleCache.clear();
 
   // Fresh implied bounds of a column (complFreshImpliedBounds carries the
-  // full soundness contract, including the deliberately unmargined scratch
-  // floor): lb/ub see the scratch bounds, lbHard/ubHard carry the
-  // scratch-free (pre-C2) certificate for the dry-out latch attribution.
+  // full soundness contract, including the scratch floor, which is read with
+  // its rounding error and deliberately without a further margin): lb/ub see
+  // the scratch bounds, lbHard/ubHard carry the scratch-free (pre-C2)
+  // certificate for the dry-out latch attribution.
   auto freshImpliedBounds = [&](HighsInt col, double& lb, double& ub,
                                 double& lbHard, double& ubHard) {
     complFreshImpliedBounds(col, scratch, rowScaleCache, lb, ub, lbHard,
@@ -946,11 +1017,12 @@ Presolver::Result Presolver::complementarityBoundTighten(
       // chains with the column-pair deduction into excluding
       // eps-complementary optima on
       // big-M-coefficient rows, and unlike the node-level twin this fixing
-      // is PERMANENT.  The SCRATCH half is deliberately left at bare `eps`:
-      // a SINGLE row's scale cannot bound multi-row chained error, so
-      // margining it would launder an underivable error through a margin
-      // that looks rigorous but is not -- the same honest open gap as the
-      // scratch floor in freshImpliedBounds.
+      // is PERMANENT.  The SCRATCH half has its rounding error in it
+      // (scratchRowActHi/Lo) and is deliberately compared at bare `eps`: a
+      // SINGLE row's scale cannot bound what violations within the tolerance
+      // add up to over several rows, so that margin would look rigorous but
+      // is not -- the same honest open gap as the scratch floor in
+      // freshImpliedBounds.
       // (details: docs/propagation_hardening.md, "Row-nonbinding
       // certificate")
       const double margin = complCertMargin(row, rowScaleCache);
@@ -982,9 +1054,10 @@ Presolver::Result Presolver::complementarityBoundTighten(
       // a survivor as "row primal active".
       //
       // `lb_l > eps` compares against lam_col's OWN freshImpliedBounds
-      // output, which already carries its own margin -- that half of this OR
-      // is hardened.  The `getSum*Orig`/`scratchRowAct*` half is DELIBERATELY
-      // LEFT AT BARE `eps`: unlike nonbinding (a robust-GAP claim), this is a
+      // output: its one-hop bounds carry the scale-aware margin, its scratch
+      // floor the rounding error.  The `getSum*Orig`/`scratchRowAct*` half is
+      // DELIBERATELY LEFT AT BARE `eps` (the scratch activities with their
+      // rounding error): unlike nonbinding (a robust-GAP claim), this is a
       // near-EQUALITY claim against a value the row constraint itself already
       // bounds activity by, and widening it would demand activity provably
       // OVERSHOOT its own row limit.  Left as future work alongside the

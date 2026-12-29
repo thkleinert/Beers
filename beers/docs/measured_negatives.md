@@ -4899,6 +4899,30 @@ tolerance. Flagged at a factor of 1e6:
   with opposite signs in one row).
 - A bound above 1e6 is no sign: 1474 cells have one, 7 % of them wrong, a fifth of all wrong ones.
 
+### Tightening the feasibility tolerance automatically
+
+The solver never changes `mip_feasibility_tolerance` on its own. The coefficient warning names a
+tolerance at which the flagged coefficients are safe and leaves the choice to the user
+([solver_flow.md, Instance load](solver_flow.md#12-instance-load)).
+
+**Form.** Where the warning applies and the user has set no tolerance, the solve runs at the one
+the warning names, a power of ten between 1e-9 and 1e-7, and the log says so. An unflagged model
+runs as without the rule.
+
+**Measured** (one binary, `-j 1`, rule off against on).
+- Small random instances with exact optima, both relaxations, 16104 flagged cells: wrong answers
+  2010 to 582, solves without an answer 15 to 59. 461 of the 582 have a coefficient that the
+  solver ignores, which no tolerance repairs. 61 right answers are lost (14 wrong, 47 without an
+  answer), most of them because the rounding error of the rows is larger than the tolerance.
+- The 7 flagged instances of the 434 (300 s): atlanta-ip_0_100 under `lp-lp` goes from 45 to 36
+  of 45 seeds solved. The point of a root heuristic that closes the gap violates the model by
+  slightly more than the tighter tolerance and is rejected, and the solve ends at the limit
+  without an incumbent. LP tolerances of 1e-9 do not repair this (39 of 45). No solve is gained on
+  the other flagged instances, and their bounds and incumbents do not improve.
+
+**Why the solver does not have it.** It repairs constructed data and costs solves on benchmark
+instances, where it gains nothing.
+
 ## 2. Unsound reductions — do not re-enable
 
 **Forcing a row active from an implied λ bound.** Triggering on `implColLower[λ_i] > ε` and

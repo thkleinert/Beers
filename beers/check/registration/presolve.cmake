@@ -926,6 +926,14 @@ beers_instance_test(beers_synth_settled_infeasible
   "synthetic/synth_settled_infeasible" 30 --expect-exit 2
   --relaxation mip-lp --require "solving again without presolve")
 
+# A rounding error is no positive dual (Presolver::complementarityBoundTighten).
+# In 5e-8 y <= x, x binary, y <= 40, the row's dual enters the stationarity row
+# of y (follower cost 300) with 5e-8: the last place of 300 over 5e-8 exceeds
+# the tolerance of 1e-6.  Taken for a lower bound of the dual it pins the row
+# active, which leaves only y = 0.  Derivation: reference_optima.txt.
+beers_instance_test(beers_synth_dual_rounding
+  "synthetic/synth_dual_rounding" 30 --require-optimal --relaxation mip-lp)
+
 # SD link-gate C1/C2 coverage: the one link is covered ONLY by the compl-
 # substituted family C1 (open C_p x box, closed D_p y box, finite lambda
 # corner), so the classic-only gate discards the whole root SD aggregation
