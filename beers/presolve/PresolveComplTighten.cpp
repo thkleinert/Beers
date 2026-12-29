@@ -924,8 +924,9 @@ Presolver::Result Presolver::complementarityBoundTighten(
       // dual provably zero from its own rows (stationarity arithmetic)
       double lb_l, ub_l, lbHard_l, ubHard_l;
       freshImpliedBounds(lam_col, lb_l, ub_l, lbHard_l, ubHard_l);
-      if (ub_l <= eps) {
-        scratchPaid = scratchPaid || ubHard_l > eps;
+      const double zeroTol = dualZeroTolerance(lam_col);
+      if (ub_l <= zeroTol) {
+        scratchPaid = scratchPaid || ubHard_l > zeroTol;
         logFix("row-dual-zero", lam_col, row);
         PRESOLVER_CHECKED_CALL(changeColUpper(lam_col, 0.0));
         ++numFixed;

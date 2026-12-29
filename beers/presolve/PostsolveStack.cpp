@@ -41,6 +41,7 @@ void PostsolveStack::initializeIndexMaps(HighsInt numRow,
 
   linearlyTransformable.resize(numCol, true);
   origColTransformed_.assign(numCol, false);
+  origColScale_.assign(numCol, 1.0);
   origColZeroSetChanged_.assign(numCol, false);
   origColOptimalityFix_.assign(numCol, 0);
 }

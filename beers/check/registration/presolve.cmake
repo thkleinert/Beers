@@ -30,6 +30,41 @@ beers_instance_test(beers_synth_intbound_fbbt_lplp
   "synthetic/synth_intbound_fbbt" 30
   --threads 1 --require-optimal)
 
+# A follower row's dual that is small but not zero (solver_flow.md, section
+# 2).  One instance for each place that asks whether such a dual is zero; with
+# the plain tolerance at that place the run ends with a wrong answer or none.
+#   implied        the bound the stationarity rows imply (tightening)
+#   small          the dual side of the pair is resolved; its row may be deleted
+#   positive       the dual, deleted at a value of 1e-8, is positive
+#   remap          the pair is handed to the presolved model
+#   scale          the same, for a column the final scaling changed
+#   scale_release  the release after the final scaling
+# Duality fixing would settle some of the followers and is off.
+foreach(_case "implied lp-lp" "implied mip-lp" "small lp-lp" "small mip-lp"
+              "positive lp-lp" "remap lp-lp" "scale lp-lp"
+              "scale_release mip-lp")
+  separate_arguments(_case)
+  list(GET _case 0 _name)
+  list(GET _case 1 _relax)
+  string(REPLACE "-" "" _suffix ${_relax})
+  beers_instance_test(beers_synth_row_dual_${_name}_${_suffix}
+    "synthetic/synth_row_dual_${_name}" 30
+    --relaxation ${_relax} --threads 1 --require-optimal
+    --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off)
+endforeach()
+# tiny: a dual bounded by 3.3e-11 must get its pair at all.  The LP cannot tell
+# it from zero, so the run may end undecided, but not Infeasible or at 0.
+# Without presolve it ends at the optimum.
+beers_instance_test(beers_synth_row_dual_tiny_lplp
+  "synthetic/synth_row_dual_tiny" 30
+  --threads 1
+  --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off)
+beers_instance_test(beers_synth_row_dual_tiny_lplp_presolve_off
+  "synthetic/synth_row_dual_tiny" 30
+  --threads 1 --require-optimal
+  --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off
+  --solver-arg=-p --solver-arg=off)
+
 # Dual reductions after the last complementarity pair is released.
 # Presolve resolves every pair of these small binary-leader
 # instances, which opens the dual reductions.  The implied row-dual bounds

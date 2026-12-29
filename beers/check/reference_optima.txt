@@ -387,6 +387,28 @@ synth_cancelled_aggregator_dense     mip-lp                 19
 synth_cancelled_aggregator           mip-lp                 19
 synth_dominated_implied_lower        mip-lp                 -2
 synth_parallel_implied_lower         mip-lp                 -2
+# synth_row_dual_implied: UL min Y s.t. Y >= -5, X in {0,1}; LL max Y s.t.
+# -1e7*X + 3e7*Y <= 3e7, 1e7*X + 3e7*Y <= 5e7.  Y = min(1 + X/3, 5/3 - X/3),
+# minimal at X = 0.  The high-point relaxation has -5.
+synth_row_dual_implied               lp-lp                   1
+synth_row_dual_implied               mip-lp                  1
+# synth_row_dual_small: UL min Y1, X in {0..3}; LL max Y0 + Y1 + Y2 over
+# [0,1]^3 s.t. Y0 + 1e6*Y1 <= 1e6 + 1, X + 1e5*Y2 <= 100002.  Y0 = Y1 = 1
+# satisfies the first row with equality: Y1 = 1.  The high-point relaxation
+# has 0.
+synth_row_dual_small                 lp-lp                   1
+synth_row_dual_small                 mip-lp                  1
+# synth_row_dual_tiny: UL min Y0, X in {0,1}; LL max Y0 over Y >= 0 s.t.
+# 1e10*X + 3e10*Y0 <= 7e10, 4e10*Y1 + 3e10*Y2 <= 9e10.  Y0 = (7 - X)/3,
+# minimal at X = 1.  The high-point relaxation has 0.
+synth_row_dual_tiny                  lp-lp                   2
+synth_row_dual_tiny                  mip-lp                  2
+# The other synth_row_dual_*: enumeration of the integer leaders with rational
+# follower LPs (mip-lp), rational branching on the pairs (lp-lp).
+synth_row_dual_positive              lp-lp                  16
+synth_row_dual_remap                 lp-lp                -7.5
+synth_row_dual_scale                 lp-lp                 0.6
+synth_row_dual_scale_release         mip-lp                0.5
 synth_sd_capguard_c5                 mip-lp                1.5
 synth_sd_exact_mixed_a               mip-lp              -15.5
 synth_sd_exact_mixed_b               mip-lp                -14

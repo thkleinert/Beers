@@ -116,6 +116,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   continuous column inward to the opposite bound; and the final scaling
   leaves a stationarity row alone where an entry would fall to 1e-7 or below
   (#750).
+- The dual of a follower row with large coefficients is no longer taken for
+  zero because it is small: it counts as zero when its product with the row's
+  largest follower coefficient is within the tolerance. The pair of such a dual
+  was dropped, and the solve ended Infeasible or at a value better than the
+  optimum. Where the LP cannot tell the dual from zero, the run ends Unknown. A
+  point with such a violated pair, or with a negative dual of that size, is no
+  longer accepted (#751).
 - When a presolve, the first one or that of a restart, reduces the model to
   nothing, its objective settles the solve, as the dual bound, only if the
   original model accepts a solution within the gap tolerances of it and none

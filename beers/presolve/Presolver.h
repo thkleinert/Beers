@@ -681,6 +681,22 @@ class Presolver {
   // bound instead of zero.
   bool complSideFixedAtZero(HighsInt col) const;
 
+  // The value up to which the dual `col` of a row pair counts as zero: the
+  // feasibility tolerance over the pair's dual_weight in this column's scale.
+  // Every rule that fixes such a dual, or drops its pair or its row, asks here.
+  // The tolerance itself will do where a small dual only skips a rule, and for
+  // the dual of a column pair, whose entries are 1.
+  double dualZeroTolerance(HighsInt col) const {
+    if (dualWeight.empty()) return primal_feastol;
+    const HighsInt orig = runPostsolveStack->getOrigColIndex(col);
+    if (dualWeight[orig] == 0.0) return primal_feastol;
+    return primal_feastol /
+           (dualWeight[orig] * runPostsolveStack->columnScale(orig));
+  }
+  // by original column, 0 if it is the dual of no row pair; empty if there is
+  // no row pair
+  std::vector<double> dualWeight;
+
   // True if this side of a complementarity pair is bounded away from zero by
   // a committed hard bound (or was removed at a strictly positive fix value),
   // i.e. the partner side must be zero.  Implied/soft bounds do not count.
@@ -740,7 +756,8 @@ class Presolver {
   bool complDeletionRelaxesModel(HighsInt row) const {
     return isComplRow(row) &&
            !(rowComplDual[row] >= 0 &&
-             model->col_upper_[rowComplDual[row]] <= primal_feastol);
+             model->col_upper_[rowComplDual[row]] <=
+                 dualZeroTolerance(rowComplDual[row]));
   }
 
   // True if the model carries complementarity pairs.  In that case the LP

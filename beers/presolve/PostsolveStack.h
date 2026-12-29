@@ -279,6 +279,7 @@ class PostsolveStack {
   // per ORIGINAL column: presolve applied a linear transform (see
   // linearTransform / origColTransformed)
   std::vector<uint8_t> origColTransformed_;
+  std::vector<double> origColScale_;
   // per ORIGINAL column: presolve changed the column's ZERO SET -- a linear
   // transform with nonzero constant (x = scale*x' + c shifts the zero
   // point), or a duplicate-column absorption (the kept column's value mixes
@@ -377,6 +378,7 @@ class PostsolveStack {
     if (origColIndex[col] >= 0 &&
         origColIndex[col] < (HighsInt)origColTransformed_.size()) {
       origColTransformed_[origColIndex[col]] = true;
+      origColScale_[origColIndex[col]] *= std::fabs(scale);
       // Only a nonzero constant moves the zero point; pure scalings keep
       // the zero set intact (see origColZeroSetChanged_).
       if (constant != 0.0)
@@ -399,6 +401,11 @@ class PostsolveStack {
            origCol < (HighsInt)origColOptimalityFix_.size() &&
            origColOptimalityFix_[origCol];
   }
+
+  // |s| in x = s x' + c, with x' the presolved column of the original column x.
+  // Presolve rescales a column only through linearTransform, and the stack
+  // lives through all restarts.
+  double columnScale(HighsInt origCol) const { return origColScale_[origCol]; }
 
   /// whether presolve applied a linear transform to this ORIGINAL column
   /// (its surviving counterpart is then not an identity image)
