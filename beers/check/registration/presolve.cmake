@@ -350,6 +350,78 @@ beers_instance_test(beers_synth_scale_tiny_coefficient_small_option
   --solver-arg=-o --solver-arg=small_matrix_value=1e-12
   --solver-arg=--preset --solver-arg=literature)
 
+# A reduced cost within the dual tolerance does not make a wide column free to
+# move.  R0 is V + 9e9 X >= 9e9 with V <= 1e10 and the leader minimizes
+# X + 5e-10 V: X = 1, V = 0 costs 1 and X = 0, V = 9e9 costs 4.5.  Fixed at its
+# upper bound as weakly dominated, V costs 5.
+beers_instance_test(beers_synth_weak_domination_miplp
+  "synthetic/synth_weak_domination" 30
+  --relaxation mip-lp --threads 1 --require-optimal)
+
+# A substitution must not lose a cost either.  E0 is A + 0.00015 B = 0, and with
+# A substituted the cost of B is 2.999934e-5 - 0.2 * 0.00015 = -6.6e-10.  B has
+# the upper bound 1e10, so the optimum is -6.6; without the cost it is 0.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_cancelled_cost_${_relax}
+    "synthetic/synth_cancelled_cost" 30
+    ${_relax_args} --threads 1 --require-optimal)
+endforeach()
+
+# Coefficients count as equal in presolve only where their difference does not
+# matter on the ranges of the columns.  In _rows the follower row E0 is
+# 2 Y0 + Y2 + Y4 = 2386330, and N1, times -1, differs from it by 2e-9 in Y0 and
+# 5e-10 in Y2, up to 0.002 on their ranges.  The follower minimizes Y4, so
+# Y4 = 0 and Y2 = 2386330 - 2 Y0 >= 386330, and the leader pays
+# 3 Y2 = 1158990.  In _cols the follower maximizes A + B subject to
+# A + 0.9999999996 B <= 234274, so B = 234274 / 0.9999999996 and the leader
+# pays 1e-5 B = 2.34274000094.  Taken as parallel, both end Infeasible.
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_nearly_parallel_rows_${_relax}_literature
+    "synthetic/synth_nearly_parallel_rows" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=--preset --solver-arg=literature)
+endforeach()
+
+foreach(_relax miplp lplp)
+  if(_relax STREQUAL "miplp")
+    set(_relax_args --relaxation mip-lp)
+  else()
+    set(_relax_args)
+  endif()
+  beers_instance_test(beers_synth_nearly_parallel_cols_${_relax}_literature
+    "synthetic/synth_nearly_parallel_cols" 30
+    ${_relax_args} --threads 1 --require-optimal
+    --solver-arg=--preset --solver-arg=literature)
+endforeach()
+
+# The same for a dominated column.  With A + B = 1e6 the row
+# A + 1.0000000005 B >= 1000000.0003 is 5e-10 B >= 0.0003, which B = 600000
+# satisfies, so the optimum of min Z is 0.  Merged with A, or fixed as dominated
+# by it, B cannot, and the answer is 1.
+beers_instance_test(beers_synth_nearly_dominated_miplp
+  "synthetic/synth_nearly_dominated" 30
+  --relaxation mip-lp --threads 1 --require-optimal)
+
+# A difference below 1e-10 counts too.  In R1 and R2 the entries of Y1 are 3 and
+# 3.00000000006, which moves the row by up to 6e-4 on Y1 <= 1e7.  The leader
+# maximizes 3 X0 with X0 <= 3, and X0 = 3 is feasible: the follower minimizes
+# Y0 + 3 Y1 subject to R1, and its optimum 28291551.999 at Y0 = 7291551.999,
+# Y1 = 7e6 satisfies the leader's rows.  So the optimum is -9.  With differences
+# up to 1e-10 taken as rounding error the solve ends Infeasible.
+beers_instance_test(beers_synth_nearly_parallel_tiny_lplp
+  "synthetic/synth_nearly_parallel_tiny" 30
+  --threads 1 --require-optimal)
+
 # A row is forcing only if its columns cannot leave their bounds by a distance
 # that matters elsewhere.  bm gives x0 >= 0.9998, and l1
 # (0.002 x0 + 0.003 x1 - 0.003 y1 <= 0.002, y1 = 0) then has a slack of 4e-7:

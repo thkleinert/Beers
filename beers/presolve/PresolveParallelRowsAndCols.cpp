@@ -593,6 +593,16 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
       }
 
       bool parallel = true;
+      // The values of duplicateCol that end up with the coefficients of col.  A
+      // merge moves all of them; dominance moves one column to its bound and
+      // the other the opposite way, at most as far as both ranges allow.
+      const double range =
+          reductionCase == kMergeParallelCols
+              ? maxAbsColValue(duplicateCol)
+              : std::min(model->col_upper_[duplicateCol] -
+                             model->col_lower_[duplicateCol],
+                         (model->col_upper_[col] - model->col_lower_[col]) /
+                             std::abs(colScale));
       if (prcStats.enabled) ++prcStats.colParallelChecks;
       // now check whether the coefficients are actually parallel
       for (const HighsSliceNonzero& colNz : getColumnVector(col)) {
@@ -601,10 +611,13 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
         parallel = duplicateColRowPos != -1;
         if (!parallel) break;
 
-        parallel = std::abs(static_cast<double>(
-                       Avalue[duplicateColRowPos] -
-                       static_cast<HighsCDouble>(colScale) * colNz.value())) <=
-                   options->small_matrix_value;
+        // the difference is lost, so the row must not feel it
+        const double diff = static_cast<double>(
+            Avalue[duplicateColRowPos] -
+            static_cast<HighsCDouble>(colScale) * colNz.value());
+        parallel = std::abs(diff) <= options->small_matrix_value &&
+                   coefLossOf(diff, Avalue[duplicateColRowPos], range) <=
+                       primal_feastol;
         if (!parallel) break;
       }
 
@@ -904,6 +917,7 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
       double rowScale = rowMax[parallelRowCand].first / rowMax[i].first;
       // check parallel case
       bool parallel = true;
+      double loss = 0.0;
       if (prcStats.enabled) ++prcStats.rowParallelChecks;
       for (const HighsSliceNonzero& rowNz : getStoredRow()) {
         if (colsize[rowNz.index()] == 1)  // skip singletons
@@ -913,10 +927,15 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
         parallel = nzPos != -1;
         if (!parallel) break;
 
-        parallel = std::abs(static_cast<double>(
-                       Avalue[nzPos] -
-                       static_cast<HighsCDouble>(rowScale) * rowNz.value())) <=
-                   options->small_matrix_value;
+        // one row stays, so the differences together must not move the
+        // activity of either row beyond the tolerance
+        const double diff = static_cast<double>(
+            Avalue[nzPos] -
+            static_cast<HighsCDouble>(rowScale) * rowNz.value());
+        loss +=
+            coefLossOf(diff, Avalue[nzPos], maxAbsColValue(rowNz.index()));
+        parallel = std::abs(diff) <= options->small_matrix_value &&
+                   loss <= primal_feastol * std::min(1.0, std::abs(rowScale));
         if (!parallel) break;
       }
       if (!parallel) continue;

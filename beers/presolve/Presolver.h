@@ -511,11 +511,40 @@ class Presolver {
     return std::abs(sum) <= 1e-12 * std::abs(term);
   }
 
+  // What a reduction loses that takes cost as zero: its size times range, the
+  // amount its column can move.  0 if cost is the rounding error of a number
+  // of size term; costs collect it over many substitutions.
+  static double costLossOf(double cost, double term, double range) {
+    constexpr double kCostRounding = 1e-10;
+    if (std::abs(cost) <= kCostRounding * std::max(1.0, std::abs(term)))
+      return 0.0;
+    return std::abs(cost) * range;
+  }
+
+  // The same for diff, the difference of two coefficients that are to count as
+  // equal.  Rows and columns that nearly agree make the LPs hard to solve, so
+  // an infinite range, which bounds no loss, counts as no loss here.
+  static double coefLossOf(double diff, double term, double range) {
+    if (range == kHighsInf ||
+        isCancellation(diff, std::max(1.0, std::abs(term))))
+      return 0.0;
+    return std::abs(diff) * range;
+  }
+
+  double maxAbsColValue(HighsInt col) const {
+    return std::max(std::abs(model->col_lower_[col]),
+                    std::abs(model->col_upper_[col]));
+  }
+
   // Whether substituting col through row leaves a coefficient at or below
-  // small_matrix_value in another row that is no rounding error.
-  // addToMatrix would drop it, and an LP solver ignores it; on a wide or
-  // unbounded column that changes the feasible set.
+  // small_matrix_value in another row that is no rounding error, or a cost
+  // that matters on the range of its column.  It would be dropped (addToMatrix,
+  // substitute), and an LP solver ignores such a matrix entry; on a wide or
+  // unbounded column that changes the feasible set or the optimum.
   bool substitutionLosesEntry(HighsInt row, HighsInt col) const;
+
+  // The same for the objective alone, which is all a singleton column changes.
+  bool substitutionLosesCost(HighsInt row, HighsInt col) const;
 
   Result changeColUpper(HighsInt col, double newUpper);
 

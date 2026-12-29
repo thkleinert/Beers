@@ -1965,6 +1965,36 @@ decided answer the reference refutes.
   (517 without either), and on the benchmark instances it reaches (neos-3754224-navua_0_100,
   momentum1, ran14x18-disj-8_0_100) the coefficient is still below 1e-9 in the final model, where
   the LPs drop it and the strong-duality root block gives up.
+- *Keeping a small cost that a substitution creates.* `Presolver::substitutionLosesCost` skips the
+  substitution. Keeping the cost instead gives 16 new wrong answers in 11200 cells against 18
+  corrected; a reduced cost below the dual tolerance is then left to the dual reductions.
+- *Skipping such a substitution without the range test on weakly dominated columns.* The cost then
+  reaches `detectDominatedCol`, which moved the column to the more expensive bound: 12 new wrong
+  answers in 8000 cells against 4 corrected.
+- *Merging rows and columns only where they differ by rounding.* Parallel and dominated rows and
+  columns merge unless the difference, on finite column ranges, exceeds the feasibility tolerance
+  (`Presolver::coefLossOf`). Merging only where the difference is rounding error (1e-12 of the
+  coefficient) keeps near-copies that are harmless: on OR5x250-0.25_7.dat-100, interKP-500-100-1-2
+  and ran14x18-disj-8_0_100 the merges it refuses move a row by at most 2e-7.
+- *The same test on infinite column ranges, where any difference counts as a loss.* It keeps column
+  pairs on neos-3754480-nidda_0_100 and ran14x18-disj-8_0_100. On the second (`mip-lp`, 300 s, seeds
+  0-2) the LPs solved again as a standalone solve go from 15, 21, 29 to 30, 29, 212 and the nodes
+  fall by 1 to 7 %. The incumbents were better, the dual bound was lower on two of the three seeds.
+- *1e-10 instead of 1e-12 as the rounding error of a coefficient.* On a range of 3.6e7 a difference
+  of 3e-11 moves a row by 1e-3. It leaves 462 against 408 of 11200 cells wrong, and 14 against 3
+  cells become `Infeasible` that are solved without the tests (measured with the rounding error of
+  costs changed along with it).
+- *The range of one column only for dominance between parallel columns.* The amount that moves is
+  limited by both ranges. With the range of the column that is removed the wrong answers are the same
+  up to 5 of 24000 cells, but a merge is refused that loses nothing, and the root LP over the kept
+  near-parallel columns can end at a wrong optimum.
+- *Not scaling the continuous column of an integral equation to integral values where that puts an
+  entry at or below 1e-9.* The LPs drop such an entry, but on 6000 cells of integral equations with
+  a coefficient of up to 1e9 the guard corrects 16 answers and makes 16 others wrong (102 wrong with
+  and without it): the unscaled equation reaches the implied-integer test, which takes an entry of
+  1e-9 for the integer 0. Not counting a coefficient below 0.5 as integral there leaves 88 wrong on
+  its own and 76 with the guard, and makes 8 and 12 others wrong. No benchmark instance reaches the
+  guard.
 - *Letting a pair member without rows keep a box narrower than the tolerance.* `emptyCol` fixes such a
   column at the lower bound if both bounds lie within the tolerance of the pair's target, also where
   its cost asks for the upper one. Refusing that when the cost makes the box matter corrects 48 of

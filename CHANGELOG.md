@@ -80,6 +80,14 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Fixed
 
+- Presolve keeps small costs and coefficients that are no rounding error: a
+  column is no longer fixed as weakly dominated where its reduced cost,
+  though within the dual tolerance, matters on the column's range; a
+  substitution that would drop a cost is skipped where the cost matters on
+  that range; rows and columns whose coefficients differ slightly count as
+  parallel or dominated unless the difference exceeds the tolerance on the
+  finite ranges of the columns, so harmless near-copies are still merged.
+  Each could end in a wrong optimum or a wrong `Infeasible` (#755).
 - Presolve removes an equation as redundant, and takes the bound of a singleton
   column as implied for the sign of a row dual, only if what is missing within
   the feasibility tolerance is negligible.  Otherwise a follower row could go
