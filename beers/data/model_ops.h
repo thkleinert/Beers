@@ -145,7 +145,7 @@ namespace beers
     // cannot be represented by the single (sense, rhs) pair the two getters
     // below reconstruct -- they map it to '<' with rhs = row_upper, DROPPING
     // the lower side.  Callers that normalize senses must check this and
-    // warn (see instance_loader.h).
+    // refuse the row (InstanceLoader::constraints).
     inline bool hgs_constr_is_ranged(const Highs& m, int idx)
     {
       const HighsLp& lp = m.getLp();
@@ -739,10 +739,11 @@ namespace beers
     // single sense -- so callers pass nothing.  A RANGED row must name its
     // side and takes one call per side.
     inline void hgs_add_compl_row_pair(Highs& m, int row, int lam_col,
-                                       int at_upper = -1)
+                                       int at_upper = -1,
+                                       double dual_weight = 1.0)
     {
       hgs_check(m.addComplementarityRowPair((HighsInt)row, (HighsInt)lam_col,
-                                            (HighsInt)at_upper),
+                                            (HighsInt)at_upper, dual_weight),
                 "addComplementarityRowPair");
     }
 

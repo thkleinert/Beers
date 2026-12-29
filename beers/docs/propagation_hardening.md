@@ -701,6 +701,12 @@ guess that turns out too weak is silent and unmeasured, exactly the failure
 mode the hardening rules warn about).  Left as future work alongside the
 open scratch-floor gap.
 
+What the test does ask of a residual within `eps` is that it is negligible
+(`Presolver::isRowSlackNegligible`).  The equality takes the residual from the
+columns of the row, divided by their coefficients: with a coefficient of 0.004
+a residual of 8e-7 moves a leader column by 2e-4, which is 16 in the objective
+at a cost of 80000.  Such a row keeps its pair for the tree.
+
 ## Row-bound harvest poisoning the implication stores
 
 `HighsImplications::computeImplications`.

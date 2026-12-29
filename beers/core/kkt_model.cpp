@@ -91,6 +91,8 @@ BilevelPresolveOutcome
 KktModel::run_bilevel_presolve(const LLPresolveOptions& options)
       {
         if (bilevel_presolve_done_) return ll_presolve_.outcome();
+        instance_check_.reset(new InstanceCheck(
+          data_, relaxation_mode_ != RelaxationMode::LP_LP));
         // Keep upper-level presolve first: it changes only leader bounds,
         // so D/dl and original follower bounds/senses remain available to
         // the optional recession rule at the start of follower presolve.
@@ -929,9 +931,20 @@ KktModel::add_complementarity_pairs()
             ::beers::util::hgs_add_compl_pair(model_, c.primal_col,
                                                        c.dual_col, up);
           }
+        // The weight of a row's dual (ComplementarityRowPair::dual_weight).
+        RealVector weight(data_.ll_num_primal_constraints, Real(1));
+        for (Count k = 0; k < data_.D.num_nonzeros(); ++k)
+          {
+            Real& w = weight[data_.D.row(k) - data_.ul_num_primal_constraints];
+            w = std::max(w, std::abs(data_.D.value(k)));
+          }
         for (const auto& p : compl_row_pairs_)
-          if (::beers::util::hgs_ub(model_, p.second) > eps_fixed)
-            ::beers::util::hgs_add_compl_row_pair(model_, p.first, p.second);
+          {
+            const Real w = weight[p.second - first_dual_var_idx_];
+            if (::beers::util::hgs_ub(model_, p.second) * w > eps_fixed)
+              ::beers::util::hgs_add_compl_row_pair(model_, p.first, p.second,
+                                                    -1, w);
+          }
 
       }
 
@@ -951,6 +964,7 @@ KktModel::run_mip(Real time_limit)
             ::beers::util::hgs_write(model_, wp);
             beers::util::log_out() << "[write-model] KKT model written to " << wp << "\n";
           }
+        model_.setInstancePointCheck(instance_check_.get());
         ::beers::util::hgs_optimize(model_);
         // Diagnostic: dump the full KKT-space solution (all columns) so it
         // can serve as a reference point for cut-validity checks
@@ -968,7 +982,22 @@ KktModel::run_mip(Real time_limit)
               out << ::beers::util::hgs_x(model_, i) << "\n";
             beers::util::log_out() << "[write-sol] solution written to " << sp << "\n";
           }
-        return ::beers::util::hgs_status(model_);
+        const MIPSolverExitCode status = ::beers::util::hgs_status(model_);
+        // BranchAndBound makes the check for a MIP.  A plain LP (no pair and
+        // no integer column is left) does not get there.
+        refusal_reason_.clear();
+        if (status == MIPSolverExitCode::OPTIMAL && !model_is_mip())
+          {
+            const InstancePointViolation violation = instance_check_->check(
+              model_.getSolution().col_value,
+              model_.getOptions().mip_feasibility_tolerance);
+            if (!violation.worst.empty())
+              {
+                refusal_reason_ = violation.reason();
+                return MIPSolverExitCode::NUMERIC;
+              }
+          }
+        return status;
       }
 
 void

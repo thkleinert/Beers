@@ -75,10 +75,13 @@ bool Presolver::isStrictlyImpliedForDual(HighsInt col,
   // the rows; then the bound is never active, the reduced cost of the column
   // cannot be positive (negative), and the dual constraint of the column has
   // the side sum_i a_ij y_i >= (<=) c_j. for singleton columns, a bound that
-  // is implied within the primal feasibility tolerance suffices.
-  double impliedMargin = colsize[col] != 1 ? primal_feastol : -primal_feastol;
-  return isLowerBound ? isLowerStrictlyImplied(col, &impliedMargin)
-                      : isUpperStrictlyImplied(col, &impliedMargin);
+  // is implied within the primal feasibility tolerance suffices if the row can
+  // take what is missing: conclusions from the dual move the other columns of
+  // the row until this one would pass its bound.
+  if (colsize[col] == 1)
+    return isLowerBound ? isLowerImpliedInRows(col) : isUpperImpliedInRows(col);
+  return isLowerBound ? isLowerStrictlyImplied(col)
+                      : isUpperStrictlyImplied(col);
 }
 
 bool Presolver::isDualImpliedFree(HighsInt row) const {

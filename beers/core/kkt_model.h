@@ -36,6 +36,7 @@
 #include <beers/data/sparse_matrix.hpp>
 #include <beers/data/sparse_vector.hpp>
 #include <beers/data/variable_vector.hpp>
+#include <beers/core/instance_check.h>
 #include <beers/core/ll_presolve.h>
 #include <beers/core/ul_presolve.h>
 #include <beers/core/gated_network_structure.h>
@@ -297,8 +298,15 @@ namespace beers
       // solver) with the options configure() set: the time limit is the only
       // one written here.  (The heuristics section of the solving report comes
       // through the heuristic hook, MipHeuristicHook::reportHeuristics.)
+      // The point it reports is checked against the instance as loaded
+      // (InstanceCheck); the result is NUMERIC if the point violates it.
       MIPSolverExitCode
       run_mip(Real time_limit);
+
+      // The report's `Reason` row if the last run_mip solved a plain LP whose
+      // point violates the instance, else empty.  (BranchAndBound prints it
+      // for a MIP.)
+      const std::string& refusal_reason() const { return refusal_reason_; }
 
       Real         mip_obj_val()    const { return ::beers::util::hgs_obj_val(model_); }
       Real         mip_dual_bound() const { return ::beers::util::hgs_mip_dual_bound(model_); }
@@ -559,6 +567,10 @@ namespace beers
       // absent).
       RealVector vi_cix_plus_, vi_cix_minus_, vi_lam_lo_, vi_lam_hi_;
       InstanceData   data_;
+      // data_ as it was before the bilevel presolve: the check of the reported
+      // point.  Made by run_bilevel_presolve, installed by run_mip.
+      std::unique_ptr<InstanceCheck> instance_check_;
+      std::string refusal_reason_;  //< see refusal_reason()
       // Lower-level presolve (spec C1): runs once, in
       // run_bilevel_presolve() (called by the solver before build_model()
       // and again at its top), owns the reduction records/stats consumed by the

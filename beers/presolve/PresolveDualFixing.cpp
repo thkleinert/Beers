@@ -306,15 +306,22 @@ Presolver::Result Presolver::dualFixing(PostsolveStack& postsolve_stack,
           (numSPlus == 0 || !activityTMinusFinite || !activitySCMinusFinite))
         break;
     }
-    // fix variables
+    // Fix variables.  The other columns of the equation have to take up the
+    // distance of the activity from the side.
     if (numSMinus > 0 && activityTPlusFinite && activitySCPlusFinite &&
         activityTPlus + activitySCPlus <=
-            model->row_lower_[row] + primal_feastol)
+            model->row_lower_[row] + primal_feastol &&
+        isRowSlackNegligible(
+            row, static_cast<double>(activityTPlus + activitySCPlus -
+                                     model->row_lower_[row])))
       // fix all variables in S_-
       PRESOLVER_CHECKED_CALL(fixCols(equationRowVector, HighsInt{1}));
     else if (numSPlus > 0 && activityTMinusFinite && activitySCMinusFinite &&
              activityTMinus + activitySCMinus >=
-                 model->row_lower_[row] - primal_feastol)
+                 model->row_lower_[row] - primal_feastol &&
+             isRowSlackNegligible(
+                 row, static_cast<double>(model->row_lower_[row] -
+                                          activityTMinus - activitySCMinus)))
       // fix all variables in S_+
       PRESOLVER_CHECKED_CALL(fixCols(equationRowVector, HighsInt{-1}));
     return Result::kOk;

@@ -928,8 +928,10 @@ Presolver::Result Presolver::complementarityBoundTighten(
         logFix("col-dual-zero", lam_col);
         PRESOLVER_CHECKED_CALL(changeColUpper(lam_col, 0.0));
         ++numFixed;
-      } else if (r_ub <= eps && near_side_ok) {
-        // residual provably zero: pin the s side at its reference bound
+      } else if (r_ub <= eps && near_side_ok &&
+                 isMoveWithinTolerance(s_col, r_ub)) {
+        // residual provably zero, or negligible in the rows of the column and
+        // the objective: pin the s side at its reference bound
         scratchPaid = scratchPaid || rHard_ub > eps;
         logFix("col-slack-zero", s_col);
         PRESOLVER_CHECKED_CALL(pinAtBound());
@@ -987,8 +989,9 @@ Presolver::Result Presolver::complementarityBoundTighten(
       // dual provably zero from its own rows (stationarity arithmetic)
       double lb_l, ub_l, lbHard_l, ubHard_l;
       freshImpliedBounds(lam_col, lb_l, ub_l, lbHard_l, ubHard_l);
-      if (ub_l <= eps) {
-        scratchPaid = scratchPaid || ubHard_l > eps;
+      const double zeroTol = dualZeroTolerance(lam_col);
+      if (ub_l <= zeroTol) {
+        scratchPaid = scratchPaid || ubHard_l > zeroTol;
         logFix("row-dual-zero", lam_col, row);
         PRESOLVER_CHECKED_CALL(changeColUpper(lam_col, 0.0));
         ++numFixed;
@@ -1053,29 +1056,20 @@ Presolver::Result Presolver::complementarityBoundTighten(
       // scratch-floor gap rather than shipped unverified.
       // (full deliberation: docs/propagation_hardening.md, "Row-pin-active
       // certificate")
-      bool pinActive = false;
-      if (pair.at_upper) {
-        if (lb_l > eps ||
-            impliedRowBounds.getSumLowerOrig(row) >= bv - eps ||
-            scratchRowActLo(row) >= bv - eps) {
-          scratchPaid =
-              scratchPaid ||
-              (lbHard_l <= eps &&
-               impliedRowBounds.getSumLowerOrig(row) < bv - eps);
-          pinActive = true;
-        }
-      } else {
-        if (lb_l > eps ||
-            impliedRowBounds.getSumUpperOrig(row) <= bv + eps ||
-            scratchRowActHi(row) <= bv + eps) {
-          scratchPaid =
-              scratchPaid ||
-              (lbHard_l <= eps &&
-               impliedRowBounds.getSumUpperOrig(row) > bv + eps);
-          pinActive = true;
-        }
-      }
-      if (pinActive) {
+      //
+      // A row whose activity can still leave the side by a residual within eps
+      // is pinned only if that residual is negligible: the equality moves the
+      // columns of the row by the residual over their coefficients.
+      auto residualZero = [&](double residual) {
+        return residual <= eps && isRowSlackNegligible(row, residual);
+      };
+      const bool residualZeroHard = residualZero(
+          pair.at_upper ? bv - impliedRowBounds.getSumLowerOrig(row)
+                        : impliedRowBounds.getSumUpperOrig(row) - bv);
+      if (lb_l > eps || residualZeroHard ||
+          residualZero(pair.at_upper ? bv - scratchRowActLo(row)
+                                     : scratchRowActHi(row) - bv)) {
+        scratchPaid = scratchPaid || (lbHard_l <= eps && !residualZeroHard);
         logFix("row-pin-active", lam_col, row);
         pinRowActive(row, bv, pair.at_upper);
         ++numFixed;

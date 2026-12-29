@@ -67,7 +67,23 @@ HighsInt Presolver::countFillin(HighsInt row) {
   return fillin;
 }
 
+bool Presolver::substitutionLosesCost(HighsInt row, HighsInt col) const {
+  if (model->col_cost_[col] == 0.0) return false;
+  const double objscale = -model->col_cost_[col] / getEntry(row, col);
+  for (const HighsSliceNonzero& rowNz : getRowVector(row)) {
+    if (rowNz.index() == col) continue;
+    const double cost = model->col_cost_[rowNz.index()];
+    const double added = objscale * rowNz.value();
+    if (std::abs(cost + added) <= options->small_matrix_value &&
+        costLossOf(cost + added, added, maxAbsColValue(rowNz.index())) >
+            options->dual_feasibility_tolerance)
+      return true;
+  }
+  return false;
+}
+
 bool Presolver::substitutionLosesEntry(HighsInt row, HighsInt col) const {
+  if (substitutionLosesCost(row, col)) return true;
   const double substrowscale = -1.0 / getEntry(row, col);
   for (const HighsSliceNonzero& colNz : getColumnVector(col)) {
     if (colNz.index() == row) continue;
