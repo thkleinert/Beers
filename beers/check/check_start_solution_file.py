@@ -18,6 +18,8 @@ bilevel model, under -r lp-lp and -r mip-lp.
 synth_row_dual_small (optimum 1) gets a KKT point with objective 0 whose
 follower row has slack 1e6 and dual 1e-6: with the row's coefficient of 1e6
 that dual is not zero, the pair is violated, and the point is not taken.
+It stays rejected when the run stops before another point is found, which is the
+final check's verdict on it.
 Neither is the optimal point with the dual -9e-7: its reduced cost is -0.9.
 Duality fixing would settle the follower and is off.
 
@@ -39,17 +41,22 @@ NOT_USED = ("WARNING: User-supplied solution is infeasible and is not used: "
             "that satisfies the bounds, rows and integrality")
 
 
-def run(relaxation, *options, instance=instance):
+def solve(relaxation, *options, instance):
     cmd = [solver, "-i", instance, "-r", relaxation, "-t", "60"]
     for o in options:
         cmd += ["-o", o]
     p = subprocess.run(cmd, env=ENV, text=True, stdout=subprocess.PIPE,
                        stderr=subprocess.STDOUT, timeout=300)
-    assert p.returncode == 0, (cmd, p.returncode, p.stdout)
-    assert re.search(r"^  Status +Optimal$", p.stdout, re.M), p.stdout
-    m = re.search(r"^ +(\S+) [(]objective[)]$", p.stdout, re.M)
-    assert m, p.stdout
-    return float(m.group(1)), p.stdout
+    return p.returncode, p.stdout
+
+
+def run(relaxation, *options, instance=instance):
+    code, out = solve(relaxation, *options, instance=instance)
+    assert code == 0, (relaxation, options, code, out)
+    assert re.search(r"^  Status +Optimal$", out, re.M), out
+    m = re.search(r"^ +(\S+) [(]objective[)]$", out, re.M)
+    assert m, out
+    return float(m.group(1)), out
 
 
 for relaxation in ("lp-lp", "mip-lp"):
@@ -115,3 +122,11 @@ for relaxation in ("lp-lp", "mip-lp"):
             what, out)
         assert abs(obj - 1) <= 1e-6, (relaxation, what, obj)
         print("%s: start point with a %s not taken" % (relaxation, what))
+        if values is pair:
+            _, out = solve(relaxation, "read_solution_file=" + wrong,
+                           fixing_off, "mip_max_nodes=0", instance=small)
+            for line in (r"  Status +Solution limit reached",
+                         r"  Primal bound +inf",
+                         r" +1 [(]compl[.] viol[.], max 1[)]"):
+                assert re.search("^%s$" % line, out, re.M), (line, out)
+            print("%s: nor by the final check" % relaxation)

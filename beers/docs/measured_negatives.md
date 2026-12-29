@@ -4971,9 +4971,10 @@ the original model rejects is solved again at a thousandth of the tolerance, and
 answer there closes the leaf as proven, although a reduction made within the tolerance may already
 have cut the optimum off. Where the best rejected candidate violates a pair, the run then ends
 "Solve error"; where it violates a bound or a row, it ends Infeasible. A small negative dual of a
-follower row with a large coefficient violates its bound (`solutionFeasible`). On 14200 random
-cells 16 runs reject a point for that alone, and none of them ends Infeasible. Such a leaf should
-keep its bound, so that the run ends Unknown.
+follower row with a large coefficient violates its bound (`solutionFeasible`). Of 48000 random runs
+351 reject points for that alone, and two of them, one instance under `lp-lp` and `mip-lp` with the
+literature preset, end Infeasible although a solution exists. Such a leaf should keep its bound, so
+that the run ends Unknown.
 
 **Root separation can run hundreds of rounds without moving the bound,** and can overrun the
 time limit (totals landing past a 300 s limit while the root LP itself finished inside it).
