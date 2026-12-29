@@ -403,7 +403,11 @@ points that violate it by that amount.  Measured as the change of each
 committed bound when the scratch rounds run with upward and with downward
 rounding: over the 434 curated instances under `lp-lp` and `mip-lp`
 (164940 commits on 182 runs) at most `2.1e-13` absolute and `2.3e-14`
-relative, against a feasibility tolerance of `1e-6`.  A margin of
+relative, against a feasibility tolerance of `1e-6`.  That holds for these
+instances only: a small `a_k` lifts the error above the tolerance (300 over
+`5e-8` is off by `1e-6`).  The certificate tests therefore read a scratch bound
+outward by its error (`ComplScratchBounds`), while the committed value stays
+as computed for the reason above.  A margin of
 `1e-9 (1 + |s|)` would not cover the case where the error is large either
 (cancellation in a row with large terms and a small `s`): it scales with
 `s`, not with the terms.
@@ -733,8 +737,9 @@ skipped, never half-checked.
   variant is a near-equality claim against the row's own limit, exactly the
   case propagation_hardening.md documents as unhardenable.
 - **Stronger never-binding via multi-round scratch bounds without margin**:
-  rejected; multi-row chained interval error has no defensible per-round
-  bound (same reason the C2 scratch floor is unmargined and confined).
+  rejected; violations within the tolerance, chained over several rows, have
+  no defensible per-round bound (for the same reason the C2 scratch floor
+  carries its rounding error only and is confined).
 - **Naive singleton-lambda (candidate c, literal)**: "lambda appears only in
   its own stationarity column" is NOT sufficient on its own — the
   stationarity row is an equality and fixing lambda := 0 shifts it onto the
@@ -842,9 +847,10 @@ one column scan instead of two.
    `releaseResolvedComplementarityPairs` (`if (sPos && lamPos) return
    Result::kPrimalInfeasible;`), there read off committed hard bounds; the
    prescan reads valid implied bounds instead, which is equally sound.
-4. The multi-round chained C2 scratch bounds — whose unmargined floor is a
-   documented open gap — are **deliberately excluded**: the prescan passes
-   an invalid `ComplScratchBounds`.
+4. The multi-round chained C2 scratch bounds — which carry their rounding
+   error but no margin of the size of the tolerance, a documented open gap —
+   are **deliberately excluded**: the prescan passes an invalid
+   `ComplScratchBounds`.
 5. **Read-only by construction.**  No `changeCol*`, no `changeRow*`, no
    postsolve record, no deletion; the only mutable state it touches is a
    function-local `rowScaleCache`.  A run in which the prescan does not fire

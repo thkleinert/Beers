@@ -83,8 +83,11 @@ constexpr double kComplFbbtBudget = 1e8;
 // information.  The bound is committed as computed, with no outward margin,
 // like the implied bounds of presolve and domain propagation.  An interval
 // bound carries only the rounding error of its row sums, of order 1e-16
-// times the magnitude of the terms (over the curated benchmark set at most
-// 2e-13 absolute), far inside the feasibility tolerance.  A margined bound
+// times the magnitude of the terms, divided by the coefficient of the column.
+// Over the curated benchmark set that is at most 2e-13 absolute; with a
+// coefficient of 1e-8 it can exceed the feasibility tolerance, so the
+// certificate tests read the bound with its error (ComplScratchBounds::ubErr).
+// The committed value stays without it, because a margined bound
 // is not a value for the multiplier: a reduction that later
 // fixes the dual at it, or derives another bound from it, leaves the
 // strong-duality block a folded multiplier that misses the exact one by the
@@ -389,9 +392,10 @@ double Presolver::complCertMargin(
 // small coefficient it exceeds the tolerance.  With 5e-8 y <= x and a follower
 // cost of 300 on y, the last place of 300 becomes a "positive" lower bound of
 // 1e-6 on the row's dual, and the row would be pinned active.  Leaving out the
-// other margin is a MEASURED decision, not just a modelling one.  scratch.lb/ub are the result of
-// multi-round chained propagation through DIFFERENT rows, a recurrence with
-// no fixpoint and no defensible per-round error bound; everything else in
+// other margin is a MEASURED decision, not just a modelling one.
+// scratch.lb/ub are the result of multi-round chained propagation through
+// DIFFERENT rows, a recurrence with no fixpoint and no defensible per-round
+// bound on what violations within the tolerance add up to; everything else in
 // complementarityBoundTighten reads a SINGLE row's activity or one-hop
 // residual and is margined below.  Adding even the smallest margin of the
 // complCertMargin family to the floor flips ALL 262403 scratch-only
@@ -615,8 +619,9 @@ Presolver::Result Presolver::complInfeasiblePrescan() {
     return Result::kOk;
   const double eps = primal_feastol;
   // Deliberately INVALID scratch: the prescan uses only the one-hop
-  // certificates, never the multi-round chained scratch bounds whose
-  // unmargined floor is a documented open gap (see complFreshImpliedBounds).
+  // certificates, never the multi-round chained scratch bounds, which carry
+  // their rounding error but no margin of the size of the tolerance (a
+  // documented open gap, see complFreshImpliedBounds).
   ComplScratchBounds noScratch;
   noScratch.valid = false;
   std::unordered_map<HighsInt, double> rowScaleCache;
@@ -866,9 +871,10 @@ Presolver::Result Presolver::complementarityBoundTighten(
   rowScaleCache.clear();
 
   // Fresh implied bounds of a column (complFreshImpliedBounds carries the
-  // full soundness contract, including the deliberately unmargined scratch
-  // floor): lb/ub see the scratch bounds, lbHard/ubHard carry the
-  // scratch-free (pre-C2) certificate for the dry-out latch attribution.
+  // full soundness contract, including the scratch floor, which is read with
+  // its rounding error and deliberately without a further margin): lb/ub see
+  // the scratch bounds, lbHard/ubHard carry the scratch-free (pre-C2)
+  // certificate for the dry-out latch attribution.
   auto freshImpliedBounds = [&](HighsInt col, double& lb, double& ub,
                                 double& lbHard, double& ubHard) {
     complFreshImpliedBounds(col, scratch, rowScaleCache, lb, ub, lbHard,
@@ -1011,11 +1017,12 @@ Presolver::Result Presolver::complementarityBoundTighten(
       // chains with the column-pair deduction into excluding
       // eps-complementary optima on
       // big-M-coefficient rows, and unlike the node-level twin this fixing
-      // is PERMANENT.  The SCRATCH half is deliberately left at bare `eps`:
-      // a SINGLE row's scale cannot bound multi-row chained error, so
-      // margining it would launder an underivable error through a margin
-      // that looks rigorous but is not -- the same honest open gap as the
-      // scratch floor in freshImpliedBounds.
+      // is PERMANENT.  The SCRATCH half has its rounding error in it
+      // (scratchRowActHi/Lo) and is deliberately compared at bare `eps`: a
+      // SINGLE row's scale cannot bound what violations within the tolerance
+      // add up to over several rows, so that margin would look rigorous but
+      // is not -- the same honest open gap as the scratch floor in
+      // freshImpliedBounds.
       // (details: docs/propagation_hardening.md, "Row-nonbinding
       // certificate")
       const double margin = complCertMargin(row, rowScaleCache);
@@ -1048,8 +1055,9 @@ Presolver::Result Presolver::complementarityBoundTighten(
       //
       // `lb_l > eps` compares against lam_col's OWN freshImpliedBounds
       // output: its one-hop bounds carry the scale-aware margin, its scratch
-      // floor the rounding error.  The `getSum*Orig`/`scratchRowAct*` half is DELIBERATELY
-      // LEFT AT BARE `eps`: unlike nonbinding (a robust-GAP claim), this is a
+      // floor the rounding error.  The `getSum*Orig`/`scratchRowAct*` half is
+      // DELIBERATELY LEFT AT BARE `eps` (the scratch activities with their
+      // rounding error): unlike nonbinding (a robust-GAP claim), this is a
       // near-EQUALITY claim against a value the row constraint itself already
       // bounds activity by, and widening it would demand activity provably
       // OVERSHOOT its own row limit.  Left as future work alongside the
