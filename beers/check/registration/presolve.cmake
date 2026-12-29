@@ -65,6 +65,26 @@ beers_instance_test(beers_synth_row_dual_tiny_lplp_presolve_off
   --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off
   --solver-arg=-p --solver-arg=off)
 
+# The stationarity row 2e8 lambda - mu = 1 deletes mu >= 0 and leaves
+# lambda >= 5e-9.  Without this bound mu can go to -1, and the solve ends
+# Infeasible.  Duality fixing would settle the follower and is off.
+beers_instance_test(beers_synth_doubleton_small_bound_lplp
+  "synthetic/synth_doubleton_small_bound" 30
+  --threads 1 --require-optimal
+  --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off)
+beers_instance_test(beers_synth_doubleton_small_bound_miplp
+  "synthetic/synth_doubleton_small_bound" 30
+  --relaxation mip-lp --threads 1 --require-optimal
+  --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off)
+# After a substitution an equation gives a column that is fixed at 1 the upper
+# bound 1 - 1.6e-9, by rounding.  Bounds left crossed make the next row, with
+# 1e4 on the column, infeasible.  The follower presolve would remove the
+# equation and is off.
+beers_instance_test(beers_synth_doubleton_crossed_bound_lplp
+  "synthetic/synth_doubleton_crossed_bound" 30
+  --threads 1 --require-optimal
+  --solver-arg=-o --solver-arg=bilevel_presolve_lower_level=off)
+
 # Dual reductions after the last complementarity pair is released.
 # Presolve resolves every pair of these small binary-leader
 # instances, which opens the dual reductions.  The implied row-dual bounds

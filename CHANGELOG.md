@@ -146,6 +146,11 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   optimum. Where the LP cannot tell the dual from zero, the run ends Unknown. A
   point with such a violated pair, or with a negative dual of that size, is no
   longer accepted (#751).
+- When presolve deletes a column through an equation of two columns, the other
+  column, if it is continuous, takes over a tighter bound also where it is
+  tighter by less than the tolerance. With a large coefficient the deleted
+  column could otherwise pass its own bound by far, and a solve could end
+  Infeasible (#759).
 - When a presolve, the first one or that of a restart, reduces the model to
   nothing, its objective settles the solve, as the dual bound, only if the
   original model accepts a solution within the gap tolerances of it and none

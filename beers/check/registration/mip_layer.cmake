@@ -236,6 +236,12 @@ beers_test_executable(beers-test-scratch-bound-rounding
   TestScratchBoundRounding.cpp)
 beers_test(NAME beers_unit_scratch_bound_rounding
            COMMAND beers-test-scratch-bound-rounding)
+# A doubleton equation hands the bounds of the deleted column on, without a
+# tolerance, and postsolve knows them.
+beers_test_executable(beers-test-presolve-doubleton-bound
+  TestPresolveDoubletonBound.cpp)
+beers_test(NAME beers_unit_presolve_doubleton_bound
+           COMMAND beers-test-presolve-doubleton-bound)
 # Rows -x - y >= -1 on binaries are negated before probing (from HiGHS
 # #3286); a model with pairs and a sub-MIP keep their rows.
 beers_test_executable(beers-test-presolve-clique-rows
