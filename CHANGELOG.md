@@ -25,7 +25,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   tolerance, or when a coefficient of 1e-9 or less that matters is ignored.
   The warning names the row and the columns and says what to change. It
   replaces the lines "model is scaled poorly!", one per column with a bound
-  above 1e6 (#753).
+  above 1e6. Factors of 1000 or less are never reported (#753, #761).
 - CI builds and runs the test suite with assertions live (job
   `build-test-assert-linux`, a Debug build at `-O2`); a start point whose row
   values disagree with its columns no longer fails an assertion (#736).
@@ -35,11 +35,6 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Changed
 
-- The warning about coefficients leaves out factors of 1000 or less at every
-  `mip_feasibility_tolerance`, which changes it only at tolerances of about
-  1e-3 and above. Where the coefficients alone rule out a larger factor, as on
-  326 of the 434 curated instances, the load skips the rest of the check
-  (#761).
 - The README, the module map and the website match the solver on exit code 4,
   the warning about coefficients and the modules (#760).
 - Follower presolve: duality fixing (`bilevel_ll_duality_fixing`) fixes
@@ -163,9 +158,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - When a presolve, the first one or that of a restart, reduces the model to
   nothing, its objective settles the solve, as the dual bound, only if the
   original model accepts a solution within the gap tolerances of it and none
-  better. Otherwise the model is solved again without presolve. Before, a rejected point still set the primal and
-  dual bound, and a repaired one kept the objective of the point it replaced
-  (#747).
+  better. Otherwise the model is solved again without presolve. Before, a
+  rejected point still set the primal and dual bound, and a repaired one kept
+  the objective of the point it replaced (#747).
 - The scaling of the final model, which also runs with presolve off, leaves a
   row or column unscaled where the scale would put an entry at or below
   `small_matrix_value`. Such entries were dropped, so models with follower
