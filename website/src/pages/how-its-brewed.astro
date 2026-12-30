@@ -1,6 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
-import { intro, phases, flowDoc } from "../data/brewed.js";
+import { intro, phases, threads, flowDoc } from "../data/brewed.js";
 import { decisions } from "../data/site.js";
 const stepCount = phases.reduce((a, p) => a + p.steps.length, 0);
 ---
@@ -47,6 +47,20 @@ const stepCount = phases.reduce((a, p) => a + p.steps.length, 0);
             </div>
           </div>
         ))}
+      </div>
+
+      <div id="threads" style="display:grid;grid-template-columns:minmax(0,1fr);gap:14px">
+        <div class="sec-head"><h2>More hands at the taps</h2><p class="lede">What two and four threads bring: speedup over one thread.</p></div>
+        <div class="prose">{threads.text.map((p) => <p set:html={p} />)}</div>
+        <div class="tablewrap"><table class="bench">
+          <caption class="sr-only">{threads.caption}</caption>
+          <thead>
+            <tr><th scope="col" rowspan="2">Cases</th><th scope="colgroup" colspan="2" class="num">Nodes / s</th><th scope="colgroup" colspan="2" class="num">Solve time</th></tr>
+            <tr><th scope="col" class="num" style="text-transform:none">-j 2</th><th scope="col" class="num" style="text-transform:none">-j 4</th><th scope="col" class="num" style="text-transform:none">-j 2</th><th scope="col" class="num" style="text-transform:none">-j 4</th></tr>
+          </thead>
+          <tbody>{threads.rows.map(([name, ...v]) => <tr><th scope="row">{name}</th>{v.map((x) => <td class="num">{x}</td>)}</tr>)}</tbody>
+        </table></div>
+        <p class="note"><Fragment set:html={threads.note} /> <a href={threads.doc[1]}>{threads.doc[0]}</a></p>
       </div>
 
       <div>

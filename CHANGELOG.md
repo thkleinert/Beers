@@ -20,7 +20,9 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 - At two or more threads the parallel tree search starts once one node per
   thread is open instead of eight, so narrow trees with expensive nodes use
   all threads: 0.85 of the time over eleven instances at `-j 4`, 0.67 and
-  0.69 on neos-4722843-widden_50_50 and _0_100.
+  0.69 on neos-4722843-widden_50_50 and _0_100 (#765).
+- `parallel_tree_search.md` and the website page "How it's brewed" show the
+  speedup at two and four threads (#765).
 
 ## beers-v1.1.0 - 2026-12-30
 

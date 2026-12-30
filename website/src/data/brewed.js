@@ -113,3 +113,22 @@ export const phases = [
     docs: [doc("Solver flow, section 5", "solver_flow.md", "#5-finish")],
   },
 ];
+
+// What more threads bring; the measurement and the results per family are in
+// beers/docs/parallel_tree_search.md, "Speedup at 2 and 4 threads".
+export const threads = {
+  text: [
+    "One thread is the default. With <code>-j 4</code>, four workers search the tree at the same time: each has its own queue of open nodes, takes work from the others when it runs out, and prunes with the best solution any of them has found.",
+    "How much that helps depends on the tree. On large trees four threads process 3.6 times as many nodes per second and solve three times as fast. Small trees gain less, because the workers explore parts that one thread would have pruned, and the work before the tree speeds up little. On 3 of the 50 cases below, four threads were slower than one.",
+    "Parallel runs do not repeat exactly: node counts and times change from run to run, and the reported optimal value can differ within the tolerances. For runs that repeat, use one thread.",
+  ],
+  caption: "Speedup over one thread on tree-heavy instances, geometric means over three seeds",
+  // [cases, nodes per second at -j 2, at -j 4, solve time at -j 2, at -j 4]
+  rows: [
+    ["All (50)", "1.8×", "3.4×", "1.5×", "2.4×"],
+    ["Large (34)", "1.9×", "3.6×", "1.6×", "3.0×"],
+    ["Small (16)", "1.6×", "2.9×", "1.2×", "1.6×"],
+  ],
+  note: "A case is an instance under one relaxation that one thread solves in 10 seconds or more, mostly inside the tree; 7 cases with <code>-r lp-lp</code>, 43 with <code>-r mip-lp</code>. A tree counts as large from 50,000 nodes at one thread.",
+  doc: doc("Results per instance family and how they were measured", "parallel_tree_search.md", "#speedup-at-2-and-4-threads"),
+};

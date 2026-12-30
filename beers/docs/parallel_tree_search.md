@@ -451,6 +451,50 @@ per-queue best-bound cadence measured the same node rate and an or30x250
 dual bound of 62427 instead of 64687 -- the global minimum sat unprocessed
 in one queue.
 
+## Speedup at 2 and 4 threads
+
+Set: the 50 cells (7 `-r lp-lp`, 43 `-r mip-lp`) of the 434 benchmark
+instances that one thread solves in 10 s or more, with at least 70 % of the
+time in the tree and at least 1000 nodes.  Seeds 1-3, 600 s limit, one job
+per group of six cores with a shared L3 cache (EPYC 7413).  Geometric means
+of the per-run ratios to `-j 1`; a run at the limit counts as 600 s.
+Nodes/s is nodes over branch-and-bound seconds and measures the parallel
+search itself; solve time also contains the changed tree and everything
+outside the tree.
+
+| cells | nodes/s `-j 2` | nodes/s `-j 4` | solve time speedup `-j 2` | solve time speedup `-j 4` | nodes `-j 2` | nodes `-j 4` |
+|---|---|---|---|---|---|---|
+| all (50) | 1.80 | 3.36 | 1.48 | 2.42 | 1.17 | 1.25 |
+| `-r lp-lp` (7) | 1.78 | 3.21 | 1.70 | 2.38 | 0.99 | 1.21 |
+| `-r mip-lp` (43) | 1.81 | 3.38 | 1.45 | 2.43 | 1.20 | 1.26 |
+| 50,000 nodes or more at `-j 1` (34) | 1.90 | 3.60 | 1.63 | 2.97 | 1.12 | 1.11 |
+| fewer nodes (16) | 1.62 | 2.90 | 1.21 | 1.56 | 1.27 | 1.62 |
+
+By family (`-r mip-lp` unless noted):
+
+| family | nodes/s `-j 4` | solve time speedup `-j 4` | nodes `-j 4` |
+|---|---|---|---|
+| 2AP05 (7) | 3.86 | 3.33 | 1.13 |
+| interKP (2) | 3.83 | 2.28 | 1.61 |
+| plusBCP (2) | 3.77 | 3.63 | 1.03 |
+| general (17) | 3.75 | 3.11 | 1.12 |
+| MIPLIB-based, `-r lp-lp` (7) | 3.21 | 2.38 | 1.21 |
+| xuLarge (5) | 2.91 | 1.47 | 1.17 |
+| OR (2) | 2.79 | 2.63 | 0.99 |
+| MIPLIB-based (8) | 2.64 | 1.33 | 1.97 |
+
+Solve time gains less than nodes/s for two reasons.
+
+* **The tree changes.**  Workers dive in several subtrees before the
+  incumbent that would have pruned them exists.  The effect is large on
+  small trees and differs in sign between instances: enigma-0.900000 and
+  neos-686190_0_100 run 5.5 and 5.9 times as fast at `-j 4` with 4.2 and 4.4
+  times the nodes/s, while the two lectsched-5-obj cells (0.42, 0.57) and
+  neos-2746589-doon_0_100 (0.75) are slower than at `-j 1` with 2.7 to 3.1
+  times the nodes/s.
+* **Work outside the tree stays mostly serial.**  On xuLarge the root
+  heuristics take up to almost half of the `-j 4` time.
+
 ## Checking for data races (ThreadSanitizer)
 
 A separate build directory, configured with the repository's sanitizer
