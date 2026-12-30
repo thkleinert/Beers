@@ -69,9 +69,10 @@ def dense_mode():
 
 def anchor_mode():
     # nexp-150-20-8-5_0_100 has model rows of 1024 entries or more whose
-    # scanned sides each have one infinite contribution
+    # scanned sides each have one infinite contribution.  Its follower is one
+    # certified block (bilevel_ll_block_basis), which leaves no tree.
     inst = root / "benchmark-mixed-integer" / "nexp-150-20-8-5_0_100"
-    args = ["-o", "mip_max_nodes=300"]
+    args = ["-o", "mip_max_nodes=300", "-o", "bilevel_ll_block_basis=off"]
     plain = solve(inst, args=args)
     shadow = solve(inst, {"BEERS_PROP_ROW_ANCHOR_SHADOW": "1"}, args)
     assert outcome(shadow) == outcome(plain), (outcome(shadow), outcome(plain))

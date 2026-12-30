@@ -346,7 +346,7 @@ KktModel::derive_and_apply_lambda_bounds()
             // binary linking columns is not handed out here; the exact
             // strong-duality builder commits it where it builds the rows
             // (enable_sd_exact_mode).
-            const double Mv = lambda_oracle_.ub((int) r);
+            const double Mv = oracle_ub(r, lambda_oracle_);
             if (Mv < 0.0) continue;
             using Facts = ::beers::util::DualColumnFacts;
             if (dual_facts_.tighten_ub(r, Real(Mv), Facts::Source::kClosedForm,
@@ -481,13 +481,21 @@ KktModel::publish_follower_free_duals()
                                           "setFollowerFreeDuals");
       }
 
+double
+KktModel::oracle_ub(Index r, const core::LambdaBoundOracle& oracle) const
+      {
+        const double m = oracle.ub((int) r);
+        if (m < 0.0) return m;
+        return std::max(m, double(ll_presolve_.block_lambda(r)));
+      }
+
 std::pair<KktModel::Real, KktModel::Real>
 KktModel::sd_dual_box(Index p,
                               const core::LambdaBoundOracle& oracle) const
       {
         const Index dual_idx = first_dual_var_idx_ + p;
         Real hi = Real(::beers::util::hgs_ub(model_, dual_idx));
-        const double o = oracle.ub((int) p);
+        const double o = oracle_ub(p, oracle);
         if (o >= 0.0 && Real(o) < hi) hi = Real(o);
         return {Real(::beers::util::hgs_lb(model_, dual_idx)), hi};
       }

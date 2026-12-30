@@ -14,6 +14,9 @@
 #include <beers/core/ll_presolve.h>
 #include <beers/util/det_effort.hpp>
 
+#include <fstream>
+#include <locale>
+
 #include <beers/util/env_flag.hpp>
 #include <beers/util/log_layout.hpp>
 
@@ -94,6 +97,7 @@ LLPresolve::run(InstanceData& data, const LLPresolveOptions& options)
         empty_d_row_.assign(n_ll_rows, 0);
         tight_row_.assign(n_ll_rows, 0);
         flipped_row_.assign(n_ll_rows, 0);
+        block_lambda_.assign(n_ll_rows, 0.0);
         dom_ub_row_.assign(n_vars, Index(-1));
         dom_lb_row_.assign(n_vars, Index(-1));
         dom_ub_pinned_.assign(n_vars, 0);
@@ -113,7 +117,10 @@ LLPresolve::run(InstanceData& data, const LLPresolveOptions& options)
         if (features.bilevel_ll_duality_fixing)   duality_fixing(data);
         if (features.bilevel_ll_dead_rows)        fbbt_rows_and_bounds(data);
         if (features.bilevel_ll_elastic_chain)    elastic_chain(data);
-        // C1.d LAST: it reads dead_row_/eq, which elastic_chain still writes.
+        // After the rules whose facts lambda* is checked against.
+        if (features.bilevel_ll_block_basis)      block_basis(data, options);
+        // C1.d LAST: it reads dead_row_/eq, which elastic_chain still writes,
+        // and skips the variables whose bound multipliers C1.f has settled.
         if (features.bilevel_ll_dominated_bounds) dominated_bounds(data);
 
         stats_.secs += std::chrono::duration<double>(
@@ -339,6 +346,12 @@ LLPresolve::row_tight(Index r) const
         return r >= 0 && r < (Index)tight_row_.size() && tight_row_[r] != 0;
       }
 
+LLPresolve::Real
+LLPresolve::block_lambda(Index r) const
+      {
+        return r >= 0 && r < (Index)block_lambda_.size() ? block_lambda_[r] : 0.0;
+      }
+
 void
 LLPresolve::restore_fixed_boxes(std::vector<Real>& lb,
                                 std::vector<Real>& ub) const
@@ -557,6 +570,30 @@ LLPresolve::print_report() const
             }
           row("Lambda pins", oss.str());
         }
+        if (stats_.block_ran)
+          {
+            const BlockBasis& b = stats_.block;
+            std::ostringstream oss;
+            oss << (b.blocks.size() - stats_.block_conflicts) << " of "
+                << b.n_blocks << ", " << b.n_certified_cols << " variables ("
+                << stats_.block_tight_rows << " rows tight, "
+                << stats_.block_zero_rows << " zero, "
+                << stats_.block_fixed_vars << " variables fixed)";
+            row("Block bases", oss.str());
+            if (lg::beers_verbose())
+              {
+                std::ostringstream detail;
+                detail << "[ll-block] blocks " << b.n_blocks << " certified "
+                       << b.blocks.size() << " cols " << b.n_certified_cols
+                       << " conflicts " << stats_.block_conflicts
+                       << " no_restriction " << b.n_no_restriction
+                       << " not_affine " << b.n_not_affine << " unproven "
+                       << b.n_unproven << " no_basis " << b.n_no_basis
+                       << " out_of_work " << b.n_out_of_work << " work "
+                       << b.work << " secs " << stats_.block_secs << "\n";
+                beers::util::log_out() << detail.str();
+              }
+          }
         if (stats_.pairs_removed)
           row("Pairs removed", std::to_string(stats_.pairs_removed));
       }
@@ -1092,6 +1129,151 @@ LLPresolve::elastic_chain(InstanceData& data)
                 pin_values_.push_back(0.0);
                 ++stats_.lambda_pinned;
               }
+          }
+      }
+
+std::vector<char>
+LLPresolve::block_constants(const InstanceData& data) const
+      {
+        const Index n_vars = data.num_primal_vars;
+        std::vector<char> constant(n_vars, 0);
+        for (Index j = data.ul_num_primal_vars; j < n_vars; ++j)
+          {
+            if (!(data.primal_vars.lb(j) >= data.primal_vars.ub(j))) continue;
+            constant[j] = 1;
+            if (!fixed_side_[j]) continue;
+            // Fixed by C1.a.  The model keeps the multiplier of the fixed
+            // side alone, with its sign.  Stationarity gives it that sign for
+            // every sign-feasible lambda only where no row pushes y_j away
+            // from the bound: D_rj * dl_j <= 0 and lambda_r >= 0.
+            for (std::size_t t = 0; t < dcol_idx_[j].size(); ++t)
+              if (dcol_val_[j][t] != 0.0 &&
+                  (ll_rows_[dcol_idx_[j][t]].eq ||
+                   (dcol_val_[j][t] > 0.0) == (fixed_side_[j] == 'u')))
+                { constant[j] = 0; break; }
+          }
+        return constant;
+      }
+
+void
+LLPresolve::block_basis(InstanceData& data, const LLPresolveOptions& options)
+      {
+        const auto t0 = std::chrono::steady_clock::now();
+        const Index n_vars = data.num_primal_vars;
+        const std::vector<char> constant = block_constants(data);
+        std::vector<Real> lb(n_vars), ub(n_vars);
+        for (Index j = 0; j < n_vars; ++j)
+          {
+            lb[j] = data.primal_vars.lb(j);
+            ub[j] = data.primal_vars.ub(j);
+          }
+        // A variable that C1.a fixed and that connects rows enters with its
+        // own bounds, so that lambda* prices them.
+        for (const Box& b : fixed_box_)
+          if (!constant[b.col])
+            {
+              lb[b.col] = b.lb;
+              ub[b.col] = b.ub;
+            }
+        stats_.block_ran = true;
+        stats_.block = block_bases(
+          {ll_rows_, lb, ub, dl_, constant, data.ul_num_primal_vars, kObjEps,
+           kBlockWorkLimit, options.threads, options.deadline,
+           options.features});
+        const BlockBasis& found = stats_.block;
+        using Side = BlockBasis::Side;
+        for (const BlockBasis::Block& b : found.blocks)
+          {
+            // lambda* is optimal wherever the follower is feasible, so it
+            // meets every fact that holds at all optimal duals (C1.a, C1.b,
+            // C1.c).  A block where it does not is left alone.
+            bool ok = true;
+            for (Index r : b.rows)
+              ok = ok && !(dead_row_[r] && found.row[r] != Side::kZero);
+            for (Index j : b.cols)
+              {
+                const bool up = found.col[j] == Side::kUpper;
+                const bool down = found.col[j] == Side::kLower;
+                ok = ok && !(up && (released_ub_[j] || fixed_side_[j] == 'l')) &&
+                     !(down && (released_lb_[j] || fixed_side_[j] == 'u'));
+              }
+            if (!ok) { ++stats_.block_conflicts; continue; }
+            for (Index r : b.rows)
+              {
+                block_lambda_[r] = found.lambda_ub[r];
+                if (found.row[r] == Side::kUpper)
+                  {
+                    tight_row_[r] = 1;
+                    ++stats_.block_tight_rows;
+                  }
+                else if (found.row[r] == Side::kZero)
+                  {
+                    dead_row_[r] = 1;
+                    ++stats_.block_zero_rows;
+                  }
+              }
+            for (Index j : b.cols)
+              {
+                if (found.col[j] == Side::kZero)
+                  {
+                    released_lb_[j] = released_ub_[j] = 1;
+                    ++stats_.block_free_vars;
+                    continue;
+                  }
+                ++stats_.block_fixed_vars;
+                if (fixed_side_[j]) continue;
+                const bool up = found.col[j] == Side::kUpper;
+                const Real v = up ? ub[j] : lb[j];
+                data.primal_vars.add_entry(j, v, v, data.primal_vars.type(j),
+                                           data.primal_vars.name(j));
+                fixed_side_[j] = up ? 'u' : 'l';
+                fixed_box_.push_back({j, lb[j], ub[j]});
+              }
+          }
+        stats_.block_secs = std::chrono::duration<double>(
+                              std::chrono::steady_clock::now() - t0).count();
+        dump_block_basis(data, lb, ub, constant);
+      }
+
+void
+LLPresolve::dump_block_basis(const InstanceData& data,
+                             const std::vector<Real>& lb,
+                             const std::vector<Real>& ub,
+                             const std::vector<char>& constant) const
+      {
+        const char* path =
+          ::beers::util::beers_env_value("BEERS_WRITE_BLOCK_BASES");
+        if (!path) return;
+        std::ofstream out(path);
+        out.imbue(std::locale::classic());
+        out.precision(17);
+        const BlockBasis& found = stats_.block;
+        for (Index j = 0; j < data.ul_num_primal_vars; ++j)
+          out << "x " << data.primal_vars.name(j) << " " << lb[j] << " "
+              << ub[j] << "\n";
+        for (Index j = data.ul_num_primal_vars; j < data.num_primal_vars; ++j)
+          if (constant[j])
+            out << "const " << data.primal_vars.name(j) << " " << lb[j] << "\n";
+        for (std::size_t k = 0; k < found.blocks.size(); ++k)
+          {
+            const BlockBasis::Block& b = found.blocks[k];
+            out << "block " << k << "\n";
+            for (Index r : b.rows)
+              {
+                const FbbtRow& row = ll_rows_[r];
+                out << "row " << r << " " << (row.eq ? '=' : '<') << " "
+                    << found.row_status[r] << " "
+                    << int(found.row[r]) << " " << found.lambda_ub[r] << " "
+                    << row.rhs;
+                for (std::size_t p = 0; p < row.idx.size(); ++p)
+                  out << " " << data.primal_vars.name(row.idx[p]) << " "
+                      << row.val[p];
+                out << "\n";
+              }
+            for (Index j : b.cols)
+              out << "col " << data.primal_vars.name(j) << " "
+                  << found.col_status[j] << " " << int(found.col[j]) << " "
+                  << lb[j] << " " << ub[j] << "\n";
           }
       }
 

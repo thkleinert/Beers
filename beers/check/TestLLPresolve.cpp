@@ -317,8 +317,11 @@ namespace
     const int Y1 = 1, Y2 = 2, Y3 = 3, Y4 = 4, Y5 = 5;
     const int W1 = 0, W2 = 1, W5 = 4;
 
+    // The block bases would settle the variables this case is about.
+    beers::core::LLPresolveOptions blocks_off;
+    blocks_off.features.bilevel_ll_block_basis = false;
     LLPresolveT pre;
-    pre.run(data);
+    pre.run(data, blocks_off);
 
     check(pre.stats().duality_fix_lb == 1 && pre.fixed_at_lb(Y5),
           "domb: exactly Y5 duality-fixed at lb (the fixed-side control)");
@@ -554,8 +557,11 @@ namespace
     check(data.ll_num_primal_vars == 2, "release: two follower variables");
     check(data.ul_num_primal_constraints == 0, "release: no UL rows");
 
+    // The block bases would settle the variables this case is about.
+    beers::core::LLPresolveOptions blocks_off;
+    blocks_off.features.bilevel_ll_block_basis = false;
     LLPresolveT pre;
-    pre.run(data);
+    pre.run(data, blocks_off);
 
     check(pre.stats().bound_releases_ub == 1 &&
               pre.stats().bound_releases_lb == 0,
@@ -582,6 +588,7 @@ namespace
     // mu_ub column is left free.
     beers::core::LLPresolveOptions dead_rows_off;
     dead_rows_off.features.bilevel_ll_dead_rows = false;
+    dead_rows_off.features.bilevel_ll_block_basis = false;
     InstanceLoaderT loader_off(stem + ".mps", stem + ".aux");
     InstanceDataT data_off = loader_off.get_instance_data();
     LLPresolveT pre_off;
@@ -639,9 +646,11 @@ namespace
     check(data.ll_num_primal_vars == 3, "c1c: three follower variables");
     check(data.ul_num_primal_constraints == 0, "c1c: no UL rows");
 
-    // Z's value 5 satisfies RC, so duality fixing would take the control row.
+    // Z's value 5 satisfies RC, so duality fixing would take the control row,
+    // and so would the block bases.
     beers::core::LLPresolveOptions fixing_off;
     fixing_off.features.bilevel_ll_duality_fixing = false;
+    fixing_off.features.bilevel_ll_block_basis = false;
     LLPresolveT pre;
     pre.run(data, fixing_off);
 

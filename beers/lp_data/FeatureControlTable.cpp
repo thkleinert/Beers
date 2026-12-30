@@ -98,6 +98,10 @@ namespace beers
              "Lower-level presolve: follower rows without follower variables "
              "are pinned",
              "bilevel_presolve_lower_level"),
+      on_off("bilevel_ll_block_basis", &F::bilevel_ll_block_basis,
+             "Lower-level presolve: follower blocks with one optimal dual "
+             "vector for every leader point lose their pairs",
+             "bilevel_presolve_lower_level"),
       on_off("bilevel_follower_unboundedness_check",
              &F::bilevel_follower_unboundedness_check,
              "Recession LP on the original follower: a follower that is "

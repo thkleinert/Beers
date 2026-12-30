@@ -45,6 +45,7 @@ namespace beers { namespace util {
     bool bilevel_ll_elastic_chain = true;
     bool bilevel_ll_dominated_bounds = true;
     bool bilevel_ll_empty_d_rows = true;
+    bool bilevel_ll_block_basis = true;
     bool bilevel_follower_unboundedness_check = true;
     bool bilevel_derived_dual_bounds = true;
     bool bilevel_strategy_value_cuts = false;

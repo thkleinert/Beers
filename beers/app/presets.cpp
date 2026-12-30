@@ -38,6 +38,8 @@ namespace beers::app
           {"bilevel_padm_lanes",              "off"},
           // Joint duality fixing in the follower presolve.
           {"bilevel_ll_duality_fixing",       "off"},
+          // Follower blocks with one optimal dual vector.
+          {"bilevel_ll_block_basis",          "off"},
           // Probing on complementarity pairs in presolve and at the root,
           // pair propagation, reduced-cost tightening (at the root, which
           // includes the probe's own fixing, and at nodes).

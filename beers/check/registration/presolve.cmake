@@ -861,12 +861,18 @@ beers_instance_test(beers_synth_glstand_llpoff "synthetic/synth_glstand" 30
 # report the pessimistic -2.5 as Optimal.  The --require lines prove the
 # rules fired; the other arms run the same instance through the
 # literature preset, with the front-end C1.b/C1.c off (so Presolver's
-# pair rules alone must keep the optimistic optimum), and everything off.
+# pair rules alone must keep the optimistic optimum), and everything off.  The
+# block bases keep every follower optimum too, with one dual vector per block;
+# they take the variables of C1.d, so the first arm runs without them.
 beers_instance_test(beers_synth_optimistic "synthetic/synth_optimistic" 30
+  --solver-arg=-o --solver-arg=bilevel_ll_block_basis=off
   --require "Duality fixings +2 [(]lb 1, ub 0, row 1[)]$"
   --require "Dead rows +1$"
   --require "Empty-D rows +1$"
   --require "Dominated bnds +2 ")
+beers_instance_test(beers_synth_optimistic_block_basis
+  "synthetic/synth_optimistic" 30 --require-optimal
+  --require "Block bases +[1-9]")
 beers_instance_test(beers_synth_optimistic_preset_literature
   "synthetic/synth_optimistic" 30
   --solver-arg=--preset --solver-arg=literature)
@@ -1007,6 +1013,58 @@ endforeach()
 # Outward-rounded interval arithmetic and the elimination on it.
 beers_test_executable(beers-test-basis-enclosure TestBasisEnclosure.cpp)
 beers_test(NAME beers_unit_basis_enclosure COMMAND beers-test-basis-enclosure)
+
+# Block bases (C1.f): the rule on followers written down in the test, with the
+# cases it must refuse, and end to end (derivations in reference_optima.txt) an
+# instance with one block of each kind.
+beers_test_executable(beers-test-block-basis TestBlockBasis.cpp)
+beers_test(NAME beers_unit_block_basis COMMAND beers-test-block-basis)
+foreach(_relax lp-lp mip-lp)
+  beers_instance_test(beers_synth_block_basis_${_relax}
+    "synthetic/synth_block_basis" 30 --relaxation ${_relax} --require-optimal
+    --require "Block bases +1 of 2, 2 variables")
+  beers_instance_test(beers_synth_block_basis_off_${_relax}
+    "synthetic/synth_block_basis" 30 --relaxation ${_relax} --require-optimal
+    --solver-arg=-o --solver-arg=bilevel_ll_block_basis=off
+    --forbid "Block bases")
+  beers_instance_test(beers_synth_block_basis_${_relax}_preset_literature
+    "synthetic/synth_block_basis" 30 --relaxation ${_relax}
+    --solver-arg=--preset --solver-arg=literature
+    --forbid "Block bases")
+endforeach()
+# lambda* next to the bounds that hold only at some optimal dual.  _reach: the
+# exact strong-duality rows box a multiplier with the reachability bound 2,
+# and lambda* has 6 there; without room for it the model is infeasible.
+# (With the dead-row rule on, the row of a leader column fixed at 1 is an
+# equation, and the exact rows are not built.)  _capacity: a certified network
+# whose capacity links are published.
+beers_instance_test(beers_synth_block_reach
+  "synthetic/synth_block_reach" 30 --relaxation mip-lp --require-optimal
+  --solver-arg=-o --solver-arg=bilevel_ll_dead_rows=off
+  --require "Block bases +1 of 1, 8 variables"
+  --require "adding the exact strong-duality rows")
+beers_instance_test(beers_synth_block_capacity
+  "synthetic/synth_block_capacity" 30 --require-optimal --solver-arg=-V
+  --require "Block bases +1 of 1, 4 variables"
+  --require "sd-capbound-lazy[]] published 2 links")
+# _tie, _tie_free: prices that are zero in decimals and about 1e-16 as doubles.
+# _constant: a variable that C1.a fixed although a row pushes it off its bound.
+foreach(_relax lp-lp mip-lp)
+  foreach(_case tie tie_free constant)
+    beers_instance_test(beers_synth_block_${_case}_${_relax}
+      "synthetic/synth_block_${_case}" 30 --relaxation ${_relax}
+      --require-optimal --require "Block bases")
+  endforeach()
+endforeach()
+# The certified blocks once more, in rational arithmetic outside the solver.
+beers_test(NAME beers_block_bases_rational
+  COMMAND ${Python3_EXECUTABLE}
+    "${CMAKE_CURRENT_SOURCE_DIR}/check_block_bases.py" "$<TARGET_FILE:beers>"
+    "${CMAKE_CURRENT_BINARY_DIR}/block_bases"
+    "${BEERS_INSTANCE_ROOT}/synthetic/synth_block_basis"
+    "${BEERS_INSTANCE_ROOT}/synthetic/synth_block_constant"
+    "${BEERS_INSTANCE_ROOT}/synthetic/synth_optimistic"
+    "${BEERS_INSTANCE_ROOT}/benchmark-mixed-integer/nexp-150-20-8-5_0_100")
 
 # The boxes of the leader presolve (TestLeaderBoxes.cpp): a row that asks for a
 # value beyond the box of a column never moves the box there.  In

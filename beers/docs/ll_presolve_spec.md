@@ -94,7 +94,7 @@ Runs in `KktModel::run_bilevel_presolve()` on `data_` +
 `primal_vars`, after the upper-level presolve and before `hpr` builds the
 KKT model. Option `bilevel_presolve_lower_level` (default **on**;
 `bilevel_presolve_lower_level=off` disables; sub-gates `bilevel_ll_duality_fixing`,
-`bilevel_ll_dead_rows`, `bilevel_ll_elastic_chain` for A/B).
+`bilevel_ll_dead_rows`, `bilevel_ll_elastic_chain`, `bilevel_ll_block_basis` for A/B).
 
 **Rule order matters**: fixings shrink the boxes the FBBT uses.
 
@@ -324,6 +324,225 @@ the link is folded away (a zero term) at template install and again at the
 root (the constant-factor fold) rather than estimated, so it cannot veto
 coverage.
 
+### C1.f Block bases (`bilevel_ll_block_basis`)
+
+Code: `beers/core/block_basis.h/.cpp` (the rule),
+`beers/core/basis_enclosure.h/.cpp` and `interval.h` (its arithmetic),
+`LLPresolve::block_basis` (its application).
+
+**Statement.** A *block* is a connected component of follower rows and open
+follower variables, connected through follower columns. Its LP at a leader
+point `x` is
+
+    max dl_B' y_B   s.t.   D_B y_B <= / = b_B - C_B x,   l_B <= y_B <= u_B.
+
+Take a basis of this LP. Its dual vector `lambda*` (row multipliers and bound
+multipliers) does not depend on `x`, because `dl` does not. Its primal solution
+`y_B(x)` is affine in `x`. Suppose `lambda*` is dual feasible, and `y_B(x)`
+satisfies all rows and bounds of the block at every `x` of the leader box at
+which the block has a feasible `y`. Then `lambda*` is an optimal dual vector at
+every such `x`, and the follower-optimal points of the block at `x` are exactly
+the feasible `y_B` that are complementary to `lambda*`.
+
+*Proof.* `y_B(x)` and `lambda*` belong to one basis, so they are complementary.
+Where `y_B(x)` is feasible, the pair is optimal by LP duality. A feasible `y_B`
+is optimal exactly if it is complementary to one, and then to every, optimal
+dual vector, so also to `lambda*`. QED
+
+**Checking the basis solution.** Each basic variable, a follower variable or
+the slack of a row, is an affine form in `x`, read off a row `rho` of the basis
+inverse. For each finite side of it:
+
+1. The form is bounded over the leader box term by term. The box is the one the
+   KKT model has. Leader rows do not enter. A term that needs a missing bound
+   is no proof.
+2. Where that fails, the side is still fine if the block is infeasible at every
+   `x` that violates it. With `v` the nonbasic variables (row slacks included)
+   at their values `v_N`, all solutions of the block's equations satisfy
+   `y_p + sum_j alpha_j (v_j - v_N,j) = (y_B(x))_p` with `alpha = rho' N`. If
+   every `alpha_j (v_j - v_N,j)` is nonnegative on the bounds of `v_j`, a
+   feasible `y` has `(y_B(x))_p >= y_p`, which is at least the lower bound.
+   (This is the dual ratio test without a candidate; the upper side is the
+   mirror image.) It settles `0 <= y <= x` with `x` in `[-1, 1]`.
+
+**What is proven, and on which numbers.** An LP solver proposes the basis, that
+is, a status for each row and variable. Nothing else of its answer is used. The
+statement above is then checked for this basis on the block's data as the
+doubles they are stored as (the numbers the KKT model has), in outward-rounded
+interval arithmetic:
+
+- Interval Gaussian elimination on the basis matrix. It ends only if every
+  pivot interval excludes zero, which proves the matrix regular. Every solution
+  with the factors encloses the exact solution.
+- The sign pattern of `lambda*`. The KKT facts need the signs of the exact dual
+  vector of the basis, not of a rounded one next to it: a multiplier taken as
+  zero that is `1e-17` leaves stationarity without a solution. A multiplier
+  counts as positive if its interval lies above zero, and as zero only if its
+  interval is the point zero. An interval that holds zero and other numbers
+  refuses the block.
+- The two checks of each basic variable, on the ends of the intervals.
+
+An operation without a rounding error adds no width (its error is computed
+exactly, as in `lp::ExactSum`). On data for which the elimination is exact, such
+as small integers with a triangular or a `+-1` basis matrix, all intervals are
+points: a zero multiplier is a proven zero, and a side that holds with equality
+is proven. The price is that a block is refused where rounded coefficients
+cancel (20 blocks of `atlanta-ip_50_50` hold up to `1e-16` only).
+
+So the statement is proven for the follower with the stored doubles as its data,
+without a tolerance. That alone is not enough for the facts below.
+
+**Near ties are refused.** A positive multiplier becomes a hard statement: the
+row is tight, the variable is fixed. The KKT model is softer. It accepts a
+stationarity row that is off by `mip_feasibility_tolerance` (`1e-6`), and a
+multiplier up to that size counts as zero. To it, a price of `1e-7` is a tie, and
+so is one of `1e-16`, which a tie of decimal data leaves in doubles
+(`3 * 1.1` against `3.3`, `synth_block_tie`). The leader may then choose among the
+tied follower points, and a rule that fixed one of them would lose optima that
+the model without the rule finds. A multiplier therefore counts as positive only
+if it stays positive when the stationarity row of every block variable `k` is
+off by
+
+    delta_k = 1e-6 + 2^-50 (|dl_k| + sum_i |D_ik| lambda*_i).
+
+The first term is the tolerance of the KKT model, the second covers the rounding
+of the numbers in the row (`2^-53` relative each). With `rho_p` the rows of the
+inverse of the basis matrix, such residuals move `lambda*_r` by at most
+`shift_r = sum_p |rho_pr| delta_p`, and the price of a nonbasic variable `j` by at
+most `delta_j + sum_r |D_rj| shift_r`. A multiplier or price inside this range,
+but not the point zero, refuses the block. The sum runs over the basis inverse,
+so a multiplier that is a small difference of large terms inside the elimination
+carries the residuals of these terms. The rows `rho_p` are the ones the primal
+check needs anyway. The test can only refuse, so it is computed in plain
+floating point.
+
+A size measure relative to the terms of the last sum alone would not do: a price
+of `5e-8` next to costs of 3 is far above rounding and still a tie to the KKT
+model.
+
+The primal side needs no such margin. Rounded data move the follower value by
+some `eta` of about `1e-16` times the size of the terms. A follower optimum of
+the unrounded data then has slack of at most `eta / lambda*_r` in a row that the
+model makes an equation, and `lambda*_r` is above `1e-6` by the test above. For
+terms up to `1e4` that is below the feasibility tolerance, so the point stays
+feasible for the model. In the other direction, a side that holds only up to
+rounding is not proven, and the block is refused.
+
+The proof is relative to the model that the other rules leave: the leader box,
+the constants of C1.a, and the rows that C1.b and C1.c made equations enter as
+the KKT model has them.
+
+**The proposal.** The leader point lies inside the box: if some dual vector is
+optimal in the whole box, the follower value is affine there, and then every
+dual vector that is optimal at an inner point is optimal in the whole box. The
+point is close to the lower bounds, by a step that the widest row shares out
+among its leader columns, because a follower is mostly feasible where the leader
+does little, and at the middle of the box it often is not. A block without a
+feasible `y` there is refused.
+
+**Blocks that restrict nothing.** A block is skipped if every feasible `y_B` is
+follower-optimal: all its costs are zero, or equations in one open variable give
+every variable with a cost, or `lambda*` is positive on equations alone. The
+first two cases are seen without an LP. Dropping the pairs would be sound, but it
+only hands the block to the leader
+([measured_negatives.md](measured_negatives.md#block-bases-variants-not-kept)).
+
+**Effect on the model.** Only facts of the kinds the other rules commit:
+
+| `lambda*` | commit | as |
+|---|---|---|
+| `lambda*_r > 0`, row `<=` | the row is an equation in the KKT model, the multiplier keeps its sign, no pair | C1.a, `row_tight` |
+| `lambda*_r = 0`, row `<=` | `lambda_r := 0`, no pair; the row stays an inequality | dead row |
+| row `=` | nothing: no pair, free multiplier | |
+| positive multiplier of a bound | `y_j` fixed at that bound, the other bound's multiplier is 0, the fixed side's stays free from above | C1.a |
+| both bound multipliers zero | both are 0, no pairs; the bounds stay | released bounds |
+
+A row with multiplier zero must not become an equation, even if the basis has
+it tight: the optimistic leader may want a follower optimum with slack in it
+(`synth_block_basis`). Stationarity stays in the model. `data` keeps the
+senses and `restore_fixed_boxes` the boxes, so the structure detections (gated
+network, exact strong duality) read the follower as the instance states it.
+
+**The model stays exact.** Let M be the KKT model with the facts of C1.a to
+C1.c and C1.e, which is exact: its `(x, y)` part is the set of bilevel-feasible
+points.
+
+- *No point is added.* The commits only fix variables of M, turn inequalities
+  into equations and drop pairs. A dropped pair has either its multiplier at
+  zero or its primal side tight, so it holds.
+- *No point is lost.* Let `(x, y, lambda)` be a point of M. Replace the part of
+  `lambda` in the certified blocks by `lambda*`. (i) *Stationarity*: a column
+  of a certified block has entries in rows of its block alone. (ii)
+  *Complementarity*: `y` is follower-optimal, so by the statement it is
+  complementary to `lambda*`; in particular rows and bounds with a positive
+  multiplier are tight. (iii) *The facts of the earlier rules*: below.
+
+**Composition with the other rules.** `lambda*` must survive in the model.
+There are two kinds of facts.
+
+- *Facts that hold at every optimal dual vector*: the opposite-side
+  multipliers of C1.a, the dead rows, forced rows and bound releases of C1.b,
+  the pins of C1.c. `lambda*` is optimal at every leader point with a feasible
+  follower, so it meets them if there is any such point (otherwise the problem
+  is infeasible and every fact is right). `LLPresolve::block_basis` compares
+  `lambda*` with each of these facts all the same and leaves a block with a
+  contradiction alone. A row that C1.b or C1.c made an equation enters the
+  block's LP as an equation; its multiplier is free in M, so either sign is a
+  point of M.
+- *Facts that hold only at some optimal dual vector.* These could remove
+  `lambda*`, and a model without `lambda*` loses optimal points.
+  - C1.d (dominated bounds) moves a bound's multiplier onto a witness row. Every
+    variable of a certified block is fixed or has both bounds released, and
+    `dominated_bounds` skips such variables.
+  - The closed form and the reachability bound are upper bounds on single row
+    multipliers. Both reach the model through `KktModel::oracle_ub`, which
+    widens them to hold `lambda*_r`. The reachability bound needs this: where a
+    leader column is fixed at 1, `lambda*` can price its row above the bound
+    (`synth_block_reach`: 6 against 2, and the model is infeasible without the
+    widening).
+  - The capacity cut `h_v <= w_v + phi max(outdeg(v) / Lambda, 1)`
+    ([sd_capacity_bound.md](sd_capacity_bound.md)) holds at `lambda*` and needs
+    nothing. The cap row of `v` has one follower column, `a_v`. If its
+    multiplier `h_v` is positive, the row is nonbasic, so `a_v` is basic and has
+    no bound multipliers. Stationarity of `a_v` gives
+    `h_v <= w_v + sum e` over the edge rows leaving `v` (`e >= 0`), and that of a
+    gate `g` gives `e <= beta + mu_g`, with `beta` the budget row's multiplier
+    and `mu_g` that of the gate's upper bound, which is at least 1. The follower
+    value is `phi >= Lambda beta + sum_g mu_g`. So
+    `sum e <= outdeg(v) beta + sum_g mu_g <= phi max(outdeg(v) / Lambda, 1)`.
+
+  In the other blocks these rules act as before. Each of them bounds single
+  multipliers, so for a fixed `(x, y)` the dual vectors they allow are a product
+  over the blocks, and the choice in one block does not restrict another.
+
+Rules that run on the finished model (C2, C3, C5, C6, presolve, cuts) are
+statements about the points of that model and need no argument here. The dual
+vectors of the heuristics are chosen inside the model's dual box
+(`BilevelGreedy::select_duals`, PADM's copy of the column bounds).
+
+**Constants.** A follower variable that the instance fixes connects no rows:
+both of its bound multipliers are free from above, so its stationarity row has a
+solution for any `lambda`. A variable that C1.a fixed at a bound keeps only the
+multiplier of that side. It is a constant only if no row pushes it away from
+the bound (`D_rj dl_j <= 0`, no equation): then stationarity gives that
+multiplier the right sign for every `lambda >= 0`. Any other variable that C1.a
+fixed enters its block with its own bounds.
+
+**Work.** Almost all of the time goes into the LPs; the proof is cheap. An LP is
+abandoned after two iterations per row (plus 50): from the slack basis, the dual
+simplex makes a row tight per iteration, and where one basis is optimal in the
+whole box it has nothing to revise. On the curated instances every certified
+block with more than 50 iterations took at most 1.04 per row, and the failing
+ones with a long LP took up to 8. A block is not started if one iteration per
+row does not fit into what is left of `kBlockWorkLimit`, which counts LP work,
+visited entries and a constant for the set-up of each LP, over all blocks.
+Blocks are taken by ascending size, and the solve's deadline is looked at between
+them.
+
+`BEERS_WRITE_BLOCK_BASES` writes the certified blocks and their bases;
+`beers/check/check_block_bases.py` checks them in rational arithmetic against the
+instance (ctest `beers_block_bases_rational`).
+
 ### Records & stats
 
 `LLPresolve::LL_Presolve_Stats` aggregates the counts: duality fixings per
@@ -473,10 +692,6 @@ Not built or measured.
   instance with J moved to the leader it has 2 links, is protected, adds two
   corner rows, and the `lp-lp` bound after 60 s is -583434 instead of -596384
   (incumbent -581074).
-- **Block rule.** A follower block (rows and variables connected through
-  follower columns) whose optimal basis at one leader point stays primal
-  feasible over the whole leader box has an affine optimal answer. The
-  checks of C1.a apply to it with the basis solution in place of `u_J(x)`.
 
 ---
 
@@ -503,6 +718,8 @@ beers/core/ll_presolve.h) reduces the bilevel instance:
   C1.b releases applied; a lambda pinned to a positive value means its row
   binds at every KKT point (sense flipped to '='), a lambda pinned at 0 is
   treated like a dead row.
+- C1.f block bases: a follower block with one optimal dual
+  vector for every leader point loses its pairs.
 - C3 lambda-ub FBBT: runs in Presolver (section 4).
 
 Options: bilevel_presolve_lower_level (master, default on; "off" disables),
