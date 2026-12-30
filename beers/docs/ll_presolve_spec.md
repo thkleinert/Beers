@@ -421,16 +421,41 @@ A size measure relative to the terms of the last sum alone would not do: a price
 of `5e-8` next to costs of 3 is far above rounding and still a tie to the KKT
 model.
 
-The primal side needs no such margin. Rounded data move the follower value by
-some `eta` of about `1e-16` times the size of the terms. A follower optimum of
-the unrounded data then has slack of at most `eta / lambda*_r` in a row that the
-model makes an equation. The test above gives
+The primal side has no such margin. Let `y` be a follower optimum of the
+unrounded data at a leader point `x`. In the stored data its value may miss the
+follower value by some `eta`, and then it has slack of at most
+`eta / lambda*_r` in a row that the model makes an equation. The test above gives
 `lambda*_r > shift_r >= 1e-6 / max_k |D_rk|`, because
 `sum_p D_rp rho_pr = 1`. So the slack, relative to the largest coefficient of the
-row, is at most `1e6 eta`. For terms up to `1e3` that is about `1e-7`, below the
-feasibility tolerance, and the point stays feasible for the model. For much larger
-terms this is not shown. In the other direction, a side that holds only up to
-rounding is not proven, and the block is refused.
+row, is at most `1e6 eta`.
+
+`eta` is about `1e-16` times a sum `T` of terms, and `T` holds more than the
+numbers in one row: by duality, the two follower values differ by the rounding
+of the right-hand sides and coefficients times the multipliers of an optimal
+basis *of the unrounded follower*. `T` therefore contains
+`sum_i |b_i| lambda'_i` with these multipliers `lambda'`, besides the terms
+`|dl_j y_j|` and `lambda'_i |D_ij y_j|`. For `T` up to `1e3` the slack is about
+`1e-7`, below the feasibility tolerance, and the point stays feasible for the
+model. Beyond that nothing is shown. The rule cannot test for it, because
+`lambda'` is not the multiplier vector it has: rounding can make another basis
+optimal. With `y_0 + 1e-8 y_1 <= 1000.3000000099999057` and `y_0 <= 1000.3`, the
+right-hand sides are ordinary, but with costs `1e10` and 1 `lambda'` is `1e8` and
+larger, `T` is about `1e13`, and a leader row `y_1 <= 0.999995285` makes the model
+infeasible although the written numbers have a solution. (C1.a alone loses it as
+well.)
+
+**Very large numbers.** A row with a positive multiplier becomes an equation of
+the model, and an equation in doubles can only be met up to rounding. Next to
+`7e11` neighbouring doubles are `1.2e-4` apart, far more than the absolute
+feasibility tolerance of `1e-6`. A point can stay on the inner side of an
+inequality of that size, but it may have no way to meet the equation, and the
+model can then be reported infeasible although the follower has a solution. This
+was seen under `mip-lp` with right-hand sides up to `7e11`: Infeasible with the
+rule, the optimum without it. The rule does not test for such data;
+`bilevel_ll_block_basis=off` keeps the inequalities.
+
+In the other direction, a side that holds only up to rounding is not proven, and
+the block is refused.
 
 The proof is relative to the model that the other rules leave: the leader box,
 the constants of C1.a, and the rows that C1.b and C1.c made equations enter as
@@ -544,8 +569,10 @@ Blocks are taken by ascending size, and the solve's deadline is looked at betwee
 them.
 
 `BEERS_WRITE_BLOCK_BASES` writes the certified blocks and their bases;
-`beers/check/check_block_bases.py` checks them in rational arithmetic against the
-instance (ctest `beers_block_bases_rational`).
+`beers/check/check_block_bases.py` compares them with the instance (rows, senses,
+bounds, constants, and the leader box against its own bound propagation) and
+checks them in rational arithmetic (ctest `beers_block_bases_rational`;
+`beers_block_bases_rejects` for false certificates).
 
 ### Records & stats
 
