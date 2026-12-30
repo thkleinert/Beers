@@ -52,11 +52,12 @@ count is taken between plunges, so a tree arms at the earliest after its
 first plunge, up to 100 nodes long.
 
 A higher threshold costs trees that stay narrow and have expensive nodes.
-With eight open nodes per thread the two neos-4722843-widden instances,
-which hold 10 to 18 open nodes for most of their run, never go parallel at
-`-j 4` in 14 of 16 runs.  One node per thread against eight, one build,
-`-j 4`, solve time, eight seeds (95 % intervals over the seeds; `-r lp-lp`
-unless noted):
+With eight open nodes per thread the two neos-4722843-widden instances stay
+below the 32 nodes needed at `-j 4` in 14 of 16 runs and never go parallel.
+One node per thread against eight, one build, `-j 4`, solve time, eight
+seeds (95 % intervals over the seeds; `-r lp-lp` unless noted), on eleven
+cells picked because the threshold matters there or their times vary widely
+between seeds:
 
 | instance | time ratio | node ratio |
 |---|---|---|
@@ -73,12 +74,18 @@ unless noted):
 | interKP-200-100-1-4, mip-lp | 0.96 [0.93, 1.00] | 1.21 |
 | geometric mean | 0.85 | |
 
-The earlier start can grow a tree (interKP-200-100-4-1 doubles), but the
-workers pay for it.  The small xuLarge900 and xuLarge1000 trees, which the
-serial search closes in 30 to 120 nodes, are unchanged (0.97 to 1.01 over
-three seeds).  At `-j 2` the ratio over 26 instances is 0.98.  Asking for
-200 processed nodes on top of the one open node per thread is slower (1.05
-over the eleven instances, eight seeds).
+Over 653 cells of the benchmark set (`-j 4`, one seed) the ratio is 0.98
+under `-r lp-lp` and 1.00 under `-r mip-lp`; on the cells that go parallel
+only with the lower threshold it is 0.91 (54 cells) and 0.83 (15 cells).  At
+`-j 2` it is 0.98 over 26 cells.  Asking for 200 processed nodes on top of
+the one open node per thread is slower (1.05 over the eleven cells, eight
+seeds).
+
+The earlier start can grow a tree (interKP-200-100-4-1 doubles), and it
+costs memory, because every worker holds a copy of the LP: the cells that
+go parallel only with the lower threshold need 1.3 (`-r lp-lp`) and 1.4
+(`-r mip-lp`) times the memory, the two widden instances 10 to 12 GB instead
+of 5 GB at `-j 4`.
 
 **Frontier-dependent operations are forbidden on the global queue.**
 `NodeQueue::pruneInfeasibleNodes` lifts a column bound into the
@@ -455,12 +462,13 @@ in one queue.
 
 Set: the 50 cells (7 `-r lp-lp`, 43 `-r mip-lp`) of the 434 benchmark
 instances that one thread solves in 10 s or more, with at least 70 % of the
-time in the tree and at least 1000 nodes.  Seeds 1-3, 600 s limit, one job
+time in the tree and at least 1000 nodes, selected on seed 0.  Seeds 1-3, 600 s limit, one job
 per group of six cores with a shared L3 cache (EPYC 7413).  Geometric means
 of the per-run ratios to `-j 1`; a run at the limit counts as 600 s.
-Nodes/s is nodes over branch-and-bound seconds and measures the parallel
-search itself; solve time also contains the changed tree and everything
-outside the tree.
+Nodes/s is nodes over branch-and-bound seconds and mostly reflects the
+parallel search itself (a different tree also has nodes of a different
+cost); solve time also contains the changed tree and everything outside the
+tree.
 
 | cells | nodes/s `-j 2` | nodes/s `-j 4` | solve time speedup `-j 2` | solve time speedup `-j 4` | nodes `-j 2` | nodes `-j 4` |
 |---|---|---|---|---|---|---|
@@ -478,22 +486,24 @@ By family (`-r mip-lp` unless noted):
 | interKP (2) | 3.83 | 2.28 | 1.61 |
 | plusBCP (2) | 3.77 | 3.63 | 1.03 |
 | general (17) | 3.75 | 3.11 | 1.12 |
-| MIPLIB-based, `-r lp-lp` (7) | 3.21 | 2.38 | 1.21 |
+| all `-r lp-lp` cells (7) | 3.21 | 2.38 | 1.21 |
 | xuLarge (5) | 2.91 | 1.47 | 1.17 |
 | OR (2) | 2.79 | 2.63 | 0.99 |
-| MIPLIB-based (8) | 2.64 | 1.33 | 1.97 |
+| other, mostly MIPLIB-based (8) | 2.64 | 1.33 | 1.97 |
 
 Solve time gains less than nodes/s for two reasons.
 
 * **The tree changes.**  Workers dive in several subtrees before the
-  incumbent that would have pruned them exists.  The effect is large on
-  small trees and differs in sign between instances: enigma-0.900000 and
-  neos-686190_0_100 run 5.5 and 5.9 times as fast at `-j 4` with 4.2 and 4.4
-  times the nodes/s, while the two lectsched-5-obj cells (0.42, 0.57) and
-  neos-2746589-doon_0_100 (0.75) are slower than at `-j 1` with 2.7 to 3.1
-  times the nodes/s.
-* **Work outside the tree stays mostly serial.**  On xuLarge the root
-  heuristics take up to almost half of the `-j 4` time.
+  incumbent that would have pruned them exists.  Small trees grow more (1.62
+  against 1.11 at `-j 4`).  A single instance of any size can go either way:
+  enigma-0.900000 and neos-686190_0_100 run 5.5 and 5.9 times as fast at
+  `-j 4` with 4.2 and 4.4 times the nodes/s, while the two lectsched-5-obj
+  cells (0.42, 0.57) and neos-2746589-doon_0_100 (0.75) are slower than at
+  `-j 1` with 2.7 to 3.1 times the nodes/s.
+* **Work outside the tree gains nothing on average.**  At `-j 4` it runs at
+  0.85 of its `-j 1` speed, because at two or more threads the root runs
+  extra PADM lanes and waits for them.  On three of the five xuLarge cells
+  the wait lengthens the root heuristics from 4-12 s to 38-62 s.
 
 ## Checking for data races (ThreadSanitizer)
 
@@ -593,14 +603,14 @@ work at worst, never a lost optimum.
 
 ## Deferred parallelization
 
-Parallel tree search loses on instances that finish in about a second
-(setup, speculation and cut fragmentation never amortize), so a pair model
-stays serial (one worker, full plunges) until the frontier gate arms ("The
-asynchronous loop" above: one open node per thread; `TreeSearchDriver::
-parallelArmed`).  Deferral is a pair-model tuning: the barrier loop of a
-model without pairs ramps at once, as upstream.  Both loops plunge 100
-nodes (the barrier loop in `TreeSearchDriver::run`, the asynchronous one
-by `async_plunge` in `AsyncTreeSearch.cpp`).
+A pair model stays serial (one worker, full plunges) until the frontier
+gate arms ("The asynchronous loop" above: one open node per thread;
+`TreeSearchDriver::parallelArmed`), so that every worker has a node to
+start on and a tree the first plunge closes spawns none.  Deferral is a
+pair-model tuning: the barrier loop of a model without pairs ramps at once,
+as upstream.  Both loops plunge 100 nodes (the barrier loop in
+`TreeSearchDriver::run`, the asynchronous one by `async_plunge` in
+`AsyncTreeSearch.cpp`).
 
 ## Why pair models leave the barrier loop: its measured cost structure
 

@@ -891,7 +891,7 @@ bool TreeSearchDriver::run() {
   // one open node per worker, the loop below IS the -j 1 search (one worker,
   // full plunges); then every worker has a node to start on.  A higher
   // threshold keeps narrow trees with expensive nodes serial for most or all
-  // of their run and saves nothing on small trees; measurements in
+  // of their run; measurements in
   // docs/parallel_tree_search.md, "Frontier gate".
   async_min_open = std::max(
       HighsInt{2},

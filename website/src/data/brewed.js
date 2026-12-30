@@ -119,7 +119,7 @@ export const phases = [
 export const threads = {
   text: [
     "One thread is the default. With <code>-j 4</code>, four workers search the tree at the same time: each has its own queue of open nodes, takes work from the others when it runs out, and prunes with the best solution any of them has found.",
-    "How much that helps depends on the tree. On large trees four threads process 3.6 times as many nodes per second and solve three times as fast. Small trees gain less, because the workers explore parts that one thread would have pruned, and the work before the tree speeds up little. On 3 of the 50 cases below, four threads were slower than one.",
+    "How much that helps depends on the tree. On large trees four threads process 3.6 times as many nodes per second and solve three times as fast. Small trees gain less, because the workers explore parts that one thread would have pruned, and the work before the tree does not get faster on average. On 3 of the 50 cases below, four threads were slower than one.",
     "Parallel runs do not repeat exactly: node counts and times change from run to run, and the reported optimal value can differ within the tolerances. For runs that repeat, use one thread.",
   ],
   caption: "Speedup over one thread on tree-heavy instances, geometric means over three seeds",
