@@ -68,8 +68,19 @@ bool BranchAndBoundData::rootIntegerCutPhase(TreeWorker& worker) {
   HighsInt rounds = 0;
   HighsInt stalled = 0;
   bool infeasible = false;
+  // A round is not interrupted, so none starts that would end after the time
+  // limit if it took as long as the one before.
+  double round_start = mipsolver.timer_.read();
+  double round_time = 0.0;
+  const auto endsInTime = [&] {
+    const double now = mipsolver.timer_.read();
+    round_time = now - round_start;
+    round_start = now;
+    return now + round_time < mipsolver.options_mip_->time_limit;
+  };
   while (lp.scaledOptimal(status) && !lp.getFractionalIntegers().empty() &&
-         stalled < kStallRounds && effort() < kPhaseEffort && !checkLimits()) {
+         stalled < kStallRounds && effort() < kPhaseEffort && endsInTime() &&
+         !checkLimits()) {
     const HighsInt found = separation.separationRound(getDomain(), status);
     ++rounds;
     infeasible = status == LpRelaxation::Status::kInfeasible ||
@@ -92,6 +103,26 @@ bool BranchAndBoundData::rootIntegerCutPhase(TreeWorker& worker) {
   sepa_lp_iterations += lp.getNumLpIterations();
   const double time = mipsolver.timer_.read() - time0;
   counters_.root_sep_time_ += time;
+  if (mipsolver.model_->bilevel_.from_bilevel_driver()) {
+    char result[64];
+    if (infeasible)
+      std::snprintf(result, sizeof(result), "%s",
+                    upper_bound < kHighsInf ? "no better point" : "infeasible");
+    else
+      std::snprintf(result, sizeof(result), "objective %.6g",
+                    (int)mipsolver.orig_model_->sense_ *
+                        (reached + mipsolver.model_->offset_));
+    char value[160];
+    std::snprintf(value, sizeof(value), "%d round%s, %d cuts, %s", (int)rounds,
+                  rounds == 1 ? "" : "s", (int)getCutPool().getNumCuts(),
+                  result);
+    highsLogUser(
+        mipsolver.options_mip_->log_options, HighsLogType::kInfo, "%s",
+        beers::util::log_row("Integer cuts",
+                             std::string(value) + beers::util::log_paren(
+                                 beers::util::log_secs(time)))
+            .c_str());
+  }
   if (infeasible) {
     updateLowerBound(std::min(kHighsInf, upper_bound));
     pruned_treeweight = 1.0;
@@ -100,19 +131,5 @@ bool BranchAndBoundData::rootIntegerCutPhase(TreeWorker& worker) {
     return true;
   }
   updateLowerBound(std::max(lower_bound, reached));
-  if (mipsolver.model_->bilevel_.from_bilevel_driver()) {
-    char value[160];
-    std::snprintf(value, sizeof(value), "%d round%s, %d cuts, objective %.6g",
-                  (int)rounds, rounds == 1 ? "" : "s",
-                  (int)getCutPool().getNumCuts(),
-                  (int)mipsolver.orig_model_->sense_ *
-                      (reached + mipsolver.model_->offset_));
-    highsLogUser(
-        mipsolver.options_mip_->log_options, HighsLogType::kInfo, "%s",
-        beers::util::log_row("Integer cuts",
-                             std::string(value) + beers::util::log_paren(
-                                 beers::util::log_secs(time)))
-            .c_str());
-  }
   return false;
 }

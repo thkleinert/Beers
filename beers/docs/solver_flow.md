@@ -232,9 +232,9 @@ What the phase leaves behind is a bound and a filled cut pool:
 
 The phase comes before the heuristics because their first incumbent starts the root probe, which can take the rest of the time on a model with many pairs.
 
-It ends when no integer column is fractional, when a round finds no cut, after five rounds in a row that each add less than 1 % of the lift so far, or at 20 effort seconds. The effort is the LP work of the copy plus a price per row entry the separators aggregate, so the phase ends at the same round in every run. Only the `-t` deadline is wall time.
+It ends when no integer column is fractional, when a round finds no cut, after five rounds in a row that each add less than 1 % of the lift so far, or at 20 effort seconds. The effort is the LP work of the copy plus a price per row entry the separators aggregate, so the phase ends at the same round in every run. Only the `-t` deadline is wall time; no round starts that would end after it if it took as long as the round before.
 
-It runs once, at the first root and in the main MIP only. A restart maps the pool to the new model. A model with the exact strong-duality rows of 1.6 has the generic separators in its regular rounds and skips the phase.
+It runs once, at the first root and in the main MIP only. A restart builds a new cut pool: of the phase's cuts it keeps those that are rows of the root LP at that moment, and it keeps the bound. A model with the exact strong-duality rows of 1.6 has the generic separators in its regular rounds and skips the phase.
 
 ### 3.6 Root heuristic pass
 

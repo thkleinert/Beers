@@ -7,14 +7,14 @@ introduces it.
 
 ## What the code reads
 
-**Feature controls.** 55 feature controls named `bilevel_*`, registered in
+**Feature controls.** 57 feature controls named `bilevel_*`, registered in
 `beers/lp_data/FeatureControlTable.cpp` and listed in
-[Feature controls](#feature-controls): 51 `bool`, 2 `mask`
+[Feature controls](#feature-controls): 53 `bool`, 2 `mask`
 (`bilevel_compl_propagation`, default 5; `bilevel_reduced_cost_tightening`,
 default 3) and 2 `string` (`bilevel_simplex_solver`, default `beers-lp`;
 `bilevel_node_relaxation`, default `default`).  Every `bool` control is on by
 default except `bilevel_strategy_value_cuts` and `bilevel_compl_node_cuts`.
-The `literature` preset sets 26 of them (the `literature` column of the
+The `literature` preset sets 28 of them (the `literature` column of the
 table) and the option `bilevel_complementarity_branching_point=node`.
 
 **Environment variables.** The solver reads 77 `BEERS_*` variables and the

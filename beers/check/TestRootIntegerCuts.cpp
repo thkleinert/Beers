@@ -14,25 +14,22 @@
 //    its rows and its objective;
 //  - a round of the root cut loop takes the cuts from the pool: the LP's
 //    objective rises and its rows are pool cuts, entry by entry;
+//  - the root LP gets every column bound the phase changed, and the pool can
+//    age out every cut: no LP counts as holding one;
 //  - an LP that holds cuts: the phase does not run.  It separates on a copy
 //    of the LP, and giving up the copy's rows returns their cuts to the pool;
 //    a cut the root LP holds as well would age out of the pool, the next cut
 //    would take its slot, and the LP's row would then stand for that cut.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <functional>
 #include <numeric>
 #include <random>
 #include <string>
 #include <vector>
 
-#include "TestUtil.hpp"
-#include "beers/bnb/BranchAndBound.h"
-#include "beers/bnb/BranchAndBoundData.h"
+#include "RootTestSupport.hpp"
 #include "beers/bnb/CutSeparation.h"
-#include "beers/bnb/SeparationDiagnostics.h"
-#include "beers/bnb/TreeWorker.h"
-#include "beers/lp_data/Highs.h"
 
 namespace {
 
@@ -142,51 +139,45 @@ bool rowsArePoolCuts(const LpRelaxation& relaxation) {
 }
 
 struct Counts {
+  int fixed = 0;
   int lifted = 0;
   int cuts = 0;
   int held = 0;
 };
 
-// Sets up the root LP of model(seed) and hands it to `test`.
-void atRoot(HighsProfiling& profiling, unsigned seed,
-            const std::function<void(const HighsLp&, BranchAndBoundData&,
-                                     TreeWorker&)>& test) {
+// What the phase leaves to the root LP and to the pool: every column bound it
+// changed is on the list the LP takes its changes from, and no cut counts as
+// held by an LP, so the pool can age all of them out.
+void testLeftovers(HighsProfiling& profiling, unsigned seed, Counts& counts) {
+  const std::string name = "seed " + std::to_string(seed) + ": ";
   const HighsLp lp = model(seed);
-  BeersOptions options;
-  options.output_flag = false;
-  options.threads = 1;
-  options.presolve = "off";
   HighsCallback callback(nullptr);
-  const HighsSolution start;
-  BranchAndBound solver(callback, options, lp, start);
-  solver.setProfiling(&profiling);
-  solver.timer_.start();
-  // No start solution and no solution file (BranchAndBound::run sets both).
-  solver.improving_solution_file_ = nullptr;
-  solver.solution_objective_ = kHighsInf;
-  solver.runMipPresolve(-1);
-  BranchAndBoundData& data = *solver.mipdata_;
-  check(solver.numCol() == lp.num_col_ && solver.numRow() == lp.num_row_,
-        "the model reaches the root as it is");
-  // What run() and the root evaluation set up for the separators.
-  data.counters_.separation_diagnostics.reset(
-      new beers::bnb::SeparationDiagnostics());
-  solver.separation_diagnostics_ = data.counters_.separation_diagnostics.get();
-  data.root_eval_active_ = true;
-  data.getLp().setProfiling(&profiling);
-  data.runSetup();
-  data.getLp().loadModel();
-  data.getLp().resolveLp();
-  data.workers.emplace_back(solver, &data.getLp(), &data.getDomain(),
-                            &data.getCutPool(), &data.getConflictPool(),
-                            &data.getPseudoCost());
-  test(lp, data, data.workers[0]);
+  beers_test::atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
+                                                  TreeWorker& worker) {
+    const std::vector<double> lower = data.getDomain().col_lower_;
+    const std::vector<double> upper = data.getDomain().col_upper_;
+    if (data.rootIntegerCutPhase(worker)) return;
+    const std::vector<HighsInt>& changed = data.getDomain().getChangedCols();
+    for (HighsInt j = 0; j < lp.num_col_; ++j) {
+      if (data.getDomain().col_lower_[j] == lower[j] &&
+          data.getDomain().col_upper_[j] == upper[j])
+        continue;
+      ++counts.fixed;
+      check(std::count(changed.begin(), changed.end(), j) == 1,
+            name + "the root LP gets the new bounds of column " +
+                std::to_string(j));
+    }
+    for (int i = 0; i < 200; ++i) data.getCutPool().performAging();
+    check(data.getCutPool().getNumCuts() == 0, name + "no LP holds a cut");
+  });
 }
 
 void testSeed(HighsProfiling& profiling, unsigned seed, Counts& counts) {
   const std::string name = "seed " + std::to_string(seed) + ": ";
-  atRoot(profiling, seed, [&](const HighsLp& lp, BranchAndBoundData& data,
-                              TreeWorker& worker) {
+  const HighsLp lp = model(seed);
+  HighsCallback callback(nullptr);
+  beers_test::atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
+                                                  TreeWorker& worker) {
     const double start = data.getLp().getObjective();
     check(!data.rootIntegerCutPhase(worker), name + "the root stays open");
     check(data.getLp().numRows() == lp.num_row_ &&
@@ -240,6 +231,10 @@ int main() {
   owner.initializeSingleThreadedProfiling(&profiling);
   Counts counts;
   for (unsigned seed = 0; seed < 8; ++seed) testSeed(profiling, seed, counts);
+  for (unsigned seed = 0; seed < 200; ++seed)
+    testLeftovers(profiling, seed, counts);
+  check(counts.fixed >= 5, "the phase changes column bounds");
+  std::printf("%d columns with new bounds\n", counts.fixed);
   std::printf("%d models with a lift, %d cuts checked, %d roots with cuts\n",
               counts.lifted, counts.cuts, counts.held);
   check(counts.lifted >= 4 && counts.cuts >= 100 && counts.held >= 4,
