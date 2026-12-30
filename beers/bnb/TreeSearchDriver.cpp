@@ -887,23 +887,15 @@ bool TreeSearchDriver::run() {
                                               RestartVote::kNoCheck);
   bool root_node = true;  // Don't separate the root node again
   parallel_armed = false;
-  // Frontier gate for the asynchronous loop: ramp only once the serial
-  // search has opened at least async_min_open nodes (8 per thread).  Until
-  // then the loop below IS the -j 1 search
-  // (one worker, full plunges).  Measured without the gate: trees
-  // the serial search closes in 100-400 nodes by finding one incumbent early
-  // (xuLarge1000-1, air04-0.1) grew 1.6-2.7x under four workers diving in
-  // four subtrees before that incumbent appeared -- xu1000 4.6 s -> 6.1 s.
-  // Threshold sweep at -j 4: 16 still armed xu1000 (node 61, tree 136-154
-  // instead of 100); 32 keeps it serial and leaves air04 neutral-to-better;
-  // 64 arms air04 later and cost it on one seed (1233 nodes, 17.9 s).  Wide
-  // trees are untouched by any of these: kp500 (peak 81 open) arms at node
-  // 223 of 9800 and enigma at node 307 of 35k at either 16 or 64.
-  constexpr HighsInt kAsyncMinOpenPerThread = 8;
+  // Frontier gate for the asynchronous loop: until the serial search holds
+  // one open node per worker, the loop below IS the -j 1 search (one worker,
+  // full plunges); then every worker has a node to start on.  A higher
+  // threshold keeps narrow trees with expensive nodes serial for most or all
+  // of their run and saves nothing on small trees; measurements in
+  // docs/parallel_tree_search.md, "Frontier gate".
   async_min_open = std::max(
       HighsInt{2},
-      kAsyncMinOpenPerThread *
-          std::min(max_num_workers, (HighsInt)highs::parallel::num_threads()));
+      std::min(max_num_workers, (HighsInt)highs::parallel::num_threads()));
   async_armed_at_node = -1;
 
   // Serial until armed (nodeLim = inf); the parallel ramp (nodeLim 1->inf) begins

@@ -1003,7 +1003,7 @@ void caseParallel() {
                               h.result["status"] + " " + h.result["objective"]);
         // Clones are made only when the tree goes parallel: for the new
         // workers and for the master's recreated search.  The asynchronous
-        // tree arms on its frontier (eight open nodes per thread), not on
+        // tree arms on its frontier (one open node per thread), not on
         // the clock.
         beers_test::check(h.count("clones") > 0,
                           what + ": the tree went parallel and the workers' "

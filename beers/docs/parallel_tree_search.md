@@ -46,20 +46,39 @@ invariant carries over: every channel between workers is listed and proven
 in [sd_capacity_bound.md](sd_capacity_bound.md#the-parallel-tree-next-to-the-capacity-cut),
 "The parallel tree next to the capacity cut".
 
-**Frontier gate.** The workers spawn only once the serial search has
-opened 8 nodes per thread; until then the
-run IS the `-j 1` run.  Without it, trees the serial search closes in
-100-400 nodes by finding one incumbent early grew 1.6-2.7x under four
-workers diving elsewhere (xuLarge1000-1: 4.6 s serial, 6.1 s without the
-gate).  With it xu1000
-stays serial (100 nodes, 1.05x) and the wide trees arm within their first
-plunges (kp500 at node 223 of 9800, enigma at 307 of 35k).  Gated sweep,
-same binary and identical root as `-j 1`, B&B seconds, medians over 4
-seeds (2 at `-j 2`): kp500 7.15 / 3.85 / 2.42 (2.96x), assig 1.85 / 0.94 /
-0.59 (3.14x), enigma 4.18 / 2.81 / 1.43 (2.94x), or10x250 32.9 / 16.9 /
-9.93 (3.31x), air04 5.74 / 5.38 / 4.22 (1.36x, erratic across seeds),
-xu1000 4.62 / 4.32 / 4.41 (1.05x); or30x250 at 120 s 3.2x the nodes, dual
-bound 61747 at `-j 1` and 64202 at `-j 4`.
+**Frontier gate.** The workers spawn once the serial search holds one open
+node per thread (at least two); until then the run IS the `-j 1` run.  The
+count is taken between plunges, so a tree arms at the earliest after its
+first plunge, up to 100 nodes long.
+
+A higher threshold costs trees that stay narrow and have expensive nodes.
+With eight open nodes per thread the two neos-4722843-widden instances,
+which hold 10 to 18 open nodes for most of their run, never go parallel at
+`-j 4` in 14 of 16 runs.  One node per thread against eight, one build,
+`-j 4`, solve time, eight seeds (95 % intervals over the seeds; `-r lp-lp`
+unless noted):
+
+| instance | time ratio | node ratio |
+|---|---|---|
+| neos-4722843-widden_0_100 | 0.69 [0.60, 0.79] | 1.04 |
+| neos-4722843-widden_50_50 | 0.67 [0.54, 0.84] | 0.96 |
+| rndgraph-50_1-3-3_012 | 0.75 [0.67, 0.85] | 0.86 |
+| rndgraph-50_1-3-3_007 | 0.87 [0.76, 1.00] | 0.87 |
+| rndgraph-80_3-3-3_002 | 1.00 [0.91, 1.09] | 1.13 |
+| air04-0.100000 | 0.96 [0.92, 0.99] | 1.37 |
+| ic97_potential_0_100 | 0.79 [0.58, 1.08] | 0.82 |
+| l152lav-0.500000 | 1.00 [0.70, 1.43] | 0.99 |
+| enigma-0.900000 | 0.82 [0.54, 1.26] | 0.84 |
+| interKP-200-100-4-1, mip-lp | 0.87 [0.74, 1.03] | 1.99 |
+| interKP-200-100-1-4, mip-lp | 0.96 [0.93, 1.00] | 1.21 |
+| geometric mean | 0.85 | |
+
+The earlier start can grow a tree (interKP-200-100-4-1 doubles), but the
+workers pay for it.  The small xuLarge900 and xuLarge1000 trees, which the
+serial search closes in 30 to 120 nodes, are unchanged (0.97 to 1.01 over
+three seeds).  At `-j 2` the ratio over 26 instances is 0.98.  Asking for
+200 processed nodes on top of the one open node per thread is slower (1.05
+over the eleven instances, eight seeds).
 
 **Frontier-dependent operations are forbidden on the global queue.**
 `NodeQueue::pruneInfeasibleNodes` lifts a column bound into the
@@ -533,7 +552,7 @@ work at worst, never a lost optimum.
 Parallel tree search loses on instances that finish in about a second
 (setup, speculation and cut fragmentation never amortize), so a pair model
 stays serial (one worker, full plunges) until the frontier gate arms ("The
-asynchronous loop" above: 8 open nodes per thread; `TreeSearchDriver::
+asynchronous loop" above: one open node per thread; `TreeSearchDriver::
 parallelArmed`).  Deferral is a pair-model tuning: the barrier loop of a
 model without pairs ramps at once, as upstream.  Both loops plunge 100
 nodes (the barrier loop in `TreeSearchDriver::run`, the asynchronous one

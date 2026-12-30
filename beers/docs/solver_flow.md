@@ -350,7 +350,7 @@ Once a rebuild has come back unchanged, the restart goes ahead only when the bet
 
 ### 4.10 Parallel tree (`-j 2` and above)
 
-The search runs exactly as at `-j 1` until the queue holds 8 open nodes per thread, then hands over to one asynchronous worker per thread.
+The search runs exactly as at `-j 1` until the queue holds one open node per thread, then hands over to one asynchronous worker per thread.
 
 Each worker has its own queue; every tenth refill takes the best-bound node across all queues, and an idle worker steals from the fullest. The incumbent value is shared without locks. Workers pause on a new solution or every 5 s to synchronise solutions, cut pools and domains.
 
