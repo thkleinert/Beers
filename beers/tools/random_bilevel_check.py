@@ -488,6 +488,7 @@ def read_instance(path):
     m = Model()
     section = None
     in_int = False
+    default_binary = set()  # INTORG columns without an entry in BOUNDS
     packed = not os.path.exists(path + '.mps')
     with (gzip.open(path + '.mps.gz', 'rt') if packed
           else open(path + '.mps')) as f:
@@ -516,6 +517,7 @@ def read_instance(path):
                     m.ub[col] = Fraction(1) if in_int else None
                     if in_int:
                         m.integer.add(col)
+                        default_binary.add(col)
                 for k in range(1, len(p) - 1, 2):
                     row, val = p[k], Fraction(p[k + 1])
                     if row == m.obj_row:
@@ -529,6 +531,13 @@ def read_instance(path):
             elif section == 'BOUNDS':
                 kind, col = p[0], p[2]
                 val = Fraction(p[3]) if len(p) > 3 else None
+                # As in HMpsFF.cpp: any entry replaces the default [0, 1] of
+                # an INTORG column by [0, inf).
+                if col in default_binary:
+                    default_binary.discard(col)
+                    m.ub[col] = None
+                if kind in ('BV', 'LI', 'UI'):
+                    m.integer.add(col)
                 if kind in ('UP', 'UI'):
                     m.ub[col] = val
                 elif kind in ('LO', 'LI'):
