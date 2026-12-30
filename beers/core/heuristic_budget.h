@@ -6,8 +6,9 @@
 // -----------------------------------------------------------------------------
 /// @file
 /// @brief  HeuristicBudget: the time and effort budget of the KKT heuristics.
-///         The heuristic ledger of the solve (HeuristicLedger: one for the
-///         built-in engines, one for the user heuristics), the -t deadline
+///         The heuristic ledgers of the solve (HeuristicLedger: one for the
+///         built-in engines, one for the root PADM lanes, one for the user
+///         heuristics), the -t deadline
 ///         the caps are clamped to, the hard wall allowance after
 ///         preparation with its callback-entry anchor, and the cap formula
 ///         every engine uses.  One member of HeuristicManager (`budget`).
@@ -25,9 +26,9 @@
 
 namespace beers { namespace core {
   // ---- The heuristic ledger ----------------------------------------------
-  // One per solve; nothing in it is reset per pass or at a restart.  Unit:
-  // effort seconds, what the engines charge (BEERS_TICKS_PER_SEC work units
-  // under BEERS_DETERMINISTIC, wall seconds otherwise).  Reference: W, the
+  // Lives for one solve; nothing in it is reset per pass or at a restart.
+  // Unit: effort seconds, what the engines charge (BEERS_TICKS_PER_SEC work
+  // units under BEERS_DETERMINISTIC, wall seconds otherwise).  Reference: W, the
   // solve's own work so far with every heuristic excluded (beers/bnb/
   // SolveWork.h), handed over by the MIP solver before every heuristic call
   // (MipHeuristicHook::noteSolveWork), in effort seconds of ticks in both
@@ -92,10 +93,11 @@ namespace beers { namespace core {
       // account has at least F left.
       Grant admit(bool point_in_hand, Real floor, Real per_call_cap) const;
       // The charge of a call when it ends: `effort` in its account, or for
-      // a run that started on N and found a point, `to_n` on N and the
-      // rest on P.
-      void charge(const Grant& g, Real effort);
-      void charge_split(Real to_n, Real to_p);
+      // a run that started on N and found a point after `effort_at_point`
+      // (< 0: none), the effort up to that point on N and the rest on P.
+      // Returns the part on N.
+      Real charge(const Grant& g, Real effort,
+                  Real effort_at_point = Real(-1));
 
       // Root-end snapshot for the report: allowance, spent, left per
       // account (-1: the root has not ended).
@@ -153,9 +155,12 @@ namespace beers { namespace core {
       std::chrono::steady_clock::time_point heur_wall_anchor_{};
       bool heur_wall_valid_ = false;
 
-      // The ledger of the built-in engines and that of the registered user
-      // heuristics (same rule, independent accounts).
+      // The ledgers of the built-in engines, of the root PADM lanes, which
+      // run beside the serial chain and so never draw its accounts, and of
+      // the registered user heuristics (same rule and W, independent
+      // accounts).
       HeuristicLedger ledger;
+      HeuristicLedger lane_ledger;
       HeuristicLedger user_ledger;
       // --- Deterministic effort accounting (BEERS_DETERMINISTIC=1) ---------
       // In deterministic mode the wall-clock heuristic budgets are driven by

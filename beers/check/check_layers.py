@@ -242,6 +242,9 @@ KNOWN_EXCEPTIONS = (
      "a tool built on test helpers"),
     ("beers/tools/BeersLpCleanupReplay.cpp", "beers/check/lp_bench_platform.h",
      "a tool built on test helpers"),
+    ("beers/core/joint_fixing.cpp", "beers/lp/ExactSign.h",
+     "a header-only exact sum that depends on nothing; beers/lp uses it and "
+     "may not include beers/util"),
 )
 
 # The units of beers/lp_iface that adapt the solver object and may name

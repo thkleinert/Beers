@@ -17,6 +17,7 @@
 #define BEERS_BNB_VARIABLE_DOMAIN_H_
 
 #include <algorithm>
+#include <cassert>
 #include <cstdint>
 #include <deque>
 #include <functional>
@@ -99,7 +100,9 @@ class VariableDomain {
     std::vector<LocalDomChg> resolvedDomainChanges;
 
     struct ResolveCandidate {
-      double delta;
+      // a_j (bound - base bound), kept exact: the relaxation of another
+      // entry of the same explanation subtracts it from the activity
+      HighsCDouble delta;
       double baseBound;
       double prio;
       HighsInt boundPos;
@@ -138,10 +141,12 @@ class VariableDomain {
                                       HighsInt len);
 
     bool explainInfeasibilityLeq(const HighsInt* inds, const double* vals,
-                                 HighsInt len, double rhs, double minActivity);
+                                 HighsInt len, double rhs,
+                                 HighsCDouble minActivity);
 
     bool explainInfeasibilityGeq(const HighsInt* inds, const double* vals,
-                                 HighsInt len, double rhs, double maxActivity);
+                                 HighsInt len, double rhs,
+                                 HighsCDouble maxActivity);
 
     bool explainBoundChange(const std::set<LocalDomChg>& currentFrontier,
                             LocalDomChg domchg);
@@ -158,16 +163,18 @@ class VariableDomain {
     bool explainBoundChangeLeq(const std::set<LocalDomChg>& currentFrontier,
                                const LocalDomChg& domChg, const HighsInt* inds,
                                const double* vals, HighsInt len, double rhs,
-                               double minActivity);
+                               HighsCDouble minActivity);
 
     bool explainBoundChangeGeq(const std::set<LocalDomChg>& currentFrontier,
                                const LocalDomChg& domChg, const HighsInt* inds,
                                const double* vals, HighsInt len, double rhs,
-                               double maxActivity);
+                               HighsCDouble maxActivity);
 
-    bool resolveLinearLeq(HighsCDouble M, double Mlower, const double* vals);
+    bool resolveLinearLeq(HighsCDouble M, HighsCDouble Mlower,
+                          const double* vals);
 
-    bool resolveLinearGeq(HighsCDouble M, double Mupper, const double* vals);
+    bool resolveLinearGeq(HighsCDouble M, HighsCDouble Mupper,
+                          const double* vals);
   };
 
   struct CutpoolPropagation {
@@ -378,6 +385,10 @@ class VariableDomain {
   bool infeasible_ = false;
   Reason infeasible_reason;
   HighsInt infeasible_pos;
+  // changeBound's nesting depth while it applies the consequences of fixed
+  // binaries, and the binaries queued past its cap (see changeBound)
+  HighsInt implicationDepth_ = 0;
+  std::vector<HighsInt> pendingImplications_;
 
   // markPropagate for a row whose queue flag is known to be clear; defined
   // (forced inline) in VariableDomain.cpp for the activity updates' loops.
@@ -695,6 +706,41 @@ class VariableDomain {
     changedrows_.clear();
   }
 
+  // Drops the rows put on the list after its first start entries.
+  void clearChangedRows(size_t start) {
+    assert(start <= changedrows_.size());
+    for (size_t i = start; i != changedrows_.size(); ++i)
+      changedrowsflags_[changedrows_[i]] = 0;
+    changedrows_.resize(start);
+  }
+
+  // The sizes of both changed lists, taken before a trial change that is
+  // backtracked afterwards (restoreChangedLists).
+  struct ChangedListsMark {
+    size_t cols;
+    size_t rows;
+  };
+  ChangedListsMark changedListsMark() const {
+    return {changedcols_.size(), changedrows_.size()};
+  }
+
+  // After the trial's backtrack: drops the columns and rows the trial put
+  // on the lists.  Each of them holds its bound from before the trial again,
+  // the bound the LP holds, so the lists are as they were before the trial.
+  // Exact when nothing is flushed to the LP between the mark and the
+  // backtrack.
+  void restoreChangedLists(const ChangedListsMark& mark) {
+    clearChangedCols(mark.cols);
+    clearChangedRows(mark.rows);
+  }
+
+  // True while a column or a row bound changed since the last flush to the
+  // LP, so the LP no longer holds the domain's bounds.  A batch of row pins
+  // can arrive without any column change.
+  bool hasChangesForLp() const {
+    return !changedcols_.empty() || !changedrows_.empty();
+  }
+
   // Puts every column and every row on the changed lists, so that the next
   // flush hands the whole domain over, not only its recent changes.
   void markAllChanged() {
@@ -798,6 +844,7 @@ class VariableDomain {
   }
 
   void clearChangedCols(size_t start) {
+    assert(start <= changedcols_.size());
     for (size_t i = start; i != changedcols_.size(); ++i)
       changedcolsflags_[changedcols_[i]] = 0;
 
@@ -1006,8 +1053,50 @@ class VariableDomain {
     return activitymaxinf_[row] == 0 ? double(activitymax_[row]) : kHighsInf;
   }
 
+  // The same activities in double-double precision, for conflict analysis,
+  // which must not lose the part that rounding to double drops.
+  HighsCDouble getMinActivityExact(HighsInt row) const {
+    return activitymininf_[row] == 0 ? activitymin_[row]
+                                     : HighsCDouble(-kHighsInf);
+  }
+
+  HighsCDouble getMaxActivityExact(HighsInt row) const {
+    return activitymaxinf_[row] == 0 ? activitymax_[row]
+                                     : HighsCDouble(kHighsInf);
+  }
+
+  // Whether a side of a row cannot be violated by more than feastol at the
+  // current activity bounds: the lower side when the minimal activity is at
+  // least rowlower - feastol, the upper side when the maximal activity is at
+  // most rowupper + feastol; an infinite side is redundant.  The caller
+  // passes the side, node-local (row_lower_, row_upper_) or the model's.
+  // The difference of activity and side is formed in double-double and only
+  // then compared with feastol: rounding the activity to double and adding
+  // feastol to a large side in double each lose up to half an ulp of the
+  // side, so at |side| of about 1e10 and above the tolerance itself was lost.
+  bool rowLowerRedundant(HighsInt row, double rowlower, double feastol) const {
+    return rowlower == -kHighsInf || (activitymininf_[row] == 0 &&
+                                      rowlower - activitymin_[row] <= feastol);
+  }
+  bool rowUpperRedundant(HighsInt row, double rowupper, double feastol) const {
+    return rowupper == kHighsInf || (activitymaxinf_[row] == 0 &&
+                                     activitymax_[row] - rowupper <= feastol);
+  }
+  // Whether a side of a row is violated by more than feastol at every point
+  // of the domain: the minimal activity exceeds the upper side, or the
+  // maximal activity stays below the lower side, by more than feastol (the
+  // same double-double difference).
+  bool rowLowerInfeasible(HighsInt row, double rowlower, double feastol) const {
+    return rowlower != -kHighsInf && activitymaxinf_[row] == 0 &&
+           rowlower - activitymax_[row] > feastol;
+  }
+  bool rowUpperInfeasible(HighsInt row, double rowupper, double feastol) const {
+    return rowupper != kHighsInf && activitymininf_[row] == 0 &&
+           activitymin_[row] - rowupper > feastol;
+  }
+
   // Read-only: true when lowering col's upper bound to newub would make a
-  // model row's activity bounds cross its bounds -- the test
+  // model row's activity bounds cross its node-local bounds -- the test
   // updateActivityUbChange applies on the change itself, without making it.
   // Cut and conflict pool rows and the objective are not consulted.
   bool upperBoundChangeInfeasible(HighsInt col, double newub) const;
@@ -1024,7 +1113,8 @@ class VariableDomain {
   // pools) without propagating them.
   void clearPropagationQueues();
 
-  double getMinCutActivity(const HighsCutPool& cutpool, HighsInt cut) const;
+  HighsCDouble getMinCutActivity(const HighsCutPool& cutpool,
+                                HighsInt cut) const;
 
   bool isBinary(HighsInt col) const {
     return mipsolver->isColIntegral(col) && col_lower_[col] == 0.0 &&

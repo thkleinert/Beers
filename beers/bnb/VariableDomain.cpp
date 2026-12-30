@@ -42,6 +42,26 @@
 using namespace beers::bnb;
 
 #ifndef NDEBUG
+// Whether to recompute the row activity or the objective's lower bound just
+// updated from scratch and compare.  That reads `length` entries, and on
+// dense rows a check of every update makes a solve many times slower.  So a
+// check is paid off by the updates after it, kEntriesPerUpdate entries each,
+// before the thread checks its next update: short rows are checked often,
+// long ones seldom, and the cost per update is bounded on every model.  An
+// error usually stays in the incremental value for a while, so a later check
+// of the row can still find it; a recomputation or a backtrack can remove it
+// first.
+static bool scratchCheckDue(size_t length) {
+  constexpr int64_t kEntriesPerUpdate = 2;
+  static thread_local int64_t unpaid = 0;
+  if (unpaid > 0) {
+    unpaid -= kEntriesPerUpdate;
+    return false;
+  }
+  unpaid = static_cast<int64_t>(length);
+  return true;
+}
+
 // The incremental activity update and computeMin/MaxActivity sum the same row
 // in different orders, so they agree only to ROUNDING -- not to an absolute
 // tolerance.  Comparing them against feastol works while activities are
@@ -1141,7 +1161,9 @@ bool VariableDomain::ObjectivePropagation::shouldBePropagated() const {
 
 void VariableDomain::ObjectivePropagation::debugCheckObjectiveLower() const {
 #ifndef NDEBUG
-  if (domain->infeasible_) return;
+  if (domain->infeasible_ ||
+      !scratchCheckDue(objFunc->getObjectiveNonzeros().size()))
+    return;
   HighsCDouble lowerFromScratch = 0.0;
   HighsInt numInf = 0;
   const HighsInt numPartitions = objFunc->getNumCliquePartitions();
@@ -1429,11 +1451,13 @@ double VariableDomain::adjustedUb(HighsInt col, HighsCDouble boundVal,
              col_upper_[col] - bound >
                  1000.0 * mipsolver->mipdata_->feastol * std::fabs(bound);
   } else {
-    if (std::fabs(double(boundVal) - col_lower_[col]) <=
-        mipsolver->mipdata_->epsilon)
+    // A bound that crosses the lower bound by rounding closes the domain at
+    // it.  A bound just above stays: moved down to the lower bound it would
+    // cut off points, by the coefficient of the column in its other rows.
+    bound = double(boundVal);
+    if (bound < col_lower_[col] &&
+        bound >= col_lower_[col] - mipsolver->mipdata_->epsilon)
       bound = col_lower_[col];
-    else
-      bound = double(boundVal);
     if (col_upper_[col] == kHighsInf)
       accept = true;
     else if (bound + 1000.0 * mipsolver->mipdata_->feastol < col_upper_[col]) {
@@ -1461,11 +1485,11 @@ double VariableDomain::adjustedLb(HighsInt col, HighsCDouble boundVal,
              bound - col_lower_[col] >
                  1000.0 * mipsolver->mipdata_->feastol * std::fabs(bound);
   } else {
-    if (std::fabs(col_upper_[col] - double(boundVal)) <=
-        mipsolver->mipdata_->epsilon)
+    // moved outward only, as in adjustedUb
+    bound = double(boundVal);
+    if (bound > col_upper_[col] &&
+        bound <= col_upper_[col] + mipsolver->mipdata_->epsilon)
       bound = col_upper_[col];
-    else
-      bound = double(boundVal);
     if (col_lower_[col] == -kHighsInf)
       accept = true;
     else if (bound - 1000.0 * mipsolver->mipdata_->feastol > col_lower_[col]) {
@@ -1733,17 +1757,14 @@ BEERS_FORCE_INLINE void VariableDomain::markPropagateUnqueued(
   // branching tightened this row) so a tightened row keeps re-propagating.
   const double rowlower = row_lower_[row];
   const double rowupper = row_upper_[row];
+  const double feastol = mipsolver->mipdata_->feastol;
   auto proplower = [&]() {
-    return rowlower != -kHighsInf &&
-           (activitymininf_[row] != 0 ||
-            activitymin_[row] < rowlower - mipsolver->mipdata_->feastol) &&
+    return !rowLowerRedundant(row, rowlower, feastol) &&
            (activitymaxinf_[row] == 1 ||
             (double(activitymax_[row]) - rowlower) <= capacityThreshold_[row]);
   };
   auto propupper = [&]() {
-    return rowupper != kHighsInf &&
-           (activitymaxinf_[row] != 0 ||
-            activitymax_[row] > rowupper + mipsolver->mipdata_->feastol) &&
+    return !rowUpperRedundant(row, rowupper, feastol) &&
            (activitymininf_[row] == 1 ||
             (rowupper - double(activitymin_[row])) <= capacityThreshold_[row]);
   };
@@ -1844,7 +1865,9 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
       activitymin_[mip->a_matrix_.index_[i]] += deltamin;
 
 #ifndef NDEBUG
-      {
+      if (scratchCheckDue(
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i] + 1] -
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i]])) {
         HighsInt tmpinf;
         HighsCDouble tmpminact;
         computeMinActivity(
@@ -1871,11 +1894,9 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf &&
-          activitymininf_[mip->a_matrix_.index_[i]] == 0 &&
-          activitymin_[mip->a_matrix_.index_[i]] -
-                  mip->row_upper_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowUpperInfeasible(mip->a_matrix_.index_[i],
+                             row_upper_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -1886,7 +1907,7 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
 
       if (activitymininf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
+          row_upper_[mip->a_matrix_.index_[i]] != kHighsInf)
         markPropagateUnqueued<true>(mip->a_matrix_.index_[i]);
     } else {
       // Infinity-removal mark: see updateActivityLbChange's first branch.
@@ -1896,7 +1917,9 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
       activitymax_[mip->a_matrix_.index_[i]] += deltamax;
 
 #ifndef NDEBUG
-      {
+      if (scratchCheckDue(
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i] + 1] -
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i]])) {
         HighsInt tmpinf;
         HighsCDouble tmpmaxact;
         computeMaxActivity(
@@ -1923,11 +1946,9 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
-          activitymaxinf_[mip->a_matrix_.index_[i]] == 0 &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] -
-                  activitymax_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowLowerInfeasible(mip->a_matrix_.index_[i],
+                             row_lower_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -1938,7 +1959,7 @@ void VariableDomain::updateActivityLbChange(HighsInt col, double oldbound,
 
       if (activitymaxinf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf)
+          row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf)
         markPropagateUnqueued<false>(mip->a_matrix_.index_[i]);
     }
   }
@@ -2037,7 +2058,9 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
       activitymax_[mip->a_matrix_.index_[i]] += deltamax;
 
 #ifndef NDEBUG
-      {
+      if (scratchCheckDue(
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i] + 1] -
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i]])) {
         HighsInt tmpinf;
         HighsCDouble tmpmaxact;
         computeMaxActivity(
@@ -2064,11 +2087,9 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf &&
-          activitymaxinf_[mip->a_matrix_.index_[i]] == 0 &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] -
-                  activitymax_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowLowerInfeasible(mip->a_matrix_.index_[i],
+                             row_lower_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -2079,7 +2100,7 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
 
       if (activitymaxinf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf) {
+          row_lower_[mip->a_matrix_.index_[i]] != -kHighsInf) {
         markPropagateUnqueued<false>(mip->a_matrix_.index_[i]);
       }
     } else {
@@ -2090,7 +2111,9 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
       activitymin_[mip->a_matrix_.index_[i]] += deltamin;
 
 #ifndef NDEBUG
-      {
+      if (scratchCheckDue(
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i] + 1] -
+              mipsolver->mipdata_->ARstart_[mip->a_matrix_.index_[i]])) {
         HighsInt tmpinf;
         HighsCDouble tmpminact;
         computeMinActivity(
@@ -2117,11 +2140,9 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
         continue;
       }
 
-      if (mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf &&
-          activitymininf_[mip->a_matrix_.index_[i]] == 0 &&
-          activitymin_[mip->a_matrix_.index_[i]] -
-                  mip->row_upper_[mip->a_matrix_.index_[i]] >
-              mipsolver->mipdata_->feastol) {
+      if (rowUpperInfeasible(mip->a_matrix_.index_[i],
+                             row_upper_[mip->a_matrix_.index_[i]],
+                             mipsolver->mipdata_->feastol)) {
         mipsolver->mipdata_->debugSolution.nodePruned(*this);
         infeasible_ = true;
         infeasible_pos = domchgstack_.size();
@@ -2132,7 +2153,7 @@ void VariableDomain::updateActivityUbChange(HighsInt col, double oldbound,
 
       if (activitymininf_[mip->a_matrix_.index_[i]] <= 1 &&
           !propagateflags_[mip->a_matrix_.index_[i]] &&
-          mip->row_upper_[mip->a_matrix_.index_[i]] != kHighsInf) {
+          row_upper_[mip->a_matrix_.index_[i]] != kHighsInf) {
         markPropagateUnqueued<true>(mip->a_matrix_.index_[i]);
       }
     }
@@ -2230,9 +2251,14 @@ double VariableDomain::getRedundantRowValue(HighsInt row) const {
   }
 }
 
+// The model's sides. The callers (updateRedundantRows under
+// recordRedundantRows_, and the presolve enumeration) run on the presolve
+// global domain, which holds no row pins, and the test must match
+// getRedundantRowValue, which reads the model's sides.
 bool VariableDomain::isRedundantRow(HighsInt row) const {
-  return (getMinActivity(row) >= mipsolver->rowLower(row) - feastol() &&
-          getMaxActivity(row) <= mipsolver->rowUpper(row) + feastol());
+  const double tol = feastol();
+  return rowLowerRedundant(row, mipsolver->rowLower(row), tol) &&
+         rowUpperRedundant(row, mipsolver->rowUpper(row), tol);
 }
 
 void VariableDomain::markPropagateCut(Reason reason) {
@@ -2540,14 +2566,34 @@ void VariableDomain::changeBound(DomainChange boundchg, Reason reason) {
   domchgstack_.push_back(boundchg);
   domchgreason_.push_back(reason);
 
-  if (binary && !infeasible_ && isFixed(boundchg.column)) {
+  if (!binary || infeasible_ || !isFixed(boundchg.column)) return;
+  // The consequences of a fixed binary (cliques, implications) call
+  // changeBound again, so a chain of implications recurses as deep as it is
+  // long.  Past kMaxImplicationDepth nested calls a fixed binary is queued
+  // instead, and the call at that depth applies the queued binaries'
+  // consequences in a loop before it returns.
+  constexpr HighsInt kMaxImplicationDepth = 256;
+  if (implicationDepth_ == kMaxImplicationDepth) {
+    pendingImplications_.push_back(boundchg.column);
+    return;
+  }
+  const bool atMaxImplicationDepth =
+      ++implicationDepth_ == kMaxImplicationDepth;
+  HighsInt implicationCol = boundchg.column;
+  while (true) {
     mipsolver->mipdata_->cliquetable.addImplications(
-        *this, boundchg.column, col_lower_[boundchg.column] > 0.5);
+        *this, implicationCol, col_lower_[implicationCol] > 0.5);
     if (!infeasible_) {
       mipsolver->mipdata_->implications.applyImplications(
-          *this, boundchg.column, col_lower_[boundchg.column] > 0.5);
+          *this, implicationCol, col_lower_[implicationCol] > 0.5);
     }
+    if (!atMaxImplicationDepth || pendingImplications_.empty() || infeasible_)
+      break;
+    implicationCol = pendingImplications_.back();
+    pendingImplications_.pop_back();
   }
+  if (atMaxImplicationDepth) pendingImplications_.clear();
+  --implicationDepth_;
 }
 
 bool VariableDomain::checkChangeBound(HighsBoundType boundtype, HighsInt col,
@@ -2600,6 +2646,7 @@ void VariableDomain::setDomainChangeStack(
     const std::vector<HighsInt>& branchingPositions) {
   infeasible_ = false;
   mipsolver->mipdata_->debugSolution.resetDomain(*this);
+  const bool noSymmetry = !mipsolver->mipdata_->detectSymmetries;
 
   if (!domchgstack_.empty())
     for (const DomainChange& domchg : domchgstack_) posSlot(domchg) = -1;
@@ -2631,25 +2678,27 @@ void VariableDomain::setDomainChangeStack(
 
     if (k == stacksize) return;
 
-    // For redundant branching bound changes we need to be more careful due to
-    // symmetry handling. If these bound changes are redundant simply because
-    // the corresponding subtree was enumerated and hence the global bound
-    // updated, then we still need to keep their status as branching variables
-    // for computing correct stabilizers. They can, however, be safely dropped
-    // if they are either strictly redundant in the global domain, or if there
-    // is already a local bound change that makes the branching change
-    // redundant.
-    if (domchgstack[k].boundtype == HighsBoundType::kLower) {
-      if (domchgstack[k].boundval <= curLower(domchgstack[k])) {
-        if (domchgstack[k].boundval < curLower(domchgstack[k]))
-          continue;
-        if (lowerPosRef(domchgstack[k]) != -1) continue;
-      }
-    } else {
-      if (domchgstack[k].boundval >= curUpper(domchgstack[k])) {
-        if (domchgstack[k].boundval > curUpper(domchgstack[k]))
-          continue;
-        if (upperPosRef(domchgstack[k]) != -1) continue;
+    // A redundant branching change is dropped only while symmetry handling
+    // is off.  With symmetry on, the stabilizers are computed from the
+    // columns marked as branched, so a branching change keeps its mark even
+    // when the global domain or a local change (such as a propagation that
+    // set the same bound earlier on the stack) already implies it; dropping
+    // it would let orbital reasoning use a group that is not valid at the
+    // node.  detectSymmetries is false on every model with pairs
+    // (bilevelRulesOutSymmetry) and once detection found no generator.
+    if (noSymmetry) {
+      if (domchgstack[k].boundtype == HighsBoundType::kLower) {
+        if (domchgstack[k].boundval <= curLower(domchgstack[k])) {
+          if (domchgstack[k].boundval < curLower(domchgstack[k]))
+            continue;
+          if (lowerPosRef(domchgstack[k]) != -1) continue;
+        }
+      } else {
+        if (domchgstack[k].boundval >= curUpper(domchgstack[k])) {
+          if (domchgstack[k].boundval > curUpper(domchgstack[k]))
+            continue;
+          if (upperPosRef(domchgstack[k]) != -1) continue;
+        }
       }
     }
 
@@ -2933,17 +2982,11 @@ bool VariableDomain::propagate() {
           // propagates to implied column bounds.  These equal the model row
           // bounds for every row that has not been branched on.
           // Both sides in one scan when propRowBoth (same output).
-          const bool doupper =
-              row_upper_[i] != kHighsInf &&
-              (activitymaxinf_[i] != 0 ||
-               activitymax_[i] > row_upper_[i] + mipsolver->mipdata_->feastol);
+          const double feastol = mipsolver->mipdata_->feastol;
+          const bool doupper = !rowUpperRedundant(i, row_upper_[i], feastol);
           if (doupper && propRowBoth && activitymininf_[i] <= 1) {
             activitymin_[i].renormalize();
-            const bool dolower =
-                row_lower_[i] != -kHighsInf &&
-                (activitymininf_[i] != 0 ||
-                 activitymin_[i] <
-                     row_lower_[i] - mipsolver->mipdata_->feastol);
+            const bool dolower = !rowLowerRedundant(i, row_lower_[i], feastol);
             if (dolower && activitymaxinf_[i] <= 1) {
               activitymax_[i].renormalize();
               propagateRowBoth(Rindex, Rvalue, Rlen, row_upper_[i],
@@ -2969,9 +3012,7 @@ bool VariableDomain::propagate() {
             recomputeCapThreshold = true;
           }
 
-          if (row_lower_[i] != -kHighsInf &&
-              (activitymininf_[i] != 0 ||
-               activitymin_[i] < row_lower_[i] - mipsolver->mipdata_->feastol)) {
+          if (!rowLowerRedundant(i, row_lower_[i], feastol)) {
             activitymax_[i].renormalize();
             const bool cap = !havecap && activitymaxinf_[i] <= 1;
             propRowNumChangedBounds_[k].second = propagateRowLower(
@@ -3218,7 +3259,7 @@ void VariableDomain::conflictAnalyzeReconvergence(
   if (!conflictSet.explainBoundChangeLeq(
           conflictSet.reconvergenceFrontier,
           ConflictSet::LocalDomChg{HighsInt(domchgstack_.size()), domchg},
-          proofinds, proofvals, prooflen, proofrhs, double(activitymin)))
+          proofinds, proofvals, prooflen, proofrhs, activitymin))
     return;
 
   if (10 * conflictSet.resolvedDomainChanges.size() >
@@ -3294,8 +3335,8 @@ void VariableDomain::tightenCoefficients(HighsInt* inds, double* vals,
   }
 }
 
-double VariableDomain::getMinCutActivity(const HighsCutPool& cutpool,
-                                      HighsInt cut) const {
+HighsCDouble VariableDomain::getMinCutActivity(const HighsCutPool& cutpool,
+                                            HighsInt cut) const {
   for (auto& cutpoolprop : cutpoolpropagation) {
     if (cutpoolprop.cutpool == &cutpool) {
       // assert((cutpoolprop.propagatecutflags_[cut] & 2) == 0);
@@ -3303,12 +3344,12 @@ double VariableDomain::getMinCutActivity(const HighsCutPool& cutpool,
       return cut < (HighsInt)cutpoolprop.propagatecutflags_.size() &&
                      (cutpoolprop.propagatecutflags_[cut] & 2) == 0 &&
                      cutpoolprop.activitycutsinf_[cut] == 0
-                 ? double(cutpoolprop.activitycuts_[cut])
-                 : -kHighsInf;
+                 ? cutpoolprop.activitycuts_[cut]
+                 : HighsCDouble(-kHighsInf);
     }
   }
 
-  return -kHighsInf;
+  return HighsCDouble(-kHighsInf);
 }
 
 DomainChange VariableDomain::flip(const DomainChange& domchg) const {
@@ -3338,6 +3379,23 @@ VariableDomain::ConflictSet::ConflictSet(VariableDomain& localdom_,
       resolveQueue(),
       resolvedDomainChanges() {}
 
+// The relaxed bound of an explanation entry, from its exact value: rounded to
+// double towards the original bound (up for a lower bound, down for an upper
+// one), so that the entry still contributes the activity the explanation
+// needs, and then to the integer in that direction for an integral column.
+static double relaxedBound(HighsCDouble exact, HighsBoundType boundtype,
+                           bool integral) {
+  double bound = double(exact);
+  if (boundtype == HighsBoundType::kLower) {
+    if (double(exact - bound) > 0) bound = std::nextafter(bound, kHighsInf);
+    if (integral) bound = std::ceil(bound);
+  } else {
+    if (double(exact - bound) < 0) bound = std::nextafter(bound, -kHighsInf);
+    if (integral) bound = std::floor(bound);
+  }
+  return bound;
+}
+
 static inline double computePrio(double val, double bound, double globalbound,
                                  int64_t numnodes) {
   return std::fabs(val * (bound - globalbound) *
@@ -3347,8 +3405,10 @@ static inline double computePrio(double val, double bound, double globalbound,
 bool VariableDomain::ConflictSet::explainBoundChangeGeq(
     const std::set<LocalDomChg>& currentFrontier, const LocalDomChg& domchg,
     const HighsInt* inds, const double* vals, HighsInt len, double rhs,
-    double maxAct) {
-  if (maxAct == kHighsInf || std::abs(maxAct) > kHighsInvMacheps) return false;
+    HighsCDouble maxAct) {
+  if (double(maxAct) == kHighsInf ||
+      std::abs(double(maxAct)) > kHighsInvMacheps)
+    return false;
 
   // get the coefficient value of the column for which we want to explain
   // the bound change
@@ -3383,7 +3443,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeGeq(
       } else
         cand.baseBound = globaldom.col_upper_[col];
 
-      cand.delta = vals[i] * (ub - cand.baseBound);
+      cand.delta = vals[i] * (static_cast<HighsCDouble>(ub) - cand.baseBound);
       cand.prio = computePrio(vals[i], ub, globaldom.col_upper_[col],
                               nodequeue.numNodesDown(col));
     } else {
@@ -3401,7 +3461,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeGeq(
       } else
         cand.baseBound = globaldom.col_lower_[col];
 
-      cand.delta = vals[i] * (lb - cand.baseBound);
+      cand.delta = vals[i] * (static_cast<HighsCDouble>(lb) - cand.baseBound);
       cand.prio = computePrio(vals[i], lb, globaldom.col_lower_[col],
                               nodequeue.numNodesUp(col));
     }
@@ -3421,7 +3481,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeGeq(
   // sufficiently small the bound constraint is implied. Therefore we
   // decrease M by updating it with the stronger local bounds until
   // M <= b - b0 holds.
-  double b0 = domchg.domchg.boundval;
+  HighsCDouble b0 = domchg.domchg.boundval;
   if (!localdom.mipsolver->isColContinuous(domchg.domchg.column)) {
     // in case of an integral variable the bound was rounded and can be
     // relaxed by 1-feastol. We use 1 - 10 * feastol for numerical safety.
@@ -3443,7 +3503,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeGeq(
   b0 *= domchgVal;
 
   // compute the lower bound of M that is necessary
-  double Mupper = rhs - b0;
+  HighsCDouble Mupper = rhs - b0;
 
   // M is the current residual activity initially
   if (domchgVal < 0)
@@ -3459,8 +3519,10 @@ bool VariableDomain::ConflictSet::explainBoundChangeGeq(
 bool VariableDomain::ConflictSet::explainBoundChangeLeq(
     const std::set<LocalDomChg>& currentFrontier, const LocalDomChg& domchg,
     const HighsInt* inds, const double* vals, HighsInt len, double rhs,
-    double minAct) {
-  if (minAct == -kHighsInf || std::abs(minAct) > kHighsInvMacheps) return false;
+    HighsCDouble minAct) {
+  if (double(minAct) == -kHighsInf ||
+      std::abs(double(minAct)) > kHighsInvMacheps)
+    return false;
   // get the coefficient value of the column for which we want to explain
   // the bound change
   double domchgVal = 0;
@@ -3495,7 +3557,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeLeq(
       } else
         cand.baseBound = globaldom.col_lower_[col];
 
-      cand.delta = vals[i] * (lb - cand.baseBound);
+      cand.delta = vals[i] * (static_cast<HighsCDouble>(lb) - cand.baseBound);
       cand.prio = computePrio(vals[i], lb, globaldom.col_lower_[col],
                               nodequeue.numNodesUp(col));
     } else {
@@ -3512,7 +3574,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeLeq(
       } else
         cand.baseBound = globaldom.col_upper_[col];
 
-      cand.delta = vals[i] * (ub - cand.baseBound);
+      cand.delta = vals[i] * (static_cast<HighsCDouble>(ub) - cand.baseBound);
       cand.prio = computePrio(vals[i], ub, globaldom.col_upper_[col],
                               nodequeue.numNodesDown(col));
     }
@@ -3534,7 +3596,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeLeq(
   // sufficiently large the bound constraint is implied. Therefore we
   // increase M by updating it with the stronger local bounds until
   // M >= b - b0 holds.
-  double b0 = domchg.domchg.boundval;
+  HighsCDouble b0 = domchg.domchg.boundval;
   if (!localdom.mipsolver->isColContinuous(domchg.domchg.column)) {
     // in case of an integral variable the bound was rounded and can be
     // relaxed by 1-feastol. We use 1 - 10 * feastol for numerical safety
@@ -3556,7 +3618,7 @@ bool VariableDomain::ConflictSet::explainBoundChangeLeq(
   b0 *= domchgVal;
 
   // compute the lower bound of M that is necessary
-  double Mlower = rhs - b0;
+  HighsCDouble Mlower = rhs - b0;
 
   // M is the global residual activity initially
   if (domchgVal < 0)
@@ -3569,8 +3631,9 @@ bool VariableDomain::ConflictSet::explainBoundChangeLeq(
   return resolveLinearLeq(M, Mlower, vals);
 }
 
-bool VariableDomain::ConflictSet::resolveLinearGeq(HighsCDouble M, double Mupper,
-                                                const double* vals) {
+bool VariableDomain::ConflictSet::resolveLinearGeq(HighsCDouble M,
+                                                   HighsCDouble Mupper,
+                                                   const double* vals) {
   resolvedDomainChanges.clear();
   double covered = double(M - Mupper);
   if (covered > 0) {
@@ -3602,10 +3665,10 @@ bool VariableDomain::ConflictSet::resolveLinearGeq(HighsCDouble M, double Mupper
         if (locdomchg.domchg.boundtype == HighsBoundType::kLower) {
           double lb = locdomchg.domchg.boundval;
           double glb = reasonDomchg.baseBound;
-          double relaxLb =
-              double(((Mupper - (M - reasonDomchg.delta)) / vals[i]) + glb);
-          if (!localdom.mipsolver->isColContinuous(col))
-            relaxLb = std::ceil(relaxLb);
+          double relaxLb = relaxedBound(
+              ((Mupper - (M - reasonDomchg.delta)) / vals[i]) + glb,
+              HighsBoundType::kLower,
+              !localdom.mipsolver->isColContinuous(col));
 
           if (relaxLb - lb >= -localdom.feastol()) continue;
 
@@ -3635,10 +3698,10 @@ bool VariableDomain::ConflictSet::resolveLinearGeq(HighsCDouble M, double Mupper
         } else {
           double ub = locdomchg.domchg.boundval;
           double gub = reasonDomchg.baseBound;
-          double relaxUb =
-              double(((Mupper - (M - reasonDomchg.delta)) / vals[i]) + gub);
-          if (!localdom.mipsolver->isColContinuous(col))
-            relaxUb = std::floor(relaxUb);
+          double relaxUb = relaxedBound(
+              ((Mupper - (M - reasonDomchg.delta)) / vals[i]) + gub,
+              HighsBoundType::kUpper,
+              !localdom.mipsolver->isColContinuous(col));
 
           if (relaxUb - ub <= localdom.feastol()) continue;
 
@@ -3680,8 +3743,9 @@ bool VariableDomain::ConflictSet::resolveLinearGeq(HighsCDouble M, double Mupper
   return true;
 }
 
-bool VariableDomain::ConflictSet::resolveLinearLeq(HighsCDouble M, double Mlower,
-                                                const double* vals) {
+bool VariableDomain::ConflictSet::resolveLinearLeq(HighsCDouble M,
+                                                   HighsCDouble Mlower,
+                                                   const double* vals) {
   resolvedDomainChanges.clear();
   double covered = double(M - Mlower);
   if (covered < 0) {
@@ -3718,10 +3782,10 @@ bool VariableDomain::ConflictSet::resolveLinearLeq(HighsCDouble M, double Mlower
         if (locdomchg.domchg.boundtype == HighsBoundType::kLower) {
           double lb = locdomchg.domchg.boundval;
           double glb = reasonDomchg.baseBound;
-          double relaxLb =
-              double(((Mlower - (M - reasonDomchg.delta)) / vals[i]) + glb);
-          if (!localdom.mipsolver->isColContinuous(col))
-            relaxLb = std::ceil(relaxLb);
+          double relaxLb = relaxedBound(
+              ((Mlower - (M - reasonDomchg.delta)) / vals[i]) + glb,
+              HighsBoundType::kLower,
+              !localdom.mipsolver->isColContinuous(col));
 
           if (relaxLb - lb >= -localdom.feastol()) continue;
 
@@ -3751,10 +3815,10 @@ bool VariableDomain::ConflictSet::resolveLinearLeq(HighsCDouble M, double Mlower
         } else {
           double ub = locdomchg.domchg.boundval;
           double gub = reasonDomchg.baseBound;
-          double relaxUb =
-              double(((Mlower - (M - reasonDomchg.delta)) / vals[i]) + gub);
-          if (!localdom.mipsolver->isColContinuous(col))
-            relaxUb = std::floor(relaxUb);
+          double relaxUb = relaxedBound(
+              ((Mlower - (M - reasonDomchg.delta)) / vals[i]) + gub,
+              HighsBoundType::kUpper,
+              !localdom.mipsolver->isColContinuous(col));
 
           if (relaxUb - ub <= localdom.feastol()) continue;
 
@@ -3831,6 +3895,11 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
       return false;
     case Reason::kModelRowLower: {
       HighsInt rowIndex = localdom.infeasible_reason.index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_lower_[rowIndex] ==
+             localdom.mipsolver->rowLower(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
@@ -3838,13 +3907,18 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
       const double* vals;
       localdom.mipsolver->mipdata_->getRow(rowIndex, len, inds, vals);
 
-      double maxAct = globaldom.getMaxActivity(rowIndex);
+      HighsCDouble maxAct = globaldom.getMaxActivityExact(rowIndex);
 
       return explainInfeasibilityGeq(
           inds, vals, len, localdom.mipsolver->rowLower(rowIndex), maxAct);
     }
     case Reason::kModelRowUpper: {
       HighsInt rowIndex = localdom.infeasible_reason.index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_upper_[rowIndex] ==
+             localdom.mipsolver->rowUpper(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
@@ -3852,7 +3926,7 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
       const double* vals;
       localdom.mipsolver->mipdata_->getRow(rowIndex, len, inds, vals);
 
-      double minAct = globaldom.getMinActivity(rowIndex);
+      HighsCDouble minAct = globaldom.getMinActivityExact(rowIndex);
 
       return explainInfeasibilityLeq(
           inds, vals, len, localdom.mipsolver->rowUpper(rowIndex), minAct);
@@ -3874,7 +3948,7 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
       // heuristic.
       if (ninfmin > 0) return false;
 
-      return explainInfeasibilityLeq(inds, vals, len, rhs, double(minAct));
+      return explainInfeasibilityLeq(inds, vals, len, rhs, minAct);
     }
     default:
       assert(localdom.infeasible_reason.type >= 0);
@@ -3894,7 +3968,7 @@ bool VariableDomain::ConflictSet::explainInfeasibility() {
         localdom.cutpoolpropagation[cutpoolIndex].cutpool->getCut(cutIndex, len,
                                                                   inds, vals);
 
-        double minAct = globaldom.getMinCutActivity(
+        HighsCDouble minAct = globaldom.getMinCutActivity(
             *localdom.cutpoolpropagation[cutpoolIndex].cutpool, cutIndex);
 
         return explainInfeasibilityLeq(inds, vals, len,
@@ -3959,8 +4033,10 @@ bool VariableDomain::ConflictSet::explainInfeasibilityConflict(
 bool VariableDomain::ConflictSet::explainInfeasibilityGeq(const HighsInt* inds,
                                                        const double* vals,
                                                        HighsInt len, double rhs,
-                                                       double maxAct) {
-  if (maxAct == kHighsInf || std::abs(maxAct) > kHighsInvMacheps) return false;
+                                                       HighsCDouble maxAct) {
+  if (double(maxAct) == kHighsInf ||
+      std::abs(double(maxAct)) > kHighsInvMacheps)
+    return false;
 
   HighsInt infeasible_pos = kHighsIInf;
   if (localdom.infeasible_) infeasible_pos = localdom.infeasible_pos;
@@ -3978,14 +4054,14 @@ bool VariableDomain::ConflictSet::explainInfeasibilityGeq(const HighsInt* inds,
       double ub = localdom.getColUpperPos(col, infeasible_pos, cand.boundPos);
       cand.baseBound = globaldom.col_upper_[col];
       if (cand.baseBound <= ub || cand.boundPos == -1) continue;
-      cand.delta = vals[i] * (ub - cand.baseBound);
+      cand.delta = vals[i] * (static_cast<HighsCDouble>(ub) - cand.baseBound);
       cand.prio = computePrio(vals[i], ub, globaldom.col_upper_[col],
                               nodequeue.numNodesDown(col));
     } else {
       double lb = localdom.getColLowerPos(col, infeasible_pos, cand.boundPos);
       cand.baseBound = globaldom.col_lower_[col];
       if (cand.baseBound >= lb || cand.boundPos == -1) continue;
-      cand.delta = vals[i] * (lb - cand.baseBound);
+      cand.delta = vals[i] * (static_cast<HighsCDouble>(lb) - cand.baseBound);
       cand.prio = computePrio(vals[i], lb, globaldom.col_lower_[col],
                               nodequeue.numNodesUp(col));
     }
@@ -3996,7 +4072,8 @@ bool VariableDomain::ConflictSet::explainInfeasibilityGeq(const HighsInt* inds,
   pdqsort(resolveBuffer.begin(), resolveBuffer.end());
 
   // compute the lower bound of M that is necessary
-  double Mupper = rhs - std::max(10.0, std::fabs(rhs)) *
+  HighsCDouble Mupper = HighsCDouble(rhs) -
+                        std::max(10.0, std::fabs(rhs)) *
                             localdom.mipsolver->mipdata_->feastol;
 
   assert(reasonSideFrontier.empty());
@@ -4006,8 +4083,10 @@ bool VariableDomain::ConflictSet::explainInfeasibilityGeq(const HighsInt* inds,
 bool VariableDomain::ConflictSet::explainInfeasibilityLeq(const HighsInt* inds,
                                                        const double* vals,
                                                        HighsInt len, double rhs,
-                                                       double minAct) {
-  if (minAct == -kHighsInf || std::abs(minAct) > kHighsInvMacheps) return false;
+                                                       HighsCDouble minAct) {
+  if (double(minAct) == -kHighsInf ||
+      std::abs(double(minAct)) > kHighsInvMacheps)
+    return false;
 
   HighsInt infeasible_pos = kHighsIInf;
   if (localdom.infeasible_) infeasible_pos = localdom.infeasible_pos;
@@ -4025,14 +4104,14 @@ bool VariableDomain::ConflictSet::explainInfeasibilityLeq(const HighsInt* inds,
       double lb = localdom.getColLowerPos(col, infeasible_pos, cand.boundPos);
       cand.baseBound = globaldom.col_lower_[col];
       if (cand.baseBound >= lb || cand.boundPos == -1) continue;
-      cand.delta = vals[i] * (lb - cand.baseBound);
+      cand.delta = vals[i] * (static_cast<HighsCDouble>(lb) - cand.baseBound);
       cand.prio = computePrio(vals[i], lb, globaldom.col_lower_[col],
                               nodequeue.numNodesUp(col));
     } else {
       double ub = localdom.getColUpperPos(col, infeasible_pos, cand.boundPos);
       cand.baseBound = globaldom.col_upper_[col];
       if (cand.baseBound <= ub || cand.boundPos == -1) continue;
-      cand.delta = vals[i] * (ub - cand.baseBound);
+      cand.delta = vals[i] * (static_cast<HighsCDouble>(ub) - cand.baseBound);
       cand.prio = computePrio(vals[i], ub, globaldom.col_upper_[col],
                               nodequeue.numNodesDown(col));
     }
@@ -4043,7 +4122,8 @@ bool VariableDomain::ConflictSet::explainInfeasibilityLeq(const HighsInt* inds,
   pdqsort(resolveBuffer.begin(), resolveBuffer.end());
 
   // compute the lower bound of M that is necessary
-  double Mlower = rhs + std::max(10.0, std::fabs(rhs)) *
+  HighsCDouble Mlower = HighsCDouble(rhs) +
+                        std::max(10.0, std::fabs(rhs)) *
                             localdom.mipsolver->mipdata_->feastol;
 
   return resolveLinearLeq(minAct, Mlower, vals);
@@ -4083,6 +4163,11 @@ bool VariableDomain::ConflictSet::explainBoundChange(
     }
     case Reason::kModelRowLower: {
       HighsInt rowIndex = localdom.domchgreason_[domchg.pos].index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_lower_[rowIndex] ==
+             localdom.mipsolver->rowLower(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
@@ -4090,7 +4175,7 @@ bool VariableDomain::ConflictSet::explainBoundChange(
       const double* vals;
       localdom.mipsolver->mipdata_->getRow(rowIndex, len, inds, vals);
 
-      double maxAct = globaldom.getMaxActivity(rowIndex);
+      HighsCDouble maxAct = globaldom.getMaxActivityExact(rowIndex);
 
       return explainBoundChangeGeq(currentFrontier, domchg, inds, vals, len,
                                    localdom.mipsolver->rowLower(rowIndex),
@@ -4098,6 +4183,11 @@ bool VariableDomain::ConflictSet::explainBoundChange(
     }
     case Reason::kModelRowUpper: {
       HighsInt rowIndex = localdom.domchgreason_[domchg.pos].index;
+      // The explanation reads the model side. Conflict analysis runs only
+      // on solves without row bound changes (no pairs, no row entry on the
+      // stack), where every node-local side is the model's.
+      assert(localdom.row_upper_[rowIndex] ==
+             localdom.mipsolver->rowUpper(rowIndex));
 
       // retrieve the matrix values of the cut
       HighsInt len;
@@ -4105,7 +4195,7 @@ bool VariableDomain::ConflictSet::explainBoundChange(
       const double* vals;
       localdom.mipsolver->mipdata_->getRow(rowIndex, len, inds, vals);
 
-      double minAct = globaldom.getMinActivity(rowIndex);
+      HighsCDouble minAct = globaldom.getMinActivityExact(rowIndex);
 
       return explainBoundChangeLeq(currentFrontier, domchg, inds, vals, len,
                                    localdom.mipsolver->rowUpper(rowIndex),
@@ -4127,7 +4217,7 @@ bool VariableDomain::ConflictSet::explainBoundChange(
       if (ninfmin > 0) return false;
 
       return explainBoundChangeLeq(currentFrontier, domchg, inds, vals, len,
-                                   rhs, double(minAct));
+                                   rhs, minAct);
     }
     default:
       assert(localdom.domchgreason_[domchg.pos].type >= 0);
@@ -4145,7 +4235,7 @@ bool VariableDomain::ConflictSet::explainBoundChange(
         const double* vals;
         localdom.cutpoolpropagation[cutpoolIndex].cutpool->getCut(cutIndex, len,
                                                                   inds, vals);
-        double minAct = globaldom.getMinCutActivity(
+        HighsCDouble minAct = globaldom.getMinCutActivity(
             *localdom.cutpoolpropagation[cutpoolIndex].cutpool, cutIndex);
 
         return explainBoundChangeLeq(currentFrontier, domchg, inds, vals, len,
@@ -4470,7 +4560,7 @@ void VariableDomain::ConflictSet::conflictAnalysis(const HighsInt* proofinds,
   if (ninfmin != 0) return;
 
   if (!explainInfeasibilityLeq(proofinds, proofvals, prooflen, proofrhs,
-                               double(activitymin)))
+                               activitymin))
     return;
 
   pseudocost.increaseConflictWeight();

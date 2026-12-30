@@ -69,8 +69,19 @@ the outcome.
 
 The domain's changed-column and changed-row lists name the bounds changed since the last
 `syncDomain` or `evaluate`. Read them (as the default does through `flushDomain`) or read the
-full bounds; the search clears both lists once `syncDomain` or `evaluate` returns, so that a
-non-empty list after a solve means "the domain changed since, evaluate again".
+full bounds; the search clears both lists once `syncDomain` or `evaluate` returns. A trial
+change that is backtracked before it reaches the relaxation (a lambda probe trial, a
+strong-branching trial that its own propagation proves infeasible, the analysis of a
+strong-branching trial point, the sibling child that a backtrack prunes or queues) leaves both
+lists as it found them, so a bound the relaxation already holds is not named again. A
+strong-branching trial that was solved is undone through `syncDomain`. After a node's solve
+with a valid bound below the cutoff, the search runs `reduceDomainWithDuals` and propagates (in
+a heuristic dive only when an upper limit is set); when that tightened a bound, of a column or
+of a row, it evaluates the node again. It reads this from the growth of the domain's change
+stack, and the lists then name exactly those bounds. A solve whose objective is past the cutoff
+without a valid bound adds a bound-exceeding conflict and propagates, without a second
+evaluation. Node separation re-solves while a list is non-empty, and at the root
+`evaluateRootLp` does.
 
 `commitSolve()` is called when the search accepts the solve as the node's evaluation; it
 returns the start (`NodeStartHandle`) the node keeps for its children. `setStart` and

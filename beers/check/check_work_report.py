@@ -64,10 +64,10 @@ BUILTIN = ("Completion", "Polish", "PADM", "DVS", "CLNS",
            "RENS", "RINS", "Feasibility pump", "Central rounding",
            "Feasibility jump")
 TPS = float(os.environ.get("BEERS_TICKS_PER_SEC", "2.1e8"))
-LEDGER = re.compile(r"ledger (?:at the end of the root: .*; )?at the end: "
+LEDGER = re.compile(r"^ +ledger (?:at the end of the root: .*; )?at the end: "
                     r"P (\S+) / spent (\S+) / left (\S+), "
                     r"N (\S+) / spent (\S+) / left (\S+) "
-                    r"\(rows (\S+) \+ (\S+)\); N forgiven (\S+)")
+                    r"\(rows (\S+) \+ (\S+)\); N forgiven (\S+)", re.M)
 
 
 def run(instance, mode, nodes):

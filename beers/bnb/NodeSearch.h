@@ -164,12 +164,17 @@ class NodeSearch {
   // Pairs (PairValuation::numPairs() indices) violated in the ORIGINAL space
   // by the current node's LP point, filled by evaluateNode when a leaf that
   // passed the presolved complementarity test was rejected after postsolve.
-  // complementarityBranch branches on them when the presolved test finds no
-  // candidate, so the leaf is not pruned with its point.
+  // complementarityBranch branches on them when every integer column is fixed
+  // and the presolved test finds no candidate, so the leaf is not closed with
+  // its point.
   std::vector<HighsInt> rejectedLeafPairs_;
   // Set by evaluateNode on a rejected leaf: the next evaluation of the same
   // node re-solves its LP once at a tighter primal feasibility tolerance.
   bool tightLeafRetry_ = false;
+  // Branchings of this search on an integer column at a rejected leaf that
+  // violates no pair (evaluateLeaf), and their limit.
+  static constexpr HighsInt kMaxRejectedLeafSplits = 1000;
+  HighsInt rejectedLeafSplits_ = 0;
   // Set by evaluateNode on an accepted leaf that cannot close its node
   // because its point does not attain the node's valid bound: branch()
   // recovers the node instead of branching on it.
@@ -284,6 +289,8 @@ class NodeSearch {
   enum class LeafExit { kOpen, kClosed, kRetry };
   LeafExit evaluateLeaf(const beers::NodeSolveOutcome& outcome,
                         bool tight_retry);
+  bool hasUnfixedIntegerColumn() const;
+  bool integerColumnUnfixed(HighsInt col) const;
   bool closeOrRecoverUnbranched(NodeData& currnode, NodeResult& result);
   NodeResult closeUnsolvedFixedNode(NodeData& currnode, double childLb);
   void keepStartForChild(NodeData& currnode);
@@ -450,7 +457,8 @@ class NodeSearch {
 
   const HighsPseudocost& getPseudoCost() const { return pseudocost; }
 
-  void solveDepthFirst(int64_t maxbacktracks = 1);
+  void solveDepthFirst(int64_t maxbacktracks = 1,
+                       int64_t maxnodes = std::numeric_limits<int64_t>::max());
 
   double getFeasTol() const;
   double getUpperLimit() const;
@@ -472,11 +480,12 @@ class NodeSearch {
 
   HighsSymmetries& getSymmetries() const;
 
-  // `rejected`: see BranchAndBoundData::transformNewIntegerFeasibleSolution.
+  // `rejected`: see BranchAndBoundData::transformNewIntegerFeasibleSolution;
+  // leaf_retried: see TreeWorker::addIncumbent.
   bool addIncumbent(const std::vector<double>& sol, double solobj,
                     const int solution_source,
                     const bool print_display_line = true,
-                    bool* rejected = nullptr);
+                    bool* rejected = nullptr, bool leaf_retried = false);
 };
 
 #endif

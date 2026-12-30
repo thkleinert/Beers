@@ -170,11 +170,18 @@ struct BranchAndBoundData {
   // after a plunge completes and reads 0 for the entire first plunge.
   // Written serially before workers start; workers only read.
   bool root_eval_active_ = false;
-  // rootPairDualLowerBounds ran its LPs (once per solve: the raised bounds
-  // survive a restart).
+  // rootPairDualLowerBounds ran its LPs before the cut loop, and after it
+  // (each once per solve: the raised bounds survive a restart).
   bool root_dual_bounds_done_ = false;
-  // Its counts and the work of each LP (set-up included), for the unit
-  // test.
+  bool root_dual_bounds_cut_done_ = false;
+  // The root LP's work and objective where the pass before the cut loop is
+  // called (at each root, whether or not it runs): the pass after the cut
+  // loop takes its work allowance from the root LP's work since then and
+  // runs only when the root LP's objective has risen since then.
+  double root_dual_bounds_site_work_ = 0.0;
+  double root_dual_bounds_site_objective_ = kHighsInf;
+  // The last pass's counts and the work of each LP (set-up included), for
+  // the unit test.
   struct RootDualBoundsStats {
     HighsInt candidates = 0, solves = 0, skipped = 0, raised = 0;
     // Candidates and raised bounds at pairs the root point violates.
@@ -349,15 +356,27 @@ struct BranchAndBoundData {
   bool asyncTreeMemoryReached() const;
   // The shared incumbent limits (see AsyncIncumbentLimits).
   beers::bnb::AsyncIncumbentLimits async_limits_;
-  // The smallest lower bound of a node the tree closed without an LP answer
-  // (a fully fixed node that no LP solve answered, bilevel_simplex_solver
-  // =beers-lp: NodeSearch::branch); the global lower bound never exceeds
-  // it, and an exhausted tree with an incumbent above it does not end
-  // Optimal (BranchAndBound::cleanupSolve).  kHighsInf: none.
+  // The smallest lower bound of a node the tree closed without a proof: a
+  // node with every integer column fixed and no pair to branch on that no LP
+  // solve answered (NodeSearch::closeUnsolvedFixedNode), or whose point the
+  // original-space check rejected (NodeSearch::evaluateLeaf).  The global
+  // lower bound never exceeds it, and an exhausted tree with an incumbent
+  // above it does not end Optimal (BranchAndBound::markIncompleteSearch).  A
+  // restart searches the whole global domain again and drops it: while there
+  // is such a node, the global domain takes no bound from the open nodes, which
+  // do not include it (TreeSearchDriver::run).  kHighsInf: none.
   std::atomic<double> unsolved_node_lb_{kHighsInf};
-  void noteUnsolvedNode(double lb) {
-    double cur = unsolved_node_lb_.load(std::memory_order_relaxed);
-    while (lb < cur && !unsolved_node_lb_.compare_exchange_weak(
+  // The same bound over the nodes of the second kind alone: the report names
+  // their cause.
+  std::atomic<double> rejected_leaf_lb_{kHighsInf};
+  void noteUnsolvedNode(double lb) { lowerTo(unsolved_node_lb_, lb); }
+  void noteRejectedLeaf(double lb) {
+    lowerTo(rejected_leaf_lb_, lb);
+    noteUnsolvedNode(lb);
+  }
+  static void lowerTo(std::atomic<double>& bound, double lb) {
+    double cur = bound.load(std::memory_order_relaxed);
+    while (lb < cur && !bound.compare_exchange_weak(
                            cur, lb, std::memory_order_relaxed)) {
     }
   }
@@ -524,9 +543,9 @@ struct BranchAndBoundData {
   HighsInt applyProbeProofFBBT(const beers::bnb::ProbeProof& proof);
   // Root, with an incumbent (bilevel_root_dual_bounds): raises the global
   // lower bound of continuous complementarity dual columns to the bound that
-  // the row duals of their minimum over the root LP with the objective
-  // cutoff c^T x <= upper_limit prove over the global domain.  The minimum
-  // does not depend on the root LP's vertex; the proof takes reduced costs
+  // the row duals of their minimum over the root LP (with its cut rows) and
+  // the objective cutoff c^T x <= upper_limit prove over the global domain.
+  // The minimum does not depend on the root LP's vertex; the proof takes reduced costs
   // up to the dual feasibility tolerance on infinite column bounds as zero
   // (a tolerance-based claim) and gives no bound for larger ones.  Valid
   // for every improving solution up to that tolerance.  A column within
@@ -535,12 +554,17 @@ struct BranchAndBoundData {
   // optimum is skipped.  The duals of the pairs the root point violates
   // come first; the others run only after a raise at a violated pair.  The
   // pass ends when the cutoff makes the LP infeasible or when the LPs since
-  // the last raise at a violated pair have taken three times the root LP's
-  // work.  Runs once per solve, at the first root of the main MIP whose LP
-  // lies below an incumbent's cutoff and does not close the gap.  Does not
-  // propagate (evaluateRootLp after it does).  Returns the number of raised
-  // bounds.
-  HighsInt rootPairDualLowerBounds();
+  // the last raise at a violated pair have taken three times the allowance
+  // unit.  Two passes, each once per solve, at the first root of the main
+  // MIP whose LP lies below an incumbent's cutoff and does not close the
+  // gap: before the cut loop (after_cuts false; the unit is the first root
+  // LP's work), and after the cut loop and the root heuristics (after_cuts
+  // true; the unit is the root LP's work since the call before the cut
+  // loop, and the pass runs only when the root LP's objective has risen
+  // since then).
+  // Does not propagate (evaluateRootLp after it does).  Returns the number
+  // of raised bounds.
+  HighsInt rootPairDualLowerBounds(bool after_cuts = false);
   // Column-pair scan order for a probe pass: pairs sorted by largest
   // |root-LP value| first (falls back to index order before the root snapshot
   // exists). Value-ordered scans find more total decisions on some instances
@@ -621,15 +645,18 @@ struct BranchAndBoundData {
   void traceSetupInfeasibility();
   bool bilevelRulesOutSymmetry() const;
   void logSetupModel(const beers::bnb::SetupColumnCounts& counts) const;
+  bool withinToleranceSizedGain(double obj, double ub) const;
   bool toleranceSizedGain(const HighsSolution& solution, double solobj,
                           double ub) const;
   // `rejected`, when given, is set to true iff the point was transformed and
   // failed the original-space check AS IS (before any repair LP), or its gain
   // is tolerance-sized (toleranceSizedGain) and the repair LP gave no point.
+  // `original_point`: see addIncumbent.
   double transformNewIntegerFeasibleSolution(
       const std::vector<double>& sol,
       const bool possibly_store_as_new_incumbent = true,
-      bool* rejected = nullptr);
+      bool* rejected = nullptr,
+      const std::vector<double>* original_point = nullptr);
   // Postsolves a presolved point and returns the indices (in the
   // PairValuation::numPairs() space) of the presolved pairs it violates in
   // the ORIGINAL space, by complPairBranchable: complPairViolation (the
@@ -694,7 +721,17 @@ struct BranchAndBoundData {
   // The state of the restart policy of pair models (stall flag, incumbent
   // restart count, incumbent cutoff check results).
   beers::bnb::PairRestartState pair_restart_;
+  // Takes the solution of a model that presolve reduced to nothing; false
+  // when the original model does not confirm it (see the definition).
+  bool settleAtPresolvePoint();
+  bool presolve_point_refused_ = false;
+  double presolve_bound_ = -kHighsInf;
   void performRestart();
+  // The start values of the per-run work counts: the totals so far.
+  void noteWorkBeforeRun();
+  // Continues the work counts, and with them the work limits, of a solve
+  // that is given up.
+  void continueWorkCounts(const BranchAndBoundData& previous);
   // The Beers steps of performRestart, each called at its place there (see
   // their definitions).
   beers::bnb::RestartRebuildCheck restartRebuildCheck() const;
@@ -832,12 +869,20 @@ struct BranchAndBoundData {
                                         double fixingRate,
                                         bool check_terminate);
 
-  // `rejected`: see transformNewIntegerFeasibleSolution.
+  // `rejected`: see transformNewIntegerFeasibleSolution.  `original_point`:
+  // the certified point of the original model whose image in this model is
+  // `sol`.  It is checked and stored instead of the postsolved image:
+  // presolve keeps some optimal solution, not every feasible point, so the
+  // image of a feasible point can be infeasible.
   bool addIncumbent(const std::vector<double>& sol, double solobj,
                     const int solution_source,
                     const bool print_display_line = true,
                     const bool is_user_solution = false,
-                    bool* rejected = nullptr);
+                    bool* rejected = nullptr,
+                    const std::vector<double>* original_point = nullptr);
+  // Offers the points the tree workers buffered to addIncumbent, with no
+  // worker running.
+  void syncSolutions();
 
   const std::vector<double>& getSolution() const;
 

@@ -22,8 +22,9 @@ Read `AGENTS.md` first. In addition:
 
 ## Heuristics (`beers/core`)
 
-The heuristics' budget is one ledger per solve (`heuristic_budget.*`):
-the drivers admit and charge each run at its call site, and
+The heuristics' budgets are ledgers of one class (`heuristic_budget.*`): the
+built-in engines', the root PADM lanes' and the user heuristics'. The
+drivers admit and charge each run at its call site, and
 `heuristic_report` prints its rows. The root heuristic pass holds the
 drivers and the state it reads, not the whole `HeuristicManager`. No structural item is open.
 

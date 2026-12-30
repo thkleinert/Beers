@@ -27,7 +27,28 @@
  
      lbDist[col] = lpSolution.col_value[col] - bestlb;
      if (lbDist[col] <= mipsolver.mipdata_->feastol) lbDist[col] = 0.0;
-@@ -82,9 +84,9 @@
+@@ -63,13 +65,15 @@
+   }
+ 
+   for (HighsInt col : mipsolver.mipdata_->integral_cols) {
++    if (!mipsolver.mipdata_->parallelLockActive())
++      mipsolver.mipdata_->implications.cleanupVarbounds(col);
++
++    if (globaldom_.infeasible()) return;
++
++    // read the bounds after cleaning up the variable bounds, since the
++    // clean-up may tighten them
+     double bestub = globaldom_.col_upper_[col];
+     double bestlb = globaldom_.col_lower_[col];
+-
+-    if (!mipsolver.mipdata_->parallelLockActive())
+-      mipsolver.mipdata_->implications.cleanupVarbounds(col);
+-
+-    if (globaldom_.infeasible()) return;
+     simpleUbDist[col] = bestub - lpSolution.col_value[col];
+     if (simpleUbDist[col] <= mipsolver.mipdata_->feastol)
+       simpleUbDist[col] = 0.0;
+@@ -82,9 +86,9 @@
          std::fabs(HighsIntegers::nearestInteger(lpSolution.col_value[col]) -
                    lpSolution.col_value[col]) < mipsolver.mipdata_->feastol) {
        bestVub[col] = mipsolver.mipdata_->implications.getBestVub(
@@ -39,7 +60,7 @@
  
        lbDist[col] = lpSolution.col_value[col] - bestlb;
        if (lbDist[col] <= mipsolver.mipdata_->feastol) lbDist[col] = 0.0;
-@@ -133,7 +135,21 @@
+@@ -133,7 +137,21 @@
                                     std::vector<double>& upper,
                                     std::vector<double>& solval,
                                     std::vector<HighsInt>& inds, double& rhs,
@@ -62,7 +83,7 @@
    // vector sum should be empty
    assert(vectorsum.getNonzeros().empty());
  
-@@ -172,7 +188,7 @@
+@@ -172,7 +190,7 @@
      double ub = getUb(col);
  
      if (ub - lb < mip.options_mip_->small_matrix_value) {
@@ -71,7 +92,7 @@
        remove(i);
        continue;
      }
-@@ -195,6 +211,11 @@
+@@ -195,6 +213,11 @@
        mip.mipdata_->implications.cleanupVub(col, bestVub[col].first,
                                              bestVub[col].second, ub, redundant,
                                              infeasible, false);
@@ -83,7 +104,7 @@
      }
  
      // the code below uses the difference between the column upper and lower
-@@ -210,6 +231,11 @@
+@@ -210,6 +233,11 @@
        mip.mipdata_->implications.cleanupVlb(col, bestVlb[col].first,
                                              bestVlb[col].second, lb, redundant,
                                              infeasible, false);
@@ -95,7 +116,7 @@
      }
  
      // store the old bound type so that we can restore it if the continuous
-@@ -223,7 +249,25 @@
+@@ -223,7 +251,25 @@
      // column.
      BoundType oldBoundType = boundTypes[col];
  
@@ -122,7 +143,7 @@
        if (ub - lb <= 1.5 || boundDist[col] != 0.0 || simpleLbDist[col] == 0 ||
            simpleUbDist[col] == 0) {
          // since we skip the handling of variable bound constraints for all
-@@ -295,7 +339,7 @@
+@@ -295,7 +341,7 @@
        case BoundType::kSimpleLb:
          if (vals[i] > 0) {
            // relax away using lower bound
@@ -131,7 +152,7 @@
            boundTypes[col] = oldBoundType;
            remove(i);
            continue;
-@@ -304,14 +348,14 @@
+@@ -304,14 +350,14 @@
        case BoundType::kSimpleUb:
          if (vals[i] < 0) {
            // relax away using upper bound
@@ -148,7 +169,7 @@
          vectorsum.add(bestVlb[col].first, vals[i] * bestVlb[col].second.coef);
          if (vals[i] > 0) {
            boundTypes[col] = oldBoundType;
-@@ -320,7 +364,7 @@
+@@ -320,7 +366,7 @@
          }
          break;
        case BoundType::kVariableUb:
@@ -157,7 +178,7 @@
          vectorsum.add(bestVub[col].first, vals[i] * bestVub[col].second.coef);
          vals[i] = -vals[i];
          if (vals[i] > 0) {
-@@ -328,6 +372,11 @@
+@@ -328,6 +374,11 @@
            remove(i);
            continue;
          }
@@ -169,7 +190,7 @@
      }
      // move to next element
      i++;
-@@ -340,7 +389,8 @@
+@@ -340,7 +391,8 @@
  
      double maxError = 0.0;
      auto IsZero = [&](HighsInt col, double val) {
@@ -179,7 +200,7 @@
        return false;
      };
  
-@@ -365,6 +415,8 @@
+@@ -365,6 +417,8 @@
    for (HighsInt j = 0; j != numNz; ++j) {
      HighsInt col = inds[j];
  
@@ -188,7 +209,7 @@
      // get bounds
      double lb = getLb(col);
      double ub = getUb(col);
-@@ -373,7 +425,9 @@
+@@ -373,7 +427,9 @@
      assert(lb != -kHighsInf || ub != kHighsInf);
  
      // set bound type for previously unprocessed integer-constrained variables
@@ -199,7 +220,7 @@
  
      // do not overwrite bound type for integral slacks from vlb / vub
      // constraints
-@@ -412,14 +466,14 @@
+@@ -412,14 +468,14 @@
        case BoundType::kSimpleLb: {
          // shift (lower bound)
          assert(lb != -kHighsInf);
@@ -216,7 +237,7 @@
          vals[j] = -vals[j];
          solval[j] = ubDist[col];
          break;
-@@ -431,6 +485,10 @@
+@@ -431,6 +487,10 @@
        case BoundType::kVariableUb: {
          solval[j] = ubDist[col];
          break;
@@ -227,7 +248,7 @@
        }
      }
  
-@@ -439,7 +497,7 @@
+@@ -439,7 +499,7 @@
        integersPositive = integersPositive && vals[j] > 0;
    }
  
@@ -236,7 +257,7 @@
  
    if (numNz == 0 && rhs >= -mip.mipdata_->feastol) return false;
  
-@@ -449,6 +507,15 @@
+@@ -449,6 +509,15 @@
  bool HighsTransformedLp::untransform(std::vector<double>& vals,
                                       std::vector<HighsInt>& inds, double& rhs,
                                       bool integral) {
@@ -252,7 +273,7 @@
    HighsCDouble tmpRhs = rhs;
    const BranchAndBound& mip = lprelaxation.getMipSolver();
    const HighsInt slackOffset = mip.numCol();
-@@ -461,24 +528,25 @@
+@@ -461,24 +530,25 @@
  
      switch (boundTypes[col]) {
        case BoundType::kVariableLb: {
@@ -282,7 +303,7 @@
  
            HighsInt rowlen;
            const HighsInt* rowinds;
-@@ -492,11 +560,12 @@
+@@ -492,11 +562,12 @@
        }
        case BoundType::kSimpleUb: {
          if (col < slackOffset) {
@@ -297,7 +318,7 @@
            vals[i] = -vals[i];
  
            HighsInt rowlen;
-@@ -507,6 +576,12 @@
+@@ -507,6 +578,12 @@
            for (HighsInt j = 0; j != rowlen; ++j)
              vectorsum.add(rowinds[j], vals[i] * rowvals[j]);
          }
@@ -310,7 +331,7 @@
        }
      }
    }
-@@ -527,20 +602,22 @@
+@@ -527,20 +604,22 @@
      bool abort = false;
      auto IsZero = [&](HighsInt col, double val) {
        assert(col < mip.numCol());
@@ -336,7 +357,7 @@
          }
          return true;
        }
-@@ -552,7 +629,7 @@
+@@ -552,7 +631,7 @@
        vectorsum.clear();
        return false;
      }

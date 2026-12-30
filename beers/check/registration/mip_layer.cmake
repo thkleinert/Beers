@@ -22,8 +22,8 @@ beers_test_executable(beers-test-builtin-simplex-fixes
     BEERS_ISSUE2300_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/issue-2300.mps")
 beers_test(NAME beers_unit_builtin_simplex_fixes COMMAND beers-test-builtin-simplex-fixes)
 # Presolve robustness fixes (HiGHS #3261, #3270, #3367,
-# #3385, #3392, #3472, #3566, #3580): HiGHS's regression models
-# must presolve fully, reach the right status and not read stale data.
+# #3385, #3392, #3472, #3566, #3580, #3889): HiGHS's regression
+# models must presolve fully, reach the right status and not read stale data.
 beers_test_executable(beers-test-presolve-robustness
   TestPresolveRobustness.cpp
   DEFINITIONS
@@ -33,6 +33,21 @@ beers_test(NAME beers_unit_presolve_robustness COMMAND beers-test-presolve-robus
 # The lambda-probe gates' work unit (VariableDomain::getScanWork)
 beers_test_executable(beers-test-scan-work TestScanWork.cpp)
 beers_test(NAME beers_unit_scan_work COMMAND beers-test-scan-work)
+# Domain, presolve and cut fixes (HiGHS #3357, #3575, #3772, #3838, #3985):
+# branching marks kept while symmetry is active, row sides compared with
+# activities in double-double, the activity updates tested against the
+# node-local row bounds, no presolve fixing of columns whose bounds are apart,
+# implications of fixed binaries applied without recursing along the whole
+# chain and the transformed LP's bound distances read after the clean-up of
+# the variable bounds.
+beers_test_executable(beers-test-domain-search-fixes TestDomainSearchFixes.cpp
+  THREADS
+  DEFINITIONS
+    BEERS_RAND_NUMER_006_MPS="${PROJECT_SOURCE_DIR}/beers/check/instances/mip/rand_numer_006_mr8.mps"
+    BEERS_RAND_NUMER_060_MPS="${PROJECT_SOURCE_DIR}/beers/check/instances/mip/rand_numer_060_mr8.mps"
+    BEERS_ISSUE3768_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/3768.mps")
+beers_test(NAME beers_unit_domain_search_fixes
+  COMMAND beers-test-domain-search-fixes)
 # Search, MIP start and option fixes (HiGHS #3135, #3523, #3492,
 # #3456, #3375, #3428): a feasible start of a model presolve calls
 # infeasible, the start's objective in the presolved model, user
@@ -51,7 +66,8 @@ beers_test_executable(beers-test-tiny-coefficients TestTinyCoefficients.cpp
     BEERS_ISSUE3478_LP="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/issue-3478.lp")
 beers_test(NAME beers_unit_tiny_coefficients COMMAND beers-test-tiny-coefficients)
 # Presolve and postsolve fixes for wrong results (HiGHS #3234,
-# #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313):
+# #3260, #3268, #3276, #3285, #3290, #3332, #3411, #3468, #3248, #3313,
+# #3714, #3786, #3819, #3883, the dual fixing part of #2962):
 # HiGHS's regression models must reach the right status, objective and
 # postsolved duals.
 beers_test_executable(beers-test-presolve-wrong-results
@@ -60,12 +76,26 @@ beers_test_executable(beers-test-presolve-wrong-results
     BEERS_ISSUE2900_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/issue-2900.mps"
     BEERS_ISSUE3461_MPS="${PROJECT_SOURCE_DIR}/third_party/highs/check/instances/issue-3461.mps")
 beers_test(NAME beers_unit_presolve_wrong_results COMMAND beers-test-presolve-wrong-results)
+# Dual-fixing substitution (HiGHS #3404, the early exit only): a column
+# with one down-lock row is substituted by a binary of that row; on a row
+# without an integer column it is not, and the presolved models and optima
+# of both cases are the stored ones.
+beers_test_executable(beers-test-dual-fix-substitution TestDualFixSubstitution.cpp)
+beers_test(NAME beers_unit_dual_fix_substitution COMMAND beers-test-dual-fix-substitution)
 # Conflict propagation through the watched literals (HiGHS
 # #3571): a stored conflict propagates when a later bound change activates
 # a watched literal, not only at the moment it is added, and the second
 # watch of a conflict added with one open literal is an active literal.
 beers_test_executable(beers-test-conflict-watch TestConflictWatch.cpp)
 beers_test(NAME beers_unit_conflict_watch COMMAND beers-test-conflict-watch)
+# Conflict analysis relaxes the bounds of an explanation as far as the
+# proof allows; the activity bookkeeping is exact and each relaxed bound is
+# rounded towards the original bound, so no stored conflict cuts off a point
+# that satisfies the proof (VariableDomain::ConflictSet::resolveLinearLeq).
+beers_test_executable(beers-test-conflict-relax-rounding
+  TestConflictRelaxRounding.cpp)
+beers_test(NAME beers_unit_conflict_relax_rounding
+  COMMAND beers-test-conflict-relax-rounding)
 # Validity of learned conflicts (HiGHS #3443, #3275, #3439): the
 # conflict frontier keeps the stronger of two relaxed bounds, objective
 # explanations with infinite contributions are refused, and an empty last
@@ -90,6 +120,12 @@ beers_test_executable(beers-test-clique-partition TestCliquePartition.cpp)
 # that must take more than five times that.
 beers_test(NAME beers_unit_clique_partition COMMAND beers-test-clique-partition
   TIMING)
+# Variable bounds from rows in the clique table's extraction: on one row per
+# case (upper and lower bounds, complemented columns, a general integer, an
+# infinite bound, two pairs within a few units in the last place of the
+# tie) the store holds exactly the stored bounds.
+beers_test_executable(beers-test-clique-var-bounds TestCliqueVarBounds.cpp)
+beers_test(NAME beers_unit_clique_var_bounds COMMAND beers-test-clique-var-bounds)
 # Validity of cuts and domain reductions (HiGHS #3177, #3179,
 # #3220, #3320, #3540, #3241 with #3474 and #3481): redundant variable
 # bounds and per-path bound substitutions in the cut transformation, the
@@ -166,10 +202,9 @@ beers_test(NAME beers_unit_dependent_equations_deadline
 # and lost some that finished rows fixed.  No reduction comes before the
 # enumeration, so finaliseProbing applies the fixings at a reduction count
 # of 0, where a clock read could stop it after its first column; after a
-# time-limit stop it applies everything without one.  The models are smaller in
-# a Debug build, where a step costs a row's length more.  Unchecked (check
-# disabled), the tests run 46 s or more and 27-66 s on an i7-11700K in either
-# build, over 5x their bounds.
+# time-limit stop it applies everything without one.  Unchecked (check
+# disabled), the tests run over 60 s and 17 s in a Release build on an
+# i7-11700K, over 5x their bounds.
 beers_test_executable(beers-test-presolve-time-limit TestPresolveTimeLimit.cpp)
 beers_test(NAME beers_unit_presolve_time_limit_columns
            COMMAND beers-test-presolve-time-limit columns
@@ -177,6 +212,42 @@ beers_test(NAME beers_unit_presolve_time_limit_columns
 beers_test(NAME beers_unit_presolve_time_limit_enumeration
            COMMAND beers-test-presolve-time-limit enumeration
   TIMEOUT 60 TIMING)
+# Row scaling in presolve (the scaleStoredRow part of HiGHS #3286): a
+# negative scale negates and swaps the row's explicit dual bounds.  The final
+# scaling of the model puts no entry at or below small_matrix_value.
+beers_test_executable(beers-test-presolve-row-scaling
+  TestPresolveRowScaling.cpp)
+beers_test(NAME beers_unit_presolve_row_scaling
+           COMMAND beers-test-presolve-row-scaling)
+# When the dual of a follower row counts as zero: the weights of the pairs, the
+# scale of a presolved column, the verdict in the original space.
+beers_test_executable(beers-test-row-pair-dual-weight
+  TestRowPairDualWeight.cpp)
+beers_test(NAME beers_unit_row_pair_dual_weight
+           COMMAND beers-test-row-pair-dual-weight
+             "${BEERS_INSTANCE_ROOT}/synthetic/synth_row_dual_tiny")
+# The slack within the tolerance that presolve may ignore in a row.
+beers_test_executable(beers-test-presolve-row-slack TestPresolveRowSlack.cpp)
+beers_test(NAME beers_unit_presolve_row_slack
+           COMMAND beers-test-presolve-row-slack)
+# The rounding errors that the scratch bounds of the complementarity presolve
+# carry, against the same bounds in about twice the precision.
+beers_test_executable(beers-test-scratch-bound-rounding
+  TestScratchBoundRounding.cpp)
+beers_test(NAME beers_unit_scratch_bound_rounding
+           COMMAND beers-test-scratch-bound-rounding)
+# A doubleton equation hands the bounds of the deleted column on, without a
+# tolerance, and postsolve knows them.
+beers_test_executable(beers-test-presolve-doubleton-bound
+  TestPresolveDoubletonBound.cpp)
+beers_test(NAME beers_unit_presolve_doubleton_bound
+           COMMAND beers-test-presolve-doubleton-bound)
+# Rows -x - y >= -1 on binaries are negated before probing (from HiGHS
+# #3286); a model with pairs and a sub-MIP keep their rows.
+beers_test_executable(beers-test-presolve-clique-rows
+  TestPresolveCliqueRows.cpp THREADS)
+beers_test(NAME beers_unit_presolve_clique_rows
+           COMMAND beers-test-presolve-clique-rows)
 beers_test_executable(beers-test-strengthen-inequalities
   TestStrengthenInequalities.cpp THREADS)
 beers_test(NAME beers_unit_strengthen_inequalities

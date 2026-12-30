@@ -461,8 +461,11 @@ void DebugSolution::resetDomain(const VariableDomain& domain) {
   conflictingBounds[&domain].clear();
 }
 
-void DebugSolution::nodePruned(const VariableDomain& localdomain) {
-  if (!debugSolActive) return;
+void DebugSolution::nodePruned(const VariableDomain& localdomain,
+                               double cutoff) {
+  // A node pruned by a cutoff that the debug solution does not beat is no
+  // false prune.
+  if (!debugSolActive || debugSolObjective > cutoff) return;
 
   if (conflictingBounds.count(&localdomain) == 0) return;
 

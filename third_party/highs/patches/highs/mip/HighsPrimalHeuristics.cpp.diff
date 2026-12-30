@@ -153,7 +153,16 @@
    std::vector<std::pair<double, DomainChange>> lurkingBounds =
        mipsolver.mipdata_->redcostfixing.getLurkingBounds(
            mipsolver, worker.getGlobalDomain());
-@@ -423,9 +477,9 @@
+@@ -391,6 +445,8 @@
+     return std::floor(fracval + 0.5);
+ }
+ 
++static constexpr int64_t kDepthFirstNodeLimit = 1000;
++
+ void HighsPrimalHeuristics::RENS(TreeWorker& worker,
+                                  const std::vector<double>& tmp) {
+   // return if domain is infeasible
+@@ -423,9 +479,9 @@
    heurlp.setAdjustSymmetricBranchingCol(false);
    heur.setLpRelaxation(&heurlp);
  
@@ -166,7 +175,7 @@
    localdom.clearChangedCols();
    heur.createNewNode();
  
-@@ -436,7 +490,7 @@
+@@ -436,7 +492,7 @@
    bool stop = false;
    // heurlp.setIterationLimit(2 * mipsolver.mipdata_->maxrootlpiters);
    // printf("iterlimit: %" HIGHSINT_FORMAT "\n",
@@ -175,7 +184,16 @@
    HighsInt targetdepth = 1;
    HighsInt nbacktracks = -1;
    HeuristicNeighbourhood neighbourhood(mipsolver, localdom);
-@@ -617,15 +671,26 @@
+@@ -609,7 +665,7 @@
+       (mipsolver.submip && mipsolver.mipdata_->numImprovingSols != 0)) {
+     // heur.childselrule = ChildSelectionRule::kBestCost;
+     heur.setMinReliable(0);
+-    heur.solveDepthFirst(10);
++    heur.solveDepthFirst(10, kDepthFirstNodeLimit);
+     worker.getHeurLpIterations() += heur.getLocalLpIterations();
+     if (mipsolver.submip) mipsolver.mipdata_->num_nodes += heur.getLocalNodes();
+     // lpiterations += heur.lpiterations;
+@@ -617,15 +673,26 @@
      return;
    }
  
@@ -204,7 +222,7 @@
        localdom.col_lower_, localdom.col_upper_,
        500,  // std::max(50, int(0.05 *
        // (mipsolver.mipdata_->num_leaves))),
-@@ -644,8 +709,10 @@
+@@ -644,8 +711,10 @@
      }
  
      targetdepth = heur.getCurrentDepth() / 2;
@@ -217,7 +235,7 @@
        worker.getHeurLpIterations() = new_lp_iterations;
        return;
      }
-@@ -692,9 +759,9 @@
+@@ -692,9 +761,9 @@
    heurlp.setAdjustSymmetricBranchingCol(false);
    heur.setLpRelaxation(&heurlp);
  
@@ -230,7 +248,16 @@
    localdom.clearChangedCols();
    heur.createNewNode();
  
-@@ -928,15 +995,26 @@
+@@ -920,7 +989,7 @@
+       (mipsolver.submip && mipsolver.mipdata_->numImprovingSols != 0)) {
+     // heur.childselrule = ChildSelectionRule::kBestCost;
+     heur.setMinReliable(0);
+-    heur.solveDepthFirst(10);
++    heur.solveDepthFirst(10, kDepthFirstNodeLimit);
+     worker.getHeurLpIterations() += heur.getLocalLpIterations();
+     if (mipsolver.submip) mipsolver.mipdata_->num_nodes += heur.getLocalNodes();
+     // lpiterations += heur.lpiterations;
+@@ -928,15 +997,26 @@
      return;
    }
  
@@ -259,7 +286,7 @@
        localdom.col_lower_, localdom.col_upper_,
        500,  // std::max(50, int(0.05 *
        // (mipsolver.mipdata_->num_leaves))),
-@@ -955,8 +1033,10 @@
+@@ -955,8 +1035,10 @@
      }
  
      targetdepth = heur.getCurrentDepth() / 2;
@@ -272,7 +299,7 @@
        worker.getHeurLpIterations() = new_lp_iterations;
        return;
      }
-@@ -1011,24 +1091,27 @@
+@@ -1011,24 +1093,27 @@
      LpRelaxation lprelax(mipsolver);
      lprelax.setMipWorker(worker);
      lprelax.setProfiling(mipsolver.profiling_);
@@ -307,7 +334,7 @@
  
      if (st == LpRelaxation::Status::kInfeasible) {
        std::vector<HighsInt> inds;
-@@ -1042,7 +1125,7 @@
+@@ -1042,7 +1127,7 @@
        }
        return false;
      } else if (lprelax.unscaledPrimalFeasible(st)) {
@@ -316,7 +343,7 @@
        if (!integerFeasible) {
          // there may be fractional integer variables -> try ziRound heuristic
          ziRound(worker, lpsol);
-@@ -1156,29 +1239,31 @@
+@@ -1156,29 +1241,31 @@
      LpRelaxation lprelax(mipsolver);
      lprelax.setMipWorker(worker);
      lprelax.setProfiling(mipsolver.profiling_);
@@ -356,7 +383,7 @@
  
      if (st == LpRelaxation::Status::kInfeasible) {
        std::vector<HighsInt> inds;
-@@ -1192,7 +1277,7 @@
+@@ -1192,7 +1279,7 @@
        }
  
      } else if (LpRelaxation::unscaledPrimalFeasible(st)) {
@@ -365,7 +392,7 @@
                     lprelax.getObjective(), kSolutionSourceRandomizedRounding,
                     worker);
      }
-@@ -1592,20 +1677,17 @@
+@@ -1592,20 +1679,17 @@
    std::vector<double> fracintcost;
    std::vector<HighsInt> fracintset;
  
@@ -390,7 +417,7 @@
  
      std::vector<HighsInt> referencepoint;
      referencepoint.reserve(mipsolver.mipdata_->integer_cols.size());
-@@ -1678,7 +1760,8 @@
+@@ -1678,7 +1762,8 @@
          cost[i] = 1.0 + randgen.real(-1e-4, 1e-4);
      }
  
@@ -400,7 +427,7 @@
      int64_t niters = -lprelax.getNumLpIterations();
      status = lprelax.resolveLp();
      niters += lprelax.getNumLpIterations();
-@@ -1688,7 +1771,7 @@
+@@ -1688,7 +1773,7 @@
  
    if (lprelax.getFractionalIntegers().empty() &&
        LpRelaxation::unscaledPrimalFeasible(status)) {
@@ -409,7 +436,7 @@
                   lprelax.getObjective(), kSolutionSourceFeasibilityPump,
                   worker);
    }
-@@ -1802,26 +1885,6 @@
+@@ -1802,26 +1887,6 @@
    } else {
      return mipsolver.mipdata_->trySolution(solution, solution_source);
    }
@@ -436,7 +463,7 @@
  }
  
  void HighsPrimalHeuristics::flushStatistics(BranchAndBound& mipsolver,
-@@ -1853,9 +1916,12 @@
+@@ -1853,9 +1918,12 @@
        mipsolver.termination_status_ == HighsModelStatus::kNotset) {
      mipsolver.termination_status_ = termination_status;
    }

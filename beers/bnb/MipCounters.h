@@ -99,8 +99,9 @@ struct MipCounters {
   // improving calls, wall in addIncumbent and in its original-space
   // transform (postsolve, feasibility check, repair LP).  Written by
   // addIncumbent on the solving thread; complementarityLns prints
-  // before/after deltas, so they are never reset.  The call count, which
-  // the LNS effort meter reads, is RootPrimalState::addinc_calls_.
+  // before/after deltas, so they are never reset.  The count of
+  // transforms, which the LNS effort meter reads, is
+  // RootPrimalState::addinc_transforms_.
   int64_t addinc_improving_ = 0;
   double addinc_time_ = 0.0;
   double transform_time_ = 0.0;
@@ -191,13 +192,14 @@ struct MipCounters {
   double max_rejected_violation_ = 0.0;
   // Leaves whose LP point passed the presolved test but was rejected after
   // postsolve: re-solved once at a tighter LP tolerance (retried), accepted
-  // after that re-solve (rescued), re-branched on the pairs violated in the
-  // original space, or pruned as before because no such pair was
-  // branchable.
+  // after that re-solve (rescued), kept open to branch on an unfixed integer
+  // column or on a pair violated in the original space (branched), or closed
+  // without a proof, with nothing to branch on or at the limit of such
+  // branchings (closed).
   std::atomic<int64_t> rejected_leaves_retried_{0};
   std::atomic<int64_t> rejected_leaves_rescued_{0};
   std::atomic<int64_t> rejected_leaves_branched_{0};
-  std::atomic<int64_t> rejected_leaves_pruned_{0};
+  std::atomic<int64_t> rejected_leaves_closed_{0};
   // The search rules that only a node relaxation other than the default
   // reaches (beers/node/node_relaxation.h): leaf points whose lambda the
   // search completed (or failed to), nodes re-evaluated with a temporary

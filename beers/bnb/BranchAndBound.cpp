@@ -35,6 +35,8 @@
 #include "mip/HighsCliqueTable.h"
 #include "beers/bnb/ComplementarityBranching.h"
 #include "beers/bnb/ComplementarityPairCheck.h"
+#include "beers/bnb/InstancePointCheck.h"
+#include "beers/bnb/SideViolation.h"
 #include "beers/bnb/LambdaCleanup.h"
 #include "beers/bnb/BranchAndBoundHelpers.h"
 #include "mip/HighsCutPool.h"
@@ -114,7 +116,7 @@ BranchAndBound::~BranchAndBound() = default;
 // One root evaluation phase (the body of run()'s restart target): pre-root
 // heuristics, evaluateRootNode inside the explicit root-eval window, the
 // [root-timing] diagnostic and the post-root cut aging.  Returns false when
-// the solve must stop -- the caller performs cleanupSolve().
+// the solve must stop.
 bool BranchAndBound::runRootRestartPhase(TreeWorker& master_worker,
                                          HighsInt& root_eval_index,
                                          const double root_timing_presolve,
@@ -211,8 +213,48 @@ void BranchAndBound::run() {
     improving_solution_file_ =
         fopen(options_mip_->mip_improving_solution_file.c_str(), "w");
 
+  const bool own_separation_diagnostics =
+      !submip || separation_diagnostics_ == nullptr;
+  const bool started_with_pairs = pair_lineage;
+  solve(own_separation_diagnostics, nullptr);
+  if (mipdata_->presolve_point_refused_ &&
+      options_mip_->presolve != kHighsOffString) {
+    // Presolve's reductions are not confirmed on the original model, so the
+    // original model is solved again, without presolve and with new solver
+    // data; a stored solution it accepts is the start.  Of the first solve only
+    // that solution, the work counts and the state of the heuristic hook
+    // remain (its ledger, its "root done" marks and the boxes it took from
+    // the presolved model): the hook proposes points, each checked on the
+    // original model, and no bound.  Without presolve no column leaves the
+    // model, so this happens at most once.
+    highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
+                 "The original model does not confirm the point presolve "
+                 "left: solving again without presolve\n");
+    if (profiling_->running(kSolveTime)) profiling_->stop(kSolveTime);
+    unreduced_options_.reset(new BeersOptions(*options_mip_));
+    unreduced_options_->presolve = kHighsOffString;
+    options_mip_ = unreduced_options_.get();
+    modelstatus_ = HighsModelStatus::kNotset;
+    model_ = orig_model_;
+    if (!storedSolutionFeasible()) {
+      solution_.clear();
+      solution_objective_ = kHighsInf;
+    }
+    pair_lineage = started_with_pairs;
+    // A restart leaves these two pointing at its own locals.
+    rootbasis = nullptr;
+    pscostinit = nullptr;
+    solve(own_separation_diagnostics, std::move(mipdata_));
+  }
+  cleanupSolve();
+}
+
+// One solve of model_, from presolve to the end of the tree search; run()
+// derives the reported result from the state it leaves.
+void BranchAndBound::solve(const bool own_separation_diagnostics,
+                           std::unique_ptr<BranchAndBoundData> refused) {
   mipdata_ = decltype(mipdata_)(new BranchAndBoundData(*this));
-  if (!submip || separation_diagnostics_ == nullptr) {
+  if (own_separation_diagnostics) {
     mipdata_->counters_.separation_diagnostics.reset(
         new beers::bnb::SeparationDiagnostics());
     separation_diagnostics_ = mipdata_->counters_.separation_diagnostics.get();
@@ -230,6 +272,8 @@ void BranchAndBound::run() {
   profiling_->start(kPresolveTime);
   profiling_->start(kMipClockInit);
   mipdata_->init();
+  if (refused) mipdata_->continueWorkCounts(*refused);
+  refused.reset();
 #ifdef HIGHS_DEBUGSOL
   mipdata_->debugSolution.activate();
   bool debugSolActive = false;
@@ -363,22 +407,16 @@ void BranchAndBound::run() {
     // reports it as optimal, and so does this line.
     HighsModelStatus presolve_status = modelstatus_;
     if (presolve_status == HighsModelStatus::kInfeasible &&
-        solution_objective_ != kHighsInf &&
-        bound_violation_ <= options_mip_->mip_feasibility_tolerance &&
-        integrality_violation_ <= options_mip_->mip_feasibility_tolerance &&
-        row_violation_ <= options_mip_->mip_feasibility_tolerance &&
-        complementarity_violation_ <= options_mip_->mip_feasibility_tolerance)
+        storedSolutionFeasible())
       presolve_status = HighsModelStatus::kOptimal;
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "Presolve: %s\n",
                  utilModelStatusToString(presolve_status).c_str());
-    if (modelstatus_ == HighsModelStatus::kOptimal) {
-      mipdata_->lower_bound = 0;
-      mipdata_->upper_bound = 0;
-      mipdata_->transformNewIntegerFeasibleSolution(std::vector<double>());
+    if (modelstatus_ == HighsModelStatus::kOptimal &&
+        mipdata_->settleAtPresolvePoint()) {
+      mipdata_->lower_bound = mipdata_->presolve_bound_;
       mipdata_->saveReportMipSolution();
     }
-    cleanupSolve();
     return;
   }
 
@@ -400,10 +438,7 @@ void BranchAndBound::run() {
     highsLogUser(options_mip_->log_options, HighsLogType::kInfo,
                  "MIP-Timing: %11.2g - completed setup\n", timer_.read());
 
-  if (mipdata_->getDomain().infeasible()) {
-    cleanupSolve();
-    return;
-  }
+  if (mipdata_->getDomain().infeasible()) return;
   // Initialise master worker.
   mipdata_->workers.emplace_back(
       *this, &mipdata_->getLp(), &mipdata_->getDomain(),
@@ -430,15 +465,10 @@ restart:
     // Root evaluation (initial root and every restart), including the
     // [root-timing] diagnostic; see runRootRestartPhase.
     if (!runRootRestartPhase(master_worker, root_eval_index,
-                             root_timing_presolve, root_timing_setup)) {
-      cleanupSolve();
+                             root_timing_presolve, root_timing_setup))
       return;
-    }
   }
-  if (mipdata_->nodequeue.empty() || mipdata_->checkLimits()) {
-    cleanupSolve();
-    return;
-  }
+  if (mipdata_->nodequeue.empty() || mipdata_->checkLimits()) return;
 
   mipdata_->updateLowerBound(mipdata_->nodequeue.getBestLowerBound());
   // The node-0 row reports the state the root hands over, so it names the lane
@@ -460,8 +490,6 @@ restart:
     TreeSearchDriver driver(*this, master_worker);
     if (driver.run()) goto restart;
   }
-
-  cleanupSolve();
 }
 
 // Turn the search results into the reported bounds and the final model
@@ -470,7 +498,7 @@ restart:
 // itself -- including the complementarity override that must beat any status
 // set earlier in the solve.
 void BranchAndBound::finalizeModelStatus(bool feasible, bool havesolution,
-                                         bool complementarity_failed,
+                                         bool point_refuted,
                                          bool search_incumbent) {
   dual_bound_ = mipdata_->lower_bound;
   if (mipdata_->objectiveFunction.isIntegral()) {
@@ -505,16 +533,16 @@ void BranchAndBound::finalizeModelStatus(bool feasible, bool havesolution,
       modelstatus_ == HighsModelStatus::kInfeasible) {
     if (feasible && havesolution)
       modelstatus_ = HighsModelStatus::kOptimal;
-    else if (complementarity_failed)
+    else if (point_refuted)
       modelstatus_ = HighsModelStatus::kSolveError;
     else
       modelstatus_ = HighsModelStatus::kInfeasible;
-  } else if (complementarity_failed &&
+  } else if (point_refuted &&
              (search_incumbent || modelstatus_ == HighsModelStatus::kOptimal)) {
     // A status set earlier in the solve must not survive when the INCUMBENT we
-    // are about to report violates complementarity -- and that holds for the
-    // LIMIT statuses too, not just kOptimal.  A caller that legitimately
-    // accepts a kTimeLimit incumbent would otherwise be handed a
+    // are about to report violates complementarity or the instance -- and that
+    // holds for the LIMIT statuses too, not just kOptimal.  A caller that
+    // legitimately accepts a kTimeLimit incumbent would otherwise be handed a
     // bilevel-INFEASIBLE point with no indication anything was wrong, which is
     // the same defect as reporting it optimal, minus the word "optimal".
     //
@@ -606,11 +634,17 @@ void BranchAndBound::cleanupSolve() {
   // infeasibility, hence kSolveError -- and no new HighsModelStatus value:
   // the enum is part of the library's API and must only grow at the end,
   // alongside kMax.
-  bool complementarity_failed = false;
+  bool point_refuted = false;
   if (havesolution && (complementarity_violation_ >
                            options_mip_->mip_feasibility_tolerance ||
                        complementarity_unverified)) {
-    complementarity_failed = true;
+    point_refuted = true;
+    feasible = false;
+  }
+  // The same for a point that is feasible for the model but not for the
+  // instance: the model was built with a wrong box or row.
+  if (feasible && instanceRefutesSolution()) {
+    point_refuted = true;
     feasible = false;
   }
 
@@ -626,8 +660,7 @@ void BranchAndBound::cleanupSolve() {
   }
 
   const bool search_incumbent = hasAcceptedIncumbent();
-  finalizeModelStatus(feasible, havesolution, complementarity_failed,
-                      search_incumbent);
+  finalizeModelStatus(feasible, havesolution, point_refuted, search_incumbent);
 
   profiling_->stop(kPostsolveTime);
   timer_.stop();
@@ -639,6 +672,31 @@ void BranchAndBound::cleanupSolve() {
     gap_ = fabs(primal_bound_ - dual_bound_) / fabs(primal_bound_);
   else
     gap_ = kHighsInf;
+
+  // A bilevel run whose incumbent was refuted claims no bound, as the Solver
+  // API reports it (StatusCode::NUMERIC).
+  const bool refuted_run = point_refuted && !submip &&
+                           modelstatus_ == HighsModelStatus::kSolveError &&
+                           orig_model_->bilevel_.from_bilevel_driver();
+  if (refuted_run) {
+    primal_bound_ =
+        orig_model_->sense_ == ObjSense::kMaximize ? -kHighsInf : kHighsInf;
+    dual_bound_ = -primal_bound_;
+    gap_ = kHighsInf;
+    // instanceRefutesSolution named its reason.
+    if (complementarity_unverified) {
+      refusal_reason_ =
+          "numerical trouble: the complementarity of the reported point could "
+          "not be checked";
+    } else if (refusal_reason_.empty()) {
+      char by[40];
+      std::snprintf(by, sizeof(by), "%.3g", complementarity_violation_);
+      refusal_reason_ =
+          std::string("numerical trouble: the reported point violates a "
+                      "complementarity by ") +
+          by;
+    }
+  }
 
   //
   if (options_mip_->output_flag) {
@@ -661,8 +719,9 @@ void BranchAndBound::cleanupSolve() {
   const bool pair_model = orig_model_->bilevel_.hasComplementarityPairs();
   // A FEASIBLE stored point is kept: a start presolve stopped before runSetup
   // could accept it is not a rejected candidate.
-  if (pair_model && !submip && havesolution && !search_incumbent &&
-      !feasible) {
+  // The refuted incumbent of a bilevel run goes the same way.
+  if (refuted_run || (pair_model && !submip && havesolution &&
+                      !search_incumbent && !feasible)) {
     solution_.clear();
     solution_objective_ = kHighsInf;
   }
@@ -697,6 +756,16 @@ void BranchAndBound::solvingReport(const std::string& solutionstatus) const {
                         : utilModelStatusToString(modelstatus_));
   if (bl && modelstatus_ == HighsModelStatus::kUnbounded)
     rows.row("Reason", beers::util::kUnboundedRelaxationReason);
+  if (!submip && rejected_leaf_open_)
+    rows.row("Reason",
+             std::string("numerical trouble: a node's point satisfies the "
+                         "presolved model but not the original one, and the "
+                         "node cannot be branched on further") +
+                 (options_mip_->presolve != kHighsOffString
+                      ? "; solving without presolve can help: -p off (option "
+                        "presolve=off)"
+                      : ""));
+  if (!refusal_reason_.empty()) rows.row("Reason", refusal_reason_);
   rows.row("Primal bound", rows.num(primal_bound_));
   rows.row("Dual bound", rows.num(dual_bound_));
   rows.row("Gap", gapString.data());
@@ -934,17 +1003,10 @@ bool BranchAndBound::solutionFeasible(const HighsLp* lp,
           std::max(fractionality(value), integrality_violation);
     }
 
-    const double lower = lp->col_lower_[i];
-    const double upper = lp->col_upper_[i];
-    double primal_infeasibility;
-    if (value < lower - mip_feasibility_tolerance) {
-      primal_infeasibility = lower - value;
-    } else if (value > upper + mip_feasibility_tolerance) {
-      primal_infeasibility = value - upper;
-    } else
-      continue;
-
-    bound_violation = std::max(bound_violation, primal_infeasibility);
+    bound_violation =
+        std::max(bound_violation,
+                 sideViolation(value, lp->col_lower_[i], lp->col_upper_[i],
+                               mip_feasibility_tolerance));
   }
 
   // Check row feasibility if there are a positive number of rows.
@@ -964,19 +1026,10 @@ bool BranchAndBound::solutionFeasible(const HighsLp* lp,
     assert(row_value_p);
 
     for (HighsInt i = 0; i != lp->num_row_; ++i) {
-      const double value = row_value_p[i];
-      const double lower = lp->row_lower_[i];
-      const double upper = lp->row_upper_[i];
-
-      double primal_infeasibility;
-      if (value < lower - mip_feasibility_tolerance) {
-        primal_infeasibility = lower - value;
-      } else if (value > upper + mip_feasibility_tolerance) {
-        primal_infeasibility = value - upper;
-      } else
-        continue;
-
-      row_violation = std::max(row_violation, primal_infeasibility);
+      row_violation = std::max(
+          row_violation, sideViolation(row_value_p[i], lp->row_lower_[i],
+                                       lp->row_upper_[i],
+                                       mip_feasibility_tolerance));
     }
 
     // Row-based complementarity pairs (row residual vs. its dual column):
@@ -999,8 +1052,13 @@ bool BranchAndBound::solutionFeasible(const HighsLp* lp,
         // the two tests agree on every activity
         const double viol = complPairViolation(
             row_value_p[row], pair.bound_val, pair.at_upper,
-            col_value[pair.second], mip_feasibility_tolerance);
+            col_value[pair.second], mip_feasibility_tolerance,
+            pair.dual_weight);
         complementarity_violation = std::max(complementarity_violation, viol);
+        // the bound 0 of the dual, weighed as well
+        const double negative = -col_value[pair.second] * pair.dual_weight;
+        if (negative > mip_feasibility_tolerance)
+          bound_violation = std::max(bound_violation, negative);
       }
     }
   }
@@ -1118,7 +1176,7 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
   HighsInt num_viol = 0;
   double max_viol = 0.0;
   HighsInt max_viol_first = -1, max_viol_second = -1;
-  double max_viol_a = 0.0, max_viol_b = 0.0;
+  double max_viol_a = 0.0, max_viol_b = 0.0, max_viol_weight = 1.0;
   const auto& orig_pairs = orig_model_->bilevel_.pairs;
   const auto& orig_row_pairs = orig_model_->bilevel_.row_pairs;
   // Row activities from calculateRowValuesQuad: the activities
@@ -1178,10 +1236,10 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
       orig_pairs.size(), num_row_pairs_checked, solution_.data(),
       activity.data(), locateCol, locateRow,
       [&](bool is_row, size_t index, double value, double bound_val,
-          bool at_upper, double dual) {
+          bool at_upper, double dual, double weight) {
         const double a = complPairResidual(at_upper, bound_val, value);
         const double viol =
-            complPairViolation(value, bound_val, at_upper, dual, ctol);
+            complPairViolation(value, bound_val, at_upper, dual, ctol, weight);
         if (viol > ctol) {
           ++num_viol;
           if (viol > max_viol) {
@@ -1192,6 +1250,7 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
                                      : orig_pairs[index].second;
             max_viol_a = a;
             max_viol_b = dual;
+            max_viol_weight = weight;
           }
         }
       });
@@ -1204,11 +1263,34 @@ if (havesolution && (HighsInt)solution_.size() == orig_model_->num_col_ &&
     highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
                  "MIP solution violates %d complementarity pair(s) of the "
                  "original model (max violation %g, at pair "
-                 "col/row=%d,col=%d with terms %g and %g)\n",
+                 "col/row=%d,col=%d with terms %g and %g, the latter times "
+                 "%g)\n",
                  (int)num_viol, max_viol, (int)max_viol_first,
-                 (int)max_viol_second, max_viol_a, max_viol_b);
+                 (int)max_viol_second, max_viol_a, max_viol_b,
+                 max_viol_weight);
 }
   return complementarity_unverified;
+}
+
+bool BranchAndBound::instanceRefutesSolution() {
+  const InstancePointCheck* check = orig_model_->bilevel_.instance_point_check;
+  if (submip || check == nullptr) return false;
+  const InstancePointViolation violation =
+      check->check(solution_, options_mip_->mip_feasibility_tolerance);
+  if (violation.worst.empty()) return false;
+  bound_violation_ = std::max(bound_violation_, violation.bound);
+  integrality_violation_ =
+      std::max(integrality_violation_, violation.integrality);
+  row_violation_ = std::max(row_violation_, violation.row);
+  refusal_reason_ = violation.reason();
+  return true;
+}
+
+bool BranchAndBound::storedSolutionFeasible() const {
+  const double tolerance = options_mip_->mip_feasibility_tolerance;
+  return solution_objective_ != kHighsInf && bound_violation_ <= tolerance &&
+         integrality_violation_ <= tolerance && row_violation_ <= tolerance &&
+         complementarity_violation_ <= tolerance;
 }
 
 // The search accepted a point as incumbent iff its upper bound is finite:
@@ -1232,24 +1314,31 @@ void BranchAndBound::withdrawUnacceptedPairOptimum(bool feasible,
     modelstatus_ = HighsModelStatus::kNotset;
 }
 
-// A node the tree closed without an LP answer (NodeSearch::branch, a node
-// with every pair and integer column fixed): an exhausted tree proves neither
-// optimality nor infeasibility unless the incumbent is within the
-// optimality limit of that node's bound.
+// A node the tree closed without a proof (BranchAndBoundData::
+// noteUnsolvedNode): an exhausted tree proves neither optimality nor
+// infeasibility unless the incumbent is within the optimality limit of that
+// node's bound, or better than it by a tolerance-sized gain at most.
 void BranchAndBound::markIncompleteSearch(bool feasible, bool havesolution) {
-  const double unsolved_lb =
-      mipdata_->unsolved_node_lb_.load(std::memory_order_relaxed);
-  if (unsolved_lb < kHighsInf &&
-      (modelstatus_ == HighsModelStatus::kNotset ||
-       modelstatus_ == HighsModelStatus::kInfeasible) &&
-      !(feasible && havesolution &&
-        unsolved_lb >= mipdata_->optimality_limit)) {
+  auto open = [&](const std::atomic<double>& bound) {
+    const double lb = bound.load(std::memory_order_relaxed);
+    return lb < kHighsInf &&
+           !(feasible && havesolution &&
+             (lb >= mipdata_->optimality_limit ||
+              mipdata_->withinToleranceSizedGain(lb, mipdata_->upper_bound)));
+  };
+  if ((modelstatus_ != HighsModelStatus::kNotset &&
+       modelstatus_ != HighsModelStatus::kInfeasible) ||
+      !open(mipdata_->unsolved_node_lb_))
+    return;
+  modelstatus_ = HighsModelStatus::kUnknown;
+  // The report's Reason row names a rejected point (solvingReport).
+  rejected_leaf_open_ = open(mipdata_->rejected_leaf_lb_);
+  if (!rejected_leaf_open_)
     highsLogUser(options_mip_->log_options, HighsLogType::kWarning,
                  "A node with lower bound %g was closed without an LP "
                  "answer: the search is incomplete\n",
-                 unsolved_lb + model_->offset_);
-    modelstatus_ = HighsModelStatus::kUnknown;
-  }
+                 mipdata_->unsolved_node_lb_.load(std::memory_order_relaxed) +
+                     model_->offset_);
 }
 
 // kUnboundedOrInfeasible says that presolve found a dual infeasibility, or

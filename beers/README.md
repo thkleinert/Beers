@@ -73,9 +73,12 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 |---|---|
 | `kkt_reformulation.h` | The public problem type `KktReformulation`: the constructor from the instance files and the relaxation mode (`LP_LP` or `MIP_LP`), the refusal of any other mode, and the instance. It holds its `KktModel` by pointer. |
 | **`kkt_model.h`** | The centre of the solver (`KktModel`, internal, not installed). Builds the KKT LP relaxation from the instance, derives the dual-column facts the dual block is created with, registers the complementarity pairs, owns the SD template, and owns the solve: `run_mip()` is what reaches `Highs::run()`. Start here. |
+| `kkt_pair.h` | The record of one column pair of the KKT model: a follower variable at one of its bounds and the dual of that bound. |
 | `solver.h` | Thin driver (`Solver::solve`, taking the registered options `BeersOptions` with their settings history): sequences the phases, resolves the run's settings once, owns phase timing, and calls `KktModel::run_mip()`. Holds no model state of its own; owns the heuristic state through `SolverHeuristics`. |
+| `instance_check.h` | The final check of the reported point against the instance as loaded: the boxes, rows and integrality from before the bilevel presolve. |
 | `status_codes.hpp` | Exit statuses. |
 | **Presolve** | |
+| `joint_fixing.h` | The search behind the follower presolve's duality fixing: which follower variables sit at their best value at every follower optimum, decided in exact arithmetic |
 | `ll_presolve.h` | Lower-level (follower) presolve: duality fixing, follower-row FBBT, the elastic chain, dominated bounds and empty-D duals. The reduction layer stock HiGHS presolve cannot reproduce, because it exploits *follower optimality*. Results land in the dual-facts table, not on a built model. Spec: [`docs/ll_presolve_spec.md`](docs/ll_presolve_spec.md). |
 | `ul_presolve.h` | Leader-side dual fixing for columns fully decoupled from the follower — the one reduction generic presolve must forgo under complementarity. |
 | **λ bounds** | |
@@ -103,7 +106,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `heuristic_driver_context.h` | `HeuristicDriverContext`: the references every driver and the root heuristic pass share (budget, latches, results, options, facts, candidate injector), built once by `KktHeuristics`. |
 | `heuristic_facts.h` | `HeuristicFacts`: the effective KKT bounds, the leader twins and the leader lift, each with one writer; `RoundPoints`, the points and the dual bound of the call a heuristic run belongs to, with the point-in-hand test and the root-bound test on them. |
 | `heuristic_options.h` | `HeuristicOptions`: the options the heuristics run with, resolved once at their setup: the PADM options, the run's feature controls, the KKT model's tolerances and value limit. |
-| `heuristic_budget.h` | `HeuristicBudget`: the time/effort budget of the heuristics (branch-and-bound time limit, soft root pool and its draw-down, hard wall allowance, the cap formula, node pools). |
+| `heuristic_budget.h` | `HeuristicBudget`: the time/effort budget of the heuristics (the heuristic ledgers of the built-in engines, the root PADM lanes and the user heuristics, branch-and-bound time limit, hard wall allowance, the cap formula). |
 | `heuristic_latches.h` | `HeuristicLatches`: which engines are on, which root passes and once-per-solve lanes have run, the node kill switch. |
 | `heuristic_results.h` | `HeuristicResults`: the root heuristics table, the live row of running engines, the injected row. |
 | `heuristic_engine_state.h` | The state each engine keeps between runs: `PadmState`, `GreedyState`, `RoundingState`, `DvsState`, `UserHeuristicState` (registered user heuristics and their services), plus `NodeCadence` and `ServiceThread`. |
@@ -134,6 +137,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `padm_reformulation.h` | Builds the two alternating (primal / dual) blocks from the shared instance. |
 | `padm_block.h` | One block: its model, edits and solves. A continuous linear block runs on the LP interface, a MIP block in a solver object; a quadratic objective is refused. |
 | `padm_heuristic.h` | The PADM solve loop: alternate, update penalties, run improvement rounds. |
+| `relaxation_mode.h` | The relaxation mode of the solve (`-r`). |
 | `parameters.hpp` | PADM run parameters and fixed values. |
 | `default_terminator.hpp` | Termination criteria (tick and wall budgets). |
 | `status_codes.hpp` | PADM exit codes. |
@@ -218,9 +222,11 @@ for it, it is here:
 | **Tree search** after the root | `beers/bnb/TreeSearchDriver.{h,cpp}` — `TreeSearchDriver`: the workers, the per-node steps, the synchronisation steps, the restart vote and the serial (barrier) loop; `beers/bnb/AsyncTreeSearch.{h,cpp}` — `AsyncTreeSearch`, the asynchronous tree of a model with complementarity pairs at two or more threads, with the threads statement of its members — see [`docs/parallel_tree_search.md`](docs/parallel_tree_search.md) |
 | **Node relaxation** of the tree search (what solves a node; how to plug in your own) | `beers/node/` — see [`docs/node_relaxation.md`](docs/node_relaxation.md) |
 | **Complementarity root probe** | `beers/bnb/RootProbe.{h,cpp}` — `RootProbe` (budgets, order, the parallel pass and what it leaves for the bound and branching); `beers/bnb/ProbePass.{h,cpp}` — `ProbePass`, one probe pass, with its settings, sinks, dual proofs and the decision bus of the parallel pass; `beers/bnb/ComplProbeSettings.h` — the iteration cap, environment snapshot and census file the two share; `beers/bnb/ComplProbeState.h` — the probe state kept across passes — see [`docs/compl_probe.md`](docs/compl_probe.md) |
+| **Root dual lower bounds** | `beers/bnb/RootDualBounds.{h,cpp}` — lower bounds of the pair duals from their minima over the root LP under the cutoff (`bilevel_root_dual_bounds`) |
 | **Dual degeneracy** | `beers/bnb/LambdaCleanup.{h,cpp}`; it and the lambda probe (`beers/bnb/LambdaProbe.{h,cpp}`) read the solver through `beers/bnb/PairModelView.h` |
 | **MIP-layer primal heuristics** (complementarity RINS, the candidate one-opt) | `beers/bnb/RootPrimal.cpp`, configured in `beers/bnb/root_primal.hpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
 | **Pair remapping across presolve** | `beers/bnb/BranchAndBoundDataRemap.cpp` — `BranchAndBoundData::remap*` |
+| **Final check of the reported point** | `beers/core/instance_check.{h,cpp}`, called through `beers/bnb/InstancePointCheck.h`; the test of a value against its two sides, shared with the incumbent gate, in `beers/bnb/SideViolation.h` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |
 | **LPs on their solver objects** (every LP of the MIP and bilevel layers) | `beers/lp_iface/` — `BeersObjectLp` (the per-solve recipe: set-up and restore, refusals, status mapping, work clocks, checked loads and adds, basis in the tree's form), `LpSolverTypes.h` (the neutral request and result types, request hints; it includes the engine's `beers/lp/LpTypes.h`), `BeersHighsConversions` (the conversions between the object's model, basis, basis-status and sense types and the neutral ones, with the compile-time check of the basis-status values; also used by the replay tool), `AuxiliarySolve.h` (the `threads` value of a serial auxiliary solve), `LpRequestDump` (the `BEERS_LP_DUMP` request dumps, replayed by `beers/check/BeersLpReplay.cpp`, [`docs/lp_request_dump.md`](docs/lp_request_dump.md)); see [`docs/simplex_interface.md`](docs/simplex_interface.md#lps-on-their-solver-objects) |
 | **Independent node-LP engine** (the simplex solver of the solver objects; in `beers/lp_iface` the engine adapter, `ENGINE_UNITS` of `check/check_layers.py`, which the rest of the library reaches through the solver object only) | `beers/lp_iface/BeersSimplex.{h,cpp}` (the engine implementation of the solver object's simplex solver) and `beers/lp_iface/BeersLpRoutes.{h,cpp}` (the engine's routes over the object: routing, the unanswered contract, edit forwarding) with their private units `BeersLpRoute` (node route, bootstrap, accounting), `BeersLpRoutesReport.cpp` (report lines), `LpRouteTally` (solving-report tally), `BeersLpNodeState.h` (one engine state), `BeersLpStartStore` (checkpoint cache, kept starts), `BeersLpCleanupLane` (cleanup lane), `BeersLpEditLog` (edit log), and `beers/lp/` for the engine: `Config` (settings), `Engine` (workspace, checkpoints), `DualSimplex` (dual / primal simplex, certificates), `BasisFactor` (+ `Compact`, `Ft`, `Layout` units) + `MinorFactor` + `MinorUpdate` + `EtaFile` (LU, PFI and Forrest-Tomlin updates), `SolvePathModel.h` (the triangular-solve path model both factor files share), `RatioTest`, `LpTypes.h` (the neutral model, basis and sparse vector), `LpData` (scaled model), `DualState`, `IndexedVector`, `Tolerances.h`, `ExactSign.h`, `Decline.h`, `Timers.h`; see [`docs/beers_lp.md`](docs/beers_lp.md) and the engine design [`docs/beers_lp_design.md`](docs/beers_lp_design.md) |
@@ -337,6 +343,12 @@ ctest --test-dir build -R beers        # the bilevel test cases
 ctest --test-dir build -R '^beers_unit_lp_factor$'   # one test
 ```
 
+A Release build defines `NDEBUG` and compiles no `assert`. The build with
+assertions live, as CI's `build-test-assert-linux` job configures it:
+`-DCMAKE_BUILD_TYPE=Debug -DCMAKE_C_FLAGS_DEBUG=-O2
+-DCMAKE_CXX_FLAGS_DEBUG=-O2`. The from-scratch activity checks of the domain
+run on a sample of the updates ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+
 The test `unit-test-build` builds the test programs; every other test
 depends on it, so a run that selects it (a plain `ctest`) builds first and
 starts no test while the build relinks the library. A run that leaves it
@@ -363,7 +375,8 @@ and `ctest -L beers_timing` select by them.
   exception isolation, accepted / rejected / invalid candidates, an unchanged built-in log
   with no-op registrations; `beers_user_heur_*`),
   `TestLLPresolve` (the presolve sign conventions and rules C1.b
-  through C1.e, plus `ULPresolve`), `TestSdBound` (strong duality and M-validity on two real
+  through C1.e, plus `ULPresolve`), `TestJointFixing` (which follower variables joint duality
+  fixing fixes, and what stops it), `TestSdBound` (strong duality and M-validity on two real
   gated-network instances), `TestSdCertRefusal` (five near-miss variants that must make the
   binarization certificate *refuse*), `TestSdBruteForce`, `TestCutValidity` (cuts checked
   against verified bilevel-feasible points, with a vacuity guard),

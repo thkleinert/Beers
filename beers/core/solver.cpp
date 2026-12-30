@@ -275,8 +275,10 @@ Solver::solve(const Options& options)
         const std::string usage = usage_error(options);
         if (!usage.empty())
           throw std::invalid_argument(usage);
+        Real feasibility_tolerance;
         {
           const BeersOptions run = resolved_options(options);
+          feasibility_tolerance = Real(run.mip_feasibility_tolerance);
           time_limit_ = Real(run.time_limit);
           follower_budget_ = Real(run.bilevel_follower_unboundedness_time_limit);
         }
@@ -292,6 +294,9 @@ Solver::solve(const Options& options)
           listed_bool(settings, "output_flag", true),
           listed_bool(settings, "log_to_console", true));
         const ::beers::util::RunLogSinkScope run_log_scope(run_log);
+        ::beers::util::log_out()
+          << problem_.instance_data().coefficient_risk.warning(
+               feasibility_tolerance);
         // The solving report's LP-route block counts this solve only.
         lpRouteTallyReset();
         const auto preparation = prepare(options);
@@ -1284,6 +1289,9 @@ Solver::run_native_bnb(const Options& options, Real prep_total)
                       << lg::log_row("Status", exit_msg(status_));
             if (status_ == StatusCode::UNBOUNDED)
               beers::util::log_out() << lg::log_row("Reason", lg::kUnboundedReason);
+            if (!problem_.model().refusal_reason().empty())
+              beers::util::log_out()
+                << lg::log_row("Reason", problem_.model().refusal_reason());
             beers::util::log_out() << lg::log_row("Primal bound", pbuf)
                       << lg::log_row("Dual bound", dbuf)
                       << lg::log_row("Gap", status_ == StatusCode::OPTIMAL

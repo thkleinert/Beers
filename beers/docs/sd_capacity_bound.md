@@ -356,7 +356,12 @@ Rows that the bilevel presolve flipped to `=` (C1.b forced rows, C1.c
 positive pins) keep their original sense `<=` here: the flip certificates
 say that this LP has the same optimal value and that its optimal duals
 (with `lambda_r >= 0`) are optimal duals of the flipped LP, so every dual
-constructed below is admissible in the KKT model. `L*(x)` is the set of
+constructed below is admissible in the KKT model. Likewise a variable that
+C1.a fixes at a bound keeps its box `l_j < u_j` here, and a row that C1.a
+makes tight keeps its `<=`: every optimal `z` of this LP has the fixed value
+and satisfies the row with equality, so the LP with the fixings has the same
+value, and every optimal dual here, where the multiplier of the other bound
+is 0, is an optimal dual there. `L*(x)` is the set of
 optimal duals `(lambda, mu_lb, mu_ub)` of `P(x)`:
 
     sum_r D_rj lambda_r + mu_ub_j - mu_lb_j = dl_j   (every follower column j),
@@ -384,21 +389,15 @@ test.
   intersected with the other restrictions of this list that hold at the
   final certificate): C1.b dead rows and
   bound releases (slack at every feasible point, so complementary slackness
-  forces 0); the C1.c zero pins (interval FBBT on the stationarity system,
-  given the committed pins); steps (ii)-(iv) of the capacity bound.
+  forces 0); the C1.a opposite-side zero (`LLPresolve::duality_fixing` fixes
+  `z_j` at one bound because every optimal `z` has it there, so the other
+  bound is slack at every optimal `z`); the C1.c zero pins (interval FBBT on
+  the stationarity system, given the committed pins); steps (ii)-(iv) of the
+  capacity bound.
 * **Downward operator (D)**: a map `T` from `L*(x)` to `L*(x)` with
   `T(d) <= d` componentwise, changing only its own coordinates, after which
   its bounds hold; it applies to every optimal dual. The closed form
-  (`lambda_bound_derivation.h`), step (i) of the capacity bound, and the
-  C1.a opposite-side zero. C1.a (`LLPresolve::duality_fixing`) fixes
-  `z_j := l_j` when `dl_j < 0`, `l_j` is finite, every coefficient of `j` in
-  the `<=`-form rows is `>= 0` and `j` is in no equality row, and zeroes
-  `mu_ub_j`. Every row of `j` then has `lambda_i >= 0`, so stationarity
-  gives `mu_lb_j - mu_ub_j = sum_i D_ij lambda_i - dl_j >= -dl_j > 0`;
-  lowering both by `delta = mu_ub_j` zeroes `mu_ub_j`, keeps stationarity
-  and changes the objective by `(l_j - u_j) delta = 0` since `l_j = u_j`.
-  The mirror case (`dl_j > 0`, every coefficient `<= 0`, finite `u_j`,
-  `z_j := u_j`) zeroes `mu_lb_j` the same way.
+  (`lambda_bound_derivation.h`) and step (i) of the capacity bound.
 * **Upward shift (U)**: C1.d (`LLPresolve::apply_dominated`). It moves the
   dual of a bound implied by a singleton witness row into the witness
   (`lambda_w += mu_j/|a|`, `mu_j := 0`); it applies to every optimal dual,
@@ -442,8 +441,9 @@ the sums of the edge-row duals where `v` is head or tail.
   `-(1 - y_v) delta <= 0`. Afterwards `h_v <= w_v + out_v`. It never
   touches `mu_ub(a_v)`, the coordinate C1.d pins. Neither column has a
   lower bound above 0 to cross: `detect` refuses a structure whose node or
-  gate rows are not `<=` in the model it reads, which carries the follower
-  presolve's flips, so no cap row was flipped by C1.b or C1.c, and the
+  gate rows are not `<=` in the instance data, which carry the flips of
+  C1.b and C1.c, so no cap row was flipped by them; a cap row that C1.a
+  makes tight stays `<=` there and keeps its nonnegative dual. So the
   lower bound of every dual column is its sign constraint, except the C1.e
   pin, which needs a row without follower columns.
 * **(ii)-(iii) (proven, G).** A gate `g` occurs only in its edge rows and
@@ -757,9 +757,8 @@ it:
   row sides (at a restart also explicit bounds from cut rows); substitution
   of an implied free column through an equation (`singletonCol`,
   `aggregator`); the probing and clique substitutions
-  (`applyConflictGraphSubstitutions`); slack removal (`removeSlacks`);
-  dependent equations; parallel rows; the merge of parallel columns;
-  sparsification and equality-row addition; coefficient strengthening
+  (`applyConflictGraphSubstitutions`); dependent equations; parallel
+  rows; the merge of parallel columns; sparsification and equality-row addition; coefficient strengthening
   (`strengthenInequalities`); rounding of integer bounds and of the sides
   of all-integer rows; implied integrality from an equation; probing and
   enumeration. A probing substitution can write a binary into the dual
@@ -943,8 +942,8 @@ postsolve stack, whatever its block. So `T(q)` can lie above another optimum
 fixing the guard keeps) could then keep only optima without a
 representative dual. Restricting C5 to dual-block helpers and absorbers
 with no eliminated column depending on them might close the gap; it would
-be a second form of the rule for one class, and C5 releases next to the
-capacity links almost never ([Evidence](#evidence)). So C5 is off on
+be a second form of the rule for one class, and no release next to the
+capacity links is observed ([Evidence](#evidence)). So C5 is off on
 models with capacity links, and the implications a restart could carry
 over from a C5 release do not arise.
 
@@ -987,8 +986,11 @@ from any thread, once four things hold:
 * **(P2)** every presolve and every other existence-based reduction runs
   on the main thread with no worker running;
 * **(P3)** every limit a worker prunes against is the objective of a point
-  of `M` that the serial acceptance records, or beats, by the end of the
-  search.
+  of `M` that the final incumbent matches or beats, up to the
+  tolerance-sized window (`toleranceSizedGain`: 1e-5, relative to an
+  objective above 1); item 1 of
+  [(P3)](#p3-the-limits-of-the-workers) names the one case that is bounded
+  in practice only.
 
 ### (P2): existence-based reductions never run beside the workers
 
@@ -1016,15 +1018,33 @@ values change in three ways:
 
 1. `TreeWorker::lowerLimits` lowers the worker's copies, and in the
    asynchronous loop CAS-mins the lock-free limits, only for a point that
-   passes `complementarityFeasible` on the presolved vector and
-   `solutionFeasible` on the postsolved vector: the tests the serial
+   passes `complementarityFeasible` on the presolved vector,
+   `solutionFeasible` on the postsolved vector and the test for a
+   tolerance-sized gain (`toleranceSizedGain`): the tests the serial
    acceptance (`BranchAndBoundData::addIncumbent`) applies first, with the
-   same postsolve map. Under (A1) such a point is a point of `M`, and the
-   serial acceptance takes it unless its upper bound is already at or below
-   it (the two objective values agree up to roundoff inside the feasibility
-   tolerance). The point is buffered (`solutions_`) whenever it improves
-   the worker's bound; with candidate one-opt the point as given is
-   buffered and the serial acceptance rebuilds the same moved point.
+   same postsolve map. Under (A1) such a point is a point of `M`. In the
+   asynchronous loop the gain is measured against the best point any worker
+   took since the last sync (`async_limits_.incumbent_`, one worker at a
+   time), so the points taken form a chain of falling objectives.
+   `BranchAndBoundData::syncSolutions` offers the chain in that order and
+   before every other buffered point, so each point meets the incumbent it
+   was judged against and the serial acceptance takes it (the two objective
+   values agree up to roundoff inside the feasibility tolerance). Every
+   point taken is buffered (`solutions_`); with candidate one-opt the point
+   as given is buffered and the serial acceptance rebuilds the same moved
+   point. In two cases the serial acceptance does not record a taken point:
+   * The acceptance of an earlier point found a better incumbent (the probe
+     after an improvement). A point that is then refused gained at most the
+     tolerance-sized window on that incumbent.
+   * The worker finds the one-opt moved point infeasible in the original
+     space and takes the point as given. The serial acceptance offers the
+     moved point first; if its repair succeeds, `addIncumbent` returns
+     without offering the point as given. The repaired point is compared
+     with the old incumbent only, so it can be worse than the point whose
+     limit the worker published. No bound on that loss is proven. It is
+     small in practice: the one-opt move leaves the rows a slack of 1e-9
+     only, and the repair LP optimizes again over the columns it does not
+     fix.
 2. The serial acceptance at a sync writes mipdata's limits and every worker
    copy, and `rebaseWorkerLimits` sets the lock-free limits from them.
 3. A restart sets the lock-free limits to `+inf` and switches them off
@@ -1034,11 +1054,13 @@ values change in three ways:
 The buffered solutions are synced at every pause and barrier round, after
 the asynchronous loop ends, and at the end of `run`. So every limit `L` any
 thread uses is `computeNewUpperLimit` of the objective of a point of `M`
-that the final incumbent matches or beats. A cutoff-based fact derived
+that the final incumbent matches or beats, up to the tolerance-sized
+window and the one-opt case of item 1. A cutoff-based fact derived
 under `L` above the optimum spares the points of `W` whatever another
 worker's limit is, and a later rebase does not invalidate it; if `L` is at
-or below the optimum, the point that set it is within the tolerances and is
-recorded by the end of the search.
+or below the optimum, the point that set it is within the tolerances, and by
+the end of the search the incumbent is that point or one as good, up to the
+same two exceptions.
 
 ### (P1): the channels
 
@@ -1064,7 +1086,7 @@ and the node relaxation (`beers/node`):
 | clique table, implications | shared `mipdata_->cliquetable`, `mipdata_->implications` | read only under the parallel lock: clique merging, probing, `cleanupVarbounds` and clique extraction are skipped while the lock is on; the worker's clique-neighbourhood query count is deferred to the pause | no (in workers) | **proven**: written only on the main thread (root, pauses, restarts), from valid rows and cuts or under the cutoff (`extractObjCliques` in the serial acceptance), as at `-j 1` |
 | incumbents, limits | `TreeWorker::addIncumbent`, `lowerLimits`, `async_limits_.publish`, `syncSolutions`, `rebaseWorkerLimits` | solutions in presolved space, objective values | prunes (cutoff) | **proven**: (P3) |
 | node queues | live queue, public queues (`drainLiveToPublic`, `takeNode`, steals), `performBounding` at a pause | open nodes: bound changes and branchings over the presolved columns, relative to the donor's `G_i`, with the donor's lower bound | bounding prunes (cutoff) | **proven**: see "Nodes moved between workers" below |
-| global bounds from the open nodes | `NodeQueue::pruneInfeasibleNodes` / `deduceGlobalBounds` (called from `TreeSearchDriver::run`) | a bound every open node shares | yes | **proven**: called only in the barrier loop, after every worker's nodes are flushed into the global queue, so the frontier is complete; the asynchronous loop never calls it (its frontier is spread over the public queues), as `parallel_tree_search.md` requires |
+| global bounds from the open nodes | `NodeQueue::pruneInfeasibleNodes` / `deduceGlobalBounds` (called from `TreeSearchDriver::run`) | a bound every open node shares; none once a node was closed without a proof, which is then missing from the open nodes | yes | **proven**: called only in the barrier loop, after every worker's nodes are flushed into the global queue, so the frontier is complete; the asynchronous loop never calls it (its frontier is spread over the public queues), as `parallel_tree_search.md` requires |
 | reduced-cost fixing | node: local domain (`HighsRedcostFixing`); root: `propagateRootRedcost` | local bounds; master bounds | yes | **proven**: the node step writes the worker's local domain only; the root step runs only in the serial acceptance and root separation on the main thread |
 | complementarity propagation, row pins | `beers/bnb/VariableDomainComplementarity.cpp`, on `G_i` and local domains | pair sides, row bounds | yes | **proven**: valid for every point of the domain read (Lemma 2); row pins in `G_i` are global facts and move up like column bounds |
 | lambda probe pins, dual clean-up, pair branching, node complementarity cuts | per-worker objects (`LambdaProbe.cpp`, `LambdaCleanup.cpp`, `ComplementarityBranching.cpp`) | local domain, subtree prunes | yes (subtree) | **proven**: local only, as at `-j 1`; no pin is stored globally |
@@ -1164,8 +1186,8 @@ public queue, or in the global queue). The two ways the asynchronous loop
 ends naturally (every entered worker idle with every public queue empty; an
 infeasible `G_i` or master domain) and the barrier loop's (an empty global
 queue; an infeasible domain) then need some limit at or below the optimum,
-and (P3) puts a point within the tolerances of the optimum into the final
-incumbent. A restart ends the round as in the Theorem: the pause or the
+and (P3) puts a point within the tolerances of the optimum, up to its
+tolerance-sized window, into the final incumbent. A restart ends the round as in the Theorem: the pause or the
 barrier round has synced the domains, pools and solutions before it, the
 facts a worker had not yet synced are lost (a weaker `B_{k+1}`, which the
 Theorem allows), and the round after the restart starts from `B_{k+1}`
@@ -1267,7 +1289,7 @@ There is no option for the guard.
 | `beers_synth_gatebud_clean`, `_attract`, `_forced`, `_lb` | the idle-column conditions of `detect` |
 | `beers_synth_sdjoint`, `_capcuts`, `_capmut0.1` | every representative source fires on one model (optimum 0.5 by brute force); capacity cuts are separated; at a tenth of the bound the run proves the wrong optimum 1, so the case reaches the cut (on this instance only factors up to 0.2 bite: a too-small bound shows only when the cut removes the optimum before an incumbent holds it) |
 | `beers_sd_capacity_guard_tree25`, `_nolinks`; `beers_synth_sd_capguard_lplp_guard_on`, `_guard_off` | the guard is on exactly where links are published, and its effect on the presolved size |
-| `beers_synth_sd_capguard_lplp_c5_guarded`, `_c5_runs`; `beers_synth_sd_capguard_c5_miplp_guarded`, `_runs` | C5 is never called under the guard, also in a restart presolve where it would release a pair, and is called without the links |
+| `beers_synth_sd_capguard_lplp_c5_guarded`, `_c5_runs`; `beers_synth_sd_capguard_c5_miplp_guarded`, `_runs` | C5 is never called under the guard, also in a restart presolve where it runs without the guard (no model is known on which it releases a pair there), and is called without the links |
 | `beers_sd_capbound_async_j2_rndgraph50_012_lplp`, `_miplp`, `_capoff` | at `-j 2` a worker other than the main thread separates capacity cuts with its own incumbent bound (the channel "capacity cuts in a worker"); the frontier gate opens in the deterministic serial pre-phase, so the asynchronous tree runs every time; the control requires both counts to be 0 |
 
 #### Why the SD-bound test instances are vendored
@@ -1309,13 +1331,17 @@ code base.
   the heuristics on and on 10 of 164 with them off, so the heuristics do
   not mask the cut, and the panel, not the single `_capmut0.1` control, is
   the instrument with power.
-* **C5 next to the links.** Unguarded, C5 releases no pair on the
-  network-interdiction/inter-fire instances in either relaxation, restarts
-  included. On 1200 generated networks with a decoupled follower block
-  that gives C5 columns to release (2400 runs) it
-  releases a pair next to the links once (`synth_sd_capguard_c5`, in its
-  restart presolve), with no wrong optimum. The guard does not rest on this
-  panel.
+* **C5 next to the links.** Unguarded, C5 releases no pair next to the
+  links in any run examined: the network-interdiction/inter-fire instances
+  in either relaxation, restarts included; `synth_sd_capguard_c5`, a
+  generated network with a decoupled follower block that gives C5 columns
+  to release, at seeds 0-199 under mip-lp (with and without the
+  heuristics and the root dual bounds) and under lp-lp, 49 of these runs
+  calling C5 in a restart presolve; and the seven vendored models with
+  links at seeds 0-9 in both relaxations, with and without the heuristics
+  (1080 runs). The guard does not rest on these runs: it stays because
+  nothing proves that a release keeps an optimum with a representative
+  dual.
 * **Parallel tree.** All network-interdiction/inter-fire instances in both
   relaxations at `-j 4`, also with seeds 1-4 on the twelve largest trees
   and with the frontier gate forced open (so the

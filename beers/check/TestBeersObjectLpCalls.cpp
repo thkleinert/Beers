@@ -1636,6 +1636,9 @@ TEST_CASE("LpIfaceIpxWorkBooked", "[lp_iface]") {
   fillInIpxData(lp, num_col, num_row, offset, obj, col_lb, col_ub, ap, ai,
                 ax, rhs, constraint_type);
   ipx::LpSolver lps;
+  // IPX asserts a callback on every interrupt check; solveLpIpx sets one.
+  HighsCallback callback(nullptr);
+  lps.SetCallback(&callback);
   ipx::Parameters parameters;
   parameters.display = 0;
   parameters.run_crossover = 1;

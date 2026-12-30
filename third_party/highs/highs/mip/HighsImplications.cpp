@@ -25,7 +25,8 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
 
   const auto& domchgstack = globaldomain.getDomainChangeStack();
   const auto& domchgreason = globaldomain.getDomainChangeReason();
-  size_t changedend = globaldomain.getChangedCols().size();
+  const VariableDomain::ChangedListsMark changedend =
+      globaldomain.changedListsMark();
 
   HighsInt stackimplicstart = domchgstack.size() + 1;
   HighsInt numImplications = -stackimplicstart;
@@ -46,9 +47,9 @@ bool HighsImplications::computeImplications(HighsInt col, bool val) {
     }
   };
 
-  auto doBacktrack = [&](size_t changedend) {
+  auto doBacktrack = [&](const VariableDomain::ChangedListsMark& changedend) {
     globaldomain.backtrack();
-    globaldomain.clearChangedCols(changedend);
+    globaldomain.restoreChangedLists(changedend);
   };
 
   auto isInfeasible = [&](HighsInt col, bool val) {

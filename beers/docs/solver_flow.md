@@ -23,7 +23,15 @@ The preset's settings go first, so anything set explicitly overrides them. A `BE
 
 Reads the `.mps` or `.mps.gz` model and the `.aux` file (BOBILib format). Leader rows are normalised to ≥, follower rows to ≤.
 
-A ranged follower row is refused. A ranged leader row keeps only its ≥ side, with a warning. Every sign test borrowed from the literature has to be read with the ≤ convention in mind.
+An instance with a ranged row (two different finite sides, from a `RANGES` section) is refused, at either level: write such a row as two rows. Every sign test borrowed from the literature has to be read with the ≤ convention in mind.
+
+The load also looks for coefficients that magnify the feasibility tolerance (`InstanceData::CoefficientRisk`). At the default tolerance, an allowed error of 1e-6 in a column, or in the row itself, can move another column y of the row by 1e-6 · max(1, largest coefficient of the row) / (coefficient of y). The solve writes one warning, with the names of the worst row and its two columns, when that reaches 1 (0.99, so that a big-M of 999999 counts), or 1e-4 of y's range where the range is wider than 1e4. A movement of 1000 or less per unit of error, counted in these units, is never reported, which matters only at tolerances of about 1e-3 and above; where the coefficients alone rule out a larger one, the load does not look further. The range is what the declared boxes and at most three passes over the rows leave of y. A pass takes the rows in the order of the file and uses each new bound at once, so a chain of bounds in the opposite order needs one pass per row, and one of more than three rows can be missed. A follower objective coefficient as small as the tolerance gets the warning too, because the follower's optimality conditions hold only up to the tolerance.
+
+A term worth no more than 1e-6 over the range of its column is mostly round-off and left out, where a larger term of the row can take up such an error. An integer column with an integral coefficient cannot: in 5e-9 · y ≤ x with binary x, the error of 1e-6 in x frees y up to 200, however little the term is worth. The limit of 1e-6 is a statement on the data and does not follow `mip_feasibility_tolerance`: at a smaller tolerance the warning does not name terms worth less than 1e-6, although an error the tolerance allows can still move their columns, and at a larger one it names terms worth less than the tolerance.
+
+The warning does not change the solve. Its second line says what to change in the data and offers the `mip_feasibility_tolerance` that brings the movement down to a tenth, as a power of ten of at least 1e-9; at that tolerance the warning is silent, unless 1e-9 is not enough. With a smaller tolerance the solve can end `Unknown`: at 1e-9 the rounding of a row with an activity near 1e8 is larger than the tolerance.
+
+A matrix coefficient of the file of magnitude 1e-9 or less is ignored. If it can be worth more than 1e-6 in its row, over the range the rows leave its column, the solve answers another model, at any tolerance, and the warning names that coefficient. So it does where the term is worth less but nothing else in the row can take up an error, as in 5e-10 · y ≤ x with binary x: without the coefficient y is free. Not seen is a row whose only other column that could give way sits at its bound, as in x + s + 2e-10 · y ≤ 1 with s ≥ 0 and binary x: x = 1 forces y = 0. An amplified error goes first only where the ignored coefficient moves no column of its row by an amount that counts.
 
 ### 1.3 Leader presolve (`bilevel_presolve_upper_level`)
 
@@ -44,7 +52,7 @@ One pass of rules that exploit follower optimality, which no generic presolve ca
 There is no outer loop: the rules run once, in this order, because each fixing shrinks the boxes the next one propagates over. Some rows change sense to equality; nothing shrinks, so every index stays valid downstream and there is no bilevel postsolve.
 
 1. **Empty follower rows.** A follower row without follower variables constrains only the leader, so its dual is provably removable and is fixed to zero. The row stays enforced.
-2. **Duality fixing.** A bound that is preferred at every follower optimum is pinned, and both of its pairs are skipped.
+2. **Duality fixing.** Follower variables that sit at their best value at every follower optimum are fixed there, jointly: a set of variables is fixed when their best values satisfy every follower row that could stop one of them. Where the value is a bound, the bound is pinned and both of its pairs are skipped; where a row gives the value, the row becomes an equation of the KKT model and its pair is skipped. Every check is exact, without a tolerance.
 3. **Follower-row propagation.** Interval propagation to a fixpoint (at most 10 rounds and a work limit). Dead rows get λ := 0, forced rows become equalities with a free dual, and released bounds get µ := 0.
 4. **Elastic chain.** Propagation on the stationarity system: a λ that must be positive makes its row bind, so the row becomes an equality.
 5. **Dominated bounds.** Runs last because it reads the dead-row marks of the two propagation passes. A bound implied by a single row needs no pair; a dual shift certifies it.
@@ -60,7 +68,7 @@ The follower results are facts about the follower LP, so they are collected per 
 3. **Dual block.** Dual columns at those bounds, plus the stationarity rows.
 4. **Free duals published.** The duals of follower equality rows belong to no pair; they are handed to the MIP presolve, which can bound them.
 5. **Exact strong-duality rows** (`bilevel_sd_exact_row`). The rows are built when two facts hold, whatever their source: the linking leader columns are binary, and every follower row dual that multiplies one has a finite box at this point (after the bilevel presolve and the dual-bound writers of the build, before the MIP presolve: the state the strong-duality template of 1.7 reads). Binarity is answered per column: declared (an integer column of the model with a box inside `[0,1]`; under `-r mip-lp`, where the model keeps the leader's types) or implied by the structure (the certificate of an integral leader polytope, a zero-sum objective and a gated network that is the whole lower level; valid in both relaxations, for all linking columns or none; the columns then become binary columns). The dual boxes are the model's dual columns, lowered by the sources of the dual-bound oracle; the reachability bound of the gated-network structure is one that the oracle hands out only where the linking columns are binary. Each product of a dual and a leader column gets one column and one McCormick row, exact at binary leader values. The rows replace only the root strong-duality block of 1.7: the pairs are registered as usual, everything that works on pairs keeps working (the dual vertex search walks with the integer columns fixed at its start point's rounded values), and the model is marked (`BilevelAnnotations::sd_exact_rows`) so that the generic MIP separators and the stock primal heuristics, which a pair model switches off, run next to the pair machinery. The tree branches on integer columns before pairs, and at an integral leader the rows imply complementarity, so a pair is branched on only where tolerances leave one violated. One limit applies to the generic separators in this mode: a sub-MIP of such a model runs without them (its budget counts LP iterations, not separation work). A mix per term (exact products where the leader column is binary and the dual boxed, the root block for the rest) is a possible extension with no known instances at the moment ([measured_negatives.md](measured_negatives.md#exact-strong-duality-rows-a-per-term-mix-considered-not-built)).
-6. **Pairs registered.** A pair whose dual upper bound or primal residual range is at most 1e-8 is already satisfied and is never created.
+6. **Pairs registered.** A pair whose dual upper bound or primal residual range is at most 1e-8 is already satisfied and is never created. The bound of a follower row's dual is multiplied by the row's largest coefficient on a follower variable first: next to a coefficient of 1e10 a dual of 1e-10 carries a whole unit of reduced cost.
 
 ### 1.7 Strong-duality template (skipped in exact strong-duality mode)
 
@@ -94,6 +102,8 @@ A start solution read through `read_solution_file` is used only as it is: a comp
 
 The complementarity work is interleaved into the stock presolve rather than bolted on as a separate pass, and the stock rules are gated by pair membership.
 
+Presolve takes the dual of a follower row for zero, and drops its pair, only when the product of the dual and the row's largest coefficient on a follower variable is within the tolerance ([implementation_details.md](implementation_details.md)). Next to a coefficient of 1e6 a dual of 1e-6 still moves a stationarity row by 1, and without its pair a follower variable could leave its optimum.
+
 ### 2.1 Free-dual bounds
 
 A scratch propagation over the rows that hold the follower's free duals commits finite upper bounds on them.
@@ -120,6 +130,7 @@ Pair commits delete no rows or columns, so the loop also continues on complement
 4. **Parallel rows and columns,** at most five calls.
 5. **Strengthening.** Fast loop, inequality strengthening, fast loop.
 6. **Complementarity probing,** once, late, propagation only (`bilevel_presolve_compl_probing`). Each pair side is fixed to zero and propagated; bounds valid in both branches are kept, and an infeasible branch fixes the other side.
+7. **Clique rows.** Before the first probing pass of a model without pairs, outside sub-MIPs, a row -x - y - … ≥ -1 on binaries is negated, so that clique merging can delete it. Models with pairs keep their rows, because a pair is stated over its row.
 
 ### 2.5 Complementarity bound tightening (`bilevel_presolve_compl_tightening`)
 
@@ -185,7 +196,7 @@ At `-j 2` and above, the first root solve of a model up to 50 million nonzeros i
 
 ### 3.2 Root LP evaluation
 
-Before the evaluation, once per solve, the main MIP raises the lower bounds of continuous pair duals to their minima over the root LP with the cutoff row (the duals of the pairs the root point violates first, the others only after a raise there), when an incumbent exists at that point (from the first-LP heuristics, or from an earlier round before a restart) and the root LP lies below the cutoff without closing the gap (`bilevel_root_dual_bounds`; [lambda_bound_tightening.md](lambda_bound_tightening.md#lower-bounds-under-the-cutoff-at-the-root)); the evaluation propagates the raised bounds.
+Before the evaluation, once per solve, the main MIP raises the lower bounds of continuous pair duals to their minima over the root LP with the cutoff row (the duals of the pairs the root point violates first, the others only after a raise there), when an incumbent exists at that point (from the first-LP heuristics, or from an earlier round before a restart) and the root LP lies below the cutoff without closing the gap (`bilevel_root_dual_bounds`; [lambda_bound_tightening.md](lambda_bound_tightening.md#lower-bounds-under-the-cutoff-at-the-root)); the evaluation propagates the raised bounds. After the cut loop and the root heuristics, once per solve, the same pass runs over the root LP with the cut loop's rows when the root LP's objective has risen since the first pass's call, with three times the root LP's work since then (mostly the cut loop's) as its allowance; the separation round after it propagates the raised bounds.
 
 Propagate and solve in a loop, recording reduced costs; tightens pair members by reduced cost against the cutoff, and runs the root probe once a cutoff exists.
 
@@ -219,7 +230,7 @@ The presolved boxes are first mapped back onto the original columns, so the engi
 
 **PADM** splits the KKT model into a primal and a dual block, solves them alternately, and penalizes their coupling until the complementarity gap closes.
 
-1. **PADM lanes start** at `-j 2` and above: one lane at `-j 2`, two from `-j 3`, cold PADM runs beside the chain (`bilevel_padm_lanes`).
+1. **PADM lanes start** at `-j 2` and above: one lane at `-j 2`, two from `-j 3`, cold PADM runs beside the chain, on a heuristic budget of their own (`bilevel_padm_lanes`).
 2. **User heuristics,** first slot.
 3. **Greedy follower response.** Fix x, solve the true follower LP: bilevel feasible by construction, and its duals complete the KKT point. Skipped above the coupling threshold where PADM dominates. Each candidate is polished, and the polished point seeds PADM. If the completion misses the root bound and the model has leader/follower twins, a second completion runs from the leader-lifted root point before the polish ([heuristics.md](heuristics.md), "Leader-lifted second seed").
 4. **DVS from the root LP point,** where greedy does not open the chain. After an expensive root LP it is skipped and DVS in feasibility mode runs early instead. If these runs miss the root bound, they run again from the leader-lifted root point.
@@ -291,7 +302,7 @@ Pins are optional, which makes every cost control safe: a pair with λ<sub>i</su
 
 Completes λ if needed and tests complementarity; an accepted point becomes the incumbent after a re-check in the original space.
 
-A rejected point gets one re-solve at a 1000× tighter tolerance, then the node branches on the pairs it violated. A node closes only if its point attains the node bound.
+A rejected point gets one re-solve at a 1000× tighter tolerance, then the node branches, with or without pairs in the model: on an integer column that is not fixed, else on a pair the point violated. Splitting an integer column's domain need not exclude the point, so a search branches at most 1000 times on an integer column at a leaf that violates no pair. A leaf that is not branched on closes without a proof and its bound stays in the global lower bound until a restart, which searches the global domain again; until then no bound is taken from what the open nodes share. The exhausted tree then ends with status Unknown unless the incumbent is within the gap of that bound. The report's `Reason` row then names the cause and, if presolve was on, suggests `-p off` (option `presolve=off`). In a sub-MIP the same status keeps the caller from reading the sub-MIP as infeasible. An accepted point closes its node only if it attains the node bound. The root LP's point settles the solve only if the original model accepts it without a repair.
 
 Under `-r mip-lp`, before any candidate point is offered, from a leaf or from any heuristic, the candidate one-opt (`bilevel_candidate_one_opt`) moves each integer column with an objective cost that no pair holds and that is in no row of a row pair towards its cheaper bound, as far as its rows and bounds allow. The moved point keeps the follower's problem and every pair; when the acceptance rejects it, the point as given is offered after it ([heuristics.md](heuristics.md)).
 
@@ -349,13 +360,19 @@ The parallel tree is not deterministic. The incumbent restart of a pure-pair mod
 
 ### 5.1 Original-space check
 
-The incumbent is mapped back through presolve and complementarity is checked again in the original space. A point that fails is never reported as a solution.
+The incumbent is mapped back through presolve and complementarity is checked again in the original space, with the duals of the follower rows weighed as in section 2. A point that fails is never reported as a solution.
 
-The check fails closed: a violating incumbent turns the result into a solve error, even under a limit status, and a candidate that was never accepted is withheld.
+The original model of the MIP solver is the KKT model, and that is built with the variable boxes the leader and follower presolve leave. So the leader and follower part of the point is also checked against the instance as loaded: the boxes from before these presolves, every row of both levels, and the integrality the relaxation keeps (`InstanceCheck`). Rows and bounds are judged by the same test as in the incumbent gate (`sideViolation`), so the two agree on every point. A model that presolve reduces to a plain LP gets this check too.
+
+The check has limits. It does not test again that the follower's answer is optimal. It is made once, on the point the run reports: improving solutions that go to a callback or to `mip_improving_solution_file` during the search are checked against the KKT model only.
+
+A presolve, the first one or that of a restart, can leave no column. It has then found one point and claims that nothing is better, but its tolerances are those of aggregated and scaled rows, which can be far looser in original units. The point is offered to the original model only where it would improve the solution accepted so far. The solve ends there only if the best accepted solution (the point, its repair, the incumbent or a start) is not better than presolve's objective and lies within the gap tolerances of it; presolve's objective is then the dual bound. Otherwise neither the point nor the bound counts, and the original model is solved again without presolve, from the incumbent if there is one (`BranchAndBoundData::settleAtPresolvePoint`, `BranchAndBound::run`). Node and iteration counts and the limits on them run on; the time limit covers both solves.
+
+Both checks fail closed. A refuted incumbent turns the status into `Numerical trouble` (exit code 4), even under a limit status. The run then claims no primal and no dual bound, and the `Reason` row names the largest violation. A candidate that was never accepted is withheld.
 
 ### 5.2 Report and exit code
 
-Prints the solving report and exits with a code that says what happened: 0 optimal, 2 infeasible, 3 time limit, 4 numerical trouble or solve error, 7 memory limit, 8 node or solution limit (`mip_max_nodes`, `mip_max_leaves`, `mip_max_improving_sols`, `mip_max_stall_nodes`; on a model that solves as a plain LP also `simplex_iteration_limit` and `objective_bound`), 9 objective target reached (`objective_target`), 10 unbounded relaxation (the relaxation with complementarity and integrality relaxed has a ray; the bilevel problem is not decided), 11 unbounded (a model that solves as a plain LP, lower level resolved by presolve and no integer columns, has a ray: that LP is the whole problem, so the problem is proven unbounded), 1 no result. A HiGHS "infeasible or unbounded" verdict is decided before the report by solving the relaxation once more without presolve; it is called infeasible only with an infeasibility proof and unbounded only with an unbounded direction from a feasible point; anything else stays undecided, code 4 (`BranchAndBound::decideUnboundedOrInfeasible`): infeasible gives 2, unbounded 10. On the plain-LP path HiGHS settles the verdict itself by solving the LP once more without presolve: infeasible gives 2, unbounded 11.
+Prints the solving report and exits with a code that says what happened: 0 optimal, 2 infeasible, 3 time limit, 4 numerical trouble, 7 memory limit, 8 node or solution limit (`mip_max_nodes`, `mip_max_leaves`, `mip_max_improving_sols`, `mip_max_stall_nodes`; on a model that solves as a plain LP also `simplex_iteration_limit` and `objective_bound`), 9 objective target reached (`objective_target`), 10 unbounded relaxation (the relaxation with complementarity and integrality relaxed has a ray; the bilevel problem is not decided), 11 unbounded (a model that solves as a plain LP, lower level resolved by presolve and no integer columns, has a ray: that LP is the whole problem, so the problem is proven unbounded), 1 no result. A HiGHS "infeasible or unbounded" verdict is decided before the report by solving the relaxation once more without presolve; it is called infeasible only with an infeasibility proof and unbounded only with an unbounded direction from a feasible point; anything else stays undecided, code 4 (`BranchAndBound::decideUnboundedOrInfeasible`): infeasible gives 2, unbounded 10. On the plain-LP path HiGHS settles the verdict itself by solving the LP once more without presolve: infeasible gives 2, unbounded 11.
 
 The time limit is wall clock for the whole run; the MIP solver gets it minus the preparation time. The memory stop triggers on `--memory-limit` or when free memory runs low.
 

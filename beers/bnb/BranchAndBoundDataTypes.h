@@ -81,10 +81,16 @@ struct ComplBranchPointStats {
 // worker's NodeSearch reads the minimum of its own copy and these
 // (getUpperLimit / getOptimalityLimit).  Held once per BranchAndBoundData; a
 // sub-MIP constructs its own at the initial values below.  The tree driver
-// sets live_ and stores both limits at its construction and after every
-// sync (rebaseWorkerLimits), and clears all three before a restart.
+// sets live_ and the values (rebase) at its construction and after every
+// sync (rebaseWorkerLimits), and clears them before a restart.
 // Mutable: workers hold a const reference to the solver data.
 struct AsyncIncumbentLimits {
+  // A worker holds offer_mutex_ while it judges a point and publishes its
+  // limits.  incumbent_, guarded by it, is the objective (solving space) the
+  // limits below belong to: the best incumbent any worker took.  So every
+  // point is judged against all the points taken before it.
+  mutable std::mutex offer_mutex_;
+  mutable double incumbent_ = kHighsInf;
   mutable std::atomic<double> upper_{kHighsInf};
   mutable std::atomic<double> optimality_{kHighsInf};
   // Whether the atomics above are in use: only the ASYNCHRONOUS tree search
@@ -94,8 +100,17 @@ struct AsyncIncumbentLimits {
   // per-seed node counts reproducible and equal to the simulated replay.  Set
   // by the tree driver before any worker runs.
   bool live_ = false;
-  void publish(double upper_limit, double optimality_limit) const {
+  // Called with no worker running.
+  void rebase(double incumbent, double upper_limit, double optimality_limit) {
+    incumbent_ = incumbent;
+    upper_.store(upper_limit);
+    optimality_.store(optimality_limit);
+  }
+  // Called with offer_mutex_ held.
+  void publish(double incumbent, double upper_limit,
+               double optimality_limit) const {
     if (!live_) return;
+    incumbent_ = std::min(incumbent_, incumbent);
     double cur = upper_.load(std::memory_order_relaxed);
     while (upper_limit < cur &&
            !upper_.compare_exchange_weak(cur, upper_limit)) {

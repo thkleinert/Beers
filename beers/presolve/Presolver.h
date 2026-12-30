@@ -43,6 +43,8 @@
 #include "beers/presolve/ComplementarityPresolveCounts.h"
 #include "beers/presolve/ComplPresolveState.h"
 
+class VariableDomain;
+
 namespace presolve {
 
 class PostsolveStack;
@@ -194,6 +196,8 @@ class Presolver {
   std::vector<HighsInt> colRowPairCount;
   bool colPairIndexValid = false;
   void buildColPairIndex();
+  // Whether col is the multiplier (second member) of a pair or row pair.
+  bool isPairMultiplier(HighsInt col);
 
   // flag marking rows that are the primal side of a row-based complementarity
   // pair (row_i, lambda_i).  These rows are branched on (forced active), so
@@ -316,7 +320,18 @@ class Presolver {
 
   double getMaxAbsColVal(HighsInt col) const;
 
+  // The coefficient of col in row, 0 if there is none.
+  double getEntry(HighsInt row, HighsInt col) const;
+
   double getMaxAbsRowVal(HighsInt row) const;
+
+  // Whether a move of col by distance changes the activity of each of its
+  // rows by at most the feasibility tolerance.  A small distance is not
+  // enough: a coefficient of 1e4 turns 1e-4 into a unit.
+  bool isMoveWithinRowTolerance(HighsInt col, double distance) const;
+
+  // The same with the objective as a further row.
+  bool isMoveWithinTolerance(HighsInt col, double distance) const;
 
   bool checkUpdateColImpliedBounds(HighsInt row, double* rowLower = nullptr,
                                    double* rowUpper = nullptr) const;
@@ -339,6 +354,9 @@ class Presolver {
 
   void resetColImpliedBoundsDerivedFromRow(HighsInt row);
 
+  void resetColImpliedBoundsDerivedFromRowSide(HighsInt row, bool isLowerSide,
+                                               HighsInt skipCol = -1);
+
   void resetRowDualImpliedBoundsDerivedFromCol(HighsInt col);
 
   void resetRowDualImpliedBoundsIfDualSideLost(HighsInt col, bool isLowerBound);
@@ -359,13 +377,23 @@ class Presolver {
 
   bool isRedundant(HighsInt row) const;
 
+  // An integer column with bounds [0, 1].
+  bool isBinary(HighsInt col) const {
+    return model->integrality_[col] == HighsVarType::kInteger &&
+           model->col_lower_[col] == 0.0 && model->col_upper_[col] == 1.0;
+  }
+
   bool yieldsImpliedLowerBound(HighsInt row, double val) const;
 
   bool yieldsImpliedUpperBound(HighsInt row, double val) const;
 
   bool isImpliedEquationAtLower(HighsInt row) const;
 
+  bool isImpliedEquationAtLower(HighsInt row, double implDualLower) const;
+
   bool isImpliedEquationAtUpper(HighsInt row) const;
+
+  bool isImpliedEquationAtUpper(HighsInt row, double implDualUpper) const;
 
   void resetRowDualImpliedBoundsDerivedFromRowCols(HighsInt row);
 
@@ -378,11 +406,20 @@ class Presolver {
 
   bool isLowerImplied(HighsInt col) const;
 
-  bool isLowerStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
+  bool isLowerStrictlyImplied(HighsInt col) const;
 
   bool isUpperImplied(HighsInt col) const;
 
-  bool isUpperStrictlyImplied(HighsInt col, double* tolerance = nullptr) const;
+  // Whether the rows imply the bound of col for a reduction that fixes
+  // another column and lets col take over its part in the rows.  The implied
+  // bound may pass the bound by the feasibility tolerance (isLowerImplied),
+  // but col cannot follow it there, and the rows then miss that distance
+  // times the coefficient of col: it has to be within the tolerance as well.
+  bool isLowerImpliedInRows(HighsInt col) const;
+
+  bool isUpperImpliedInRows(HighsInt col) const;
+
+  bool isUpperStrictlyImplied(HighsInt col) const;
 
   bool isStrictlyImpliedForDual(HighsInt col, bool isLowerBound) const;
 
@@ -462,11 +499,52 @@ class Presolver {
   Result transformColumn(PostsolveStack& postsolve_stack, HighsInt col,
                          double scale, double constant);
 
-  void scaleRow(HighsInt row, double scale, bool integral = false);
-
   void scaleStoredRow(HighsInt row, double scale, bool integral = false);
 
   void substitute(HighsInt row, HighsInt col, double rhs);
+
+  // Whether sum, a sum of two coefficients the larger of which is term, is
+  // rounding error of a cancellation.  Rounding leaves about 1e-16 of the
+  // terms per operation; a sum above 1e-12 of them is a coefficient of the
+  // model, however small it is.
+  static bool isCancellation(double sum, double term) {
+    return std::abs(sum) <= 1e-12 * std::abs(term);
+  }
+
+  // What a reduction loses that takes cost as zero: its size times range, the
+  // amount its column can move.  0 if cost is the rounding error of a number
+  // of size term; costs collect it over many substitutions.
+  static double costLossOf(double cost, double term, double range) {
+    constexpr double kCostRounding = 1e-10;
+    if (std::abs(cost) <= kCostRounding * std::max(1.0, std::abs(term)))
+      return 0.0;
+    return std::abs(cost) * range;
+  }
+
+  // The same for diff, the difference of two coefficients that are to count as
+  // equal.  Rows and columns that nearly agree make the LPs hard to solve, so
+  // an infinite range, which bounds no loss, counts as no loss here.
+  static double coefLossOf(double diff, double term, double range) {
+    if (range == kHighsInf ||
+        isCancellation(diff, std::max(1.0, std::abs(term))))
+      return 0.0;
+    return std::abs(diff) * range;
+  }
+
+  double maxAbsColValue(HighsInt col) const {
+    return std::max(std::abs(model->col_lower_[col]),
+                    std::abs(model->col_upper_[col]));
+  }
+
+  // Whether substituting col through row leaves a coefficient at or below
+  // small_matrix_value in another row that is no rounding error, or a cost
+  // that matters on the range of its column.  It would be dropped (addToMatrix,
+  // substitute), and an LP solver ignores such a matrix entry; on a wide or
+  // unbounded column that changes the feasible set or the optimum.
+  bool substitutionLosesEntry(HighsInt row, HighsInt col) const;
+
+  // The same for the objective alone, which is all a singleton column changes.
+  bool substitutionLosesCost(HighsInt row, HighsInt col) const;
 
   Result changeColUpper(HighsInt col, double newUpper);
 
@@ -490,10 +568,27 @@ class Presolver {
   void changeImplRowDualLower(HighsInt row, double newLower,
                               HighsInt originCol);
 
-  Result scaleMIP(PostsolveStack& postsolve_stack);
+  // The factor by which scaleMIP multiplies a row or column whose largest
+  // entry is maxAbsVal and whose smallest is minAbsVal: the power of two that
+  // brings maxAbsVal closest to 1, or 1 (no scaling) if that would put
+  // minAbsVal at or below minScaledVal (or small_matrix_value, if larger).
+  //
+  // The LPs drop an entry at or below kLpDropTolerance, whatever the option
+  // says, and on an unbounded or wide column that changes the feasible set.
+  // A row with a multiplier needs more.  It is a stationarity row and holds
+  // within the feasibility tolerance: 3e7 lambda - mu = 3 scaled to
+  // 0.9 lambda - 3e-8 mu = 9e-8 holds at lambda = 0, and the follower
+  // constraint of lambda then need not be tight.  Other rows keep the lower
+  // bound: a big-M row x - M v <= 0 left unscaled beside rows of ordinary
+  // size loses optima (synth_scale_big_m).
+  static constexpr double kMinMultiplierRowVal = 1e-7;
+  static constexpr double kLpDropTolerance = 1e-9;
+  double finalScale(double maxAbsVal, double minAbsVal,
+                    double minScaledVal) const;
 
   Result applyConflictGraphSubstitutions(PostsolveStack& postsolve_stack,
-                                         HighsInt& numDelCol);
+                                         HighsInt& numDelCol,
+                                         VariableDomain* domain = nullptr);
 
   Result fastPresolveLoop(PostsolveStack& postsolve_stack);
 
@@ -518,10 +613,6 @@ class Presolver {
   // The C2 scratch fixpoint FBBT pass of complementarityBoundTighten (see
   // the soundness contract at the definition).
   void complScratchFbbt(ComplScratchBounds& scratch);
-  // Its interval rounds over `rows` (nullptr = all rows); shared with
-  // complFreeDualUbPass.
-  void complScratchFbbtRounds(ComplScratchBounds& scratch, HighsInt rounds,
-                              const std::vector<HighsInt>* rows);
 
   // Early free-dual upper-bound pass, before initialRowAndColPresolve (see
   // the definition): commits finite scratch ubs on the follower's free
@@ -586,6 +677,22 @@ class Presolver {
   // bound instead of zero.
   bool complSideFixedAtZero(HighsInt col) const;
 
+  // The value up to which the dual `col` of a row pair counts as zero: the
+  // feasibility tolerance over the pair's dual_weight in this column's scale.
+  // Every rule that fixes such a dual, or drops its pair or its row, asks here.
+  // The tolerance itself will do where a small dual only skips a rule, and for
+  // the dual of a column pair, whose entries are 1.
+  double dualZeroTolerance(HighsInt col) const {
+    if (dualWeight.empty()) return primal_feastol;
+    const HighsInt orig = runPostsolveStack->getOrigColIndex(col);
+    if (dualWeight[orig] == 0.0) return primal_feastol;
+    return primal_feastol /
+           (dualWeight[orig] * runPostsolveStack->columnScale(orig));
+  }
+  // by original column, 0 if it is the dual of no row pair; empty if there is
+  // no row pair
+  std::vector<double> dualWeight;
+
   // True if this side of a complementarity pair is bounded away from zero by
   // a committed hard bound (or was removed at a strictly positive fix value),
   // i.e. the partner side must be zero.  Implied/soft bounds do not count.
@@ -645,7 +752,8 @@ class Presolver {
   bool complDeletionRelaxesModel(HighsInt row) const {
     return isComplRow(row) &&
            !(rowComplDual[row] >= 0 &&
-             model->col_upper_[rowComplDual[row]] <= primal_feastol);
+             model->col_upper_[rowComplDual[row]] <=
+                 dualZeroTolerance(rowComplDual[row]));
   }
 
   // True if the model carries complementarity pairs.  In that case the LP
@@ -689,8 +797,6 @@ class Presolver {
                              HighsInt col) const;
 
   Result presolve(PostsolveStack& postsolve_stack);
-
-  Result removeSlacks(PostsolveStack& postsolve_stack);
 
   // Stops at the time limit.
   Result checkTimeLimit();
@@ -775,9 +881,42 @@ class Presolver {
     }
   }
 
+  // The explicit dual bounds of a row, for checks of a single rule from
+  // outside.
+  std::pair<double, double> getRowDualBounds(HighsInt row) const {
+    return {rowDualLower[row], rowDualUpper[row]};
+  }
+
+  // Whether a rule may treat row as tight although its activity can still move
+  // by slack.  Any of its columns may have to take the slack up, over its
+  // coefficient: that move has to be within the tolerance for the column, its
+  // rows and the objective.  Several columns share the slack, so they stay
+  // within the tolerance together if each of them does with all of it.  A fixed
+  // column does not move, so its other rows and its cost do not count.  The
+  // slack stays in the row then, where later rules measure it in the unit of a
+  // column, so its distance counts all the same.
+  bool isRowSlackNegligible(HighsInt row, double slack) const;
+
+  // The interval rounds of complScratchFbbt over `rows` (nullptr = all rows);
+  // shared with complFreeDualUbPass, and open for checks of its bounds from
+  // outside.
+  void complScratchFbbtRounds(ComplScratchBounds& scratch, HighsInt rounds,
+                              const std::vector<HighsInt>* rows);
+
+  void scaleRow(HighsInt row, double scale, bool integral = false);
+
+  // Scales the rows and continuous columns of the final model by powers of
+  // two (finalScale); no entry is lost.
+  Result scaleMIP(PostsolveStack& postsolve_stack);
+
   Result shrinkProblem(PostsolveStack& postsolve_stack);
 
   void addToMatrix(const HighsInt row, const HighsInt col, const double val);
+
+  // Negates each row -x - y - ... >= -1 on binaries.  Clique extraction
+  // records a row as the origin of its clique only in the form
+  // x + y + ... <= 1, and clique merging deletes or extends only origin rows.
+  void negateCliqueRows();
 
   Result prepareProbing(PostsolveStack& postsolve_stack, bool& firstCall);
 
@@ -793,6 +932,12 @@ class Presolver {
   Result liftingForProbing(PostsolveStack& postsolve_stack);
 
   Result dominatedColumns(PostsolveStack& postsolve_stack);
+
+  // Make the new bounds [lb, ub] of a column equal where they cross.  The flags
+  // say which of them are tighter than the model's; the caller has checked that
+  // they cross by no more than the tolerance.
+  void meetCrossedBounds(HighsInt col, double& lb, double& ub,
+                         bool& lowerTightened, bool& upperTightened) const;
 
   Result doubletonEq(PostsolveStack& postsolve_stack, HighsInt row,
                      PostsolveStack::RowType rowType);
@@ -912,12 +1057,9 @@ inline bool Presolver::isLowerImplied(HighsInt col) const {
           implColLower[col] >= model->col_lower_[col] - primal_feastol);
 }
 
-inline bool Presolver::isLowerStrictlyImplied(HighsInt col,
-                                              double* tolerance) const {
+inline bool Presolver::isLowerStrictlyImplied(HighsInt col) const {
   return (model->col_lower_[col] == -kHighsInf ||
-          implColLower[col] >
-              model->col_lower_[col] +
-                  (tolerance != nullptr ? *tolerance : primal_feastol));
+          implColLower[col] > model->col_lower_[col] + primal_feastol);
 }
 
 inline bool Presolver::isUpperImplied(HighsInt col) const {
@@ -925,12 +1067,32 @@ inline bool Presolver::isUpperImplied(HighsInt col) const {
           implColUpper[col] <= model->col_upper_[col] + primal_feastol);
 }
 
-inline bool Presolver::isUpperStrictlyImplied(HighsInt col,
-                                              double* tolerance) const {
+inline bool Presolver::isUpperStrictlyImplied(HighsInt col) const {
   return (model->col_upper_[col] == kHighsInf ||
-          implColUpper[col] <
-              model->col_upper_[col] -
-                  (tolerance != nullptr ? *tolerance : primal_feastol));
+          implColUpper[col] < model->col_upper_[col] - primal_feastol);
+}
+
+inline bool Presolver::isLowerImpliedInRows(HighsInt col) const {
+  return isLowerImplied(col) &&
+         isMoveWithinRowTolerance(col,
+                                  model->col_lower_[col] - implColLower[col]);
+}
+
+inline bool Presolver::isUpperImpliedInRows(HighsInt col) const {
+  return isUpperImplied(col) &&
+         isMoveWithinRowTolerance(col,
+                                  implColUpper[col] - model->col_upper_[col]);
+}
+
+inline bool Presolver::isMoveWithinRowTolerance(HighsInt col,
+                                                double distance) const {
+  return !(distance > 0.0) || distance * getMaxAbsColVal(col) <= primal_feastol;
+}
+
+inline bool Presolver::isMoveWithinTolerance(HighsInt col,
+                                             double distance) const {
+  return isMoveWithinRowTolerance(col, distance) &&
+         !(distance * std::abs(model->col_cost_[col]) > primal_feastol);
 }
 
 inline bool Presolver::isImpliedFree(HighsInt col) const {
@@ -947,10 +1109,17 @@ inline bool Presolver::isRanged(HighsInt row) const {
 }
 
 inline bool Presolver::isRedundant(HighsInt row) const {
-  return (impliedRowBounds.getSumLower(row) >=
-              model->row_lower_[row] - primal_feastol &&
-          impliedRowBounds.getSumUpper(row) <=
-              model->row_upper_[row] + primal_feastol);
+  const double lower = impliedRowBounds.getSumLower(row);
+  const double upper = impliedRowBounds.getSumUpper(row);
+  if (lower < model->row_lower_[row] - primal_feastol ||
+      upper > model->row_upper_[row] + primal_feastol)
+    return false;
+  // Without an inequality the model is relaxed within the tolerance, no more.
+  // An equation can have a multiplier that is not zero: other rows keep it,
+  // and they rely on the columns where the equation puts them.
+  return !isEquation(row) ||
+         isRowSlackNegligible(row, std::max(model->row_lower_[row] - lower,
+                                            upper - model->row_upper_[row]));
 }
 
 inline bool Presolver::yieldsImpliedLowerBound(HighsInt row, double val) const {
@@ -963,19 +1132,29 @@ inline bool Presolver::yieldsImpliedUpperBound(HighsInt row, double val) const {
 }
 
 inline bool Presolver::isImpliedEquationAtLower(HighsInt row) const {
-  // if the implied lower bound on a row dual is strictly positive then the row
-  // is an implied equation (using its lower bound) due to complementary
-  // slackness
+  return isImpliedEquationAtLower(row, implRowDualLower[row]);
+}
+
+inline bool Presolver::isImpliedEquationAtLower(HighsInt row,
+                                                double implDualLower) const {
+  // if the given implied lower bound on a row dual is strictly positive then
+  // the row is an implied equation (using its lower bound) due to
+  // complementary slackness
   return model->row_lower_[row] != -kHighsInf &&
-         implRowDualLower[row] > options->dual_feasibility_tolerance;
+         implDualLower > options->dual_feasibility_tolerance;
 }
 
 inline bool Presolver::isImpliedEquationAtUpper(HighsInt row) const {
-  // if the implied upper bound on a row dual is strictly negative then the row
-  // is an implied equation (using its upper bound) due to complementary
-  // slackness
+  return isImpliedEquationAtUpper(row, implRowDualUpper[row]);
+}
+
+inline bool Presolver::isImpliedEquationAtUpper(HighsInt row,
+                                                double implDualUpper) const {
+  // if the given implied upper bound on a row dual is strictly negative then
+  // the row is an implied equation (using its upper bound) due to
+  // complementary slackness
   return model->row_upper_[row] != kHighsInf &&
-         implRowDualUpper[row] < -options->dual_feasibility_tolerance;
+         implDualUpper < -options->dual_feasibility_tolerance;
 }
 
 inline void Presolver::markChangedRow(HighsInt row) {

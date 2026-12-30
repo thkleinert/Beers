@@ -170,12 +170,8 @@ export function loadBench() {
       ["CPU", m.cpu], ["Memory", m.memory], ["OS", m.os], ["Compiler", m.compiler], ["Notes", m.notes],
     ].filter(([, v]) => v);
 
-    // How many instances the wrong-answer check covers (a known optimum in any run).
-    const known = instances.filter((n) => runs.some((run) => run.results.some((r) => r.instance === n && r.known_optimum != null))).length;
-
     return {
       name,
-      known,
       limit,
       threads: first.threads,
       machine,

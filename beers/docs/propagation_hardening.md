@@ -360,14 +360,16 @@ does not have.  Items 4 to 7 describe `propagateComplementarity` as it is.
    (a) the scratch floor `lb = max(lb, scratchLb[col])` /
    `ub = min(ub, scratchUb[col])` inside `freshImpliedBounds`, AND (same
    underlying quantity) the row-pairs NONBINDING test's SCRATCH half
-   (`scratchRowActHi`/`scratchRowActLo`). Giving the scratch half the
+   (`scratchRowActHi`/`scratchRowActLo`). Both are read outward by their
+   rounding error (`ComplScratchBounds`); what they lack is a margin for
+   violations within the tolerance. Giving the scratch half the
    same row-scale margin as the tracked half is unsound: both read
    `scratchActHi/Lo`, the output of up to `complFbbtRounds()` rounds of
    chained propagation through DIFFERENT rows each round (the recurrence the
    dead-ends section below found has no fixpoint), and a SINGLE row's scale
-   cannot bound multi-row chained error. Both are left at bare `eps` -- an
-   honest open gap, not a margin that looks rigorous but launders an
-   underivable error.
+   cannot bound what such violations add up to over several rows. Both are
+   compared at bare `eps` -- an honest open gap, not a margin that looks
+   rigorous but launders an underivable error.
    (b) the row-pairs PIN-ACTIVE test's `getSumLowerOrig`/`getSumUpperOrig`/
    `scratchRowAct*` OR-clause is left at bare `eps`. Margining it the same
    way as nonbinding is WRONG (see the margin-sign rule below) -- pin-active
@@ -482,9 +484,12 @@ diagnoses and one bad fix in a single investigation.
   `NDEBUG` whenever `CMAKE_BUILD_TYPE` is Release OR UNSET (it forces Release
   when unset), so `-UNDEBUG` in `CMAKE_CXX_FLAGS` can never win. Use a
   non-Release build type, or `fprintf`.
-* **The debug solution is remapped into PRESOLVED space in `runSetup()`.**
-  Anything reading it earlier compares original-space values against presolved
-  indices -- that produced a false "the remap is corrupt" diagnosis.
+* **The debug solution is remapped into PRESOLVED space in `runSetup()`,**
+  before the domain's first propagation there. Anything reading it earlier
+  compares original-space values against presolved indices -- that produced a
+  false "the remap is corrupt" diagnosis. A node pruned by a cutoff that the
+  debug solution does not beat (its objective above the cutoff) is no false
+  prune: the search's prune sites pass their cutoff to `nodePruned`.
 * **Do not fix numerics by disabling presolve, disabling restarts, or widening
   global tolerances.** A margin-widening attempt fixed one instance and
   introduced a wrong answer on another at pure defaults.
@@ -629,7 +634,34 @@ propagator or bound-derived cut:
 `Presolver::complementarityBoundTighten` and its `freshImpliedBounds`
 (`beers/presolve/PresolveComplTighten.cpp`).
 
-The scratch floor (`lb = max(lb, scratchLb[col])`) is left UNMARGINED because
+The scratch floor (`lb = max(lb, scratchLb[col])`) carries its rounding error
+and no margin of the size of the tolerance.
+
+The rounding error is not optional. A bound on a dual is a residual divided by
+the dual's coefficient, so a small coefficient lifts the last place of the
+residual above the tolerance: in 5e-8 y <= x with a follower cost of 300 on y,
+the "lower bound" 1e-6 of the row's dual is rounding only, and a dual taken for
+positive pins the row active, which leaves y = 0 (`synth_dual_rounding`). The
+same happens at a cost of 2 with a tolerance of 5e-9. `ComplScratchBounds`
+therefore keeps with every scratch bound and activity what rounding can have
+added, carried from bound to bound, and the certificate tests read the bounds
+outward by it. The committed upper bounds of the duals stay as computed (see
+`kComplMemberUbCap`).
+
+The error covers what the call itself rounds. Rounding that is older counts as
+the usual last places of the value that is left, whatever it was:
+
+- a column bound committed by an earlier call counts as off by four roundings;
+- a row side counts as exact, although taking a fixed column out of the row
+  leaves the rounding error of the old side in the new one;
+- a coefficient counts as off by one rounding, although coefficient
+  strengthening leaves the error of the old coefficient: from 1 down to 2e-6
+  that is 5e-17, or 3e-11 of what is left. At a tolerance of 1e-9 this is
+  enough for a wrong pin (5e-8 y <= x, y <= 40). To reach 1e-6 one row needs
+  an entry about 1e10 times the coefficient of the follower's column, and there
+  an allowed error of 1e-6 in the other column already moves y by 1e4.
+
+A margin of the size of the tolerance is left out because
 scratchLb/Ub can be the result of up to complFbbtRounds() rounds of chained
 propagation through DIFFERENT rows each round, and that recurrence has no
 fixpoint: successive rounds' worst-case amplification measured
@@ -641,20 +673,21 @@ well-understood amplification model validated at the node level, and is
 margined (feastol * max(1, 10*row_scale), scaled by 1/|val| for per-column
 candidates).
 
-## Row-nonbinding certificate: the scratch half stays at bare eps
+## Row-nonbinding certificate: the scratch half has no scale-aware margin
 
 The row-pair rules of `Presolver::complementarityBoundTighten`.
 
-The SCRATCH half of the row-nonbinding test is deliberately left at bare
-`eps`, NOT given the scale-aware margin.  Giving it the same margin is
+The SCRATCH half of the row-nonbinding test reads the activity outward by its
+rounding error and compares it at bare `eps`, deliberately NOT with the
+scale-aware margin.  Giving it the same margin is
 inconsistent with the function's own policy in `freshImpliedBounds`, which
 declines to margin the scratch floor because `scratchActHi/Lo` are the output
 of up to `complFbbtRounds()` rounds of chained propagation through DIFFERENT
 rows -- the same recurrence that has no fixpoint.  A SINGLE row's coefficient
-scale cannot bound multi-row chained error; using it there would launder that
-underivable error through a margin that looks rigorous but is not.  Left at
-bare `eps` for the same reason the scratch floor is: an honest open gap, not
-silently sound.
+scale cannot bound what violations within the tolerance add up to over several
+rows; using it there would launder that underivable error through a margin that
+looks rigorous but is not.  Left at bare `eps` for the same reason the scratch
+floor is: an honest open gap, not silently sound.
 
 The TRACKED half is a plain row activity compared against a row bound -- the
 same shape as the node-level twin in VariableDomain::propagateComplementarity --
@@ -682,6 +715,12 @@ confident it is not simply vacuous on the instances that matter (a wrong
 guess that turns out too weak is silent and unmeasured, exactly the failure
 mode the hardening rules warn about).  Left as future work alongside the
 open scratch-floor gap.
+
+What the test does ask of a residual within `eps` is that it is negligible
+(`Presolver::isRowSlackNegligible`).  The equality takes the residual from the
+columns of the row, divided by their coefficients: with a coefficient of 0.004
+a residual of 8e-7 moves a leader column by 2e-4, which is 16 in the objective
+at a cost of 80000.  Such a row keeps its pair for the tree.
 
 ## Row-bound harvest poisoning the implication stores
 

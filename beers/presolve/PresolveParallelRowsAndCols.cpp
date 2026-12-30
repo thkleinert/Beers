@@ -418,7 +418,8 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
         } else {
           // for MIP we do not need dual postsolve so the reduction is valid if
           // the bound is weakly redundant
-          return colScale > 0 ? isUpperImplied(col) : isLowerImplied(col);
+          return colScale > 0 ? isUpperImpliedInRows(col)
+                              : isLowerImpliedInRows(col);
         }
       };
 
@@ -428,7 +429,8 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
           return colScale > 0 ? isLowerStrictlyImplied(col)
                               : isUpperStrictlyImplied(col);
         } else {
-          return colScale > 0 ? isLowerImplied(col) : isUpperImplied(col);
+          return colScale > 0 ? isLowerImpliedInRows(col)
+                              : isUpperImpliedInRows(col);
         }
       };
 
@@ -437,7 +439,7 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
         if (mipsolver == nullptr) {
           return isUpperStrictlyImplied(duplicateCol);
         } else {
-          return isUpperImplied(duplicateCol);
+          return isUpperImpliedInRows(duplicateCol);
         }
       };
 
@@ -446,7 +448,7 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
         if (mipsolver == nullptr) {
           return isLowerStrictlyImplied(duplicateCol);
         } else {
-          return isLowerImplied(duplicateCol);
+          return isLowerImpliedInRows(duplicateCol);
         }
       };
 
@@ -591,6 +593,16 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
       }
 
       bool parallel = true;
+      // The values of duplicateCol that end up with the coefficients of col.  A
+      // merge moves all of them; dominance moves one column to its bound and
+      // the other the opposite way, at most as far as both ranges allow.
+      const double range =
+          reductionCase == kMergeParallelCols
+              ? maxAbsColValue(duplicateCol)
+              : std::min(model->col_upper_[duplicateCol] -
+                             model->col_lower_[duplicateCol],
+                         (model->col_upper_[col] - model->col_lower_[col]) /
+                             std::abs(colScale));
       if (prcStats.enabled) ++prcStats.colParallelChecks;
       // now check whether the coefficients are actually parallel
       for (const HighsSliceNonzero& colNz : getColumnVector(col)) {
@@ -599,10 +611,13 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
         parallel = duplicateColRowPos != -1;
         if (!parallel) break;
 
-        parallel = std::abs(static_cast<double>(
-                       Avalue[duplicateColRowPos] -
-                       static_cast<HighsCDouble>(colScale) * colNz.value())) <=
-                   options->small_matrix_value;
+        // the difference is lost, so the row must not feel it
+        const double diff = static_cast<double>(
+            Avalue[duplicateColRowPos] -
+            static_cast<HighsCDouble>(colScale) * colNz.value());
+        parallel = std::abs(diff) <= options->small_matrix_value &&
+                   coefLossOf(diff, Avalue[duplicateColRowPos], range) <=
+                       primal_feastol;
         if (!parallel) break;
       }
 
@@ -902,6 +917,7 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
       double rowScale = rowMax[parallelRowCand].first / rowMax[i].first;
       // check parallel case
       bool parallel = true;
+      double loss = 0.0;
       if (prcStats.enabled) ++prcStats.rowParallelChecks;
       for (const HighsSliceNonzero& rowNz : getStoredRow()) {
         if (colsize[rowNz.index()] == 1)  // skip singletons
@@ -911,15 +927,29 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
         parallel = nzPos != -1;
         if (!parallel) break;
 
-        parallel = std::abs(static_cast<double>(
-                       Avalue[nzPos] -
-                       static_cast<HighsCDouble>(rowScale) * rowNz.value())) <=
-                   options->small_matrix_value;
+        // one row stays, so the differences together must not move the
+        // activity of either row beyond the tolerance
+        const double diff = static_cast<double>(
+            Avalue[nzPos] -
+            static_cast<HighsCDouble>(rowScale) * rowNz.value());
+        loss +=
+            coefLossOf(diff, Avalue[nzPos], maxAbsColValue(rowNz.index()));
+        parallel = std::abs(diff) <= options->small_matrix_value &&
+                   loss <= primal_feastol * std::min(1.0, std::abs(rowScale));
         if (!parallel) break;
       }
       if (!parallel) continue;
 
       if (numSingleton == 0 && numSingletonCandidate == 0) {
+        // remove the implied row dual bounds of both rows, since they might in
+        // general not be valid anymore. this is done before the row dual
+        // bounds are swapped below, while the dual activities are consistent:
+        // the swap only accounts for the explicit row dual bounds, i.e.
+        // unlinking row i must remove the contribution of its swapped explicit
+        // bound, which is not the case if an implied bound of row i is tighter
+        resetRowDualImpliedBounds(i);
+        resetRowDualImpliedBounds(parallelRowCand);
+
         bool rowLowerTightened = false;
         bool rowUpperTightened = false;
         double newUpper;
@@ -988,9 +1018,6 @@ Presolver::Result Presolver::detectParallelRowsAndCols(
             model->row_lower_[parallelRowCand] = newLower;
           }
         }
-        // remove implied bounds, since they might in general not be valid
-        // anymore
-        resetRowDualImpliedBounds(parallelRowCand);
 
         postsolve_stack.duplicateRow(parallelRowCand, rowUpperTightened,
                                      rowLowerTightened, i, rowScale);

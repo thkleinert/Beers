@@ -176,9 +176,14 @@ class BranchAndBound {
   // The heuristics report's MIP side (MipHeuristicHook::reportHeuristics).
   MipHeuristicReport heuristicReport() const;
   bool verifyComplementarityInOriginalSpace(bool havesolution);
+  // The stored solution violates the instance the model was built from
+  // (InstancePointCheck).  Raises the violations of the report to it.
+  bool instanceRefutesSolution();
+  // The stored solution exists and passed the original-space check.
+  bool storedSolutionFeasible() const;
   bool hasAcceptedIncumbent() const;
   void finalizeModelStatus(bool feasible, bool havesolution,
-                           bool complementarity_failed,
+                           bool point_refuted,
                            bool search_incumbent);
   void solvingReport(const std::string& solutionstatus) const;
   // The Beers sections of the solving report, each printed at its place in
@@ -258,15 +263,22 @@ class BranchAndBound {
   }
 
  private:
-  // --- run() phase helpers (mechanical extractions from the run() body;
+  // run()'s solve, without the evaluation of its result (cleanupSolve).
+  // `refused`: the data of a solve whose presolve point the original model
+  // did not confirm, whose work counts this solve continues; or null.
+  void solve(bool own_separation_diagnostics,
+             std::unique_ptr<BranchAndBoundData> refused);
+  // The caller's options with presolve off, for the solve that follows such a
+  // point; null until then.
+  std::unique_ptr<BeersOptions> unreduced_options_;
+  // --- phase helpers of solve() (mechanical extractions from its body;
   // same code, same order -- see their definitions) ---
   // One-time -V configuration banner (parallel + tuning flags); no-op for
   // sub-MIPs or off -V (beers::util::beers_verbose()).
   void reportRunBanner();
   // One root evaluation phase (initial root and every restart target),
   // including the [root-timing] diagnostic block and the post-root cut
-  // aging.  Returns false when the solve must stop (the caller performs
-  // cleanupSolve()).
+  // aging.  Returns false when the solve must stop.
   bool runRootRestartPhase(TreeWorker& master_worker,
                            HighsInt& root_eval_index,
                            double root_timing_presolve,
@@ -282,6 +294,12 @@ class BranchAndBound {
   // general status decision (see their definitions).
   void withdrawUnacceptedPairOptimum(bool feasible, bool search_incumbent);
   void markIncompleteSearch(bool feasible, bool havesolution);
+  // The solve ends Unknown because of a leaf whose point the original model
+  // rejects (BranchAndBoundData::noteRejectedLeaf).
+  bool rejected_leaf_open_ = false;
+  // The report's `Reason` row if the solution violates the instance or a
+  // complementarity.
+  std::string refusal_reason_;
   // The tree search (workers, per-node steps, sync, restart votes, the
   // barrier and asynchronous loops) is TreeSearchDriver, which reads
   // the solver's state directly.

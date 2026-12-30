@@ -99,9 +99,16 @@ namespace beers
       // INTEGER LEADERS. With integer_leaders an integer leader column gets
       // ceil(lb - tol) / floor(ub + tol): Presolver's coefficient
       // strengthening is valid only for integral bounds, and a
-      // box such as [2/11, 1] is the point 1.  A rounded box that crosses
-      // proves the instance infeasible; the pass then stops without writing
-      // it and leaves the claim to Presolver, which rounds the same bounds.
+      // box such as [2/11, 1] is the point 1.
+      //
+      // CROSSING BOXES.  If no value of a box satisfies a row, the box is left
+      // as it is.  Presolver has the same row and boxes and decides, with its
+      // tolerance, whether the instance is infeasible.  Clamping the box
+      // instead can put the column outside its bounds: the violated row then
+      // looks satisfied, and an infeasible instance gets a solution.  A point
+      // inside the box is no better: where the two bounds of an equation cross
+      // by round-off, it can leave the row further off than the LP allows, and
+      // a feasible instance becomes infeasible.
       void
       fbbt_leader_boxes(InstanceData& data);
 

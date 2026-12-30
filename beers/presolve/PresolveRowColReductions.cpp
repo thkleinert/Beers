@@ -60,6 +60,24 @@ using namespace beers::bnb;
 
 namespace presolve {
 
+void Presolver::meetCrossedBounds(HighsInt col, double& lb, double& ub,
+                                  bool& lowerTightened,
+                                  bool& upperTightened) const {
+  if (ub >= lb) return;
+  // To get rid of numerical errors heuristically we choose the bound that was
+  // not tightened, or the midpoint if both were tightened.  Bounds that are
+  // apart stay apart: a column snapped to one bound moves its other rows, and
+  // such moves add up.
+  if (lowerTightened && upperTightened)
+    lb = ub = 0.5 * (ub + lb);
+  else if (lowerTightened)
+    lb = ub;
+  else
+    ub = lb;
+  lowerTightened = lowerTightened && lb > model->col_lower_[col];
+  upperTightened = upperTightened && ub < model->col_upper_[col];
+}
+
 Presolver::Result Presolver::doubletonEq(PostsolveStack& postsolve_stack,
                                          HighsInt row,
                                          PostsolveStack::RowType rowType) {
@@ -162,6 +180,8 @@ Presolver::Result Presolver::doubletonEq(PostsolveStack& postsolve_stack,
       model->integrality_[staycol] != HighsVarType::kInteger)
     return Result::kOk;
 
+  if (substitutionLosesEntry(row, substcol)) return Result::kOk;
+
   double rhs = model->row_upper_[row];
   if (model->integrality_[substcol] == HighsVarType::kInteger &&
       model->integrality_[staycol] == HighsVarType::kInteger) {
@@ -216,14 +236,24 @@ Presolver::Result Presolver::doubletonEq(PostsolveStack& postsolve_stack,
                                               staycoef);
   }
 
-  // possibly tighten bounds of the column that stays
-  bool lowerTightened = stayImplLower > oldStayLower + primal_feastol;
+  // Possibly tighten the bounds of the column that stays.  They replace the
+  // bounds of the deleted column and are compared without a tolerance: one
+  // left out would let the deleted column pass its own bound by up to the
+  // tolerance times |staycoef / substcoef|.  (changeColLower and
+  // changeColUpper still round the bounds of an integer column.)
+  bool lowerTightened = stayImplLower > oldStayLower;
+  bool upperTightened = stayImplUpper < oldStayUpper;
+  double stayLower = lowerTightened ? stayImplLower : oldStayLower;
+  double stayUpper = upperTightened ? stayImplUpper : oldStayUpper;
+  // Bounds that cross within the tolerance do so by rounding; left crossed,
+  // they make a row with a large coefficient on the column infeasible.
+  if (stayUpper >= stayLower - primal_feastol)
+    meetCrossedBounds(staycol, stayLower, stayUpper, lowerTightened,
+                      upperTightened);
   if (lowerTightened)
-    PRESOLVER_CHECKED_CALL(changeColLower(staycol, stayImplLower));
-
-  bool upperTightened = stayImplUpper < oldStayUpper - primal_feastol;
+    PRESOLVER_CHECKED_CALL(changeColLower(staycol, stayLower));
   if (upperTightened)
-    PRESOLVER_CHECKED_CALL(changeColUpper(staycol, stayImplUpper));
+    PRESOLVER_CHECKED_CALL(changeColUpper(staycol, stayUpper));
 
   postsolve_stack.doubletonEquation(
       row, substcol, staycol, substcoef, staycoef, rhs, substLower, substUpper,
@@ -341,28 +371,7 @@ Presolver::Result Presolver::singletonRow(PostsolveStack& postsolve_stack,
     // bounds could be infeasible or equal in tolerances, first check infeasible
     if (ub < lb - primal_feastol) return Result::kPrimalInfeasible;
 
-    // bounds are equal in tolerances, if they have a slight infeasibility below
-    // those tolerances or they have a slight numerical distance which changes
-    // the largest contribution below feasibility tolerance then we can safely
-    // set the bound to one of the values. To heuristically get rid of numerical
-    // errors we choose the bound that was not tightened, or the midpoint if
-    // both where tightened.
-    if (ub < lb || (ub > lb && (ub - lb) * std::max(std::fabs(val),
-                                                    getMaxAbsColVal(col)) <=
-                                   primal_feastol)) {
-      if (lowerTightened && upperTightened) {
-        ub = 0.5 * (ub + lb);
-        lb = ub;
-        lowerTightened = lb > model->col_lower_[col];
-        upperTightened = ub < model->col_upper_[col];
-      } else if (lowerTightened) {
-        lb = ub;
-        lowerTightened = lb > model->col_lower_[col];
-      } else {
-        ub = lb;
-        upperTightened = ub < model->col_upper_[col];
-      }
-    }
+    meetCrossedBounds(col, lb, ub, lowerTightened, upperTightened);
   }
 
   // printf("final bounds: [%.15g,%.15g]\n", lb, ub);
@@ -458,6 +467,7 @@ Presolver::Result Presolver::singletonCol(PostsolveStack& postsolve_stack,
       PRESOLVER_CHECKED_CALL(static_cast<Result>(impliedIntegral));
       if (!impliedIntegral) return Result::kOk;
     }
+    if (substitutionLosesCost(row, col)) return Result::kOk;
     const bool logging_on = analysis_.logging_on_;
 
     if (logging_on)
@@ -1468,6 +1478,11 @@ Presolver::Result Presolver::rowPresolve(PostsolveStack& postsolve_stack,
 
     if (nfixings != rowsize[row]) return Result::kOk;
 
+    // The activity can still move away from the side by the difference, and
+    // the columns away from the bounds they would be fixed at.
+    if (!isRowSlackNegligible(row, direction * (impliedRowBound - rowSide)))
+      return Result::kOk;
+
     if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleForcingRow);
     postsolve_stack.forcingRow(row, rowVector, rowSide, rowType);
     // already mark the row as deleted, since otherwise it would be
@@ -1777,6 +1792,13 @@ Presolver::Result Presolver::detectDominatedCol(
     if (direction * dualBound < -options->dual_feasibility_tolerance)
       return Result::kOk;
     if (direction * bound != -kHighsInf) {
+      // a dual bound on the wrong side of zero costs up to its size times the
+      // range of the column, which may be wide
+      if (direction * dualBound < 0.0 &&
+          costLossOf(dualBound, model->col_cost_[col],
+                     std::abs(otherBound - bound)) >
+              options->dual_feasibility_tolerance)
+        return Result::kOk;
       if (logging_on) analysis_.startPresolveRuleLog(kPresolveRuleDominatedCol);
       // fix variable
       if (direction > 0)

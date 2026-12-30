@@ -82,6 +82,7 @@
 
 #include "beers/presolve/Presolver.h"
 #include "beers/presolve/PostsolveStack.h"
+#include "util/HighsTimer.h"
 #include "beers/lp_data/BeersOptions.h"
 #include "TestUtil.hpp"
 
@@ -448,8 +449,9 @@ namespace
     BeersOptions options;
     options.output_flag = false;
     presolve::Presolver presolve;
+    HighsTimer timer;
     const std::vector<HighsVarType> integrality = lp.integrality_;
-    if (!presolve.okSetInput(lp, options, -1)) return out;
+    if (!presolve.okSetInput(lp, options, -1, &timer)) return out;
     // The LP entry point declares every column continuous; the rule reads
     // the integrality from the model, so the MIP's is put back.
     lp.integrality_ = integrality;

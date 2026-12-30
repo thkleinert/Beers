@@ -158,11 +158,15 @@ struct UserSolutionState {
   // with the parallel lock off).
   struct UserSolutionCertification {
     bool valid = false;
-    std::vector<double> point;    // certified point, original space
+    std::vector<double> point;    // point asked about, original space
     bool accepted = false;        // passed the certification gate
     std::vector<double> reduced;  // the (possibly repaired) reduced point
     double objective = 0;
     bool repaired = false;  // accepted only after re-deriving its duals
+    std::vector<double> repaired_point;  // then the accepted point, original
+    const std::vector<double>& acceptedPoint() const {
+      return repaired ? repaired_point : point;
+    }
     double repair_residual = 0;
   };
   UserSolutionCertification user_solution_cert_;

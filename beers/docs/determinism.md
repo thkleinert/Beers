@@ -332,7 +332,7 @@ relative nets (a factor x cap) act in wall mode only:
 | User dual completion (`user_complete_duals`) | the service's account | the `-t` wall left | min(`-t` left, the budget) |
 | User follower response (`user_follower_response`) | the service's account | the `-t` wall left | min(`-t` left, the cap) |
 | Root PADM, serial (`padm_run_root`) | the run's budget; every LP block solve clamped ("Root-PADM work budget") | the `-t` wall left | the budget in wall s |
-| PADM lanes (`padm_run_lane`, `bilevel_padm_lanes`) | the run's budget; every LP block solve clamped | the `-t` wall left | min(budget, max(1, `kLaneWallFactor` x budget) - time since the lane's start, build and stall rescue included) |
+| PADM lanes (`padm_run_lane`, `bilevel_padm_lanes`) | the lane ledger's grant at launch; every LP block solve clamped | the `-t` wall left | min(budget, max(1, `kLaneWallFactor` x budget) - time since the lane's start, build and stall rescue included) |
 | Node PADM (`padm_run_node`) | the ledger's grant; every LP block solve clamped ("Node-PADM work budget") | the `-t` wall left | the budget in wall s |
 | Strategy cuts (the Kelley loop, `strategy_cuts.cpp`) | `work_deadline` = the Kelley LP's `effort()` at the start + cap x `BEERS_TICKS_PER_SEC` (auxiliary clock) | the `-t` wall left | min(`-t` left, the cap in wall s) |
 | LP presolve of an auxiliary LP | the request's work stop (`Highs::setPresolveWorkLimit`) | the site's net | the site's net |
@@ -581,7 +581,7 @@ wall fit of whole calls, builds included.
 | `bilevel_follower_unboundedness_time_limit` | the follower recession check's budget: nominal work seconds under work budgets, wall seconds otherwise (the banner prints `nominal work s` or `s wall time`) |
 | `BEERS_DVS_TIME` | DVS's per-call cap in effort seconds (1.0), the ledger's DVS cap C; a test hook |
 | `BEERS_PADM_PROBE` | the root PADM probe fraction (0.4; `0` disarms) |
-| `BEERS_TEST_PADM_LANES_SEQUENTIAL` | test hook: the PADM lanes run one after the other at any `-j`, with their parallel budgets, so a one-thread run exercises them deterministically |
+| `BEERS_TEST_PADM_LANES_SEQUENTIAL` | test hook: the PADM lanes run one after the other at any `-j`, with their parallel budgets on the lane ledger, so a one-thread run exercises them deterministically |
 | `BEERS_PADM_SUBSOLVE_TRACE` | one `[padm-sub]` line per PADM LP block solve ("PADM work measure") |
 
 Their full rows are in [solver_options.md](solver_options.md). The ctest
@@ -589,7 +589,7 @@ cases that guard this file's statements:
 
 | Case | What it checks |
 |---|---|
-| `beers_deterministic_backend` (`check_deterministic_backend.py`) | the core contract: four `-j 1` runs per relaxation (`lp-lp` with a binding work budget, `mip-lp`) give the same status, bounds, nodes, LP iterations, synthetic ticks, repair LPs and cuts, also with the sequential PADM lanes; `Threads`, `Deterministic` and the budget policy rows at `-j` 1, 2, 4 with `BEERS_DETERMINISTIC` unset, `0` and `1`; work budgets binding at `-j 2`; `-j 2` finds the `-j 1` optimum |
+| `beers_deterministic_backend` (`check_deterministic_backend.py`) | the core contract: four `-j 1` runs per relaxation (`lp-lp` with a binding work budget, `mip-lp`) give the same status, bounds, nodes, LP iterations, synthetic ticks, repair LPs and cuts, also with the sequential PADM lanes, whose two ledger lines repeat too; `Threads`, `Deterministic` and the budget policy rows at `-j` 1, 2, 4 with `BEERS_DETERMINISTIC` unset, `0` and `1`; work budgets binding at `-j 2`; `-j 2` finds the `-j 1` optimum |
 | `beers_unit_solve_work`, `beers_work_report` | the booking of one LP, `copyFrom` keeping the target's account, a copied relaxation booking nothing; W > 0, the root's W no larger than the end's, W's joint part equal to `Synthetic ticks` at `-j 1`, two `-j 1` runs printing the same W, at `-j 2` master, others and retired adding up to W's tree parts |
 | `beers_heuristic_ledger_time_limits` | a solved tree does not depend on `-t` while no grant reaches the deadline clamp |
 | `beers_heuristic_nominal_budget` | nominal allowances do not depend on measured preparation time; INVERT work is counted apart from the update ticks |

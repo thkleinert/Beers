@@ -13,7 +13,7 @@ export const taps = {
   bilevel_presolve_upper_level: { group: "Presolve", what: "Master switch for the leader presolve." },
   bilevel_ll_duality_fixing: {
     group: "Presolve",
-    what: "Fixes follower variables whose dual sign is forced by follower optimality.",
+    what: "Fixes follower variables that sit at their best value at every follower optimum, several at a time where they depend on each other.",
   },
   bilevel_follower_unboundedness_check: {
     group: "Presolve",
@@ -56,7 +56,7 @@ export const taps = {
   },
   bilevel_root_dual_bounds: {
     group: "Propagation",
-    what: "Once per solve, at the first root with an incumbent, raises pair duals' lower bounds to their minima over the root LP with the cutoff: violated pairs first, the others after a raise there.",
+    what: "At the first root with an incumbent, raises pair duals' lower bounds to their minima over the root LP with the cutoff: violated pairs first, the others after a raise there. Once before the cut loop, and once after it over the cut rows when the root bound has risen since.",
   },
   bilevel_reduced_cost_tightening: {
     group: "Propagation",

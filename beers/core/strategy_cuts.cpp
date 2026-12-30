@@ -287,7 +287,7 @@ build_cyclic_candidates(const Consensus& S)
 
 int
 add_root_cuts(Highs& target, Highs& hpr,
-                    const InstanceData& data,
+                    const InstanceData& data, const Consensus& S,
                     const util::FeatureControlFields& controls,
                     double time_cap, int threads, double wall_cap)
       {
@@ -297,7 +297,6 @@ add_root_cuts(Highs& target, Highs& hpr,
         using SparseVector = beers::util::SparseVector;
 
         const auto t0 = std::chrono::steady_clock::now();
-        auto S = detect(hpr, data);
         if (!S.ok) return Count(0);
         // rows are appended between solves: keep the basis warm (presolve
         // off).  With the node-LP engine and its control on, the engine

@@ -32,7 +32,8 @@
 ///               YA  aux d=+2, '<='-coeffs >= 0  -> fixed at lb (0)
 ///               YB  aux d=-2, '<='-coeffs <= 0  -> fixed at ub (5)
 ///               YC  aux d= 0                    -> NOT fixed (optimism catch)
-///               YD  aux d=+2, mixed coeff signs -> NOT fixed
+///               YD  aux d=+2, mixed coeff signs -> fixed at lb (0): the row
+///                   it pushes, YA + YC - YD <= 10, holds for YA = 0, YC <= 5
 ///               YE  aux d=+2, touches an LL '=' row -> NOT fixed
 ///
 ///         If the internal convention were MINIMIZE (or the rule's signs were
@@ -236,15 +237,24 @@ run_sign_checks(const std::string& stem)
           near(data.primal_vars.lb(YC), 0.0) &&
           near(data.primal_vars.ub(YC), 5.0),
         "YC (d == 0) NOT fixed -- the optimism catch");
-  check(!pre.fixed_at_lb(YD) && !pre.fixed_at_ub(YD) &&
-          near(data.primal_vars.ub(YD), 5.0),
-        "YD (mixed coefficient signs) NOT fixed");
+  check(pre.fixed_at_lb(YD) && near(data.primal_vars.ub(YD), 0.0),
+        "YD (mixed coefficient signs, row with room) fixed at lb 0");
   check(!pre.fixed_at_lb(YE) && !pre.fixed_at_ub(YE) &&
           near(data.primal_vars.ub(YE), 5.0),
         "YE (touches LL equality row) NOT fixed");
 
-  check(pre.stats().duality_fix_lb == 1 && pre.stats().duality_fix_ub == 1,
-        "exactly one lb fixing and one ub fixing recorded");
+  check(pre.stats().duality_fix_lb == 2 && pre.stats().duality_fix_ub == 1 &&
+          pre.stats().duality_fix_row == 0,
+        "two lb fixings and one ub fixing recorded");
+  std::vector<double> lb(data.num_primal_vars), ub(data.num_primal_vars);
+  for (int j = 0; j < data.num_primal_vars; ++j)
+    {
+      lb[j] = data.primal_vars.lb(j);
+      ub[j] = data.primal_vars.ub(j);
+    }
+  pre.restore_fixed_boxes(lb, ub);
+  check(near(lb[YB], 0.0) && near(ub[YA], 5.0) && near(ub[YD], 5.0),
+        "restore_fixed_boxes gives the fixed variables' own boxes");
 }
 
 namespace
@@ -629,15 +639,16 @@ namespace
     check(data.ll_num_primal_vars == 3, "c1c: three follower variables");
     check(data.ul_num_primal_constraints == 0, "c1c: no UL rows");
 
+    // Z's value 5 satisfies RC, so duality fixing would take the control row.
+    beers::core::LLPresolveOptions fixing_off;
+    fixing_off.features.bilevel_ll_duality_fixing = false;
     LLPresolveT pre;
-    pre.run(data);
+    pre.run(data, fixing_off);
 
     check(pre.stats().bound_releases_lb == 1,
           "c1c: S's lb released (the pin source)");
     check(pre.stats().lambda_pinned == 1,
           "c1c: exactly one elastic pin (RF1)");
-    check(pre.stats().duality_fix_lb == 0 && pre.stats().duality_fix_ub == 0,
-          "c1c: no follower duality-fixed");
     check(pre.row_sense_flipped(RF1) && !pre.row_sense_flipped(RC),
           "c1c: RF1 flipped to '=', RC (control) not flipped");
     check(data.constraint_sense[RF1] == hgs::hgs_equal() &&

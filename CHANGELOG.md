@@ -15,10 +15,235 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ## Unreleased
 
+## beers-v1.1.0 - 2026-12-30
+
+### Added
+
+- The log warns once when coefficients of the instance magnify the feasibility
+  tolerance to a whole unit of some column, such as a big-M of 1e6 next to a
+  coefficient of 1, when a follower objective coefficient is as small as the
+  tolerance, or when a coefficient of 1e-9 or less that matters is ignored.
+  The warning names the row and the columns and says what to change. It
+  replaces the lines "model is scaled poorly!", one per column with a bound
+  above 1e6. Factors of 1000 or less are never reported (#753, #761).
+- CI builds and runs the test suite with assertions live (job
+  `build-test-assert-linux`, a Debug build at `-O2`); a start point whose row
+  values disagree with its columns no longer fails an assertion (#736).
+- Builds with assertions compare the incremental row activities and the
+  objective's lower bound with a recomputation on a sample of the updates,
+  so CI checks them; the define `BEERS_CHEAP_ASSERTS` is gone (#754).
+
 ### Changed
 
+- The README, the module map and the website match the solver on exit code 4,
+  the warning about coefficients and the modules (#760).
+- Follower presolve: duality fixing (`bilevel_ll_duality_fixing`) fixes
+  variables that depend on each other in one search, and takes a variable's
+  value from a follower row as well as from its bound. Every check is exact.
+  It fixes more variables on 29 of the 434 curated instances and solves
+  neos-3754480-nidda_50_50 (infeasible), neos-957323_0_100,
+  neos-631710_0_100 and neos-631710_50_50 under both relaxations, which
+  end at the time limit without it. The `literature` preset switches the
+  rule off, the single-variable form included (#748).
+- MIP presolve negates rows `-x - y >= -1` on binaries before probing, on
+  models whose complementarity pairs are all gone, so that clique merging can
+  delete them. One instance of the 434 has such rows: sorrell3_50_50 under
+  `-r mip-lp` is solved in 106 to 318 s depending on seed and machine;
+  without the change seeds 0-3 end at the 300 s limit (#742).
+- The upstream ports ledger decides its open presolve and search rows: the
+  zero-cost singleton rule, dual fixing in probing, Fourier-Motzkin
+  elimination, variable-bound aggregation over cliques, the single-equation
+  re-check, the dive cap, the dominated-column restriction and ranged
+  dual-implied free rows are skipped, each with its measured reason. The
+  unreachable slack removal in presolve and its postsolve record are
+  deleted; solver behaviour is unchanged (#743).
+- Website: every page links to the others in its footer, so the site can be
+  navigated without JavaScript; the menu's links follow its button in the
+  tab order; links into a page land below the sticky bar. On the tap list
+  each switch has its own link, the list is grouped, and the search and the
+  group filter stay in reach and are kept in the address. On phones the
+  charts keep a readable text size and wide tables show that they scroll.
+  The home page's quick start solves a vendored sample instance and shows
+  what the run prints; How it's brewed gives each step one sentence with the
+  detail behind it; Brewing history shows wrong answers only when a release
+  has one (#741).
+- BASICLU's and IPX's depth-first searches and IPX's augmenting path are
+  HiGHS 1.16.1's versions, written from the literature, so the tree holds no
+  code derived from CSparse (LGPL); IPX's results are unchanged (#733).
 - The README names HiGHS once, as the base of the hard fork; the HiGHS
-  details stay in `NOTICE` and `third_party/highs/VENDORED.md`.
+  details stay in `NOTICE` and `third_party/highs/VENDORED.md` (#727).
+- `bilevel_root_dual_bounds` runs a second pass after the root cut loop,
+  once per solve, over the root LP with the cut rows and the cutoff, when
+  the root LP's objective has risen since the pass before the cut loop.
+  Each pass's work allowance is three times its unit, the first root LP's
+  work before the cut loop and the root LP's work since then after it,
+  and in both passes the unit is at most 5 effort seconds. On
+  interKP under `-r mip-lp` (seeds 0-3) the family takes 0.84x the time
+  and solves 116 of 148 runs against 112; under `-r lp-lp` no family moves
+  by more than 0.5 % (#720).
+- MIP presolve is faster on rows with many binary and continuous columns:
+  clique extraction skips the compensated division of its variable-bound
+  test where a product with a safety margin shows that the test fails, and
+  the dual-fixing substitution returns at once on a row without an integer
+  column. Every decision and every tree is unchanged; under `-r mip-lp`
+  n3seq24_50_50 takes 0.63x the time, n3div36_0_100 0.61x and the
+  presolve of bab2_0_100 0.68x (#737).
+
+### Fixed
+
+- Presolve no longer takes a rounding error for a positive multiplier of a
+  follower row with a small coefficient. The row was then fixed as active: with
+  `5e-8 y <= x`, x binary, and a follower cost of 300 on y, the solve ended at 0
+  in place of -151 (#758).
+- An infeasible instance whose leader rows contradict the boxes of the leader
+  variables was reported optimal: bound tightening on the leader rows could
+  move a box out of the original one (#757).
+- The reported point is checked against the instance as loaded, not only
+  against the model built behind presolve.  A point that violates a bound, a
+  row or the integrality of the instance ends the solve with "Numerical
+  trouble" and a reason, without a primal or dual bound.  A point that violates
+  a complementarity ends the same way; its status was "Solve error", with the
+  bounds of the refuted point (#757).
+- An instance with a ranged leader row is refused, like one with a ranged
+  follower row.  The row lost its lower side with a warning, and the answer was
+  that of another problem (#757).
+- Presolve keeps small costs and coefficients that are no rounding error: a
+  column is no longer fixed as weakly dominated where its reduced cost,
+  though within the dual tolerance, matters on the column's range; a
+  substitution that would drop a cost is skipped where the cost matters on
+  that range; rows and columns whose coefficients differ slightly count as
+  parallel or dominated unless the difference exceeds the tolerance on the
+  finite ranges of the columns, so harmless near-copies are still merged.
+  Each could end in a wrong optimum or a wrong `Infeasible` (#755).
+- Presolve removes an equation as redundant, and takes the bound of a singleton
+  column as implied for the sign of a row dual, only if what is missing within
+  the feasibility tolerance is negligible.  Otherwise a follower row could go
+  while its multiplier stayed, and a feasible model could be reported
+  Infeasible (#756).
+- Five presolve rules take a row for tight, or a column for fixed at a bound,
+  only if what is missing does not matter for the columns of the row, their
+  other rows and the objective: forcing rows, dual fixing on a single
+  equation, singleton column stuffing, and the tightening of row pairs and
+  column pairs with a residual of zero.  A difference within the feasibility
+  tolerance cut off the optimum of models with ordinary data, such as a row
+  with coefficients of 0.002 beside a big-M row with M = 10000 (#752).
+- A leaf whose point violates the original model no longer closes its node when
+  the model has no complementarity pair left, and at the root such a point no
+  longer settles the solve at the objective of its repair.  The search branches
+  on; a node it cannot settle keeps its bound, and the solve ends `Unknown`
+  instead of `Optimal` or `Infeasible` unless the incumbent reaches that bound.
+  The report then names the cause and, if presolve was on, suggests `-p off`.
+  A heuristic or user point feasible for the original model is no longer lost
+  when presolve has fixed a column it uses (#749).
+- Five tolerance defects that could cut off the optimum on rows with large or
+  nearly cancelling coefficients: presolve fixes a parallel or a dominated
+  column only if the rows imply the other column's bound up to the tolerance
+  times its coefficient; it skips a substitution that would drop a small
+  coefficient as cancelled; propagation no longer moves a bound of a
+  continuous column inward to the opposite bound; and the final scaling
+  leaves a stationarity row alone where an entry would fall to 1e-7 or below
+  (#750).
+- The dual of a follower row with large coefficients is no longer taken for
+  zero because it is small: it counts as zero when its product with the row's
+  largest follower coefficient is within the tolerance. The pair of such a dual
+  was dropped, and the solve ended Infeasible or at a value better than the
+  optimum. Where the LP cannot tell the dual from zero, the run ends Unknown. A
+  point with such a violated pair, or with a negative dual of that size, is no
+  longer accepted (#751).
+- When presolve deletes a column through an equation of two columns, the other
+  column, if it is continuous, takes over a tighter bound also where it is
+  tighter by less than the tolerance. With a large coefficient the deleted
+  column could otherwise pass its own bound by far, and a solve could end
+  Infeasible (#759).
+- When a presolve, the first one or that of a restart, reduces the model to
+  nothing, its objective settles the solve, as the dual bound, only if the
+  original model accepts a solution within the gap tolerances of it and none
+  better. Otherwise the model is solved again without presolve. Before, a
+  rejected point still set the primal and dual bound, and a repaired one kept
+  the objective of the point it replaced (#747).
+- The scaling of the final model, which also runs with presolve off, leaves a
+  row or column unscaled where the scale would put an entry at or below
+  `small_matrix_value`. Such entries were dropped, so models with follower
+  coefficients spanning about nine orders of magnitude in one row could be
+  reported Infeasible although they are feasible, or Optimal at a wrong value
+  (#746).
+- Website: the page behind the open menu no longer scrolls. On the tap list,
+  fonts that load late no longer pull a reader who has scrolled back to the
+  linked switch, the highlight of a switch follows the address, a malformed
+  link no longer stops the filter, and on phones the active group is scrolled
+  into view (#744).
+- Conflict analysis keeps the activities of an explanation in double-double
+  precision and rounds each relaxed bound towards the original bound, so a
+  stored conflict no longer cuts off feasible points when coefficient times
+  bound is too large for the rounding to double to stay within the
+  feasibility tolerance (#739).
+- Safety nets and robustness fixes of HiGHS are ported: the RENS and RINS
+  depth-first search stops after 1000 nodes; IPX ends on a stalled long step
+  instead of looping, skips the crash basis's singular value estimate outside
+  debug output and returns on a repair error; BASICLU's cancellation mask and
+  flop counters no longer overflow; a repair LP whose solve fails is solved
+  again without presolve; a postsolved basis with the wrong number of basic
+  variables is an error; dual fixing no longer fixes a zero-cost column at an
+  infinite bound; and the debug solution's prune check accepts a cutoff it
+  does not beat (#735).
+- Six presolve and arithmetic fixes of HiGHS after 1.16 and part of a
+  seventh are ported: a substitution with scale 0 no longer stores zero
+  coefficients, scaling by a factor that is not a power of two rebuilds the
+  activity bounds, a relaxed column bound resets the implied bounds derived
+  with it, probing applies clique-table substitutions before it removes fixed
+  columns, `HighsCDouble` division renormalises its operands, the
+  doubleton-equation loop no longer skips a row that shrank, and a row scaled
+  by a negative factor gets negated row-dual bounds (#732).
+- At `-j >= 2` a tree worker measures the gain of a point against the best
+  incumbent any worker found, not its own, so a gain within the feasibility
+  tolerances no longer lowers the shared cutoff; the sync accepts the
+  workers' points in the order they were found; a point that only the
+  candidate one-opt improves reaches the repair LP; and a leaf that is solved
+  again at a tight tolerance no longer stops the other workers (#722).
+- The root LP is re-solved, and the root cut loop goes on, when the global
+  domain changed only row bounds, as a batch of row pins does; such a batch
+  no longer waits for the next solve (#723).
+- The completion heuristic treats a wall time left of 1e9 s or more as no
+  deadline, like an infinite one: a library caller's time limit such as
+  1e12 s no longer overflows the deadline's nanosecond count (#730).
+- A root completion called after the wall deadline shows in the
+  Heuristics table as a skip, not as a run that found nothing (#730).
+- A backtracked trial change no longer leaves the rows it pinned pending
+  for the LP: a lambda probe trial, a strong-branching trial that its own
+  propagation proves infeasible, the analysis of a strong-branching trial
+  point, the sibling child a backtrack prunes or queues, the probing of a
+  binary column and the enumeration of a presolve row restore both changed
+  lists. A node is evaluated again, or its separation re-solves, when only
+  row bounds changed, as at the root; the node's re-evaluation follows the
+  growth of the domain's change stack. Global row pins found in the tree
+  reach the local domains without waiting for a column change. On
+  curated-espresso the trees change on 18 of 75 solved instances under
+  `-r mip-lp` and 3 of 134 under `-r lp-lp`, because the rows the lambda
+  probe's trials left pending are no longer written to the LP; no status or
+  objective changes (#731).
+- Complementarity RINS charges its budget only for points it takes to the
+  original space, not for the rounded LP points that the pair check refuses
+  at once; under `mip-lp` such points could use up its budget after a few
+  nodes and the ledger's no-point account with it (#726).
+- At `-j >= 2` the root PADM lanes draw a heuristic budget of their own, so
+  the heuristics after them (complementarity RINS, RENS, RINS, node PADM) are
+  no longer refused because of the lanes' effort; the heuristics report shows
+  the lanes' ledger on its own line (#724).
+- Six domain, presolve, search and cut fixes of HiGHS after 1.15 are
+  ported: row sides are compared with activities in double-double, so a row
+  at a side of 1e10 or more is no longer called redundant when its activity
+  passes the side by more than the tolerance; presolve fixes a column only
+  when its bounds meet, so it no longer declares a feasible model
+  infeasible by moving rows within the tolerance; a long chain of
+  implications of fixed binaries no longer overflows the stack; the root
+  enters the node queue with a finite estimate when its LP is not optimal;
+  the transformed LP of a cut reads an integral column's bounds after its
+  variable-bound clean-up, so a cut no longer gets a NaN right-hand side;
+  and with symmetry handling a redundant branching change keeps its mark.
+  The activity updates test infeasibility and queue rows against the
+  node-local row bounds, so a follower row pinned by row-active branching
+  is found infeasible, and propagated again, when its activity moves;
+  this changes trees on models with pairs (#734).
 
 ## beers-v1.0.0 - 2026-12-24
 

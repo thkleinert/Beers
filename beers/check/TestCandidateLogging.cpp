@@ -29,6 +29,8 @@ int main() {
   lp.col_upper_ = {1.0};
   lp.integrality_ = {HighsVarType::kContinuous};
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
+  lp.a_matrix_.num_col_ = lp.num_col_;
+  lp.a_matrix_.num_row_ = lp.num_row_;
   lp.a_matrix_.start_ = {0, 0};
   BeersOptions options;
   options.bilevel_user_solution_dual_repair = false;

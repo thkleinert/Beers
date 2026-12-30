@@ -73,3 +73,14 @@
  
    bool foundCover(VariableDomain& globaldom, CliqueVar v1, CliqueVar v2);
  
+@@ -305,6 +328,10 @@
+ 
+   void cleanupFixed(VariableDomain& globaldom);
+ 
++  // fixes the other column of each substitution with one fixed column. the
++  // domain must be feasible and set up for propagation
++  void fixSubstitutedCols(VariableDomain& globaldom);
++
+   void addImplications(VariableDomain& domain, HighsInt col, HighsInt val);
+ 
+   HighsInt getNumImplications(HighsInt col) const;

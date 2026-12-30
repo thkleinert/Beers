@@ -119,7 +119,8 @@ HighsInt CutSeparation::separationRound(VariableDomain& propdomain,
 
     int numBoundChgs = (int)propdomain.getChangedCols().size();
 
-    while (!propdomain.getChangedCols().empty()) {
+    // A batch of row pins is a change for the LP as well.
+    while (propdomain.hasChangesForLp()) {
       lp->setObjectiveLimit(mipworker_.upper_limit);
       status = lp->resolveLp(&propdomain);
       if (!lp->scaledOptimal(status)) return -1;

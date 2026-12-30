@@ -139,6 +139,9 @@ Presolver::Result Presolver::dualFixing(PostsolveStack& postsolve_stack,
   // lambda for variable substitution
   auto substituteCol = [&](HighsInt col, HighsInt row, HighsInt direction,
                            double colBound, double otherColBound) {
+    // the loop below only substitutes by a binary column of the row
+    if (rowsizeInteger[row] == 0) return Result::kOk;
+
     // check lhs and rhs for finiteness
     bool lhsFinite = model->row_lower_[row] != -kHighsInf;
     bool rhsFinite = model->row_upper_[row] != kHighsInf;
@@ -303,15 +306,22 @@ Presolver::Result Presolver::dualFixing(PostsolveStack& postsolve_stack,
           (numSPlus == 0 || !activityTMinusFinite || !activitySCMinusFinite))
         break;
     }
-    // fix variables
+    // Fix variables.  The other columns of the equation have to take up the
+    // distance of the activity from the side.
     if (numSMinus > 0 && activityTPlusFinite && activitySCPlusFinite &&
         activityTPlus + activitySCPlus <=
-            model->row_lower_[row] + primal_feastol)
+            model->row_lower_[row] + primal_feastol &&
+        isRowSlackNegligible(
+            row, static_cast<double>(activityTPlus + activitySCPlus -
+                                     model->row_lower_[row])))
       // fix all variables in S_-
       PRESOLVER_CHECKED_CALL(fixCols(equationRowVector, HighsInt{1}));
     else if (numSPlus > 0 && activityTMinusFinite && activitySCMinusFinite &&
              activityTMinus + activitySCMinus >=
-                 model->row_lower_[row] - primal_feastol)
+                 model->row_lower_[row] - primal_feastol &&
+             isRowSlackNegligible(
+                 row, static_cast<double>(model->row_lower_[row] -
+                                          activityTMinus - activitySCMinus)))
       // fix all variables in S_+
       PRESOLVER_CHECKED_CALL(fixCols(equationRowVector, HighsInt{-1}));
     return Result::kOk;
@@ -364,21 +374,24 @@ Presolver::Result Presolver::dualFixing(PostsolveStack& postsolve_stack,
   // compute locks
   computeLocks(col, true, lockCallback);
 
-  // check if variable can be fixed
+  // If there are no up (down) locks, the variable must/can be fixed at its
+  // upper (lower) bound; then cost <= 0 (>= 0).
   if (numDownLocks == 0 || numUpLocks == 0) {
-    // fix variable
-    if (lockFixOnly) {
-      // Under complementarity only a fix at a FINITE bound is exempt.  A
-      // lock-free direction with an infinite bound is the case the
-      // single-level rules settle first (zero cost: column and rows are
-      // redundant; nonzero cost: unbounded), and those stay banned -- fixing
-      // at +-inf here reported neos-2746589-doon_0_100 (optimum 1985.75)
-      // "Primal infeasible or unbounded".
-      const double target = numDownLocks == 0 ? model->col_lower_[col]
-                                              : model->col_upper_[col];
-      if (std::abs(target) == kHighsInf) return Result::kOk;
-      ++complTiming.dualFixExemptFixes;
+    const double target = numDownLocks == 0 ? model->col_lower_[col]
+                                            : model->col_upper_[col];
+    if (std::abs(target) == kHighsInf) {
+      // With |cost| > dual_feasibility_tolerance the fixing is forced and
+      // identifies unboundedness.  With |cost| at most that, the variable
+      // is dual feasible at any value, so it is fixed only at a finite
+      // bound.  Under complementarity only a fix at a finite bound is
+      // exempt: the unbounded case stays banned -- fixing at +-inf here
+      // reported neos-2746589-doon_0_100 (optimum 1985.75) "Primal
+      // infeasible or unbounded".
+      if (lockFixOnly ||
+          std::abs(model->col_cost_[col]) <= options->dual_feasibility_tolerance)
+        return Result::kOk;
     }
+    if (lockFixOnly) ++complTiming.dualFixExemptFixes;
     if (numDownLocks == 0)
       PRESOLVER_CHECKED_CALL(fixColToLower(postsolve_stack, col));
     else

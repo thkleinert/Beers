@@ -21,7 +21,7 @@ export const exitCodes = [
   [1, "Wrong bar", "No result: usage error, missing instance, exception"],
   [2, "Empty glass", "Proven infeasible, including a follower that some leader choice leaves unbounded. A valid answer, not a failure"],
   [3, "Last call", "Time limit reached; there may be an incumbent"],
-  [4, "Gone flat", "Numerical trouble or another solve error; no result is reported"],
+  [4, "Gone flat", "Numerical trouble, or a search that ends undecided. If the point found fails the final check, the report names the reason and claims no incumbent and no bound. If the search could not settle a node, the report gives the bound and the incumbent, if there is one; where the cause is a point that only the presolved model accepts, it says so and, with presolve on, suggests -p off"],
   [7, "Overflowing", "Memory limit; there may be an incumbent"],
   [8, "Tab closed", "Node, solution or iteration limit; there may be an incumbent"],
   [9, "Round reached", "Objective target reached: the incumbent is at least as good as the target, and the bound is valid"],
@@ -43,9 +43,13 @@ export const flags = [
   ["--preset <name>", "none", "A house blend, applied before your own settings"],
 ];
 
+// A small instance vendored in the repository, so the quick start runs as copied.
+// The home page shows this run's output: rerun it when the log format changes.
+export const sampleInstance = "beers/check/instances/benchmark-mixed-integer/bmilplib_110_10";
 export const quickStart = `cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
-./build/bin/beers -i path/to/instance -t 300`;
+./build/bin/beers -t 300 \\
+  -i ${sampleInstance}`;
 
 // The Tap list's example: the three ways to set a switch (without comments,
 // for the copy button; the page shows them with comments).

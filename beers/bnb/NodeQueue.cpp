@@ -261,7 +261,8 @@ void NodeQueue::checkGlobalBounds(HighsInt col, double lb, double ub,
 }
 
 double NodeQueue::pruneInfeasibleNodes(VariableDomain& globaldomain,
-                                            double feastol) {
+                                       double feastol,
+                                       const bool deduce_bounds) {
   size_t numchgs;
 
   HighsCDouble treeweight = 0.0;
@@ -283,7 +284,7 @@ double NodeQueue::pruneInfeasibleNodes(VariableDomain& globaldomain,
 
     const int64_t anyNode = lowerMin != -1 ? lowerMin : suboptimalMin;
     assert(anyNode != -1);
-    deduceGlobalBounds(globaldomain, anyNode, numopennodes);
+    if (deduce_bounds) deduceGlobalBounds(globaldomain, anyNode, numopennodes);
     globaldomain.propagate();
   } while (numchgs != globaldomain.getDomainChangeStack().size());
 

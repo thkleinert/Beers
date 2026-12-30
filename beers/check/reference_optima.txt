@@ -102,8 +102,77 @@ synth_ulfix                  lp-lp          -4.0
 # [0,5], cost 1.  XF can always absorb U1/U2, XP = 0; follower tie as in
 # synth_ulfix -> -4.
 synth_dualfix_inf            lp-lp          -4.0
+# synth_settled_*: a restart presolve can leave an empty model whose point
+# misses a row of the original model.  Exact optima: enumeration of the integer
+# leaders with rational follower LPs.
+#   restart: the point is refused; the optimum is 60.
+#   offset: the same with the constant 1e6 added to the leader's objective.
+#   gap: the point (objective 101.6036) is repaired to the optimum 1829/18.
+synth_settled_restart        mip-lp         60
+synth_settled_offset         mip-lp    1000060
+synth_settled_gap            mip-lp  101.61111111111111
+
+# synth_rejected_*: x binary, u in [0,1], M = 5e6, and a follower max w,
+# w <= 1, apart from the leader's rows.  Optima by hand.
+#   leaf: min -x1 - 8 x2 - 4 x3 - 5 x4 - 7 x5 + u1.  The rows
+#   u2 <= u1 <= u0 and x1 + x5 + M (u0 - u2) <= 0 give x1 = x5 = 0 and
+#   u0 = u1 = u2; then 2 x4 + M (u0 - u1) <= 1 gives x4 = 0, and
+#   x2 + x3 + x4 + x5 + M (u1 - u2) <= 2 holds at x2 = x3 = 1: -12 at u = 0.
+#   leaf_infeasible: min -x1 - x2.  u0 <= u1 and x1 + M (u1 - u0) <= 0 give
+#   x1 = 0; x1 + x2 + M (u2 - u0) <= 1 with u0 <= u2 holds at x2 = 1: -1.
+#   leaf_open: min -x1 - 7 x2 - u0.  u2 <= u1 and 2 x1 + M (u1 - u2) <= 1
+#   give x1 = 0; x2 + u0 + u2 <= 2 with u0 <= u2 gives u0 = 1/2 at x2 = 1:
+#   -7.5.
+#   leaf_unbounded: leaf_open and integers p, q >= 0 without cost under
+#   3 p - 2 q + 5 x2 <= 8 and 3 p - 2 q + 4 x2 >= 7, which p = q = 3 meets at
+#   x2 = 1: -7.5.
+#   leaf_split: min -7 x1 - 8 x2 - 8 x3 - 5 x4 + u0 - 2 u1.  u1 <= u0 and
+#   2 x1 + x2 + x3 + x4 + 2e6 (u0 - u1) <= 2 leave x1 alone or two of the
+#   others; x2 + 2 x3 + x4 + u0 <= 2 then allows x2 = x4 = 1 at u = 0: -13.
+#   x3 = 1 excludes x2, x4 and u0 > 0: -8.  x1 = 1 or at most one of x2, x4
+#   gives at least -8 - 1.
+#   leaf_restart: min -19 x1 - 6 x2 - 16 x3 - 10 x4 - 14 x5 + u3, x1 <= 2.
+#   x1 <= 2M u1 and u1 <= u2 <= u3 cost 1e-7 for x1 = 1; 7 x1 + 5 x5 <= 8
+#   excludes x1 = 2 and x5; 7 x1 + x2 + x3 + 7 x4 + 5 x5 <= 12 excludes x4;
+#   3 x2 + x3 + M (u3 - u2) <= 3 allows one of x2, x3: -35 + 1e-7.  With
+#   x1 = 0 at most -16 - 14 (x3, x5) is reached.
+#   root: min -4 x1 - x2 + u1 + u2 + 3.5 t, t in [0,3].  u1 <= u0 and
+#   x1 + M (u0 - u1) <= t: x1 = 1 costs t = 1.  2 x1 + 2 x2 + M (u2 - u1) <= 2
+#   with u1 <= u2 allows one of x1, x2: x1 = 1 gives -0.5, x2 = 1 gives -1.
+synth_rejected_leaf              mip-lp       -12.0
+synth_rejected_leaf_infeasible   mip-lp        -1.0
+synth_rejected_leaf_open         mip-lp        -7.5
+synth_rejected_leaf_unbounded    mip-lp        -7.5
+synth_rejected_leaf_split        mip-lp       -13.0
+synth_rejected_leaf_restart      mip-lp   -34.9999999
+synth_rejected_root              mip-lp        -1.0
+# synth_dual_rounding: min 9 x - 4 y, x binary; the follower takes the largest
+# y <= 40 with 5e-8 y <= x.  x = 1 gives y = 40 and 9 - 160, x = 0 gives 0.
+synth_dual_rounding              mip-lp      -151.0
+# synth_dominated_incumbent: a covering problem at cost 1 per column; the
+# follower max y, y <= 1, y >= 1 adds 1.  t1 + t2, t2 + t3, t1 + t3 >= 1 cost
+# 3/2.  The binaries x1 to x7 need three columns: x4 + x5 >= 1 takes x4 or x5,
+# which are in none of x6 + x7, x1 + x2 + x7 and x1 + x2 + x6 >= 1, and no
+# single column covers these three; x4, x6, x1 is a cover.  Total 1 + 3/2 + 3.
+synth_dominated_incumbent        mip-lp         5.5
 
 # Infeasible and unbounded (TestUnboundedRelaxation.cpp has the models).
+# synth_settled_infeasible: the follower takes y6 = 4, y3 = 4, y2 = 0.003 and
+# with e0 y0 = 160 - 30 x2 >= 70, so the leader row c0 (0.1 y0 + y6 <= 9) fails
+# for every x2 <= 3.  Under mip-lp the first presolve leaves an empty model
+# whose point is not finite.
+synth_settled_infeasible     mip-lp   infeasible
+# synth_large_sides*: exact optima in rational arithmetic, no integer column.
+synth_large_sides            lp-lp    -5700287174.4
+synth_large_sides            mip-lp   -5700287174.4
+synth_large_sides_rounding   lp-lp    -1600000000.00975
+synth_large_sides_rounding   mip-lp   -1600000000.00975
+# synth_crossed_leader_box: 2 t - x is at most 2 for t, x in [0, 1], not 5.
+synth_crossed_leader_box     lp-lp    infeasible
+synth_crossed_leader_box     mip-lp   infeasible
+# synth_leader_box_roundoff: 0.1 t = 72604576.46 - 7.1 a - 8.1 b = 0.12.
+synth_leader_box_roundoff    lp-lp    -1.2
+synth_leader_box_roundoff    mip-lp   -1.2
 # synth_unbrel_infeasible: follower min y s.t. y >= x gives y = x, against
 # the leader row y >= x + 1.  synth_unbrel_plainlp: no follower row, the
 # follower min y over [0, 5] fixes y = 0, and the leader min -x over x >= 0
@@ -122,6 +191,34 @@ synth_unbrel_plainlp         mip-lp    unbounded
 # 15 with coefficients 1, and the follower alone puts 74 into it.
 mas76_50_50                  lp-lp    infeasible
 mas76_50_50                  mip-lp   infeasible
+
+# Joint duality fixing (TestJointFixing.cpp has the rule's own cases).
+# synth_joint_chain: UL min -X + Y1 + Y6 + 2*T, X in {0..3}; LL max
+# Y1 + ... + Y6 + T s.t. Yk <= Yk+1, X + Y1 <= 9, T <= X, Y in [0,5],
+# T in [0,9].  The follower answers Y = 5 and T = X, so UL = 10 + X,
+# minimal at X = 0.  The high-point relaxation has -3 (Y = T = 0, X = 3).
+synth_joint_chain            lp-lp          10.0
+synth_joint_chain            mip-lp         10.0
+# synth_joint_pair: UL min sum_k (-Xk - Zk + 3*Wk), k = 1, 2, s.t.
+# X1 + X2 <= 120, X >= 0; LL max sum_k (Zk + 2*Wk) s.t. Zk <= Xk,
+# Zk <= 100*Wk, Xk - Zk + 100*Wk <= 100, W in [0,1], Z >= 0.  The last two
+# rows add up to Xk <= 100, so Zk = Xk, Wk = 1 is feasible and best:
+# UL = 6 - 2*(X1 + X2), minimal at X1 + X2 = 120.  The high-point
+# relaxation has -236.4 (Wk = Zk/100).
+synth_joint_pair             lp-lp        -234.0
+synth_joint_pair             mip-lp       -234.0
+
+# neos-3754480-nidda_50_50 (BOBILib): bilevel infeasible under either
+# relaxation.  The follower is 50 pairs (z, w) with cost negative on both
+# and z <= x, z <= 10000 w, x - z + 10000 w <= 10000, w in [0,1], and 26
+# variables that no row of their own keeps from their bound.  The last two
+# rows add up to x <= 10000, so z = x, w = 1 is the only follower optimum,
+# and the leader rows have no point with that answer.  Proven outside the solver
+# in rational arithmetic: every follower side at the follower's answer over
+# the whole high-point relaxation, and a linear inequality that holds at
+# every follower optimum and at no point of that relaxation.
+neos-3754480-nidda_50_50     lp-lp    infeasible
+neos-3754480-nidda_50_50     mip-lp   infeasible
 
 # Zero-link SD-template carrier (root SD aggregation delivery contract; see
 # TestSdRootAggDelivery.cpp and the CMake comment).  Derivation by hand:
@@ -205,9 +302,41 @@ rndgraph-25_2-2-2_015        lp-lp          19.0
 OR10x100-0.50_10.dat-50              lp-lp       26100.1384554
 rndgraph-50_1-3-3_002                lp-lp                   9
 rndgraph-50_1-3-3_012                lp-lp   9.857142857142858
+synth_ignored_coefficient            lp-lp                 100
 synth_intbound_fbbt                  lp-lp      4.454545454545
 synth_release_dualred_inf            lp-lp                  -1
 synth_release_dualred_opt            lp-lp     47.333333333333
+synth_forcing_row_slack              lp-lp                  -1
+synth_forcing_row_slack_cost         lp-lp              -10000
+synth_equation_slack                 lp-lp                  -2
+synth_equation_slack_neg             lp-lp                  -3
+synth_stuffing_excess                lp-lp             -8999.2
+synth_stuffing_room                  lp-lp              -10000
+synth_pair_row_residual              lp-lp                9998
+synth_pair_column_residual           lp-lp                9995
+synth_pair_column_residual_upper     lp-lp                9995
+synth_redundant_equation             lp-lp                9999
+synth_redundant_equation_low         lp-lp                  10
+synth_redundant_equation_high        lp-lp                  -9
+synth_singleton_implied_bound        lp-lp   1.166666666666667
+synth_singleton_implied_bound_upper  lp-lp   6.166666666666667
+synth_scale_big_follower             lp-lp             -786474
+synth_scale_tiny_coefficient         lp-lp                3000
+synth_scale_row_tolerance            lp-lp     1.333333333333333
+synth_narrow_upper_bound             lp-lp                   1
+synth_cancelled_coefficient          lp-lp                  19
+synth_dominated_implied_bound        lp-lp                  -2
+synth_parallel_implied_bound         lp-lp                  -2
+synth_scale_big_m                    lp-lp                   0
+synth_scale_row_pair                 lp-lp                   8
+synth_cancelled_cost                 lp-lp                -6.6
+synth_nearly_parallel_rows           lp-lp             1158990
+synth_nearly_parallel_cols           lp-lp      2.342740000937
+synth_nearly_parallel_tiny           lp-lp                  -9
+synth_cancelled_aggregator_dense     lp-lp                  19
+synth_cancelled_aggregator           lp-lp                  19
+synth_dominated_implied_lower        lp-lp                  -2
+synth_parallel_implied_lower         lp-lp                  -2
 synth_sd_capguard                    lp-lp                   1
 synth_sd_fold_tolerance_inf          lp-lp                 7.6
 synth_sd_fold_tolerance_lit          lp-lp               -54.5
@@ -241,6 +370,69 @@ synth_presolve_rowpair_live_tall     mip-lp    -1.714285714286
 synth_release_dualred_inf            mip-lp                 -1
 synth_release_dualred_opt            mip-lp    47.333333333333
 synth_root_probe_nested              mip-lp                -32
+synth_forcing_row_slack              mip-lp                 -1
+synth_forcing_row_slack_cost         mip-lp              -10000
+synth_equation_slack                 mip-lp                 -2
+synth_equation_slack_neg             mip-lp                 -3
+synth_stuffing_excess                mip-lp            -8999.2
+synth_stuffing_room                  mip-lp             -10000
+synth_pair_row_residual              mip-lp               9998
+synth_pair_column_residual           mip-lp               9995
+synth_pair_column_residual_upper     mip-lp               9995
+synth_redundant_equation             mip-lp               9999
+synth_redundant_equation_low         mip-lp                 10
+synth_redundant_equation_high        mip-lp                 -9
+synth_singleton_implied_bound        mip-lp  1.166666666666667
+synth_singleton_implied_bound_upper  mip-lp  6.166666666666667
+synth_scale_big_follower             mip-lp            -786474
+synth_scale_tiny_coefficient         mip-lp               3000
+synth_scale_row_tolerance            mip-lp    1.333333333333333
+synth_narrow_upper_bound             mip-lp                  1
+synth_cancelled_coefficient          mip-lp                 19
+synth_dominated_implied_bound        mip-lp                 -2
+synth_parallel_implied_bound         mip-lp                 -2
+synth_scale_big_m                    mip-lp                  0
+synth_scale_row_pair                 mip-lp                  8
+synth_weak_domination                mip-lp                  1
+synth_cancelled_cost                 mip-lp               -6.6
+synth_nearly_parallel_rows           mip-lp            1158990
+synth_nearly_parallel_cols           mip-lp     2.342740000937
+synth_nearly_dominated               mip-lp                  0
+synth_cancelled_aggregator_dense     mip-lp                 19
+synth_cancelled_aggregator           mip-lp                 19
+synth_dominated_implied_lower        mip-lp                 -2
+synth_parallel_implied_lower         mip-lp                 -2
+# synth_row_dual_implied: UL min Y s.t. Y >= -5, X in {0,1}; LL max Y s.t.
+# -1e7*X + 3e7*Y <= 3e7, 1e7*X + 3e7*Y <= 5e7.  Y = min(1 + X/3, 5/3 - X/3),
+# minimal at X = 0.  The high-point relaxation has -5.
+synth_row_dual_implied               lp-lp                   1
+synth_row_dual_implied               mip-lp                  1
+# synth_row_dual_small: UL min Y1, X in {0..3}; LL max Y0 + Y1 + Y2 over
+# [0,1]^3 s.t. Y0 + 1e6*Y1 <= 1e6 + 1, X + 1e5*Y2 <= 100002.  Y0 = Y1 = 1
+# satisfies the first row with equality: Y1 = 1.  The high-point relaxation
+# has 0.
+synth_row_dual_small                 lp-lp                   1
+synth_row_dual_small                 mip-lp                  1
+# synth_row_dual_tiny: UL min Y0, X in {0,1}; LL max Y0 over Y >= 0 s.t.
+# 1e10*X + 3e10*Y0 <= 7e10, 4e10*Y1 + 3e10*Y2 <= 9e10.  Y0 = (7 - X)/3,
+# minimal at X = 1.  The high-point relaxation has 0.
+synth_row_dual_tiny                  lp-lp                   2
+synth_row_dual_tiny                  mip-lp                  2
+# The other synth_row_dual_*: enumeration of the integer leaders with rational
+# follower LPs (mip-lp), rational branching on the pairs (lp-lp).
+synth_row_dual_positive              lp-lp                  16
+synth_row_dual_remap                 lp-lp                -7.5
+synth_row_dual_scale                 lp-lp                 0.6
+synth_row_dual_scale_release         mip-lp                0.5
+# synth_doubleton_small_bound: UL min Y0, X in {0,1}; LL max Y0 + Y1 + Y2 over
+# Y >= 0, Y2 <= 2 s.t. 1e5*X + 1e5*Y1 <= 5e4, 1e8*Y1 <= 5e7,
+# 2e8*Y0 + 1e8*Y2 <= 4.5e8.  X = 0, Y1 = 1/2, Y2 = 2, Y0 = 5/4.
+synth_doubleton_small_bound          lp-lp                1.25
+synth_doubleton_small_bound          mip-lp               1.25
+# synth_doubleton_crossed_bound: UL min Y1, X in {0,1}; LL max Y0 + Y1 over
+# Y0 >= 0, Y1 >= 1 s.t. X + Y0 <= 4.5, 1e7*Y0 - 2*Y1 = 44999998,
+# -2*X + 3*Y0 + 1e4*Y1 = 10013.5.  The only point: X = 0, Y = (4.5, 1).
+synth_doubleton_crossed_bound        lp-lp                   1
 synth_sd_capguard_c5                 mip-lp                1.5
 synth_sd_exact_mixed_a               mip-lp              -15.5
 synth_sd_exact_mixed_b               mip-lp                -14

@@ -309,6 +309,8 @@ void testZeroCostColumn() {
   model.row_lower_ = {1.0};
   model.row_upper_ = {kInf};
   model.a_matrix_.format_ = MatrixFormat::kColwise;
+  model.a_matrix_.num_col_ = model.num_col_;
+  model.a_matrix_.num_row_ = model.num_row_;
   model.a_matrix_.start_ = {0, 1, 2};
   model.a_matrix_.index_ = {0, 0};
   model.a_matrix_.value_ = {1.0, 1.0};

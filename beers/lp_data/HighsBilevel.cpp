@@ -115,6 +115,11 @@ HighsStatus Highs::setBilevelFollowerObjective(
   return HighsStatus::kOk;
 }
 
+HighsStatus Highs::setInstancePointCheck(const InstancePointCheck* check) {
+  model_.lp_.bilevel_.instance_point_check = check;
+  return HighsStatus::kOk;
+}
+
 HighsStatus Highs::setFollowerFreeDuals(
     const HighsLp::BilevelAnnotations::FollowerFreeDuals& fd) {
   model_.lp_.bilevel_.follower_free_duals = fd;
@@ -132,7 +137,8 @@ HighsStatus Highs::setSdExactRows(const bool sd_exact_rows) {
 }
 
 HighsStatus Highs::addComplementarityRowPair(HighsInt row, HighsInt lam_col,
-                                             HighsInt at_upper) {
+                                             HighsInt at_upper,
+                                             double dual_weight) {
   if (row < 0 || row >= model_.lp_.num_row_ || lam_col < 0 ||
       lam_col >= model_.lp_.num_col_) {
     highsLogUser(options_.log_options, HighsLogType::kError,
@@ -201,6 +207,7 @@ HighsStatus Highs::addComplementarityRowPair(HighsInt row, HighsInt lam_col,
   }
   model_.lp_.bilevel_.row_pairs.push_back(
       {row, lam_col, side_at_upper, bound_val});
+  model_.lp_.bilevel_.row_pairs.back().dual_weight = dual_weight;
   return HighsStatus::kOk;
 }
 
@@ -301,6 +308,7 @@ void deleteBilevelAnnotations(HighsLp& lp,
         continue;
       }
       kept.push_back({first, second, pair.at_upper, pair.bound_val});
+      kept.back().dual_weight = pair.dual_weight;
     }
     lp.bilevel_.row_pairs.swap(kept);
   }

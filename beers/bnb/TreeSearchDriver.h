@@ -97,7 +97,6 @@ class TreeSearchDriver {
   void destroyOldWorkers();
   void createNewWorkers(HighsInt num_new_workers);
   void constructAdditionalWorkerData(TreeWorker& worker);
-  void syncSolutions();
   void syncPools(std::vector<HighsInt>& indices);
   void syncGlobalDomain(std::vector<HighsInt>& indices);
   void doResetWorkerDomain(HighsInt i);

@@ -299,10 +299,12 @@ set(highs_sources
     ../beers/core/heuristic_report.cpp
     ../beers/core/kkt_heuristics.cpp
     ../beers/core/sd_exact_row.cpp
+    ../beers/core/instance_check.cpp
     ../beers/core/kkt_model.cpp
     ../beers/core/kkt_reformulation.cpp
     ../beers/c_api/beers_c_api.cpp
     ../beers/core/lambda_bound_derivation.cpp
+    ../beers/core/joint_fixing.cpp
     ../beers/core/ll_presolve.cpp
     ../beers/core/padm_driver.cpp
     ../beers/core/root_heuristic_pass.cpp
@@ -518,6 +520,8 @@ set(highs_headers
     ../beers/bnb/SdRootState.h
     ../beers/bnb/UserSolutionState.h
     ../beers/bnb/SdRootAggregate.h
+    ../beers/bnb/InstancePointCheck.h
+    ../beers/bnb/SideViolation.h
     ../beers/bnb/MipHeuristicHook.h
     ../beers/bnb/ComplementarityPairCheck.h
     ../beers/bnb/DeferredSolution.h
@@ -570,10 +574,12 @@ set(highs_headers
     ../beers/core/heuristic_results.h
     ../beers/core/kkt_heuristics.h
     ../beers/core/sd_exact_row.h
+    ../beers/core/instance_check.h
     ../beers/core/kkt_model.h
     ../beers/core/kkt_pair.h
     ../beers/core/kkt_reformulation.h
     ../beers/core/lambda_bound_derivation.h
+    ../beers/core/joint_fixing.h
     ../beers/core/ll_presolve.h
     ../beers/core/padm_driver.h
     ../beers/core/root_heuristic_pass.h
@@ -707,6 +713,8 @@ set(beers_public_headers
     ../beers/node/node_relaxation.h
     ../beers/node/node_relaxation_registry.h
     ../beers/node/default_node_relaxation.h
+    ../beers/bnb/InstancePointCheck.h
+    ../beers/bnb/SideViolation.h
     ../beers/bnb/MipHeuristicHook.h
     ../beers/padm/relaxation_mode.h
     ../beers/util/log_layout.hpp

@@ -41,7 +41,29 @@ constraint.  A separate knob would only matter for loosening complementarity
 while keeping rows strict, which no instance has needed.
 
 The tolerance is absolute, as for every other row and bound test: there is no
-scale-aware `tau_eff`.  In the ORIGINAL space the residual part is therefore judged in
+scale-aware `tau_eff`. The dual of a follower row is weighed first. It enters
+the stationarity rows with the coefficients of its row, so it counts as zero
+when its product with the largest of them on a follower variable
+(`ComplementarityRowPair::dual_weight`, at least 1, set at registration) is
+within the tolerance; a dual taken for zero then moves no stationarity row by
+more than the tolerance. The weight belongs to the original column, and
+`PostsolveStack::columnScale` converts it to the presolved one. Weighed are the
+decisions that are final: the registration of the pair, the rules of presolve
+that fix the dual or drop its pair or its row (`Presolver::dualZeroTolerance`),
+the hand-over to the presolved model (`remapComplementarityPairs`) and the
+verdict in the original space (`complPairViolation`). A rule that only skips
+work for a small dual, and the tree, use the plain tolerance: a point the tree
+accepts for a small dual is rejected in the original space and its pair
+branched on. Where the LP itself cannot tell the dual from zero, that ends with
+status Unknown, not with a wrong answer. In the original space a dual within
+the plain tolerance also counts as zero where dual times slack, the pair's
+share of the follower's optimality gap, is within the tolerance: next to
+coefficients of 1e10 the activity of a tight row is rounded by more than 1e-6.
+A negative dual violates its bound when its weighed value is below minus the
+tolerance (`solutionFeasible`). The duals of follower equations belong to no
+pair and are not weighed.
+
+In the ORIGINAL space the residual part is judged in
 the rounded form of the stock bound test, `!(v < b - tol) && !(v > b + tol)`
 (`complResidualWithinTol` / `complPairViolation` in `beers/bnb/ComplementarityPairCheck.h`),
 not as `fabs(b - v) <= tol`: where `ulp(b) > tol` (`|b| ~ 1e10`), `b - tol`

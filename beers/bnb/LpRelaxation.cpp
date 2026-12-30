@@ -208,9 +208,9 @@ double LpRelaxation::slackLower(HighsInt row,
                                      const VariableDomain& globaldom) const {
   switch (lprows[row].origin) {
     case LpRow::kCutPool:
-      return globaldom.getMinCutActivity(
+      return double(globaldom.getMinCutActivity(
           mipsolver.mipdata_->cutpools[lprows[row].cutpoolindex],
-          lprows[row].index);
+          lprows[row].index));
     case LpRow::kModel: {
       const HighsInt index = lprows[row].index;
       double rowlower = index < (HighsInt)globaldom.row_lower_.size()

@@ -351,7 +351,6 @@ struct BeersOptionsStruct : public beers::util::FeatureControlFields {
   HighsInt presolve_rule_off;
   HighsInt presolve_rule_test;
   bool presolve_rule_logging;
-  bool presolve_remove_slacks;
   bool no_unnecessary_rebuild_refactor;
   double rebuild_refactor_solution_error_tolerance;
   double dual_steepest_edge_weight_error_tolerance;
@@ -486,7 +485,6 @@ struct BeersOptionsStruct : public beers::util::FeatureControlFields {
         presolve_rule_off(0),
         presolve_rule_test(0),
         presolve_rule_logging(false),
-        presolve_remove_slacks(false),
         no_unnecessary_rebuild_refactor(true),
         rebuild_refactor_solution_error_tolerance(1e-8),
         dual_steepest_edge_weight_error_tolerance(kHighsInf),

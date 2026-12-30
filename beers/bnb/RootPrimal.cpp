@@ -634,7 +634,7 @@ int HighsPrimalHeuristics::complementarityLns(
   const double t0 = mipsolver.timer_.read();
   const double ub_before = md.upper_bound;
   const double addinc_t0 = md.counters_.addinc_time_, transform_t0 = md.counters_.transform_time_;
-  const int64_t addinc_calls0 = md.root_primal_.addinc_calls_,
+  const int64_t transforms0 = md.root_primal_.addinc_transforms_,
                 addinc_impr0 = md.counters_.addinc_improving_;
 
   HighsPseudocost pscost(worker.getPseudocost());
@@ -742,16 +742,23 @@ int HighsPrimalHeuristics::complementarityLns(
   //
   // Work model in tick-equivalents (one effort second = det_ticks_per_sec()
   // of them): k_tick * search-LP ticks + k_rtick * repair-LP ticks
-  // + k_node * nodes * sqrt(sz) + k_publish * addIncumbent calls * sz, with
-  // sz = nnz + rows + cols of the search LP.  Fit of the call wall on the M2
-  // laptop (~150 CLNS calls over 50 instances, least squares on
-  // log(predicted/actual)); rms log error 0.75, i.e. within the ~3x
-  // tolerance det_effort.hpp documents.  Per family the median
-  // predicted/actual is 0.8 on xuLarge -- the family where the budget binds
-  // and CLNS earns its root optima -- 1.3 on interKP (futile searches that
-  // run to the budget) and 1.7 on 2AP05 (searches that end exhausted, well
-  // inside the budget).  A per-node charge linear in sz fits the whole set
-  // slightly better but overcharges xuLarge ~1.5-2x.
+  // + k_node * nodes * sqrt(sz) + k_publish * points taken to the original
+  // space * sz, with sz = nnz + rows + cols of the search LP.  A point that
+  // addIncumbent refuses before that is not charged (its cost:
+  // RootPrimalState::addinc_transforms_).
+  // The coefficients are a fit of the call wall on the M2 laptop (~150 CLNS
+  // calls over 50 instances, least squares on log(predicted/actual)) in
+  // which k_publish multiplies the count of all points offered to
+  // addIncumbent, refused ones included and a moved one-opt offer counted
+  // with its point; the charge applies it to the points taken to the
+  // original space.  The figures below describe the fit, not the charge.
+  // Rms log error 0.75, i.e. within the ~3x tolerance det_effort.hpp
+  // documents.  Per family the median predicted/actual is 0.8 on xuLarge --
+  // the family where the budget binds and CLNS earns its root optima -- 1.3
+  // on interKP (futile searches that run to the budget) and 1.7 on 2AP05
+  // (searches that end exhausted, well inside the budget).  A per-node charge
+  // linear in sz fits the whole set slightly better but overcharges xuLarge
+  // ~1.5-2x.
   //
   // The search LP and this search's node lambda-cleanup LPs get a tick clamp
   // for what is left, so a single dive cannot overrun the budget: in wall
@@ -780,7 +787,8 @@ int HighsPrimalHeuristics::complementarityLns(
     const double work =
         k_tick * search_ticks() + k_rtick * (md.repair_.ticks_ - rticks0) +
         k_node * std::sqrt(lp_size) * double(heur.getLocalNodes()) +
-        k_publish * lp_size * double(md.root_primal_.addinc_calls_ - addinc_calls0);
+        k_publish * lp_size *
+            double(md.root_primal_.addinc_transforms_ - transforms0);
     return work / tps;
   };
   // Only the global wall deadline may truncate deterministic work.
@@ -914,7 +922,7 @@ int HighsPrimalHeuristics::complementarityLns(
       md.upper_bound, (int)npairs, n_pinned, n_skipped, n_free,
       (long long)nodes, dives, (long long)iters,
       (long long)(md.counters_.addinc_improving_ - addinc_impr0),
-      (long long)(md.root_primal_.addinc_calls_ - addinc_calls0),
+      (long long)(md.root_primal_.addinc_transforms_ - transforms0),
       md.counters_.addinc_time_ - addinc_t0, md.counters_.transform_time_ - transform_t0,
       search_ticks(), md.repair_.ticks_ - rticks0, lp_size, eff, dt,
       (long long)nodes_pub, eff_pub, (long long)max_dry_nodes,

@@ -26,6 +26,14 @@
 //   - nu with nu + y = 1: at the root nu = 1, under the cutoff its
 //     minimum is 0 = its lower bound, attained where lambda is minimal
 //     (y = 1), so lambda's LP makes nu's LP unnecessary.
+// The pass after the cut loop (after_cuts) adds cut rows to the base model's
+// root LP after the first pass:
+//   - y >= 0.2 and lambda + 0.5 y >= 4: the root LP's objective rises from
+//     -0.01 to 0.19 (y = 0.2, x = 10, lambda >= 3.9: the pair stays
+//     violated).  Under the cutoff y <= 1, so lambda's minimum becomes
+//     4 - 0.5 = 3.5, above the first pass's 3;
+//   - lambda + 0.5 y >= 4 alone: the root LP stays at y = 0 and its
+//     objective does not rise, so the pass does not run.
 // The proof row itself is checked on two hand LPs (proofRows).
 #include <algorithm>
 #include <cmath>
@@ -37,6 +45,7 @@
 #include "TestUtil.hpp"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/CutSense.h"
 #include "beers/bnb/RootDualBounds.h"
 #include "parallel/HighsParallel.h"
 
@@ -124,10 +133,22 @@ struct Setup {
   // A domain change before the call: column, lower, upper.
   HighsInt fix_col = -1;
   double fix_lower = 0.0, fix_upper = 0.0;
+  // The pass after the cut loop: 0 none; 1 the cuts y >= 0.2 and
+  // lambda + 0.5 y >= 4; 2 lambda + 0.5 y >= 4 alone.  The root LP's work
+  // since the first pass's call is set to `loop_work`; the pass is called
+  // `after_cuts_calls` times.
+  int cuts = 0;
+  double loop_work = 1e9;
+  int after_cuts_calls = 1;
 };
 
 struct Outcome {
   HighsInt raised = -1;
+  // The pass after the cut loop: raised bounds per call, its stats (of
+  // the first call) and the root LP's objective before it.
+  std::vector<HighsInt> after_cuts_raised;
+  BranchAndBoundData::RootDualBoundsStats after_cuts_stats;
+  double cut_objective = 0.0;
   BranchAndBoundData::RootDualBoundsStats stats;
   std::vector<double> lower;
   std::vector<double> root;
@@ -172,6 +193,39 @@ Outcome run(HighsProfiling& profiling, const Setup& setup) {
   }
   r.raised = data.rootPairDualLowerBounds();
   r.stats = data.root_dual_bounds_stats_;
+  if (setup.cuts > 0) {
+    // Columns x 0, lambda 1, y 2.
+    std::vector<std::vector<std::pair<HighsInt, double>>> rows;
+    std::vector<double> rhs;
+    if (setup.cuts == 1) {
+      rows.push_back({{2, 1.0}});
+      rhs.push_back(0.2);
+    }
+    rows.push_back({{1, 1.0}, {2, 0.5}});
+    rhs.push_back(4.0);
+    for (size_t i = 0; i < rows.size(); ++i) {
+      std::vector<HighsInt> idx;
+      std::vector<double> val;
+      for (const auto& e : rows[i]) {
+        idx.push_back(e.first);
+        val.push_back(e.second);
+      }
+      data.getCutPool().addCut(solver, idx.data(), val.data(),
+                               (HighsInt)idx.size(), rhs[i],
+                               CutSense::kGe);
+    }
+    HighsCutSet cutset;
+    data.getCutPool().separateLpCutsAfterRestart(cutset);
+    data.getLp().addCuts(cutset);
+    data.getLp().resolveLp();
+    r.cut_objective = data.getLp().getObjective();
+    data.root_dual_bounds_site_work_ =
+        data.getLp().effort() - setup.loop_work;
+    for (int c = 0; c < setup.after_cuts_calls; ++c) {
+      r.after_cuts_raised.push_back(data.rootPairDualLowerBounds(true));
+      if (c == 0) r.after_cuts_stats = data.root_dual_bounds_stats_;
+    }
+  }
   r.lower = data.getDomain().col_lower_;
   return r;
 }
@@ -326,14 +380,16 @@ int main() {
           "the unbounded minimum is skipped, lambda's is raised after it");
   }
   {
-    // nu's lower bound is its minimum 3; root work 0: the first LP without
-    // a raise ends the pass before lambda's.
+    // nu's lower bound is its minimum 3; root work 20: the allowance, 60
+    // ticks, is above one LP's set-up charge and below one LP's work (72
+    // with the set-up), so the first LP, which raises nothing, ends the
+    // pass before lambda's.
     Setup s;
     s.second = Second::kAtMinimum;
     s.fix_col = 1;
     s.fix_lower = 3.0;
     s.fix_upper = 10.0;
-    s.root_lp_work = 1e-12;
+    s.root_lp_work = 20.0;
     const Outcome stalled = run(profiling, s);
     report("stall, no raise first", stalled);
     check(stalled.stats.candidates == 2 && stalled.stats.solves == 1 &&
@@ -460,6 +516,77 @@ int main() {
     report("gap closed at the root", o);
     check(o.raised == 0 && o.stats.candidates == 0 && o.lower[1] == 0.0,
           "a root LP that closes the gap runs no pass");
+  }
+  {
+    // The cuts raise the root LP's objective and lambda's minimum under
+    // the cutoff to 3.5; the second call does nothing.
+    Setup s;
+    s.cuts = 1;
+    s.after_cuts_calls = 2;
+    const Outcome o = run(profiling, s);
+    report("after the cut loop", o);
+    std::printf("root LP objective with the cuts %.9g; after the cut loop "
+                "%d candidates, %d LPs, %d raised\n",
+                o.cut_objective, (int)o.after_cuts_stats.candidates,
+                (int)o.after_cuts_stats.solves,
+                (int)o.after_cuts_stats.raised);
+    check(o.raised == 1 && o.cut_objective > 0.19 - 1e-9,
+          "the cuts raise the root LP's objective to 0.19");
+    check(o.after_cuts_raised.size() == 2 && o.after_cuts_raised[0] == 1 &&
+              o.after_cuts_stats.solves == 1 &&
+              o.after_cuts_stats.raised_violated == 1,
+          "after the cut loop one LP raises lambda at its violated pair");
+    check(o.lower.size() == 3 && o.lower[1] <= 3.5 &&
+              o.lower[1] >= 3.5 - 1e-5,
+          "lambda's lower bound is its minimum 3.5 over the cut rows");
+    check(o.after_cuts_raised[1] == 0,
+          "the pass after the cut loop runs once");
+  }
+  {
+    // The cut leaves the root LP's objective where it was: no pass.
+    Setup s;
+    s.cuts = 2;
+    const Outcome o = run(profiling, s);
+    report("cut loop without a rise", o);
+    check(o.after_cuts_raised.size() == 1 && o.after_cuts_raised[0] == 0 &&
+              near3(o.lower[1]),
+          "where the root LP's objective has not risen, the pass after the "
+          "cut loop does not run");
+  }
+  {
+    // No root LP work since the first pass's call: no allowance.
+    Setup s;
+    s.cuts = 1;
+    s.loop_work = 0.0;
+    const Outcome o = run(profiling, s);
+    report("no work in the cut loop", o);
+    check(o.after_cuts_raised.size() == 1 && o.after_cuts_raised[0] == 0 &&
+              near3(o.lower[1]),
+          "without root LP work since the first pass's call the pass after "
+          "the cut loop does not run");
+  }
+  {
+    // One tick of root LP work since the first pass's call: the allowance,
+    // three ticks, is below one LP's set-up charge, so no LP starts.
+    Setup s;
+    s.cuts = 1;
+    s.loop_work = 1.0;
+    const Outcome o = run(profiling, s);
+    report("set-up above the allowance", o);
+    check(o.after_cuts_raised.size() == 1 && o.after_cuts_raised[0] == 0 &&
+              o.after_cuts_stats.solves == 0 && near3(o.lower[1]),
+          "an LP whose set-up charge exceeds the allowance is not started");
+  }
+  {
+    // Without the first pass (switch off) neither runs.
+    Setup s;
+    s.cuts = 1;
+    s.option = false;
+    const Outcome o = run(profiling, s);
+    report("after the cut loop, switch off", o);
+    check(o.after_cuts_raised.size() == 1 && o.after_cuts_raised[0] == 0 &&
+              o.lower[1] == 0.0,
+          "with the switch off the pass after the cut loop does not run");
   }
   proofRows();
   return beers_test::failures ? 1 : 0;

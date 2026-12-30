@@ -302,7 +302,7 @@ namespace beers
             << "  own/allowance/cap/clamp/probe/deadline/skipped  charges\n";
         beers::util::log_out() << hdr.str();
         static const char* const kAccount[] = {"none", "ledger",
-                                               "user ledger"};
+                                               "user ledger", "lane ledger"};
         for (int k = 0; k < int(rows.size()); ++k)
           {
             const Tally& t = rows[k];
@@ -350,7 +350,7 @@ namespace beers
               os << " " << e.first << " " << e.second;
             beers::util::log_out() << lg::log_row_cont(os.str());
           }
-        // The ledger's two accounts (allowance, spent, left) at the end of
+        // Each ledger's two accounts (allowance, spent, left) at the end of
         // the root and of the solve; the rows that charge a ledger add up
         // to what it was charged, in the same units in both modes.  The
         // root's N spend above N that the tree does not count is printed
@@ -386,6 +386,7 @@ namespace beers
           beers::util::log_out() << lg::log_row_cont(os.str());
         };
         ledger_lines(budget_.ledger, Tally::kLedger, "ledger");
+        ledger_lines(budget_.lane_ledger, Tally::kLaneLedger, "lane ledger");
         ledger_lines(budget_.user_ledger, Tally::kUserLedger, "user ledger");
       }
 

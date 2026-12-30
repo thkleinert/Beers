@@ -53,6 +53,14 @@ def execute(instance, mode, threads, active_budget=False, sequential_lanes=False
         # This is an exercised budget gate, not just repeats of an easy optimum.
         assert '[dvs-nopoint] result=skip-budget' in run.stdout, run.stdout
         assert 'deterministic structural budget exhausted' in run.stdout, run.stdout
+    if sequential_lanes:
+        # Both lanes ran and charged their own ledger, whose spend repeats too.
+        for lane in ('PADM (dual seed)', 'PADM (penalty)'):
+            assert re.search(r'^    ' + re.escape(lane) + r' +[1-9]\d* .*  lane ledger$',
+                             run.stdout, re.M), run.stdout
+        ledgers = re.findall(r'^ +((?:lane )?ledger at the end.*)$', run.stdout, re.M)
+        assert len(ledgers) == 2, run.stdout
+        return tuple(signature) + tuple(ledgers)
     return tuple(signature)
 
 for instance, mode, binding in (
@@ -68,8 +76,9 @@ for instance, mode, binding in (
         assert actual == reference, (mode, reference, actual)
     print(mode, 'binding budget' if binding else 'node budget', reference)
 
-# The opt-in sequential PADM twin lanes run at -j 1 too. They must use the
-# same work policy, without a relative phase-wall stop.
+# The opt-in sequential PADM twin lanes run at -j 1 too, on the lanes' own
+# ledger. They must use the same work policy, without a relative phase-wall
+# stop.
 reference = execute('benchmark-interdiction/general20-20-10-20-20-4',
                     'lp-lp', 1, True, True)
 assert execute('benchmark-interdiction/general20-20-10-20-20-4',

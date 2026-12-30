@@ -169,6 +169,18 @@ class HighsImplications {
       const std::vector<double>& lpColDual, double& bestLb,
       const VariableDomain& globaldom) const;
 
+  // The variable upper bounds (upper true) or lower bounds of col, as pairs of
+  // the binary column and the bound, in the order of the hash tree.
+  std::vector<std::pair<HighsInt, VarBound>> getVarBounds(HighsInt col,
+                                                          bool upper) const {
+    std::vector<std::pair<HighsInt, VarBound>> bounds;
+    (upper ? vubs : vlbs)[col].for_each(
+        [&](HighsInt binCol, const VarBound& vbd) {
+          bounds.emplace_back(binCol, vbd);
+        });
+    return bounds;
+  }
+
   bool runProbing(HighsInt col, HighsInt& numReductions);
 
   void rebuild(HighsInt ncols, const std::vector<HighsInt>& cIndex,

@@ -26,6 +26,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <mutex>
 #include <random>
@@ -1157,6 +1158,27 @@ void BranchAndBoundData::runSetup() {
 
   rowintegral.resize(mipsolver.numRow());
 
+  // The debug solution in the presolved space before the first check that
+  // reads it (the propagation below)
+#ifdef HIGHS_DEBUGSOL
+  if (debugSolution.debugSolActive) {
+    debugSolution.debugSolution.clear();
+    debugSolution.debugSolution = postSolveStack.getReducedPrimalSolution(
+        debugSolution.debugOrigSolution);
+    debugSolution.debugSolObjective = 0;
+    HighsCDouble debugsolobj = 0.0;
+    for (HighsInt i = 0; i != mipsolver.numCol(); ++i)
+      debugsolobj +=
+          mipsolver.colCost(i) * HighsCDouble(debugSolution.debugSolution[i]);
+    debugSolution.debugSolObjective = static_cast<double>(debugsolobj);
+    // The presolved space was just rebuilt, so any cached row activity is
+    // stale even when the row count is unchanged; registerDomain recomputes.
+    debugSolution.debugSolRowActivity.clear();
+    debugSolution.registerDomain(getDomain());
+    assert(checkSolution(debugSolution.debugSolution));
+  }
+#endif
+
   // compute the maximal absolute coefficients to filter propagation
   maxAbsRowCoef.resize(mipsolver.numRow());
   minAbsRowCoef.resize(mipsolver.numRow());
@@ -1332,25 +1354,6 @@ void BranchAndBoundData::runSetup() {
 
   heuristics.setupIntCols();
 
-#ifdef HIGHS_DEBUGSOL
-  if (debugSolution.debugSolActive) {
-    debugSolution.debugSolution.clear();
-    debugSolution.debugSolution = postSolveStack.getReducedPrimalSolution(
-        debugSolution.debugOrigSolution);
-    debugSolution.debugSolObjective = 0;
-    HighsCDouble debugsolobj = 0.0;
-    for (HighsInt i = 0; i != mipsolver.numCol(); ++i)
-      debugsolobj +=
-          mipsolver.colCost(i) * HighsCDouble(debugSolution.debugSolution[i]);
-    debugSolution.debugSolObjective = static_cast<double>(debugsolobj);
-    // The presolved space was just rebuilt, so any cached row activity is
-    // stale even when the row count is unchanged; registerDomain recomputes.
-    debugSolution.debugSolRowActivity.clear();
-    debugSolution.registerDomain(getDomain());
-    assert(checkSolution(debugSolution.debugSolution));
-  }
-#endif
-
   if (upper_limit == kHighsInf) analyticCenterComputed = false;
   analyticCenterStatus = HighsModelStatus::kNotset;
   analyticCenter.clear();
@@ -1362,21 +1365,27 @@ void BranchAndBoundData::runSetup() {
                  "\n");
 }
 
+// True when the objective `obj` is below the objective `ub` of an incumbent
+// by no more than the feasibility tolerances can account for, or not at all.
+// Both are in the solving space; the gain is measured relative to the
+// original objective, as in mipNewUpperLimit.
+bool BranchAndBoundData::withinToleranceSizedGain(const double obj,
+                                                  const double ub) const {
+  if (ub == kHighsInf) return false;
+  const double scale = std::max(1.0, std::fabs(ub + mipsolver.model_->offset_));
+  return ub - obj <= 10 * feastol * scale;
+}
+
 // True when `solution`, a feasible point of the original model, improves the
 // objective `ub` of an incumbent by no more than the feasibility tolerances
-// can account for and is not feasible at a tight tolerance.  `solobj` (the
-// point's objective) and `ub` are in the solving space; the gain is measured
-// relative to the original objective, as in mipNewUpperLimit.  Pair models
-// only; a plain MIP keeps the acceptance of HiGHS.
+// can account for (withinToleranceSizedGain) and is not feasible at a tight
+// tolerance.  Pair models only; a plain MIP keeps the acceptance of HiGHS.
 bool BranchAndBoundData::toleranceSizedGain(const HighsSolution& solution,
                                             const double solobj,
                                             const double ub) const {
-  if (ub == kHighsInf ||
-      !mipsolver.orig_model_->bilevel_.hasComplementarityPairs())
+  if (!mipsolver.orig_model_->bilevel_.hasComplementarityPairs() ||
+      solobj >= ub || !withinToleranceSizedGain(solobj, ub))
     return false;
-  const double gain = ub - solobj;
-  const double scale = std::max(1.0, std::fabs(ub + mipsolver.model_->offset_));
-  if (gain <= 0.0 || gain > 10 * feastol * scale) return false;
   double bound, row, integrality, complementarity;
   HighsCDouble obj;
   return !mipsolver.solutionFeasible(
@@ -1386,7 +1395,7 @@ bool BranchAndBoundData::toleranceSizedGain(const HighsSolution& solution,
 
 double BranchAndBoundData::transformNewIntegerFeasibleSolution(
     const std::vector<double>& sol, const bool possibly_store_as_new_incumbent,
-    bool* rejected) {
+    bool* rejected, const std::vector<double>* original_point) {
   // A caller's repair tick cap (rootLambdaOverlay) applies to THIS
   // transform only: consume it here, before anything below can recurse.
   // The improving addIncumbent that follows fires complementarityRootProbe,
@@ -1395,10 +1404,14 @@ double BranchAndBoundData::transformNewIntegerFeasibleSolution(
   // overlay's small clamp.
   const double repair_tick_cap = repair_.takeTickCap();
   HighsSolution solution;
-  solution.col_value = sol;
   solution.value_valid = true;
-  // Perform primal postsolve to get the original column values
-  postSolveStack.undoPrimal(*mipsolver.options_mip_, solution);
+  if (original_point) {
+    solution.col_value = *original_point;
+  } else {
+    // Perform primal postsolve to get the original column values
+    solution.col_value = sol;
+    postSolveStack.undoPrimal(*mipsolver.options_mip_, solution);
+  }
   // Determine the row values, as they aren't computed in primal
   // postsolve
   HighsStatus return_status =
@@ -1455,8 +1468,7 @@ try_again:
   // A point whose objective is not finite (a NaN or an infinite entry, or a
   // repair that produced one) goes neither to the solution callback nor to
   // the store: no comparison rejects a NaN.
-  if (!std::isfinite(transformed_solobj) && !sol.empty())
-    return transformed_solobj;
+  if (!std::isfinite(transformed_solobj)) return transformed_solobj;
 
   // Possible MIP solution callback
   if (!mipsolver.submip && feasible && mipsolver.callback_->user_callback &&
@@ -1470,7 +1482,7 @@ try_again:
 
   // Catch the case where the repaired solution now has worse objective
   // than the current stored solution
-  if (transformed_solobj >= upper_bound && !sol.empty()) {
+  if (transformed_solobj >= upper_bound) {
     return transformed_solobj;
   }
 
@@ -1500,16 +1512,7 @@ try_again:
                                                  !fo.mirrors_leader);
       }
     } else {
-      bool currentFeasible =
-          mipsolver.solution_objective_ != kHighsInf &&
-          mipsolver.bound_violation_ <=
-              mipsolver.options_mip_->mip_feasibility_tolerance &&
-          mipsolver.integrality_violation_ <=
-              mipsolver.options_mip_->mip_feasibility_tolerance &&
-          mipsolver.row_violation_ <=
-              mipsolver.options_mip_->mip_feasibility_tolerance &&
-          mipsolver.complementarity_violation_ <=
-              mipsolver.options_mip_->mip_feasibility_tolerance;
+      const bool currentFeasible = mipsolver.storedSolutionFeasible();
       ++counters_.num_rejected_points_;
       counters_.max_rejected_violation_ = std::max(
           {counters_.max_rejected_violation_, bound_violation_, integrality_violation_,
@@ -1553,6 +1556,77 @@ double BranchAndBoundData::percentageInactiveIntegers() const {
                     numintegercols);
 }
 
+// Presolve left no column: the one point of the empty model has objective 0
+// in the presolved space, and by presolve nothing is better.  Presolve decides
+// within tolerances of rows it has aggregated and scaled, so the original
+// model has the last word on the point (or its repair), which is offered only
+// to improve the solution accepted there so far.  With `upper_bound` the
+// accepted objective after that, the solve is settled if
+// - no accepted solution refutes presolve's bound: upper_bound >= 0, up to
+//   the feasibility tolerance, and
+// - 0 closes the gap of upper_bound, as a node bound would.
+// presolve_bound_ is then the proven dual bound.  Otherwise neither the point
+// nor the bound counts: presolve_point_refused_ is set, no bound is claimed,
+// and BranchAndBound::run solves again.
+bool BranchAndBoundData::settleAtPresolvePoint() {
+  auto acceptedObjective = [&]() {
+    return mipsolver.storedSolutionFeasible()
+               ? mipsolver.solution_objective_ *
+                         static_cast<int>(mipsolver.orig_model_->sense_) -
+                     mipsolver.model_->offset_
+               : kHighsInf;
+  };
+  upper_bound = acceptedObjective();
+  if (upper_bound > 0.0) {
+    transformNewIntegerFeasibleSolution(std::vector<double>());
+    upper_bound = acceptedObjective();
+  }
+  // What the rounding of the two objectives explains.
+  const double rounding =
+      1e-12 * std::max(1.0, std::fabs(mipsolver.model_->offset_));
+  // The integral scale belongs to the model before this presolve.
+  MipGapTolerances gap = gapTolerances();
+  gap.integral_scale = 0.0;
+  if (std::isfinite(upper_bound) &&
+      upper_bound >= -std::max(feastol, rounding) &&
+      mipNewUpperLimit(upper_bound, mipsolver.options_mip_->mip_abs_gap,
+                       mipsolver.options_mip_->mip_rel_gap, gap) <=
+          rounding) {
+    // An accepted objective that is not above presolve's, up to rounding, is
+    // the bound itself.
+    presolve_bound_ = upper_bound <= rounding ? upper_bound : 0.0;
+    return true;
+  }
+  lower_bound = -kHighsInf;
+  presolve_point_refused_ = true;
+  mipsolver.modelstatus_ = HighsModelStatus::kUnknown;
+  return false;
+}
+
+void BranchAndBoundData::continueWorkCounts(
+    const BranchAndBoundData& previous) {
+  num_nodes = previous.num_nodes.load();
+  num_leaves = previous.num_leaves.load();
+  total_lp_iterations = previous.total_lp_iterations.load();
+  heuristic_lp_iterations = previous.heuristic_lp_iterations.load();
+  sepa_lp_iterations = previous.sepa_lp_iterations;
+  sb_lp_iterations = previous.sb_lp_iterations.load();
+  numImprovingSols = previous.numImprovingSols;
+  total_repair_lp = previous.total_repair_lp;
+  total_repair_lp_feasible = previous.total_repair_lp_feasible;
+  total_repair_lp_iterations = previous.total_repair_lp_iterations;
+  noteWorkBeforeRun();
+}
+
+void BranchAndBoundData::noteWorkBeforeRun() {
+  num_leaves_before_run = num_leaves;
+  num_nodes_before_run = num_nodes;
+  total_lp_iterations_before_run = total_lp_iterations;
+  heuristic_lp_iterations_before_run = heuristic_lp_iterations;
+  sepa_lp_iterations_before_run = sepa_lp_iterations;
+  sb_lp_iterations_before_run = sb_lp_iterations;
+}
+
 void BranchAndBoundData::performRestart() {
   HighsBasis root_basis;
   HighsPseudocostInitialization pscostinit(
@@ -1562,12 +1636,7 @@ void BranchAndBoundData::performRestart() {
   mipsolver.pscostinit = &pscostinit;
   ++numRestarts;
   const beers::bnb::RestartRebuildCheck rebuild_check = restartRebuildCheck();
-  num_leaves_before_run = num_leaves;
-  num_nodes_before_run = num_nodes;
-  total_lp_iterations_before_run = total_lp_iterations;
-  heuristic_lp_iterations_before_run = heuristic_lp_iterations;
-  sepa_lp_iterations_before_run = sepa_lp_iterations;
-  sb_lp_iterations_before_run = sb_lp_iterations;
+  noteWorkBeforeRun();
   HighsInt numLpRows = getLp().numRows();
   HighsInt numModelRows = mipsolver.numRow();
   HighsInt numCuts = numLpRows - numModelRows;
@@ -1637,6 +1706,8 @@ void BranchAndBoundData::performRestart() {
   sd_root_.sd_plain_lp_sol.clear();
   pruned_treeweight = 0;
   nodequeue.clear();
+  unsolved_node_lb_.store(kHighsInf, std::memory_order_relaxed);
+  rejected_leaf_lb_.store(kHighsInf, std::memory_order_relaxed);
   globalOrbits.reset();
 
   // Need to be able to set presolve reduction limit separately when
@@ -1682,13 +1753,12 @@ void BranchAndBoundData::performRestart() {
     upper_limit -= mipsolver.model_->offset_;
     optimality_limit -= mipsolver.model_->offset_;
 
-    if (mipsolver.modelstatus_ == HighsModelStatus::kOptimal) {
-      mipsolver.mipdata_->upper_bound = 0;
-      mipsolver.mipdata_->transformNewIntegerFeasibleSolution(
-          std::vector<double>());
-    } else {
-      upper_bound -= mipsolver.model_->offset_;
-    }
+    upper_bound -= mipsolver.model_->offset_;
+    // updateLowerBound below reads the probe's bound.
+    compl_probe_.improving_lb -= mipsolver.model_->offset_;
+    if (mipsolver.modelstatus_ == HighsModelStatus::kOptimal &&
+        !settleAtPresolvePoint())
+      return;
 
     // lower_bound still relates to the original model, and the offset
     // is never applied, since MIP solving is complete, and
@@ -1696,12 +1766,12 @@ void BranchAndBoundData::performRestart() {
     // that housekeeping in updatePrimalDualIntegral is correct
     lower_bound -= mipsolver.model_->offset_;
 
-    // There must be a gap change, since it's now zero, so always call
+    // There must be a gap change, since it's now closed, so always call
     // updatePrimalDualIntegral (unless solving a sub-MIP)
     //
     // Surely there must be a lower bound change
-    updateLowerBound(upper_bound, true,
-                     mipsolver.modelstatus_ != HighsModelStatus::kOptimal);
+    const bool settled = mipsolver.modelstatus_ == HighsModelStatus::kOptimal;
+    updateLowerBound(settled ? presolve_bound_ : upper_bound, true, !settled);
     if (mipsolver.solution_objective_ != kHighsInf &&
         mipsolver.modelstatus_ == HighsModelStatus::kInfeasible)
       mipsolver.modelstatus_ = HighsModelStatus::kOptimal;
@@ -1766,20 +1836,40 @@ const std::vector<double>& BranchAndBoundData::getSolution() const {
   return incumbent;
 }
 
-bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
-                                      double solobj, const int solution_source,
-                                      const bool print_display_line,
-                                      const bool is_user_solution,
-                                      bool* rejected) {
+// The barrier loop's workers judge a point against their own incumbent, and
+// their points are offered worker by worker.  The asynchronous tree's workers
+// judge against the best incumbent any of them took, so the points they took
+// form a chain of falling objectives: offered in that order, each meets the
+// incumbent its worker judged it against and gets the same verdict, which
+// confirms every published limit.  The points no worker took follow.
+void BranchAndBoundData::syncSolutions() {
+  std::vector<TreeWorker::BufferedSolution> buffered;
+  for (TreeWorker& worker : workers) {
+    std::move(worker.solutions_.begin(), worker.solutions_.end(),
+              std::back_inserter(buffered));
+    worker.solutions_.clear();
+  }
+  if (async_limits_.live_)
+    std::stable_sort(buffered.begin(), buffered.end(),
+                     [](const TreeWorker::BufferedSolution& a,
+                        const TreeWorker::BufferedSolution& b) {
+                       return a.taken_objective > b.taken_objective;
+                     });
+  // Note: Upper bound / limit of workers updated via addIncumbent
+  for (const TreeWorker::BufferedSolution& s : buffered)
+    addIncumbent(s.point, s.objective, s.source);
+}
+
+bool BranchAndBoundData::addIncumbent(
+    const std::vector<double>& sol, double solobj, const int solution_source,
+    const bool print_display_line, const bool is_user_solution, bool* rejected,
+    const std::vector<double>* original_point) {
   probeSideThreadNote("addIncumbent");
   assert(!parallelLockActive());
-  // The offer of a moved point (candidate one-opt, below) is part of this
-  // call.
+  // The offers of the candidate one-opt (below) are part of this call.
   const bool moved_offer = root_primal_.in_one_opt_;
   root_primal_.in_one_opt_ = false;
-  // addIncumbent's profile for the [clns] line; the call count also feeds
-  // the effort meter of complementarityLns (root_primal_.addinc_calls_)
-  if (!moved_offer) ++root_primal_.addinc_calls_;
+  // addIncumbent's profile for the [clns] line
   struct AddIncTimer {
     BranchAndBoundData& md;
     double t0;
@@ -1794,8 +1884,9 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
   if (!std::isfinite(solobj) || !lpValuesFinite(sol)) return false;
   // Reject solutions that violate complementarity, column pairs and row pairs
   // alike (for a row pair the residual of the inequality row must be
-  // complementary to its dual column).
-  if (!complementarityFeasible(sol)) return false;
+  // complementary to its dual column).  An original point is checked on the
+  // original pairs.
+  if (!original_point && !complementarityFeasible(sol)) return false;
   // Candidate one-opt: the point with its costed columns outside the
   // follower's structure moved to where its rows allow is offered first;
   // the point as given follows when that one is not taken.
@@ -1817,6 +1908,16 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
       if (log)
         beers::util::log_printf("[one-opt] objective %.10g -> %.10g at node %lld\n", solobj,
                moved_obj, (long long)num_nodes);
+      // The objective stored for the moved point can be worse than that of the
+      // point as given: that of its repair, or that of an image whose original
+      // point is better.  Then the point as given follows.
+      if (solobj < upper_bound) {
+        repair_.tick_cap_ = cap;
+        root_primal_.in_one_opt_ = true;
+        addIncumbent(sol, solobj, solution_source, print_display_line,
+                     is_user_solution, rejected, original_point);
+        root_primal_.in_one_opt_ = false;
+      }
       return true;
     }
     repair_.tick_cap_ = cap;
@@ -1838,6 +1939,7 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
   const bool possibly_store_as_new_incumbent = solobj < upper_bound;
   const bool get_transformed_solution =
       possibly_store_as_new_incumbent || execute_mip_solution_callback;
+  if (possibly_store_as_new_incumbent) ++root_primal_.addinc_transforms_;
   // Get the transformed objective and solution if required
   const double t_transform0 = mipsolver.timer_.read();
   const double transformed_solobj =
@@ -1846,7 +1948,8 @@ bool BranchAndBoundData::addIncumbent(const std::vector<double>& sol,
                 sol, possibly_store_as_new_incumbent,
                 // A transform run only for the solution callback (point not
                 // improving) is not a rejected candidate.
-                possibly_store_as_new_incumbent ? rejected : nullptr)
+                possibly_store_as_new_incumbent ? rejected : nullptr,
+                original_point)
           : 0;
   counters_.transform_time_ += mipsolver.timer_.read() - t_transform0;
   if (possibly_store_as_new_incumbent) {
@@ -2321,7 +2424,7 @@ LpRelaxation::Status BranchAndBoundData::evaluateRootLp(
     }
 
     bool lpBoundsChanged = false;
-    if (!getDomain().getChangedCols().empty()) {
+    if (getDomain().hasChangesForLp()) {
       lpBoundsChanged = true;
       removeFixedIndices();
       getLp().flushDomain(getDomain());
@@ -2369,10 +2472,15 @@ LpRelaxation::Status BranchAndBoundData::evaluateRootLp(
         return status;
       }
 
+      // The root LP's point settles the solve only if the original model
+      // accepts it as it is: the repair of a rejected point can become the
+      // incumbent at a worse objective.
+      bool rejected = false;
       if (status == LpRelaxation::Status::kOptimal &&
           getLp().getFractionalIntegers().empty() &&
-          addIncumbent(getLp().colValues(),
-                       getLp().getObjective(), kSolutionSourceEvaluateNode)) {
+          addIncumbent(getLp().colValues(), getLp().getObjective(),
+                       kSolutionSourceEvaluateNode, true, false, &rejected) &&
+          !rejected) {
         mipsolver.modelstatus_ = HighsModelStatus::kOptimal;
         updateLowerBound(upper_bound);
         pruned_treeweight = 1.0;
@@ -2443,7 +2551,7 @@ LpRelaxation::Status BranchAndBoundData::evaluateRootLp(
       return LpRelaxation::Status::kInfeasible;
     }
 
-    if (getDomain().getChangedCols().empty()) return status;
+    if (!getDomain().hasChangesForLp()) return status;
   } while (true);
 }
 
@@ -2498,7 +2606,7 @@ bool BranchAndBoundData::runRootHeuristicsPass(
 
   // if there are new global bound changes we re-evaluate the LP and do one
   // more separation round
-  bool separate = !getDomain().getChangedCols().empty();
+  bool separate = getDomain().hasChangesForLp();
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
@@ -2533,7 +2641,7 @@ bool BranchAndBoundData::runRootHeuristicsPass(
   if (checkLimits()) return true;
   // if there are new global bound changes we re-evaluate the LP and do one
   // more separation round
-  separate = !getDomain().getChangedCols().empty();
+  separate = getDomain().hasChangesForLp();
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
@@ -2894,7 +3002,8 @@ restart:
     root_lp_live->stop();
     getLp().setRootLpDoneHook(nullptr);
   }
-  if (numRestarts == 0) firstrootlpiters = total_lp_iterations;
+  if (numRestarts == 0)
+    firstrootlpiters = total_lp_iterations - total_lp_iterations_before_run;
 
   getLp().setOutput(false);
   getLp().setPresolve(false);
@@ -3199,7 +3308,7 @@ restart:
     // if there are new global bound changes we re-evaluate the LP and do one
     // more separation round
     if (checkLimits()) return clockOff(profiling);
-    bool separate = !getDomain().getChangedCols().empty();
+    bool separate = getDomain().hasChangesForLp();
     profiling->start(kMipClockEvaluateRootLp);
     status = evaluateRootLp(worker);
     profiling->stop(kMipClockEvaluateRootLp);
@@ -3245,9 +3354,13 @@ restart:
     return clockOff(profiling);
   }
 
+  // The dual lower bounds again, over the root LP with the cut loop's rows;
+  // the evaluateRootLp and the separation round below propagate them.
+  rootPairDualLowerBounds(/*after_cuts=*/true);
+
   // if there are new global bound changes we re-evaluate the LP and do one
   // more separation round
-  bool separate = !getDomain().getChangedCols().empty();
+  bool separate = getDomain().hasChangesForLp();
   profiling->start(kMipClockEvaluateRootLp);
   status = evaluateRootLp(worker);
   profiling->stop(kMipClockEvaluateRootLp);
@@ -3341,10 +3454,17 @@ restart:
         return clockOff(profiling);
     }
 
-    // add the root node to the nodequeue to initialize the search
-    nodequeue.emplaceNode(
-        std::vector<DomainChange>(), std::vector<HighsInt>(), lower_bound,
-        getLp().computeBestEstimate(worker.getPseudocost()), 1);
+    // add the root node to the nodequeue to initialize the search.  The
+    // estimate comes from the root LP only when it is optimal: a failed root
+    // LP (after a restart, say) leaves its objective at +inf, and the queue
+    // takes an estimate of +inf as the mark of a node in its suboptimal tree,
+    // which the root never entered.
+    const double estimate =
+        getLp().scaledOptimal(status)
+            ? getLp().computeBestEstimate(worker.getPseudocost())
+            : lower_bound;
+    nodequeue.emplaceNode(std::vector<DomainChange>(), std::vector<HighsInt>(),
+                          lower_bound, estimate, 1);
   }
   // End of BranchAndBoundData::evaluateRootNode()
   clockOff(profiling);
@@ -3570,7 +3690,7 @@ void BranchAndBoundData::updateLowerBound(double new_lower_bound,
   // queue each iteration, so the fold must happen here, not at harvest time.
   if (compl_probe_.improving_lb > new_lower_bound)
     new_lower_bound = compl_probe_.improving_lb;
-  // A node closed without an LP answer keeps its bound (noteUnsolvedNode).
+  // A node closed without a proof keeps its bound (noteUnsolvedNode).
   const double unsolved_lb = unsolved_node_lb_.load(std::memory_order_relaxed);
   if (unsolved_lb < new_lower_bound) new_lower_bound = unsolved_lb;
   // Update lower bound
@@ -3675,7 +3795,8 @@ void BranchAndBoundData::queryExternalSolution(
       const bool is_user_solution = true;
       const bool added = addIncumbent(
           user_solutions_.user_solution_cert_.reduced, user.objective,
-          user.source, print_display_line, is_user_solution);
+          user.source, print_display_line, is_user_solution, nullptr,
+          &user_solutions_.user_solution_cert_.acceptedPoint());
       reportUserSolutionRepair(added, user.repair_residual);
     }
   }

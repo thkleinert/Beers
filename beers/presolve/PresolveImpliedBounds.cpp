@@ -75,10 +75,13 @@ bool Presolver::isStrictlyImpliedForDual(HighsInt col,
   // the rows; then the bound is never active, the reduced cost of the column
   // cannot be positive (negative), and the dual constraint of the column has
   // the side sum_i a_ij y_i >= (<=) c_j. for singleton columns, a bound that
-  // is implied within the primal feasibility tolerance suffices.
-  double impliedMargin = colsize[col] != 1 ? primal_feastol : -primal_feastol;
-  return isLowerBound ? isLowerStrictlyImplied(col, &impliedMargin)
-                      : isUpperStrictlyImplied(col, &impliedMargin);
+  // is implied within the primal feasibility tolerance suffices if the row can
+  // take what is missing: conclusions from the dual move the other columns of
+  // the row until this one would pass its bound.
+  if (colsize[col] == 1)
+    return isLowerBound ? isLowerImpliedInRows(col) : isUpperImpliedInRows(col);
+  return isLowerBound ? isLowerStrictlyImplied(col)
+                      : isUpperStrictlyImplied(col);
 }
 
 bool Presolver::isDualImpliedFree(HighsInt row) const {
@@ -354,9 +357,38 @@ void Presolver::resetColImpliedBoundsDerivedFromRow(HighsInt row) {
   std::set<HighsInt> affectedCols;
   affectedCols.swap(colImplSourceByRow[row]);
   for (const HighsInt& col : affectedCols) {
+    // the implied bounds may already have been reset in a cascade of an
+    // earlier reset in this loop
+    if (colLowerSource[col] != row && colUpperSource[col] != row) continue;
     // set implied bounds to infinite values if they were deduced from the
     // given row
     resetColImpliedBounds(col, row);
+  }
+}
+
+void Presolver::resetColImpliedBoundsDerivedFromRowSide(HighsInt row,
+                                                        bool isLowerSide,
+                                                        HighsInt skipCol) {
+  // the lower (upper) side of a row, row_lower <= sum_j a_ij x_j (sum_j a_ij
+  // x_j <= row_upper), yields lower (upper) bounds on x_j for positive
+  // coefficients and upper (lower) bounds for negative coefficients, using the
+  // maximal (minimal) activity of the other columns. when this activity is
+  // relaxed because the bound of the column skipCol is relaxed, the implied
+  // column bounds derived from this side are reset. this also holds for an
+  // implied equation, which uses the same activity with the other row bound.
+  // the implied bounds of skipCol do not depend on its own bound and remain
+  // valid.
+  if (colImplSourceByRow[row].empty()) return;
+  // walk the row rather than colImplSourceByRow[row], since the sign of the
+  // coefficient is needed
+  for (const HighsSliceNonzero& nonzero : getRowVector(row)) {
+    HighsInt col = nonzero.index();
+    if (col == skipCol) continue;
+    if ((nonzero.value() > 0) == isLowerSide) {
+      if (colLowerSource[col] == row) changeImplColLower(col, -kHighsInf, -1);
+    } else {
+      if (colUpperSource[col] == row) changeImplColUpper(col, kHighsInf, -1);
+    }
   }
 }
 
@@ -367,6 +399,10 @@ void Presolver::resetRowDualImpliedBoundsDerivedFromCol(HighsInt col) {
   std::set<HighsInt> affectedRows;
   affectedRows.swap(implRowDualSourceByCol[col]);
   for (const HighsInt& row : affectedRows) {
+    // the implied bounds may already have been reset in a cascade of an
+    // earlier reset in this loop
+    if (rowDualLowerSource[row] != col && rowDualUpperSource[row] != col)
+      continue;
     // set implied bounds to infinite values if they were deduced from the
     // given column
     resetRowDualImpliedBounds(row, col);
@@ -409,10 +445,6 @@ Presolver::Result Presolver::changeColUpper(HighsInt col, double newUpper) {
   double oldUpper = model->col_upper_[col];
   model->col_upper_[col] = newUpper;
 
-  // a tighter upper bound may no longer be strictly implied; then the <= side
-  // of the dual constraint is lost
-  resetRowDualImpliedBoundsIfDualSideLost(col, false);
-
   PRESOLVER_CHECKED_CALL(checkColBounds(col));
 
   for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
@@ -420,6 +452,22 @@ Presolver::Result Presolver::changeColUpper(HighsInt col, double newUpper) {
                                      oldUpper);
     markChangedRow(nonzero.index());
   }
+
+  // the following resets are done after the primal activities are updated,
+  // since they may change the implied bounds of this column in a cascade
+
+  // a relaxed upper bound increases (decreases) the maximal (minimal) activity
+  // of the row for a positive (negative) coefficient, which invalidates the
+  // implied bounds of the other columns derived from the lower (upper) side of
+  // the row
+  if (newUpper > oldUpper)
+    for (const HighsSliceNonzero& nonzero : getColumnVector(col))
+      resetColImpliedBoundsDerivedFromRowSide(nonzero.index(),
+                                              nonzero.value() > 0, col);
+
+  // a tighter upper bound may no longer be strictly implied; then the <= side
+  // of the dual constraint is lost
+  resetRowDualImpliedBoundsIfDualSideLost(col, false);
   return Result::kOk;
 }
 
@@ -432,10 +480,6 @@ Presolver::Result Presolver::changeColLower(HighsInt col, double newLower) {
   double oldLower = model->col_lower_[col];
   model->col_lower_[col] = newLower;
 
-  // a tighter lower bound may no longer be strictly implied; then the >= side
-  // of the dual constraint is lost
-  resetRowDualImpliedBoundsIfDualSideLost(col, true);
-
   PRESOLVER_CHECKED_CALL(checkColBounds(col));
 
   for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
@@ -443,6 +487,22 @@ Presolver::Result Presolver::changeColLower(HighsInt col, double newLower) {
                                      oldLower);
     markChangedRow(nonzero.index());
   }
+
+  // the following resets are done after the primal activities are updated,
+  // since they may change the implied bounds of this column in a cascade
+
+  // a relaxed lower bound decreases (increases) the minimal (maximal) activity
+  // of the row for a positive (negative) coefficient, which invalidates the
+  // implied bounds of the other columns derived from the upper (lower) side of
+  // the row
+  if (newLower < oldLower)
+    for (const HighsSliceNonzero& nonzero : getColumnVector(col))
+      resetColImpliedBoundsDerivedFromRowSide(nonzero.index(),
+                                              nonzero.value() < 0, col);
+
+  // a tighter lower bound may no longer be strictly implied; then the >= side
+  // of the dual constraint is lost
+  resetRowDualImpliedBoundsIfDualSideLost(col, true);
   return Result::kOk;
 }
 
@@ -464,9 +524,12 @@ Presolver::Result Presolver::checkColBounds(HighsInt col, bool* isFixed) {
   assert(!colDeleted[col]);
   double boundDiff = model->col_upper_[col] - model->col_lower_[col];
   if (isFixed != nullptr) *isFixed = false;
-  if (boundDiff <= primal_feastol &&
-      (boundDiff <= options->small_matrix_value ||
-       getMaxAbsColVal(col) * boundDiff <= primal_feastol)) {
+  // Only a column whose bounds meet (or cross within the tolerance) is
+  // fixed.  Fixing a column whose bounds are apart by up to the tolerance
+  // at one of them moves each of its rows by up to the tolerance, and such
+  // moves add up over the columns of a row, so a feasible model could be
+  // declared infeasible.
+  if (boundDiff <= 0) {
     // check for primal infeasibility
     if (boundDiff < -primal_feastol) return Result::kPrimalInfeasible;
     // check for unboundedness
@@ -541,24 +604,25 @@ void Presolver::changeImplColUpper(HighsInt col, double newUpper,
   // update implied bound
   implColUpper[col] = newUpper;
 
-  // if the implied upper bound was relaxed, the upper bound may no longer be
-  // strictly implied; then the <= side of the dual constraint is lost
-  resetRowDualImpliedBoundsIfDualSideLost(col, false);
+  // update the primal activities unless the old and the new implied bound are
+  // not better than the upper bound
+  if (newImpliedFree ||
+      std::min(oldImplUpper, newUpper) < model->col_upper_[col]) {
+    for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
+      impliedRowBounds.updatedImplVarUpper(
+          nonzero.index(), col, nonzero.value(), oldImplUpper, oldUpperSource);
+      if (newImpliedFree && isDualImpliedFree(nonzero.index()))
+        substitutionOpportunities.emplace_back(nonzero.index(), col);
 
-  // if the old and the new implied bound are not better than the upper bound,
-  // nothing needs to be updated
-  if (!newImpliedFree &&
-      std::min(oldImplUpper, newUpper) >= model->col_upper_[col])
-    return;
-
-  for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
-    impliedRowBounds.updatedImplVarUpper(nonzero.index(), col, nonzero.value(),
-                                         oldImplUpper, oldUpperSource);
-    if (newImpliedFree && isDualImpliedFree(nonzero.index()))
-      substitutionOpportunities.emplace_back(nonzero.index(), col);
-
-    markChangedRow(nonzero.index());
+      markChangedRow(nonzero.index());
+    }
   }
+
+  // if the implied upper bound was relaxed, the upper bound may no longer be
+  // strictly implied; then the <= side of the dual constraint is lost. this is
+  // done after the primal activities are updated, since the reset may change
+  // the implied column bounds again
+  resetRowDualImpliedBoundsIfDualSideLost(col, false);
 }
 
 void Presolver::changeImplColLower(HighsInt col, double newLower,
@@ -592,24 +656,25 @@ void Presolver::changeImplColLower(HighsInt col, double newLower,
   // update implied bound
   implColLower[col] = newLower;
 
-  // if the implied lower bound was relaxed, the lower bound may no longer be
-  // strictly implied; then the >= side of the dual constraint is lost
-  resetRowDualImpliedBoundsIfDualSideLost(col, true);
+  // update the primal activities unless the old and the new implied bound are
+  // not better than the lower bound
+  if (newImpliedFree ||
+      std::max(oldImplLower, newLower) > model->col_lower_[col]) {
+    for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
+      impliedRowBounds.updatedImplVarLower(
+          nonzero.index(), col, nonzero.value(), oldImplLower, oldLowerSource);
+      if (newImpliedFree && isDualImpliedFree(nonzero.index()))
+        substitutionOpportunities.emplace_back(nonzero.index(), col);
 
-  // if the old and the new implied bound are not better than the lower bound,
-  // nothing needs to be updated
-  if (!newImpliedFree &&
-      std::max(oldImplLower, newLower) <= model->col_lower_[col])
-    return;
-
-  for (const HighsSliceNonzero& nonzero : getColumnVector(col)) {
-    impliedRowBounds.updatedImplVarLower(nonzero.index(), col, nonzero.value(),
-                                         oldImplLower, oldLowerSource);
-    if (newImpliedFree && isDualImpliedFree(nonzero.index()))
-      substitutionOpportunities.emplace_back(nonzero.index(), col);
-
-    markChangedRow(nonzero.index());
+      markChangedRow(nonzero.index());
+    }
   }
+
+  // if the implied lower bound was relaxed, the lower bound may no longer be
+  // strictly implied; then the >= side of the dual constraint is lost. this is
+  // done after the primal activities are updated, since the reset may change
+  // the implied column bounds again
+  resetRowDualImpliedBoundsIfDualSideLost(col, true);
 }
 
 void Presolver::changeImplRowDualUpper(HighsInt row, double newUpper,
@@ -626,6 +691,16 @@ void Presolver::changeImplRowDualUpper(HighsInt row, double newUpper,
       oldImplUpper > rowDualUpper[row] + options->dual_feasibility_tolerance &&
       newUpper <= rowDualUpper[row] + options->dual_feasibility_tolerance;
 
+  // while the row is an implied equation at its upper bound, implied column
+  // bounds are also derived with the upper bound as the lower side of the row
+  // (see checkUpdateColImpliedBounds, which does so only while dual reductions
+  // are allowed). when the row is no longer an implied equation, these bounds
+  // may be invalid and are reset at the end, after the dual activities are
+  // updated, since the reset may change the implied row dual bounds again
+  const bool lostImpliedEquation =
+      !dualReductionsBanned() && !isEquation(row) &&
+      isImpliedEquationAtUpper(row) && !isImpliedEquationAtUpper(row, newUpper);
+
   // remember the source of this upper bound, so that we can correctly identify
   // weak domination
   if (oldUpperSource != originCol) {
@@ -639,18 +714,19 @@ void Presolver::changeImplRowDualUpper(HighsInt row, double newUpper,
   // update implied bound
   implRowDualUpper[row] = newUpper;
 
-  // nothing needs to be updated
-  if (!newDualImplied && std::min(oldImplUpper, newUpper) >= rowDualUpper[row])
-    return;
+  // update the dual activities unless nothing needs to be updated
+  if (newDualImplied || std::min(oldImplUpper, newUpper) < rowDualUpper[row]) {
+    for (const HighsSliceNonzero& nonzero : getRowVector(row)) {
+      impliedDualRowBounds.updatedImplVarUpper(
+          nonzero.index(), row, nonzero.value(), oldImplUpper, oldUpperSource);
+      markChangedCol(nonzero.index());
 
-  for (const HighsSliceNonzero& nonzero : getRowVector(row)) {
-    impliedDualRowBounds.updatedImplVarUpper(
-        nonzero.index(), row, nonzero.value(), oldImplUpper, oldUpperSource);
-    markChangedCol(nonzero.index());
-
-    if (newDualImplied && isImpliedFree(nonzero.index()))
-      substitutionOpportunities.emplace_back(row, nonzero.index());
+      if (newDualImplied && isImpliedFree(nonzero.index()))
+        substitutionOpportunities.emplace_back(row, nonzero.index());
+    }
   }
+
+  if (lostImpliedEquation) resetColImpliedBoundsDerivedFromRow(row);
 }
 
 void Presolver::changeImplRowDualLower(HighsInt row, double newLower,
@@ -667,6 +743,16 @@ void Presolver::changeImplRowDualLower(HighsInt row, double newLower,
       oldImplLower < rowDualLower[row] - options->dual_feasibility_tolerance &&
       newLower >= rowDualLower[row] - options->dual_feasibility_tolerance;
 
+  // while the row is an implied equation at its lower bound, implied column
+  // bounds are also derived with the lower bound as the upper side of the row
+  // (see checkUpdateColImpliedBounds, which does so only while dual reductions
+  // are allowed). when the row is no longer an implied equation, these bounds
+  // may be invalid and are reset at the end, after the dual activities are
+  // updated, since the reset may change the implied row dual bounds again
+  const bool lostImpliedEquation =
+      !dualReductionsBanned() && !isEquation(row) &&
+      isImpliedEquationAtLower(row) && !isImpliedEquationAtLower(row, newLower);
+
   // remember the source of this lower bound, so that we can correctly identify
   // weak domination
   if (oldLowerSource != originCol) {
@@ -680,18 +766,19 @@ void Presolver::changeImplRowDualLower(HighsInt row, double newLower,
   // update implied bound
   implRowDualLower[row] = newLower;
 
-  // nothing needs to be updated
-  if (!newDualImplied && std::max(oldImplLower, newLower) <= rowDualLower[row])
-    return;
+  // update the dual activities unless nothing needs to be updated
+  if (newDualImplied || std::max(oldImplLower, newLower) > rowDualLower[row]) {
+    for (const HighsSliceNonzero& nonzero : getRowVector(row)) {
+      impliedDualRowBounds.updatedImplVarLower(
+          nonzero.index(), row, nonzero.value(), oldImplLower, oldLowerSource);
+      markChangedCol(nonzero.index());
 
-  for (const HighsSliceNonzero& nonzero : getRowVector(row)) {
-    impliedDualRowBounds.updatedImplVarLower(
-        nonzero.index(), row, nonzero.value(), oldImplLower, oldLowerSource);
-    markChangedCol(nonzero.index());
-
-    if (newDualImplied && isImpliedFree(nonzero.index()))
-      substitutionOpportunities.emplace_back(row, nonzero.index());
+      if (newDualImplied && isImpliedFree(nonzero.index()))
+        substitutionOpportunities.emplace_back(row, nonzero.index());
+    }
   }
+
+  if (lostImpliedEquation) resetColImpliedBoundsDerivedFromRow(row);
 }
 
 void Presolver::computeColBounds(HighsInt col, HighsInt boundCol,

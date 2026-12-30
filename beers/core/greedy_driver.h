@@ -89,14 +89,14 @@ namespace beers
       // main thread (admit_completion on `round`), the compute step on its
       // own thread (an aux solve on the engine thread hits the
       // thread-local scheduler mismatch; see polish_candidate), then the
-      // candidate step.  Empty when the ledger refused the run (a skip on
-      // `row`, nothing computed).  The one completion of the root runs and
-      // of the separation-round lane.
+      // candidate step.  Empty when the wall deadline has passed or the
+      // ledger refused the run (a skip on `row`, nothing computed).  The one
+      // completion of the root runs and of the separation-round lane.
       std::optional<HeurCandidate>
       run_completion(const HighsCallbackOutput* seed, const char* tag,
                      const char* row, const RoundPoints& round);
       // The root pass's completion: run_completion, and a refused run as
-      // an empty kGreedy candidate with `tag` (no table row), which the
+      // an empty kGreedy candidate with `tag` (a skip, no run), which the
       // pass keeps like any other.  The separation-round lane keeps
       // nothing for a refused run.
       HeurCandidate

@@ -59,30 +59,24 @@
 //   the solve ended in presolve, with the presolve time-limit status.
 // - the simplex iteration count is 0.
 //
-// Sizes.  A Debug build recomputes a row's activity from scratch on every
-// bound change (VariableDomain), so a step of either loop costs the row's
-// length more there: a single enumeration leaf over the knapsack of a
-// Release-sized model takes more than a minute.  The models are therefore
-// smaller in a Debug build (NDEBUG not defined), with the same limits and
-// bounds; the Debug enumeration model is small enough that a few rows
-// finish within the limit, which the dropped-row check needs.  Measured on
-// the reference machine, an i7-11700K (with other jobs on it, so
-// coarse); "unchecked" is the wall time of the run() solve against a
+// Sizes.  The enumeration model is small enough that a few rows finish
+// within the limit, which the dropped-row check needs: 2-3 rows in a plain
+// Debug build (no -O2), where at 20000 binaries none does.  Measured with a
+// Release build on the reference machine, an i7-11700K (with other jobs on
+// it, so coarse); "unchecked" is the wall time of the run() solve against a
 // library whose check of the loop is disabled (without
 // the check the next step after the loop stops the solve: for the
 // enumeration that is after one call, which works through all its rows);
 // "(n rows)" is the number of enumeration rows finished at the stop:
 //
-// | part, build | binaries | loop reached | with the check | unchecked |
+// | part | binaries | loop reached | with the check | unchecked |
 // |---|---|---|---|---|
-// | columns, Release | 100000 | 0.15 s | 3.1 s for 3 s | over 60 s |
-// | columns, Debug | 25000 | 0.45 s | 3.1-3.3 s for 3 s | 46 s |
-// | enumeration, Release | 32000 | 0.05 s | 2.0 s for 2 s (8-11 rows) | 66 s |
-// | enumeration, Debug | 640 | 0.03 s | 2.0 s for 2 s (4 rows) | 27 s |
+// | columns | 100000 | 0.15 s | 3.1 s for 3 s | over 60 s |
+// | enumeration | 8000 | 0.04 s | 2.0 s for 2 s (45-46 rows) | 17 s |
 //
 // So the loop is reached within a fifth of the limit, and the unchecked
-// run is more than five times the bound (columns 8 s, enumeration 3 s) in
-// both builds.  The models take a few MB.
+// run is more than five times the bound (columns 8 s, enumeration 3 s).
+// The models take a few MB.
 //
 // An argument "columns" or "enumeration" runs only that part (one ctest
 // each).  The test uses the public Highs API only, so it can run against
@@ -344,14 +338,8 @@ int main(int argc, char** argv) {
   // Unbuffered, so a run killed at the ctest timeout still shows its lines.
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   const std::string part = argc > 1 ? argv[1] : "";
-#ifdef NDEBUG
   const HighsInt columnsSize = 100000;
-  const HighsInt enumerationSize = 32000;
-#else
-  // A Debug build pays a row's length per bound change (see the header)
-  const HighsInt columnsSize = 25000;
-  const HighsInt enumerationSize = 640;
-#endif
+  const HighsInt enumerationSize = 8000;
   if (part != "enumeration")
     solvePart("columns", pairKnapsackModel(columnsSize), 3.0, 5.0, true);
   if (part != "columns") {

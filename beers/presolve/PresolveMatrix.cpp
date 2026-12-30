@@ -159,6 +159,27 @@ double Presolver::getMaxAbsRowVal(HighsInt row) const {
   return maxVal;
 }
 
+double Presolver::getEntry(HighsInt row, HighsInt col) const {
+  // the search of findNonzero without its reordering of the row's tree
+  HighsInt pos = rowroot[row];
+  while (pos != -1 && Acol[pos] != col)
+    pos = col < Acol[pos] ? ARleft[pos] : ARright[pos];
+  return pos == -1 ? 0.0 : Avalue[pos];
+}
+
+bool Presolver::isRowSlackNegligible(HighsInt row, double slack) const {
+  if (!(slack > 0.0)) return true;
+  for (const HighsSliceNonzero& nz : getRowVector(row)) {
+    const HighsInt col = nz.index();
+    const double distance = slack / std::abs(nz.value());
+    const bool fixed = model->col_lower_[col] == model->col_upper_[col];
+    if (distance > primal_feastol ||
+        (!fixed && !isMoveWithinTolerance(col, distance)))
+      return false;
+  }
+  return true;
+}
+
 HighsInt Presolver::findNonzero(HighsInt row, HighsInt col) {
   if (complTimingEnabled) ++complTiming.nFindNonzero;
   if (rowroot[row] == -1) return -1;
@@ -495,36 +516,38 @@ Presolver::Result Presolver::transformColumn(
   }
 
   // now apply the scaling, which does not change the contributions to the
-  // implied row bounds, but requires adjusting the implied bounds of the
-  // columns dual constraint
-  impliedDualRowBounds.sumScaled(col, scale);
+  // implied row bounds (up to rounding, which is handled), but requires
+  // adjusting the implied bounds of the column's dual constraint
+  impliedDualRowBounds.scale(
+      col, scale, impliedRowBounds, [&]() { return getColumnVector(col); },
+      [&]() {
+        double boundScale = 1.0 / scale;
+        model->col_lower_[col] *= boundScale;
+        model->col_upper_[col] *= boundScale;
+        implColLower[col] *= boundScale;
+        implColUpper[col] *= boundScale;
 
-  double boundScale = 1.0 / scale;
-  model->col_lower_[col] *= boundScale;
-  model->col_upper_[col] *= boundScale;
-  implColLower[col] *= boundScale;
-  implColUpper[col] *= boundScale;
+        if (scale < 0) {
+          std::swap(model->col_lower_[col], model->col_upper_[col]);
+          std::swap(implColLower[col], implColUpper[col]);
+          std::swap(colLowerSource[col], colUpperSource[col]);
+        }
 
-  if (scale < 0) {
-    std::swap(model->col_lower_[col], model->col_upper_[col]);
-    std::swap(implColLower[col], implColUpper[col]);
-    std::swap(colLowerSource[col], colUpperSource[col]);
-  }
+        model->offset_ += model->col_cost_[col] * constant;
+        model->col_cost_[col] *= scale;
 
-  model->offset_ += model->col_cost_[col] * constant;
-  model->col_cost_[col] *= scale;
-
-  for (HighsInt coliter = colhead[col]; coliter != -1;
-       coliter = Anext[coliter]) {
-    double val = Avalue[coliter];
-    Avalue[coliter] *= scale;
-    HighsInt row = Arow[coliter];
-    double rowConstant = val * constant;
-    if (model->row_lower_[row] != -kHighsInf)
-      model->row_lower_[row] -= rowConstant;
-    if (model->row_upper_[row] != kHighsInf)
-      model->row_upper_[row] -= rowConstant;
-  }
+        for (HighsInt coliter = colhead[col]; coliter != -1;
+             coliter = Anext[coliter]) {
+          double val = Avalue[coliter];
+          Avalue[coliter] *= scale;
+          HighsInt row = Arow[coliter];
+          double rowConstant = val * constant;
+          if (model->row_lower_[row] != -kHighsInf)
+            model->row_lower_[row] -= rowConstant;
+          if (model->row_upper_[row] != kHighsInf)
+            model->row_upper_[row] -= rowConstant;
+        }
+      });
 
   // finally, use utility methods for rounding scaled bounds of
   // integer-constrained variables and updating bounds on constraint activities
@@ -555,30 +578,31 @@ void Presolver::scaleStoredRow(HighsInt row, double scale, bool integral) {
     mipsolver->mipdata_->notePresolveRowScale(
         runPostsolveStack->getOrigRowIndex(row), scale);
   complState_.redundancy.touchRow(row);
-  model->row_upper_[row] *= scale;
-  model->row_lower_[row] *= scale;
-  implRowDualLower[row] /= scale;
-  implRowDualUpper[row] /= scale;
+  // the scaling does not change the contributions of the row to the implied
+  // dual bounds of its columns (up to rounding, which is handled), but
+  // requires adjusting the implied bounds of the row
+  impliedRowBounds.scale(
+      row, scale, impliedDualRowBounds, [&]() { return getStoredRow(); },
+      [&]() {
+        model->row_upper_[row] *= scale;
+        model->row_lower_[row] *= scale;
+        implRowDualLower[row] /= scale;
+        implRowDualUpper[row] /= scale;
+        rowDualLower[row] /= std::copysign(1.0, scale);
+        rowDualUpper[row] /= std::copysign(1.0, scale);
 
-  if (integral) {
-    if (model->row_upper_[row] != kHighsInf)
-      model->row_upper_[row] = std::round(model->row_upper_[row]);
-    if (model->row_lower_[row] != -kHighsInf)
-      model->row_lower_[row] = std::round(model->row_lower_[row]);
-  }
+        for (size_t j = 0; j < rowpositions.size(); ++j)
+          Avalue[rowpositions[j]] *= scale;
 
-  for (size_t j = 0; j < rowpositions.size(); ++j) {
-    Avalue[rowpositions[j]] *= scale;
-    if (std::abs(Avalue[rowpositions[j]]) <= options->small_matrix_value)
-      unlink(rowpositions[j]);
-  }
+        if (scale < 0) {
+          std::swap(rowDualLower[row], rowDualUpper[row]);
+          std::swap(implRowDualLower[row], implRowDualUpper[row]);
+          std::swap(rowDualLowerSource[row], rowDualUpperSource[row]);
+          std::swap(model->row_lower_[row], model->row_upper_[row]);
+        }
+      });
 
-  impliedRowBounds.sumScaled(row, scale);
   if (scale < 0) {
-    std::swap(rowDualLower[row], rowDualUpper[row]);
-    std::swap(implRowDualLower[row], implRowDualUpper[row]);
-    std::swap(rowDualLowerSource[row], rowDualUpperSource[row]);
-    std::swap(model->row_lower_[row], model->row_upper_[row]);
     // A negative scale swaps which row bound is which, so a complementarity
     // row pair's reference SIDE moves with it: flip at_upper (the pair's
     // residual, scaled by |scale|, is now measured from the other field).
@@ -588,6 +612,34 @@ void Presolver::scaleStoredRow(HighsInt row, double scale, bool integral) {
     if (isComplRow(row))
       for (auto& rpair : model->bilevel_.row_pairs)
         if (rpair.first == row) rpair.at_upper = !rpair.at_upper;
+  }
+
+  // remove tiny coefficients only after the row is completely scaled, since
+  // removing a non-zero updates the activities with the scaled coefficient
+  // The scales in use put no entry there: finalScale avoids it, and a scale
+  // that makes the coefficients integral leaves each at 1 or more, unless it
+  // was far below small_matrix_value before.
+  for (size_t j = 0; j < rowpositions.size(); ++j)
+    if (std::abs(Avalue[rowpositions[j]]) <= options->small_matrix_value)
+      unlink(rowpositions[j]);
+
+  // rounding the sides of a row with integral coefficients may relax them
+  // within the tolerance; a relaxed side invalidates the implied column
+  // bounds derived from the row (of both sides, since an implied equation
+  // uses one side for both)
+  if (integral) {
+    bool relaxed = false;
+    if (model->row_upper_[row] != kHighsInf) {
+      const double rounded = std::round(model->row_upper_[row]);
+      relaxed = relaxed || rounded > model->row_upper_[row];
+      model->row_upper_[row] = rounded;
+    }
+    if (model->row_lower_[row] != -kHighsInf) {
+      const double rounded = std::round(model->row_lower_[row]);
+      relaxed = relaxed || rounded < model->row_lower_[row];
+      model->row_lower_[row] = rounded;
+    }
+    if (relaxed) resetColImpliedBoundsDerivedFromRow(row);
   }
 }
 
@@ -625,10 +677,15 @@ void Presolver::substitute(HighsInt substcol, HighsInt staycol, double offset,
                            double scale) {
   // Complementarity-member columns are never chosen as the substituted column.
   assert(!isComplMember(substcol));
+  // With scale 0 the substitution fixes substcol at offset: it adds no
+  // coefficients of staycol (a zero entry makes the row's dynamism NaN and
+  // breaks the conversion to column-wise storage) and keeps staycol's type.
+  const bool fixesSubstCol = scale == 0.0;
   // Preserve explicit integrality, i.e., upgrade implied integral
   // column if it is substituting an integral column. Pair members are never
   // implied integer, so this never changes a pair member's type.
-  if (model->integrality_[substcol] == HighsVarType::kInteger &&
+  if (!fixesSubstCol &&
+      model->integrality_[substcol] == HighsVarType::kInteger &&
       model->integrality_[staycol] == HighsVarType::kImplicitInteger) {
     model->integrality_[staycol] = HighsVarType::kInteger;
     for (const HighsSliceNonzero& nonzero : getColumnVector(staycol)) {
@@ -656,7 +713,7 @@ void Presolver::substitute(HighsInt substcol, HighsInt staycol, double offset,
     if (model->row_upper_[colrow] != kHighsInf)
       model->row_upper_[colrow] -= colval * offset;
 
-    addToMatrix(colrow, staycol, scale * colval);
+    if (!fixesSubstCol) addToMatrix(colrow, staycol, scale * colval);
     // printf("after substitution: ");
     // debugPrintRow(colrow);
 
@@ -669,11 +726,13 @@ void Presolver::substitute(HighsInt substcol, HighsInt staycol, double offset,
     model->offset_ += model->col_cost_[substcol] * offset;
     assert(std::isfinite(model->offset_));
 
-    model->col_cost_[staycol] += scale * model->col_cost_[substcol];
-    complState_.redundancy.touchCol(staycol);
+    if (!fixesSubstCol) {
+      model->col_cost_[staycol] += scale * model->col_cost_[substcol];
+      complState_.redundancy.touchCol(staycol);
 
-    if (std::abs(model->col_cost_[staycol]) <= options->small_matrix_value)
-      model->col_cost_[staycol] = 0.0;
+      if (std::abs(model->col_cost_[staycol]) <= options->small_matrix_value)
+        model->col_cost_[staycol] = 0.0;
+    }
     model->col_cost_[substcol] = 0.0;
   }
 }
@@ -734,7 +793,7 @@ void Presolver::removeRow(HighsInt row) {
       complRowDeletedResolved.resize(model->num_row_, 0);
     const HighsInt lam = rowComplDual[row];
     const bool dual_pinned =
-        lam >= 0 && model->col_upper_[lam] <= primal_feastol;
+        lam >= 0 && model->col_upper_[lam] <= dualZeroTolerance(lam);
     complRowDeletedResolved[row] =
         (dual_pinned || isEquation(row)) ? uint8_t{1} : uint8_t{2};
   }

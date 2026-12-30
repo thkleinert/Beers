@@ -109,9 +109,12 @@ BilevelGreedy::set_wall_deadline(Real secs_left)
           // completion then reads a wall left <= 0.  Without a deadline its
           // follower LP runs on the tick budget alone, whose effort left can
           // be several times the wall time (run() declines instead).  An
-          // infinite (or NaN) wall left is no deadline.
-          have_deadline_ =
-            secs_left < std::numeric_limits<Real>::infinity();
+          // infinite (or NaN) wall left is no deadline, and so is a finite
+          // one beyond kNoDeadlineSecs (about 31 years): a library caller may
+          // pass a time limit such as 1e12 s, whose nanosecond count
+          // overflows the clock's integer ticks.
+          constexpr Real kNoDeadlineSecs = 1e9;
+          have_deadline_ = secs_left < kNoDeadlineSecs;
           if (have_deadline_)
             deadline_ = std::chrono::steady_clock::now()
               + std::chrono::duration_cast<std::chrono::steady_clock::duration>(

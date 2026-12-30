@@ -255,16 +255,6 @@ class PostsolveStack {
     }
   };
 
-  struct SlackColSubstitution {
-    double rhs;
-    HighsInt row;
-    HighsInt col;
-
-    void undo(const BeersOptions& options,
-              const std::vector<Nonzero>& rowValues, HighsSolution& solution,
-              HighsBasis& basis);
-  };
-
   /// tags for reduction
   enum class ReductionType : uint8_t {
     kLinearTransform,
@@ -280,7 +270,6 @@ class PostsolveStack {
     kForcingColumnRemovedRow,
     kDuplicateRow,
     kDuplicateColumn,
-    kSlackColSubstitution,
     kParallelColAbsorb,
   };
 
@@ -290,6 +279,7 @@ class PostsolveStack {
   // per ORIGINAL column: presolve applied a linear transform (see
   // linearTransform / origColTransformed)
   std::vector<uint8_t> origColTransformed_;
+  std::vector<double> origColScale_;
   // per ORIGINAL column: presolve changed the column's ZERO SET -- a linear
   // transform with nonzero constant (x = scale*x' + c shifts the zero
   // point), or a duplicate-column absorption (the kept column's value mixes
@@ -388,6 +378,7 @@ class PostsolveStack {
     if (origColIndex[col] >= 0 &&
         origColIndex[col] < (HighsInt)origColTransformed_.size()) {
       origColTransformed_[origColIndex[col]] = true;
+      origColScale_[origColIndex[col]] *= std::fabs(scale);
       // Only a nonzero constant moves the zero point; pure scalings keep
       // the zero set intact (see origColZeroSetChanged_).
       if (constant != 0.0)
@@ -410,6 +401,11 @@ class PostsolveStack {
            origCol < (HighsInt)origColOptimalityFix_.size() &&
            origColOptimalityFix_[origCol];
   }
+
+  // |s| in x = s x' + c, with x' the presolved column of the original column x.
+  // Presolve rescales a column only through linearTransform, and the stack
+  // lives through all restarts.
+  double columnScale(HighsInt origCol) const { return origColScale_[origCol]; }
 
   /// whether presolve applied a linear transform to this ORIGINAL column
   /// (its surviving counterpart is then not an identity image)
@@ -445,19 +441,6 @@ class PostsolveStack {
     reductionValues.push(rowValues);
     reductionValues.push(colValues);
     reductionAdded(ReductionType::kFreeColSubstitution);
-  }
-
-  template <typename RowStorageFormat>
-  void slackColSubstitution(HighsInt row, HighsInt col, double rhs,
-                            const HighsMatrixSlice<RowStorageFormat>& rowVec) {
-    rowValues.clear();
-    for (const HighsSliceNonzero& rowVal : rowVec)
-      rowValues.emplace_back(origColIndex[rowVal.index()], rowVal.value());
-
-    reductionValues.push(
-        SlackColSubstitution{rhs, origRowIndex[row], origColIndex[col]});
-    reductionValues.push(rowValues);
-    reductionAdded(ReductionType::kSlackColSubstitution);
   }
 
   template <typename ColStorageFormat>
@@ -892,13 +875,6 @@ class PostsolveStack {
           reduction.undo(options, solution, basis);
           break;
         }
-        case ReductionType::kSlackColSubstitution: {
-          SlackColSubstitution reduction;
-          reductionValues_.pop(rowValues_);
-          reductionValues_.pop(reduction);
-          reduction.undo(options, rowValues_, solution, basis);
-          break;
-        }
         case ReductionType::kParallelColAbsorb: {
           ParallelColAbsorb reduction;
           reductionValues_.pop(reduction);
@@ -927,8 +903,8 @@ class PostsolveStack {
   // Affine primal-recovery map, restricted to a requested set of ORIGINAL
   // columns:  x_orig[j] = constant[j] + sum_k coef[j][k] * z[presolved k].
   // Built by composing the reduction records in postsolve order.  Recovery
-  // is affine for LinearTransform, FreeColSubstitution, DoubletonEquation,
-  // FixedCol and SlackColSubstitution; ForcingColumn and DuplicateColumn
+  // is affine for LinearTransform, FreeColSubstitution, DoubletonEquation
+  // and FixedCol; ForcingColumn and DuplicateColumn
   // recoveries are piecewise (undo picks a feasible completion), so columns
   // whose recovery passes through them are flagged poisoned and callers
   // must drop anything supported on them.  Used to transform original-space

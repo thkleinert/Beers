@@ -379,7 +379,8 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
 
     auto analyzeSolution = [&](double objdelta,
                                const std::vector<double>& sol) {
-      size_t numChangedCols = localdom.getChangedCols().size();
+      const VariableDomain::ChangedListsMark changedMark =
+          localdom.changedListsMark();
       HighsInt domchgStackSize = localdom.getDomainChangeStack().size();
       const auto& domchgstack = localdom.getDomainChangeStack();
 
@@ -397,7 +398,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
               localdom.conflictAnalysis(
                   getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
               localdom.backtrack();
-              localdom.clearChangedCols(numChangedCols);
+              localdom.restoreChangedLists(changedMark);
               continue;
             }
             localdom.propagate();
@@ -405,7 +406,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
               localdom.conflictAnalysis(
                   getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
               localdom.backtrack();
-              localdom.clearChangedCols(numChangedCols);
+              localdom.restoreChangedLists(changedMark);
               continue;
             }
 
@@ -432,7 +433,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
             }
 
             localdom.backtrack();
-            localdom.clearChangedCols(numChangedCols);
+            localdom.restoreChangedLists(changedMark);
             if (!solutionValid) continue;
           }
 
@@ -453,7 +454,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
               localdom.conflictAnalysis(
                   getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
               localdom.backtrack();
-              localdom.clearChangedCols(numChangedCols);
+              localdom.restoreChangedLists(changedMark);
               continue;
             }
             localdom.propagate();
@@ -461,7 +462,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
               localdom.conflictAnalysis(
                   getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
               localdom.backtrack();
-              localdom.clearChangedCols(numChangedCols);
+              localdom.restoreChangedLists(changedMark);
               continue;
             }
 
@@ -488,7 +489,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
             }
 
             localdom.backtrack();
-            localdom.clearChangedCols(numChangedCols);
+            localdom.restoreChangedLists(changedMark);
 
             if (!solutionValid) continue;
           }
@@ -510,6 +511,8 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
           upbranch ? HighsBoundType::kLower : HighsBoundType::kUpper;
       double boundval = upbranch ? upval : downval;
       DomainChange domchg{boundval, col, boundtype};
+      const VariableDomain::ChangedListsMark trialMark =
+          localdom.changedListsMark();
 
       bool orbitalFixing =
           nodestack.back().stabilizerOrbits && orbitsValidInChildNode(domchg);
@@ -529,7 +532,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
                                   mipworker.getGlobalDomain(), pseudocost);
         pseudocost.addCutoffObservation(col, upbranch);
         localdom.backtrack();
-        localdom.clearChangedCols();
+        localdom.restoreChangedLists(trialMark);
 
         if (upbranch) {
           branchDownwards(col, downval, fracval);
@@ -597,7 +600,9 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
             addBoundExceedingConflict();
 
             bool pruned = childbound > getCutoffBound();
-            if (pruned) mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+            if (pruned)
+              mipsolver.mipdata_->debugSolution.nodePruned(localdom,
+                                                           getCutoffBound());
 
             localdom.backtrack();
             syncRelaxation();
@@ -635,7 +640,7 @@ HighsInt NodeSearch::selectBranchingCandidate(int64_t maxSbIters,
           }
         }
       } else if (status == beers::NodeSolveStatus::kInfeasible) {
-        mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+        mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
         addInfeasibleConflict();
         pseudocost.addCutoffObservation(col, upbranch);
         localdom.backtrack();
@@ -715,7 +720,7 @@ void NodeSearch::currentNodeToQueue(NodeQueue& nodequeue) {
         nodestack.back().estimate, getCurrentDepth(), start);
     if (countTreeWeight) treeweight += tmpTreeWeight;
   } else {
-    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
     if (countTreeWeight) treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
   }
   nodestack.back().opensubtrees = 0;
@@ -768,7 +773,7 @@ double NodeSearch::openNodesToQueue(NodeQueue& nodequeue,
           nodestack.back().estimate, getCurrentDepth(), tag);
       if (countTreeWeight) treeweight += tmpTreeWeight;
     } else {
-      mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+      mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
       if (countTreeWeight) treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
     }
     nodestack.back().opensubtrees = 0;
@@ -980,10 +985,21 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
     const auto _lpp_c0 = _lpp_stats ? std::chrono::steady_clock::now()
                                     : std::chrono::steady_clock::time_point();
     const beers::NodeSolveOutcome& outcome = solveNodeRelaxation(tight_retry);
-    // The relaxation has seen every bound on the changed lists; from here
-    // on a non-empty list means "changed since the solve, evaluate again".
+    // The relaxation has seen every bound on the changed lists.
     localdom.clearChangedCols();
     localdom.clearChangedRows();
+    // A bound tightened after the solve is pushed on the domain stack past
+    // this size.  The node is evaluated again only when the stack grew, so
+    // every further evaluation follows a strict tightening, whatever the
+    // changed lists hold, and the re-evaluations end.
+    const size_t solvedStackSize = domchgstack.size();
+    auto tightenedSinceSolve = [&]() {
+      const bool tightened = domchgstack.size() > solvedStackSize;
+      // The changed lists name exactly the bounds changed since the solve:
+      // the lambda probe and every other backtracked trial restore them.
+      assert(tightened == localdom.hasChangesForLp());
+      return tightened;
+    };
     const beers::NodeSolveStatus status = outcome.status;
     if (lprobe)
       tallyLambdaProbeLpWork(outcome, lprobe_reeval, _lpp_stats, _lpp_c0);
@@ -1124,7 +1140,7 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
 
               localdom.conflictAnalysis(
                   getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
-            } else if (!localdom.getChangedCols().empty()) {
+            } else if (tightenedSinceSolve()) {
               return evaluateNode();
             }
           } else {
@@ -1148,7 +1164,7 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
 
                 localdom.conflictAnalysis(
                     getConflictPool(), mipworker.getGlobalDomain(), pseudocost);
-              } else if (!localdom.getChangedCols().empty()) {
+              } else if (tightenedSinceSolve()) {
                 return evaluateNode();
               }
             }
@@ -1185,7 +1201,7 @@ NodeSearch::NodeResult NodeSearch::evaluateNode() {
   }
 
   if (result != NodeResult::kOpen) {
-    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
     treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
     currnode.opensubtrees = 0;
   } else if (!inheuristic) {
@@ -1471,7 +1487,7 @@ NodeSearch::NodeResult NodeSearch::branch() {
     const std::vector<double>* reducedCosts = relaxation_->reducedCosts();
 
     for (HighsInt i : getIntegralCols()) {
-      if (localdom.col_upper_[i] - localdom.col_lower_[i] < 0.5) continue;
+      if (!integerColumnUnfixed(i)) continue;
 
       double fracval;
       if (localdom.col_lower_[i] != -kHighsInf &&
@@ -1740,7 +1756,8 @@ bool NodeSearch::backtrack(bool recoverBasis) {
     if (fallbackbranch)
       currnode.branching_point = currnode.branchingdecision.boundval;
 
-    size_t numChangedCols = localdom.getChangedCols().size();
+    const VariableDomain::ChangedListsMark changedMark =
+        localdom.changedListsMark();
     bool passStabilizerToChildNode =
         orbitsValidInChildNode(currnode.branchingdecision);
     localdom.changeBound(currnode.branchingdecision);
@@ -1763,7 +1780,7 @@ bool NodeSearch::backtrack(bool recoverBasis) {
     }
     if (prune) {
       localdom.backtrack();
-      localdom.clearChangedCols(numChangedCols);
+      localdom.restoreChangedLists(changedMark);
       if (countTreeWeight) treeweight += std::ldexp(1.0, -getCurrentDepth());
       continue;
     }
@@ -1887,7 +1904,8 @@ bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
       currnode.branching_point = currnode.branchingdecision.boundval;
 
     HighsInt domchgPos = domchgstack.size();
-    size_t numChangedCols = localdom.getChangedCols().size();
+    const VariableDomain::ChangedListsMark changedMark =
+        localdom.changedListsMark();
     bool passStabilizerToChildNode =
         orbitsValidInChildNode(currnode.branchingdecision);
     localdom.changeBound(currnode.branchingdecision);
@@ -1910,7 +1928,7 @@ bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
     }
     if (prune) {
       localdom.backtrack();
-      localdom.clearChangedCols(numChangedCols);
+      localdom.restoreChangedLists(changedMark);
       if (countTreeWeight) treeweight += std::ldexp(1.0, -getCurrentDepth());
       continue;
     }
@@ -1976,7 +1994,7 @@ bool NodeSearch::backtrackPlunge(NodeQueue& nodequeue) {
                          getCurrentDepth() + 1, start);
       if (countTreeWeight) treeweight += tmpTreeWeight;
       localdom.backtrack();
-      localdom.clearChangedCols(numChangedCols);
+      localdom.restoreChangedLists(changedMark);
       continue;
     }
     nodestack.emplace_back(
@@ -2105,13 +2123,14 @@ NodeSearch::NodeResult NodeSearch::dive(int64_t nodeLim) {
   } while (true);
 }
 
-void NodeSearch::solveDepthFirst(int64_t maxbacktracks) {
+void NodeSearch::solveDepthFirst(int64_t maxbacktracks, int64_t maxnodes) {
   do {
     if (maxbacktracks == 0) break;
 
-    NodeResult result = dive();
+    NodeResult result = dive(maxnodes);
     // if a limit was reached the result might be open
     if (result == NodeResult::kOpen) break;
+    if (nnodes >= maxnodes) break;
 
     --maxbacktracks;
 
@@ -2227,9 +2246,11 @@ HighsSymmetries& NodeSearch::getSymmetries() const {
 
 bool NodeSearch::addIncumbent(const std::vector<double>& sol, double solobj,
                                const int solution_source,
-                               const bool print_display_line, bool* rejected) {
+                               const bool print_display_line, bool* rejected,
+                               const bool leaf_retried) {
   if (mipsolver.mipdata_->parallelLockActive()) {
-    return mipworker.addIncumbent(sol, solobj, solution_source, rejected);
+    return mipworker.addIncumbent(sol, solobj, solution_source, rejected,
+                                  leaf_retried);
   } else {
     return mipsolver.mipdata_->addIncumbent(sol, solobj, solution_source,
                                             print_display_line, false,
@@ -2442,19 +2463,14 @@ void NodeSearch::tallyLambdaProbeLpWork(
 // applied and the caller evaluates the node again; kContinue: no pin.
 NodeSearch::PinRoundExit NodeSearch::lambdaProbePinRound(
     const std::vector<double>& point, NodeData& currnode) {
-  const bool clean_before = localdom.getChangedCols().empty();
   const BranchAndBoundData& mipdata = *mipsolver.mipdata_;
+  // The probes undo their changes on the changed lists too, so afterwards
+  // only the pins are pending for the LP.
   const HighsInt npin = lambdaProbeNode(
       *mipdata.lambda_probe_, mipdata.pairModelView(), *lambdaProbeWorker_,
       localdom, point, currnode.domgchgStackPos);
-  // The probes' bound changes are undone, but their columns stay on the
-  // changed list, which evaluateNode's redcost section reads as
-  // "re-evaluate" -- an endless loop.  Nothing is pending unless a pin was
-  // applied.
-  if (npin == 0 && clean_before && !localdom.infeasible())
-    localdom.clearChangedCols();
   if (localdom.infeasible()) {
-    mipsolver.mipdata_->debugSolution.nodePruned(localdom);
+    mipsolver.mipdata_->debugSolution.nodePruned(localdom, getCutoffBound());
     localdom.clearChangedCols();
     treeweight += std::ldexp(1.0, 1 - getCurrentDepth());
     currnode.opensubtrees = 0;
@@ -2535,6 +2551,18 @@ const beers::NodeSolveOutcome& NodeSearch::solveNodeRelaxation(
   return *evaluated;
 }
 
+// The integer columns branch() can branch on at a point without fractional
+// ones.
+bool NodeSearch::hasUnfixedIntegerColumn() const {
+  const std::vector<HighsInt>& cols = getIntegralCols();
+  return std::any_of(cols.begin(), cols.end(),
+                     [&](HighsInt i) { return integerColumnUnfixed(i); });
+}
+
+bool NodeSearch::integerColumnUnfixed(const HighsInt col) const {
+  return localdom.col_upper_[col] - localdom.col_lower_[col] >= 0.5;
+}
+
 // evaluateNode's leaf: a primal feasible node point without fractional
 // integer columns.  For complementarity branching: verify all pairs (column
 // and row-based) before accepting the point as an incumbent.  Same test as
@@ -2551,26 +2579,20 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
     const auto& sol = *leaf;
     double cutoffbnd = getCutoffBound();
     bool rejected = false;
+    // The retry of a rejected leaf (below).
+    const bool leaf_retried = !tight_retry;
     addIncumbent(sol, leafobj,
                  inheuristic ? heuristic_source : kSolutionSourceEvaluateNode,
-                 true, &rejected);
+                 true, &rejected, leaf_retried);
     if (getUpperLimit() < cutoffbnd) relaxation_->setCutoff(getUpperLimit());
 
-    // A point rejected by the original-space check does not bound
-    // this subtree: closing the node would discard it together with
-    // every feasible point below it.  The presolved test passed only
-    // because presolve scaling amplifies the tolerance, so keep the node open
-    // and let complementarityBranch branch on the pairs the point violates in
-    // the original space; a branch pins a member exactly, which no tolerance
-    // can undo.  With no such pair (the violation is elsewhere) nothing can be
-    // branched on, and the node is closed like an accepted leaf.
-    // Pair models only: without pairs a rejected leaf is closed at once,
-    // with no retry and no extra work.
-    if (!mipsolver.model_->bilevel_.hasComplementarityPairs())
-      rejected = false;
+    // A point rejected by the original-space check does not bound this
+    // subtree: closing the node would discard it together with every feasible
+    // point below it.  The presolved test passed only because presolve
+    // scaling amplifies the tolerance.
     if (tight_retry && !rejected)
       ++mipsolver.mipdata_->counters_.rejected_leaves_rescued_;
-    if (rejected && !tight_retry) {
+    if (rejected && leaf_retried) {
       // First rejection at this node: re-solve its LP once at a
       // tighter tolerance.  It either yields a point the
       // original-space check accepts, proves the node infeasible, or
@@ -2580,11 +2602,20 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
       return LeafExit::kRetry;
     }
     if (rejected) {
+      // The node stays open while branch() has something to branch on: an
+      // unfixed integer column, or a pair the point violates in the original
+      // space.  A split of an integer column's domain need not exclude the
+      // point, so without such a pair the branchings of this search are
+      // limited: on unbounded columns they would not end.
       mipsolver.mipdata_->originalSpaceViolatedPairs(sol, rejectedLeafPairs_);
-      // Decide branchability HERE, so that a leaf with nothing to
-      // branch on is closed by evaluateNode's own prune (treeweight
-      // credit, debug-solution check), not by branch().
       filterBranchableRejectedPairs(sol);
+      const bool violates_pair = !rejectedLeafPairs_.empty();
+      if (violates_pair || (rejectedLeafSplits_ < kMaxRejectedLeafSplits &&
+                            hasUnfixedIntegerColumn())) {
+        if (!violates_pair) ++rejectedLeafSplits_;
+        ++mipsolver.mipdata_->counters_.rejected_leaves_branched_;
+        return LeafExit::kOpen;
+      }
     }
     // No closure without attainment: the leaf closes its node only
     // if no point of the relaxation is better than the one just
@@ -2593,20 +2624,31 @@ NodeSearch::LeafExit NodeSearch::evaluateLeaf(
     // attain, branch() recovers the node with the joint LP
     // (recoverWithJointRelaxation) instead of branching on its
     // integer columns.
-    const bool closable =
-        rejectedLeafPairs_.empty() && outcome.bound_valid &&
+    const bool attained =
         outcome.point_attains_bound &&
         (leaf == outcome.point ||
          leafobj <= outcome.objective +
                         getFeasTol() *
                             std::max(1.0, std::fabs(outcome.objective)));
-    if (rejected && closable)
-      ++mipsolver.mipdata_->counters_.rejected_leaves_pruned_;
-    if (closable) {
+    if (outcome.bound_valid && !attained) {
+      leafNeedsRecovery_ = true;
+      return LeafExit::kOpen;
+    }
+    if (rejected) {
+      // The node is not branched on and no point settles it: it is closed
+      // without a proof, so its bound stays in the global lower
+      // bound.  A heuristic search closes it without keeping the bound.
+      ++mipsolver.mipdata_->counters_.rejected_leaves_closed_;
+      if (!inheuristic)
+        mipsolver.mipdata_->noteRejectedLeaf(
+            outcome.bound_valid
+                ? std::max(outcome.bound, getCurrentLowerBound())
+                : getCurrentLowerBound());
+      return LeafExit::kClosed;
+    }
+    if (outcome.bound_valid) {
       addBoundExceedingConflict();
       return LeafExit::kClosed;
-    } else if (rejectedLeafPairs_.empty() && outcome.bound_valid) {
-      leafNeedsRecovery_ = true;
     }
   }
   return LeafExit::kOpen;

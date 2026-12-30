@@ -550,6 +550,7 @@ Presolver::Result Presolver::shrinkProblem(
                      "because a member was deleted without a recorded "
                      "resolution; model may be relaxed\n",
                      (int)pair.first, (int)pair.second);
+        assert(false);
       }
     }
     model->bilevel_.row_pairs = std::move(remapped);
@@ -591,6 +592,13 @@ Presolver::Result Presolver::shrinkProblem(
   return Result::kOk;
 }
 
+double Presolver::finalScale(double maxAbsVal, double minAbsVal,
+                             double minScaledVal) const {
+  const double scale = std::exp2(std::round(-std::log2(maxAbsVal)));
+  minScaledVal = std::max(minScaledVal, options->small_matrix_value);
+  return minAbsVal * scale > minScaledVal ? scale : 1.0;
+}
+
 Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
   for (HighsInt i = 0; i < model->num_row_; ++i) {
     if (rowDeleted[i] || rowsize[i] < 1 ||
@@ -598,19 +606,26 @@ Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
       continue;
     storeRow(i);
 
+    // the largest continuous entry and the smallest entry of the whole row
     double maxAbsVal = 0.0;
+    double minAbsVal = kHighsInf;
+    bool hasMultiplier = false;
 
     for (size_t j = 0; j < rowpositions.size(); ++j) {
       HighsInt nzPos = rowpositions[j];
+      minAbsVal = std::min(std::abs(Avalue[nzPos]), minAbsVal);
       if (model->integrality_[Acol[nzPos]] != HighsVarType::kContinuous)
         continue;
 
       maxAbsVal = std::max(std::abs(Avalue[nzPos]), maxAbsVal);
+      hasMultiplier = hasMultiplier || isPairMultiplier(Acol[nzPos]);
     }
 
     assert(maxAbsVal != 0.0);
 
-    double scale = std::exp2(std::round(-std::log2(maxAbsVal)));
+    double scale =
+        finalScale(maxAbsVal, minAbsVal,
+                   hasMultiplier ? kMinMultiplierRowVal : kLpDropTolerance);
     if (scale == 1.0) continue;
 
     if (model->row_upper_[i] == kHighsInf) scale = -scale;
@@ -633,12 +648,14 @@ Presolver::Result Presolver::scaleMIP(PostsolveStack& postsolve_stack) {
       continue;
 
     double maxAbsVal = 0;
+    double minAbsVal = kHighsInf;
 
     for (const HighsSliceNonzero& nonz : getColumnVector(i)) {
       maxAbsVal = std::max(std::abs(nonz.value()), maxAbsVal);
+      minAbsVal = std::min(std::abs(nonz.value()), minAbsVal);
     }
 
-    double scale = std::exp2(std::round(-std::log2(maxAbsVal)));
+    double scale = finalScale(maxAbsVal, minAbsVal, kLpDropTolerance);
     if (scale == 1.0) continue;
 
     PRESOLVER_CHECKED_CALL(transformColumn(postsolve_stack, i, scale, 0.0));
@@ -1168,13 +1185,6 @@ Presolver::Result Presolver::presolve(PostsolveStack& postsolve_stack) {
     }
     mainLoopScope.stop();
 
-    // Now consider removing slacks
-    if (options->presolve_remove_slacks)
-    {
-      ComplTimeScope s(complTiming.slacksT);
-      PRESOLVER_CHECKED_CALL(removeSlacks(postsolve_stack));
-    }
-
     report();
   } else {
     highsLogUser(options->log_options, HighsLogType::kInfo,
@@ -1182,62 +1192,6 @@ Presolver::Result Presolver::presolve(PostsolveStack& postsolve_stack) {
   }
 
   return presolveReturn();
-}
-
-Presolver::Result Presolver::removeSlacks(
-    PostsolveStack& postsolve_stack) {
-  // SingletonColumns data structure appears not to be retained
-  // throughout presolve
-  for (HighsInt iCol = 0; iCol != model->num_col_; ++iCol) {
-    if (colDeleted[iCol]) continue;
-    if (colsize[iCol] != 1) continue;
-    if (model->integrality_[iCol] == HighsVarType::kInteger) continue;
-    // A complementarity pair member must survive presolve; this path would
-    // delete it via markColDeleted without recording complColFixValue, so
-    // the pair would be dropped unverified.  Complementarity rows must keep
-    // their slack function and must not absorb a substitution either.
-    if (isComplMember(iCol)) continue;
-    HighsInt coliter = colhead[iCol];
-    HighsInt iRow = Arow[coliter];
-    assert(Acol[coliter] == iCol);
-    assert(!rowDeleted[iRow]);
-    if (!isEquation(iRow)) continue;
-    if (isComplRow(iRow)) continue;
-    double lower = model->col_lower_[iCol];
-    double upper = model->col_upper_[iCol];
-    double cost = model->col_cost_[iCol];
-    double rhs = model->row_lower_[iRow];
-    double coeff = Avalue[coliter];
-    assert(coeff);
-    // Slack is s = (rhs - a^Tx)/coeff
-    //
-    // Constraint bounds become:
-    //
-    // For coeff > 0 [rhs - coeff * upper, rhs - coeff * lower]
-    //
-    // For coeff < 0 [rhs - coeff * lower, rhs - coeff * upper]
-    model->row_lower_[iRow] =
-        coeff > 0 ? rhs - coeff * upper : rhs - coeff * lower;
-    model->row_upper_[iRow] =
-        coeff > 0 ? rhs - coeff * lower : rhs - coeff * upper;
-    if (cost) {
-      // Cost is (cost * rhs / coeff) + (col_cost - (cost/coeff) row_values)^Tx
-      double multiplier = cost / coeff;
-      for (const HighsSliceNonzero& nonzero : getRowVector(iRow)) {
-        HighsInt local_iCol = nonzero.index();
-        double local_value = nonzero.value();
-        model->col_cost_[local_iCol] -= multiplier * local_value;
-      }
-      model->offset_ += multiplier * rhs;
-    }
-    //
-    postsolve_stack.slackColSubstitution(iRow, iCol, rhs, getRowVector(iRow));
-
-    markColDeleted(iCol);
-
-    unlink(coliter);
-  }
-  return Result::kOk;
 }
 
 Presolver::Result Presolver::checkLimits(PostsolveStack& postsolve_stack) {
@@ -1311,6 +1265,11 @@ double Presolver::problemSizeReduction() const {
 
 HighsModelStatus Presolver::run(PostsolveStack& postsolve_stack) {
   runPostsolveStack = &postsolve_stack;
+  dualWeight.clear();
+  const HighsLp& orig = mipsolver ? *mipsolver->orig_model_ : *model;
+  if (!orig.bilevel_.row_pairs.empty()) dualWeight.resize(orig.num_col_, 0.0);
+  for (const auto& pair : orig.bilevel_.row_pairs)
+    dualWeight[pair.second] = pair.dual_weight;
   presolve_status_ = HighsPresolveStatus::kNotSet;
   shrinkProblemEnabled = true;
   postsolve_stack.debug_prev_numreductions = 0;
@@ -1538,10 +1497,14 @@ Presolver::Result Presolver::removeDoubletonEquations(
     assert(isEquation(eqrow));
     if (rowsize[eqrow] > 2) return Result::kOk;
     // rowPresolve may erase or re-key the entry of eqrow (e.g. removeFixedCol
-    // calls reinsertEquation), so continue from a copy of its key
+    // calls reinsertEquation), so continue from a copy of its key. A row that
+    // shrank is re-keyed below the key and would be skipped by upper_bound,
+    // so the loop starts again from the first equation.
     const auto key = *eq;
     PRESOLVER_CHECKED_CALL(rowPresolve(postsolve_stack, eqrow));
-    eq = rowDeleted[eqrow] ? equations.begin() : equations.upper_bound(key);
+    eq = rowDeleted[eqrow] || rowsize[eqrow] < key.first
+             ? equations.begin()
+             : equations.upper_bound(key);
   }
 
   return Result::kOk;
@@ -1606,6 +1569,15 @@ bool Presolver::capacityGuardKeepsCol(
   // when the block boundary is unknown are kept.
   return firstDual < 0 || orig < 0 || orig >= firstDual ||
          postsolve_stack.origColTransformed(orig);
+}
+
+bool Presolver::isPairMultiplier(HighsInt col) {
+  if (!isComplMember(col)) return false;
+  if (!colPairIndexValid) buildColPairIndex();
+  if (colRowPairCount[col] > 0) return true;
+  for (HighsInt i = colPairStart[col]; i < colPairStart[col + 1]; ++i)
+    if (model->bilevel_.pairs[colPairIndex[i]].second == col) return true;
+  return false;
 }
 
 void Presolver::buildColPairIndex() {

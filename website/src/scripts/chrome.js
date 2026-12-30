@@ -40,14 +40,45 @@ export function initChrome() {
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && !panel.hidden) { close(); btn.focus(); }
   });
-  // Tabbing out of the open panel closes it, as an outside click does. Only the panel:
-  // it sits after the theme buttons in tab order, so focus leaving the button is normal.
+  // Tabbing out of the open panel closes it, as an outside click does. The panel
+  // follows the button in the document, so Tab from the button enters it.
   panel.addEventListener("focusout", (e) => {
     if (!panel.hidden && !panel.contains(e.relatedTarget) && !btn.contains(e.relatedTarget)) close();
   });
   document.addEventListener("click", (e) => {
     if (!panel.hidden && !panel.contains(e.target) && !btn.contains(e.target)) close();
   });
+
+  // A table or formula wider than its box scrolls sideways: fade the edge that hides
+  // more, and let the keyboard reach it.
+  const scrollers = [...document.querySelectorAll(".tablewrap, .math, .code.out, .tools .groups")];
+  const mark = (s) => {
+    const more = s.scrollWidth - s.clientWidth > 2;
+    s.classList.toggle("more-right", more && s.scrollLeft + s.clientWidth < s.scrollWidth - 2);
+    // A row of buttons is reached through its buttons; a table or a block is not.
+    if (s.matches(".groups")) return;
+    if (more) {
+      s.tabIndex = 0;
+      s.setAttribute("role", "region");
+      if (!s.hasAttribute("aria-label")) {
+        s.setAttribute("aria-label", (s.dataset.label || s.querySelector("caption")?.textContent || "Table") + ", scrolls sideways");
+        s.dataset.labelled = "";
+      }
+    } else if (s.getAttribute("role") === "region") {
+      s.removeAttribute("tabindex");
+      s.removeAttribute("role");
+      if ("labelled" in s.dataset) { s.removeAttribute("aria-label"); delete s.dataset.labelled; }
+    }
+  };
+  if (scrollers.length) {
+    // The content is watched too, since a table filled in later changes its width.
+    const ro = new ResizeObserver((es) => es.forEach((e) => mark(scrollers.includes(e.target) ? e.target : e.target.parentElement)));
+    for (const s of scrollers) {
+      ro.observe(s);
+      if (s.firstElementChild) ro.observe(s.firstElementChild);
+      s.addEventListener("scroll", () => mark(s), { passive: true });
+    }
+  }
 
   for (const b of document.querySelectorAll(".copy")) {
     b.addEventListener("click", () => {
