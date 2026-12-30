@@ -1056,7 +1056,13 @@ foreach(_relax lp-lp mip-lp)
       --require-optimal --require "Block bases")
   endforeach()
 endforeach()
-# The certified blocks once more, in rational arithmetic outside the solver.
+# The certified blocks once more, in rational arithmetic outside the solver, and
+# false certificates, which this check has to reject.
+beers_test(NAME beers_block_bases_rejects
+  COMMAND ${Python3_EXECUTABLE}
+    "${CMAKE_CURRENT_SOURCE_DIR}/test_check_block_bases.py"
+    "${CMAKE_CURRENT_BINARY_DIR}/block_bases_rejects"
+    "${BEERS_INSTANCE_ROOT}/synthetic/synth_block_constant")
 beers_test(NAME beers_block_bases_rational
   COMMAND ${Python3_EXECUTABLE}
     "${CMAKE_CURRENT_SOURCE_DIR}/check_block_bases.py" "$<TARGET_FILE:beers>"
