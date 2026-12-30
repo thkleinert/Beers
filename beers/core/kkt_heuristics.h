@@ -175,6 +175,12 @@ namespace beers
       void
       sepa_round_heuristics(const HighsCallbackOutput* data_out,
                             HighsCallbackInput* data_in);
+      // kRelaxationPoint: the completion on the leader part of a stock
+      // heuristic's point that violates a pair, as on a separation round's
+      // point (a face already tried is skipped).
+      void
+      relaxation_point_heuristics(const HighsCallbackOutput* data_out,
+                                  HighsCallbackInput* data_in);
       // ONE heuristic round (greedy completion, polish, PADM, the
       // alternate-seed re-runs, the PADM lanes at -j >= 2, DVS, injection,
       // report table) from the point published in data_out->mip_solution.

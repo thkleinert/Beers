@@ -152,7 +152,9 @@ bool BranchAndBound::runRootRestartPhase(TreeWorker& master_worker,
       // heuristic ledger and report (beers/bnb/MipCounters.h)
       beers::bnb::StockHeuristicScope stock(*mipdata_, master_worker,
                                             "Feasibility jump", 'J');
-      if (stock.admitted()) returned_model_status = mipdata_->feasibilityJump();
+      if (stock.admitted())
+        returned_model_status =
+            mipdata_->feasibilityJump(master_worker, *model_);
     }
     profiling_->stop(kMipClockFeasibilityJump);
     if (modelstatus_ == HighsModelStatus::kNotset &&

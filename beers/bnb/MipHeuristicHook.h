@@ -64,6 +64,10 @@ enum class MipHeuristicCallPoint {
   // frequency of the solver object (Highs::setMipNodeQueryFrequency; query
   // origin Dive).
   kNode,
+  // A point of a stock heuristic that satisfies the rows, bounds and integer
+  // columns but violates a pair (BranchAndBoundData::
+  // completeRelaxationPoint), at the root.
+  kRelaxationPoint,
 };
 
 // "A point in hand" for the bilevel heuristics: the best point's gap to the

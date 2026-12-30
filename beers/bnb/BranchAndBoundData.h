@@ -38,6 +38,7 @@
 #include "beers/bnb/Forward.h"
 #include "beers/bnb/PairRestartState.h"
 #include "beers/bnb/RepairLp.h"
+#include "beers/bnb/RelaxationPoints.h"
 #include "beers/bnb/RootPrimalState.h"
 #include "beers/bnb/SdRootState.h"
 #include "beers/bnb/UserSolutionState.h"
@@ -434,7 +435,9 @@ struct BranchAndBoundData {
   ~BranchAndBoundData();
 
   bool solutionRowFeasible(const std::vector<double>& solution) const;
-  HighsModelStatus feasibilityJump();
+  // `model`: the solving model, or the part of a pair model that
+  // dropDualBlock leaves (the point then goes to relaxation_point_).
+  HighsModelStatus feasibilityJump(TreeWorker& worker, const HighsLp& model);
   HighsModelStatus trivialHeuristics();
 
   void startAnalyticCenterComputation(
@@ -474,9 +477,29 @@ struct BranchAndBoundData {
   // and charged by it (beers::bnb::StockHeuristicScope, RootPrimal.cpp).
   bool heuristicLedger() const;
   // The stock heuristics can produce a point on this MIP: it has no
-  // complementarity pairs, or it carries exact strong-duality rows
-  // (RootPrimal.cpp).
+  // complementarity pairs, it carries exact strong-duality rows, or the
+  // completion takes their points (RootPrimal.cpp).
   bool stockHeuristicsApply() const;
+
+  // The stock heuristics on a pair model with integer columns
+  // (bilevel_relaxation_heuristics, RelaxationPoints.cpp).
+  // completesRelaxationPoints: a stock heuristic's point that violates a
+  // pair is kept (relaxation_point_, the best since the last hand-over) and
+  // completeRelaxationPoint hands it to the completion through the heuristic
+  // hook.  dropDualBlock leaves of `lp`, a copy of the solving model, the
+  // part that its rows connect to the integer columns, without pairs: the
+  // duals of a follower whose columns are continuous share no row with it.
+  // stockHeuristicsAtRootLp runs the rounding heuristics on the first root LP
+  // point, feasibilityJumpOnPairs feasibility jump on the part dropDualBlock
+  // leaves.
+  bool completesRelaxationPoints() const;
+  void dropDualBlock(HighsLp& lp) const;
+  void completeRelaxationPoint();
+  void stockHeuristicsAtRootLp(TreeWorker& worker);
+  void feasibilityJumpOnPairs(TreeWorker& worker);
+  beers::bnb::RelaxationPoint relaxation_point_;
+  // From the first root LP to the end of the root evaluation.
+  bool in_root_heuristics_ = false;
 
   // The integer cut phase of the first root (bilevel_root_integer_cuts,
   // RootIntegerCuts.cpp): separation rounds with the generic MIP separators

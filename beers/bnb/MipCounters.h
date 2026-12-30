@@ -287,6 +287,9 @@ struct MipCounters {
   }
 };
 
+// Whether a solution source (kSolutionSource*) is a stock heuristic's.
+bool stockHeuristicSource(int solution_source);
+
 // One call of a stock heuristic (beers/docs/heuristics.md, "The heuristic
 // ledger").  The scope admits the call through the heuristic ledger at its
 // start (MipHeuristicHook::admitHeuristic, MipHeuristicEngine::kStock): the

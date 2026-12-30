@@ -361,7 +361,7 @@ highs/mip/HighsDomain.h	beers/bnb/VariableDomain.h	beers	F	highs/mip/HighsDomain
 highs/mip/HighsDomainChange.h	beers/bnb/DomainChange.h	beers	F	highs/mip/HighsDomainChange.h	mv
 highs/mip/HighsDynamicRowMatrix.cpp	third_party/highs/highs/mip/HighsDynamicRowMatrix.cpp	vendored	V	highs/mip/HighsDynamicRowMatrix.cpp	mv
 highs/mip/HighsDynamicRowMatrix.h	third_party/highs/highs/mip/HighsDynamicRowMatrix.h	vendored	V	highs/mip/HighsDynamicRowMatrix.h	mv
-highs/mip/HighsFeasibilityJump.cpp	third_party/highs/highs/mip/HighsFeasibilityJump.cpp	vendored	R	highs/mip/HighsFeasibilityJump.cpp	mv
+highs/mip/HighsFeasibilityJump.cpp	third_party/highs/highs/mip/HighsFeasibilityJump.cpp	vendored	P	highs/mip/HighsFeasibilityJump.cpp	mv
 highs/mip/HighsGFkSolve.cpp	third_party/highs/highs/mip/HighsGFkSolve.cpp	vendored	V	highs/mip/HighsGFkSolve.cpp	mv
 highs/mip/HighsGFkSolve.h	third_party/highs/highs/mip/HighsGFkSolve.h	vendored	V	highs/mip/HighsGFkSolve.h	mv
 highs/mip/HighsImplications.cpp	third_party/highs/highs/mip/HighsImplications.cpp	vendored	P	highs/mip/HighsImplications.cpp	mv

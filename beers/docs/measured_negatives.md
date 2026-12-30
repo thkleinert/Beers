@@ -4757,6 +4757,34 @@ and clique separation in the phase.
   hard instances (neos-4722843-widden_50_50 7196 against 3286), lower on
   seven by at most 0.7 %, and the same on the rest.
 
+### Stock heuristics on pair models: the forms not kept
+
+On a pair model with integer columns, feasibility jump, randomized rounding
+and RENS run at the root and hand their points to the completion
+(`bilevel_relaxation_heuristics`, [heuristics.md](heuristics.md), "Stock
+heuristics"). Setup: `-r mip-lp -t 60 -j 1`, seed 0, on 32 instances that end
+at the time limit, unless said otherwise.
+
+- **Feasibility pump.** It took about 150 s in total over these instances and
+  returned no point.
+- **Root reduced-cost heuristic.** Up to 15 s of 60 on xuLarge700-7, most of
+  it in presolve, which books nothing. No instance ends with a better point
+  that seed noise does not explain.
+- **The tree's stock heuristics** (RINS, RENS and rounding at the nodes, with
+  their points completed). No better point on any instance, and worse ones on
+  eil33-2_0_100, ns1830653_0_100 and rmine6_50_50.
+- **Without RENS.** air04-0.100000 needs it for its point.
+- **A narrower dual block**, found from the pairs' dual columns instead of
+  from the integer columns: the same results with a longer rule.
+- **Models with the exact strong-duality rows.** Their stock heuristics
+  already accept points directly. Completing the violating ones as well
+  changes no solved count over 20 runs and takes longer; RENS on the model
+  without its dual block loses OR30x250-0.50_7.dat-0 at 100 s. The integer cut
+  phase does not carry over either: the exact rows leave little of the root
+  gap, and the separators are needed at the nodes. With the phase added 8 of
+  20 runs do not solve, and with the phase in place of the regular rounds 6,
+  against none.
+
 ### Face-canonical branching point: selector variants not kept
 
 The `auto` branching point (`bilevel_complementarity_branching_point`,

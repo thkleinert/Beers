@@ -243,6 +243,9 @@ bool BranchAndBoundData::heuristicHookCallPoint(
     case kExternalMipSolutionQueryOriginDive:
       call_point = MipHeuristicCallPoint::kNode;
       break;
+    case kExternalMipSolutionQueryOriginRelaxationPoint:
+      call_point = MipHeuristicCallPoint::kRelaxationPoint;
+      break;
     default:
       is_hook_point = false;
       call_point = MipHeuristicCallPoint::kRootDone;  // unused
@@ -299,6 +302,9 @@ void BranchAndBoundData::publishRelaxationPoints(
         user_solutions_.usersol_node_point_ ? *user_solutions_.usersol_node_point_ : getLp().colValues();
     if (lpsol.size() == static_cast<size_t>(mipsolver.numCol()))
       publish_src = &lpsol;
+  } else if (external_solution_query_origin ==
+             kExternalMipSolutionQueryOriginRelaxationPoint) {
+    publish_src = &relaxation_point_.point;
   }
   if (publish_alt_seed && publish_src) {
     // Second root point: the optimum of the plain LP (the presolved model

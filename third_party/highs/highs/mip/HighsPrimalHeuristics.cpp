@@ -91,6 +91,10 @@ bool HighsPrimalHeuristics::solveSubMip(
   // The exact-rows signal is read from a solve's original model, and for
   // the sub-MIP that is this copy of the presolved model.
   submip.bilevel_.sd_exact_rows = mipsolver.orig_model_->bilevel_.sd_exact_rows;
+  // On a pair model whose points go to the completion the sub-MIP searches
+  // the part of the model that its integer columns reach, without pairs.
+  const bool leader_part = mipsolver.mipdata_->completesRelaxationPoints();
+  if (leader_part) mipsolver.mipdata_->dropDualBlock(submip);
 
   // set limits
   submipoptions.mip_max_leaves = maxleaves;
@@ -267,7 +271,11 @@ bool HighsPrimalHeuristics::solveSubMip(
   double oldUpperLimit = worker.upper_limit;
   if (submipsolver.modelstatus_ != HighsModelStatus::kInfeasible &&
       !submipsolver.solution_.empty()) {
-    trySolution(submipsolver.solution_, kSolutionSourceSubMip, worker);
+    if (leader_part)
+      mipsolver.mipdata_->relaxation_point_.offer(
+          submipsolver.solution_, submipsolver.solution_objective_);
+    else
+      trySolution(submipsolver.solution_, kSolutionSourceSubMip, worker);
   }
 
   if (worker.upper_limit < oldUpperLimit) {

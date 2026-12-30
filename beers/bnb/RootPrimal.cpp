@@ -31,6 +31,12 @@ using namespace beers::bnb;
 namespace beers {
 namespace bnb {
 namespace {
+constexpr int kStockSources[] = {
+    kSolutionSourceCentralRounding, kSolutionSourceFeasibilityPump,
+    kSolutionSourceHeuristic,       kSolutionSourceShifting,
+    kSolutionSourceFeasibilityJump, kSolutionSourceSubMip,
+    kSolutionSourceRandomizedRounding, kSolutionSourceSolveLp,
+    kSolutionSourceZiRound};
 MipHeuristicHook* stockLedgerHook(const BranchAndBoundData& md) {
   if (md.mipsolver.submip || !md.mipsolver.callback_) return nullptr;
   MipHeuristicHook* hook = md.mipsolver.callback_->mip_heuristic_hook;
@@ -47,17 +53,16 @@ MipHeuristicHook* stockLedgerHook(const BranchAndBoundData& md) {
 // (its block LPs are solves of their own, whose points reach this solve
 // only as PADM's).
 int64_t stockImprovements(const BranchAndBoundData& md) {
-  static constexpr int kSources[] = {
-      kSolutionSourceCentralRounding, kSolutionSourceFeasibilityPump,
-      kSolutionSourceHeuristic,       kSolutionSourceShifting,
-      kSolutionSourceFeasibilityJump, kSolutionSourceSubMip,
-      kSolutionSourceRandomizedRounding, kSolutionSourceSolveLp,
-      kSolutionSourceZiRound};
   int64_t n = 0;
-  for (int k : kSources) n += md.counters_.incumbents_by_source[k];
+  for (int k : kStockSources) n += md.counters_.incumbents_by_source[k];
   return n;
 }
 }  // namespace
+
+bool stockHeuristicSource(int solution_source) {
+  return std::find(std::begin(kStockSources), std::end(kStockSources),
+                   solution_source) != std::end(kStockSources);
+}
 
 StockHeuristicScope::StockHeuristicScope(BranchAndBoundData& md,
                                          TreeWorker& worker,
@@ -172,10 +177,11 @@ bool BranchAndBoundData::stockHeuristicsApply() const {
   // leader that satisfies the rows satisfies strong duality, hence
   // complementary slackness, so a stock heuristic's point is
   // complementarity-feasible up to tolerance and the heuristics run as in
-  // a plain MIP.  addIncumbent still checks every candidate.  Feasibility
-  // jump does not run on any pair model (BranchAndBound::
-  // runRootRestartPhase).
+  // a plain MIP.  addIncumbent still checks every candidate.  And except at
+  // the root of a pair model with integer columns, where the completion
+  // answers the violating points (completesRelaxationPoints).
   if (mipsolver.orig_model_->bilevel_.sd_exact_rows) return true;
+  if (completesRelaxationPoints()) return true;
   return !mipsolver.model_->bilevel_.hasComplementarityPairs();
 }
 

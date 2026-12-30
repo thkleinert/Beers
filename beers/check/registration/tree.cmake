@@ -272,6 +272,33 @@ beers_instance_test(beers_K5050W12.KNP_miplp_heuristic_padm
   --require-optimal
   --require "^[[]heuristics[]] enabled under mip-lp: 50 integer leader columns$"
   --require "^ +[*] +PADM +4562 ")
+# The integer cut phase and the stock heuristics of a pair model with integer
+# columns: on general20-20-20-20-20-2 (40 integer leader columns) the phase
+# lifts the root bound from -61.5 to 23.4, and the ledger charges feasibility
+# jump and RENS.  With the two options off, and under the literature preset,
+# none of it runs; every run ends at the optimum.
+beers_instance_test(beers_general20-20-20-20-20-2_miplp_integer_cuts
+  "benchmark-interdiction/general20-20-20-20-20-2" 60
+  --relaxation mip-lp --threads 1 --solver-arg=-V
+  --require-optimal
+  --require "^  Integer cuts +[0-9]+ rounds, [0-9]+ cuts, objective 23[.]39"
+  --require "^    Feasibility jump +1 .* ledger"
+  --require "^    RENS +1 .* ledger")
+beers_instance_test(beers_general20-20-20-20-20-2_miplp_integer_cuts_off
+  "benchmark-interdiction/general20-20-20-20-20-2" 60
+  --relaxation mip-lp --threads 1 --solver-arg=-V
+  --solver-arg=-o --solver-arg=bilevel_root_integer_cuts=off
+  --solver-arg=-o --solver-arg=bilevel_relaxation_heuristics=off
+  --require-optimal
+  --forbid "^  Integer cuts"
+  --forbid "^    (Feasibility jump|RENS|Randomized rounding) ")
+beers_instance_test(beers_general20-20-20-20-20-2_miplp_integer_cuts_literature
+  "benchmark-interdiction/general20-20-20-20-20-2" 60
+  --relaxation mip-lp --threads 1 --solver-arg=-V
+  --solver-arg=--preset --solver-arg=literature
+  --require-optimal
+  --forbid "^  Integer cuts"
+  --forbid "^    (Feasibility jump|RENS|Randomized rounding) ")
 # The dual vertex search: on bmilplib_410_8 (410 integer leader columns,
 # which the root-LP lane walks fixed: int_fixed=410) the lane's point is
 # the injected one.  The completion and PADM are off, so the case shows
@@ -1020,3 +1047,12 @@ if(DEBUG_MEMORY STREQUAL "Thread")
     ENVIRONMENT "TSAN_OPTIONS=suppressions=${CMAKE_CURRENT_SOURCE_DIR}/tsan.supp:halt_on_error=1:exitcode=66:history_size=7"
     TIMEOUT 600 PROCESSORS 4)
 endif()
+
+# A stock heuristic's point that violates a pair goes to the completion and
+# is no incumbent (TestRelaxationPoints.cpp), on a pair model with binary
+# columns at seeds 0 to 19.
+beers_test_executable(beers-test-relaxation-points TestRelaxationPoints.cpp
+  INCLUDE_DIRECTORIES
+    "${PROJECT_SOURCE_DIR}/third_party/highs/extern/catch")
+beers_test(NAME beers_unit_relaxation_points
+  COMMAND beers-test-relaxation-points)
