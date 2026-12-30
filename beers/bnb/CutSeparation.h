@@ -37,17 +37,24 @@ class CutSeparation {
 
   void setLpRelaxation(LpRelaxation* lp) { this->lp = lp; }
 
-  CutSeparation(TreeWorker& mipworker);
+  // Registers the separators the model runs with; `generic` adds the tableau,
+  // path aggregation and mod-k separators whatever the model.
+  explicit CutSeparation(TreeWorker& mipworker, bool generic = false);
 
   // Fold every separator's (cuts, calls) counters into the aggregate
   // per-name totals on BranchAndBoundData and zero them, so the totals
   // stay exact across the root separation object and the per-worker ones.
   void flushCutStats();
 
+  // The row entries the separators of this object aggregated so far
+  // (HighsLpAggregator::entries).
+  int64_t aggregatedEntries() const { return aggregated_entries_; }
+
   ~CutSeparation();
 
  private:
   TreeWorker& mipworker_;
+  int64_t aggregated_entries_ = 0;
   // Depth of the node currently being separated; refreshed at the top of
   // separate() and read by the separators through setNodeDepthPtr().
   HighsInt cur_node_depth_ = 0;

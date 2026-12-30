@@ -34,6 +34,7 @@ SolveWorkParts BranchAndBoundData::solveWork() const {
   w.probe = sw.probe.total();
   w.sd_root = sw.sd_root;
   w.root_bounds = sw.root_bounds;
+  w.root_cuts = sw.root_cuts.total();
   w.root_race = sw.root_race;
   return w;
 }

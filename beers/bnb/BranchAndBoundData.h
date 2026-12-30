@@ -477,6 +477,14 @@ struct BranchAndBoundData {
   // complementarity pairs, or it carries exact strong-duality rows
   // (RootPrimal.cpp).
   bool stockHeuristicsApply() const;
+
+  // The integer cut phase of the first root (bilevel_root_integer_cuts,
+  // RootIntegerCuts.cpp): separation rounds with the generic MIP separators
+  // on a copy of the root LP.  The value they reach is the global dual bound
+  // from then on, their cuts stay in the pool, and the root LP keeps its
+  // rows and its point; the root cut loop takes the cuts it violates.  True:
+  // the phase proved that the root holds no improving point.
+  bool rootIntegerCutPhase(TreeWorker& worker);
   // The incumbent is optimal within the solver's gap tolerances against the
   // global dual bound: the tree's own termination test (lower_bound >
   // optimality_limit, optimality_limit from computeNewUpperLimit), read on

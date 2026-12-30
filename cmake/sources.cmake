@@ -260,6 +260,7 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsObjectiveFunction.cpp
     ../third_party/highs/highs/mip/HighsPathSeparator.cpp
     ../third_party/highs/highs/mip/HighsPrimalHeuristics.cpp
+    ../beers/bnb/RootIntegerCuts.cpp
     ../beers/bnb/RootPrimal.cpp
     ../third_party/highs/highs/mip/HighsPseudocost.cpp
     ../third_party/highs/highs/mip/HighsRedcostFixing.cpp

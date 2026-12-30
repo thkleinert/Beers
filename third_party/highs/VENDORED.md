@@ -423,8 +423,8 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/mip/HighsCutPool.h` | 64 | 8 | cut retraction, slot generations and cut-family counters; addCut takes the cut's sense (CutSense); agelim clamped to at least 1 in the ageDistribution resize; removed getRowNormalization (no caller) |
 | `highs/mip/HighsImplications.cpp` | 99 | 21 | debug-solution check of probing implications; row entries skipped when harvesting implications; a probe restores both changed lists after its backtrack; best variable bounds from plain LP value and dual vectors; cuts carry their sense |
 | `highs/mip/HighsImplications.h` | 21 | 9 | best variable bound lookups take plain LP value/dual vectors; getVarBounds lists the variable bounds of a column (for tests) |
-| `highs/mip/HighsLpAggregator.cpp` | 11 | 7 | LP aggregator reads the relaxation's views and drops a term only when it is negligible over the column's global bounds |
-| `highs/mip/HighsLpAggregator.h` | 5 | 1 | LP aggregator holds the global domain |
+| `highs/mip/HighsLpAggregator.cpp` | 13 | 7 | LP aggregator reads the relaxation's views and drops a term only when it is negligible over the column's global bounds; counts the row entries it handles, the measure of the separators' work |
+| `highs/mip/HighsLpAggregator.h` | 10 | 1 | LP aggregator holds the global domain and the count of handled row entries |
 | `highs/mip/HighsModkSeparator.cpp` | 26 | 25 | mod-k separator reads the LP through relaxation views |
 | `highs/mip/HighsObjectiveFunction.cpp` | 3 | 2 | objective function passes the MIP solver to the clique partition (its time-limit stop) |
 | `highs/mip/HighsObjectiveFunction.h` | 1 | 0 | objective function stores the MIP solver pointer |

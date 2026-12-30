@@ -178,6 +178,14 @@ beers_test_executable(beers-test-root-row-pin-resolve
 beers_test(NAME beers_unit_root_row_pin_resolve
   COMMAND beers-test-root-row-pin-resolve)
 
+# The integer cut phase of the root (TestRootIntegerCuts.cpp): on random pair
+# models with binary columns its cuts hold at every point, the root LP keeps
+# its rows, the root cut loop takes the cuts from the pool, and a root LP
+# that holds cuts is left alone.
+beers_test_executable(beers-test-root-integer-cuts TestRootIntegerCuts.cpp)
+beers_test(NAME beers_unit_root_integer_cuts
+  COMMAND beers-test-root-integer-cuts)
+
 # A backtracked trial leaves no column or row pending for the LP
 # (TestTrialChangedLists.cpp): a lambda probe pass that pins nothing and the
 # probing of a binary column on the global domain each pin a row by pair

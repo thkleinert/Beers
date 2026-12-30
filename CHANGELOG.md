@@ -15,6 +15,13 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ## Unreleased
 
+### Added
+
+- Under `-r mip-lp`, generic MIP cuts from the integer columns raise the dual
+  bound on a copy of the root LP before the root heuristics
+  (`bilevel_root_integer_cuts`, on by default, off in the `literature`
+  preset).
+
 ## beers-v1.1.0 - 2026-12-30
 
 ### Added

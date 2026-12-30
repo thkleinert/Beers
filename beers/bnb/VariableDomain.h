@@ -734,6 +734,34 @@ class VariableDomain {
     clearChangedRows(mark.rows);
   }
 
+  // The column and row bounds of a domain.
+  struct BoundsSnapshot {
+    std::vector<double> col_lower, col_upper, row_lower, row_upper;
+    explicit BoundsSnapshot(const VariableDomain& d)
+        : col_lower(d.col_lower_),
+          col_upper(d.col_upper_),
+          row_lower(d.row_lower_),
+          row_upper(d.row_upper_) {}
+  };
+
+  // Puts every column and row whose bounds differ from `before` on the
+  // changed lists: a flush to one LP cleared them, and another LP has yet to
+  // take the changes.
+  void listChangesSince(const BoundsSnapshot& before) {
+    for (size_t i = 0; i != col_lower_.size(); ++i)
+      if (!changedcolsflags_[i] && (col_lower_[i] != before.col_lower[i] ||
+                                    col_upper_[i] != before.col_upper[i])) {
+        changedcolsflags_[i] = 1;
+        changedcols_.push_back((HighsInt)i);
+      }
+    for (size_t i = 0; i != row_lower_.size(); ++i)
+      if (!changedrowsflags_[i] && (row_lower_[i] != before.row_lower[i] ||
+                                    row_upper_[i] != before.row_upper[i])) {
+        changedrowsflags_[i] = 1;
+        changedrows_.push_back((HighsInt)i);
+      }
+  }
+
   // True while a column or a row bound changed since the last flush to the
   // LP, so the LP no longer holds the domain's bounds.  A batch of row pins
   // can arrive without any column change.

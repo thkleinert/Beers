@@ -38,7 +38,7 @@
 
 using namespace beers::bnb;
 
-CutSeparation::CutSeparation(TreeWorker& mipworker)
+CutSeparation::CutSeparation(TreeWorker& mipworker, const bool generic)
     : mipworker_(mipworker) {
   /*
   if (mipworker.mipsolver_.profiling_->mip_) {
@@ -54,7 +54,9 @@ CutSeparation::CutSeparation(TreeWorker& mipworker)
   // With complementarity pairs, the intersection/Balas cuts are the only
   // separator that knows about the disjunctions; the generic MIP separators
   // target integrality structure that is absent (or subordinate) here and
-  // only burn time, so they are not registered.
+  // only burn time, so the rounds of the root and the tree do without them.
+  // The integer cut phase of the root registers them (`generic`,
+  // rootIntegerCutPhase).
   //
   // Under the exact strong-duality rows of a leader whose linking columns
   // are binary, declared or implied (BilevelAnnotations::sd_exact_rows),
@@ -65,7 +67,7 @@ CutSeparation::CutSeparation(TreeWorker& mipworker)
   // bounds), so it holds at every point of the row model and with that at
   // every point of the pair model.
   const bool compl_mode = mipsolver.model_->bilevel_.hasComplementarityPairs();
-  if (genericSeparation(mipsolver)) {
+  if (generic || genericSeparation(mipsolver)) {
     separators.emplace_back(new HighsTableauSeparator(mipsolver));
     separators.emplace_back(new HighsPathSeparator(mipsolver));
     separators.emplace_back(new HighsModkSeparator(mipsolver));
@@ -145,7 +147,10 @@ HighsInt CutSeparation::separationRound(VariableDomain& propdomain,
 
   // Implied-bound and clique separation derive from integrality structure;
   // with complementarity pairs present they are switched off along with the
-  // generic separators (only the complementarity cuts remain).
+  // generic separators, in the integer cut phase as well: both fill the
+  // solve's implication and clique tables, which every later propagation
+  // reads, and add no bound that the phase needs (measured_negatives.md,
+  // "Integer cut phase: the forms not kept").
   // Under the exact strong-duality rows both run again (see the
   // constructor).
   const bool compl_mode =
@@ -249,6 +254,8 @@ HighsInt CutSeparation::separationRound(VariableDomain& propdomain,
       return 0;
     }
   }
+
+  aggregated_entries_ += lpAggregator.entries();
 
   numboundchgs = propagateAndResolve();
   if (numboundchgs == -1) {

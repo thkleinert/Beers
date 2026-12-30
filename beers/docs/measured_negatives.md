@@ -4717,6 +4717,46 @@ setting switched.
 Here sgeo(s) is the shifted geometric mean of the wall times with shift s
 seconds.
 
+### Integer cut phase: the forms not kept
+
+The integer cut phase (`bilevel_root_integer_cuts`,
+[solver_flow.md](solver_flow.md), "Integer cut phase") keeps the value its
+LP copy reaches as the dual bound, leaves its cuts in the pool and does not
+touch the root LP. Setup of the comparisons: `-r mip-lp -j 1`, 16 instances
+that solve in under a minute (seeds 0-2, 60 s) and 10 that end at the time
+limit (seed 0, 300 s). The first four forms were measured with implied-bound
+and clique separation in the phase.
+
+- **The phase's tight cuts as rows of the root LP.** On the 16 instances,
+  43 of 48 runs solve, against 45 with the pool alone and 47 without the
+  phase. mod010-0.100000 pays for it on almost every seed: over ten further
+  seeds the median tree has about 180 000 nodes, against 11 000 without the
+  phase. The rows cause it and not the pool: with the same tight cuts as
+  rows and the others deleted from the pool the trees stay as large, and
+  with all cuts in the pool and none in the LP they are small again. On the
+  10 hard instances each form gives the better bound on five; the largest
+  difference is neos-4722843-widden_50_50, 3810 with the rows against 3286.
+- **A gap rule for these rows**: keep them when the phase closes at least a
+  given share of the root gap. It protects mod010-0.100000, but the share is
+  a fitted number without an effect of its own: at 5, 20 and 50 % the mean
+  times over 24 other instances differ by under 1 %, and at 20 % nine of
+  the 10 hard instances keep the rows.
+- **Only the bound, with the cuts deleted**: neutral on the solved
+  instances, and the bound at 300 s is lower than with the pool on nine of
+  the 10 hard instances (ran14x18-disj-8_0_100 3498.5 against 3525.5) and
+  equal on the tenth.
+- **The phase again after a root restart**: it raised the bound on one
+  instance (bab5_0_100).
+- **Implied-bound and clique separation in the phase.** Both fill the solve's
+  global implication and clique tables, and every later propagation reads
+  them, so the tree changes even where the phase raises no bound.
+  lectsched-5-obj_50_50 is such a case: over 24 seeds its mean time is 51 s
+  with them and 36 s without the phase. Without the two separators, 18 of the
+  19 seeds compared take about the time they take without the phase. The
+  bound does not need them: at 60 s it is higher without them on 11 of 32
+  hard instances (neos-4722843-widden_50_50 7196 against 3286), lower on
+  seven by at most 0.7 %, and the same on the rest.
+
 ### Face-canonical branching point: selector variants not kept
 
 The `auto` branching point (`bilevel_complementarity_branching_point`,

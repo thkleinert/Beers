@@ -283,6 +283,10 @@ namespace beers
              "Bound-product cuts on pairs with finite bounds on both sides "
              "(node lane only)",
              "bilevel_compl_node_cuts"),
+      on_off("bilevel_root_integer_cuts", &F::bilevel_root_integer_cuts,
+             "Generic MIP cuts from the integer columns of a pair model, "
+             "separated on a copy of the first root LP: their value is the "
+             "dual bound, the cuts stay in the pool"),
       // Strong duality root block.
       on_off("bilevel_sd_root_block", &F::bilevel_sd_root_block,
              "Strong-duality root block: the aggregated rows appended to the "

@@ -27,14 +27,17 @@ namespace beers_test
 
   // The bilevel primal heuristics that run under -r mip-lp with integer
   // leader columns (the completion with its polish, root
-  // and node PADM, the three dual vertex search lanes), as option pairs
-  // that switch them off.  A test of a tree mechanism under -r mip-lp sets
-  // them: their early incumbents close the trees such a test needs.  The
+  // and node PADM, the three dual vertex search lanes) and the root's
+  // integer cut phase, as option pairs that switch them off.  A test of a
+  // tree mechanism under -r mip-lp sets them: their early incumbents and the
+  // phase's bound close the trees such a test needs.  Without the completion
+  // the stock heuristics do not run on a pair model either.  The
   // CMake cases pass the same set (BEERS_MIPLP_TREE_HEUR_OFF).
   inline const char* const kMipLpTreeHeuristicsOff[][2] = {
     {"bilevel_greedy", "off"},      {"bilevel_padm_root", "off"},
     {"bilevel_padm_node", "off"},   {"bilevel_dvs_seeded", "off"},
-    {"bilevel_dvs_root_lp", "off"}, {"bilevel_dvs_no_point", "off"}};
+    {"bilevel_dvs_root_lp", "off"}, {"bilevel_dvs_no_point", "off"},
+    {"bilevel_root_integer_cuts", "off"}};
 
   // Sets an option of a bilevel solver's options object and stops the
   // test when the object refuses it (a misspelt name or a refused value).

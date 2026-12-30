@@ -34,9 +34,10 @@ if(BUILD_BEERS)
   include("${CMAKE_CURRENT_SOURCE_DIR}/registration/helpers.cmake")
 
   # The bilevel primal heuristics that run under -r mip-lp with integer
-  # leader columns.  A case that tests a tree mechanism
-  # under -r mip-lp switches them off (their early incumbents close the
-  # tree it needs); the C++ drivers
+  # leader columns, and the root's integer cut phase.  A case that tests a
+  # tree mechanism under -r mip-lp switches them off (their early incumbents
+  # and its bound close the tree it needs; without the completion the stock
+  # heuristics do not run on a pair model either); the C++ drivers
   # use the same set (TestUtil.hpp, kMipLpTreeHeuristicsOff).
   # BEERS_MIPLP_TREE_HEUR_OFF_O: as -o pairs; ..._SA: as --solver-arg pairs
   # of check_kkt_bounds.py.
@@ -44,7 +45,7 @@ if(BUILD_BEERS)
   set(BEERS_MIPLP_TREE_HEUR_OFF_SA)
   foreach(_o bilevel_greedy=off bilevel_padm_root=off bilevel_padm_node=off
              bilevel_dvs_seeded=off bilevel_dvs_root_lp=off
-             bilevel_dvs_no_point=off)
+             bilevel_dvs_no_point=off bilevel_root_integer_cuts=off)
     list(APPEND BEERS_MIPLP_TREE_HEUR_OFF_O -o ${_o})
     list(APPEND BEERS_MIPLP_TREE_HEUR_OFF_SA --solver-arg=-o --solver-arg=${_o})
   endforeach()

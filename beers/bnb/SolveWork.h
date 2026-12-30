@@ -25,6 +25,7 @@
  *     the worker's LpWorkTally (workers[i]);
  *   - the complementarity probe LPs (serial, side workers, the sniff LP):
  *     `probe`;
+ *   - the integer cut phase's copy of the root LP: `root_cuts`;
  *   - the strong-duality root block's LPs: `sd_root`;
  *   - the root LP race: only the work of the participant whose answer is
  *     used is booked; a lane whose basis is used into `root_race`, a dual
@@ -71,6 +72,7 @@ struct SolveWorkParts {
   double probe = 0.0;       // complementarity probe LPs
   double sd_root = 0.0;     // strong-duality root block LPs
   double root_bounds = 0.0; // root dual lower-bound LPs
+  double root_cuts = 0.0;   // LPs of the integer cut phase
   double root_race = 0.0;   // root LP race lanes whose basis was used
   // Who did the first four parts (not added to the total): the master
   // worker, the other tree workers as of the last sync point, and the
@@ -80,7 +82,7 @@ struct SolveWorkParts {
   double retired_workers = 0.0;
   double total() const {
     return joint + face + cleanup + completion + probe + sd_root +
-           root_bounds + root_race;
+           root_bounds + root_cuts + root_race;
   }
 };
 
@@ -103,6 +105,8 @@ struct SolveWork {
   LpWorkTally retired;
   // The probe LPs book into a tally too (they are LpRelaxation copies).
   LpWorkTally probe;
+  // The integer cut phase's copy of the root LP as well.
+  LpWorkTally root_cuts;
   double sd_root = 0.0;
   double root_bounds = 0.0;
   double root_race = 0.0;

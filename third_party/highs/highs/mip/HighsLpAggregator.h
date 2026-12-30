@@ -31,6 +31,7 @@ class HighsLpAggregator {
   const VariableDomain& globaldom_;
 
   HighsSparseVectorSum vectorsum;
+  int64_t entries_ = 0;
 
  public:
   HighsLpAggregator(const LpRelaxation& lprelaxation,
@@ -49,6 +50,10 @@ class HighsLpAggregator {
 
   /// checks whether the current aggregation is empty
   bool isEmpty() { return vectorsum.nonzeroinds.empty(); }
+
+  /// row entries added and aggregation entries read so far: the
+  /// deterministic measure of the separators' work
+  int64_t entries() const { return entries_; }
 };
 
 #endif
