@@ -8,6 +8,18 @@
 // Items are HTML (<code> for option names).
 
 export const notes = {
+  "beers-v1.1.0": [
+    "Fewer wrong answers on models with large, small or nearly cancelling coefficients: presolve, propagation, scaling and conflict analysis no longer take a small slack, cost or coefficient for zero where it matters. Each of these could end in a wrong optimum or a wrong <code>Infeasible</code>.",
+    "The reported point is checked against the instance as loaded, not only against the model behind presolve. A point that fails ends the solve with \"Numerical trouble\", without a bound.",
+    "A leaf whose point violates the original model no longer closes its node when no complementarity pair is left; if the search cannot settle it, the solve ends <code>Unknown</code> instead of <code>Optimal</code> or <code>Infeasible</code>.",
+    "An infeasible instance whose leader rows contradict the leader's boxes is no longer reported optimal, and an instance with a ranged leader row is refused instead of solved without the row's lower side.",
+    "Follower presolve fixes variables that depend on each other in one search (<code>bilevel_ll_duality_fixing</code>). neos-3754480-nidda_50_50, neos-957323_0_100, neos-631710_0_100 and neos-631710_50_50 are solved under both relaxations; before, they ran into the time limit.",
+    "The root bounds for follower duals run a second time after the root cuts (<code>bilevel_root_dual_bounds</code>): 0.84 of the time on interKP under <code>-r mip-lp</code>.",
+    "MIP presolve is faster on rows with many binary and continuous columns (n3seq24_50_50 under <code>-r mip-lp</code>: 0.63 of the time), and it merges more cliques once no pair is left, which solves sorrell3_50_50 under <code>-r mip-lp</code>.",
+    "At two or more threads, tree workers measure a new point against the best incumbent of all workers, and the parallel root PADM runs have a budget of their own, so the heuristics after them are no longer refused.",
+    "Row-active branching finds an infeasible follower row, and propagates it again, as soon as its activity moves; this changes the trees of models with pairs.",
+    "Presolve, search, cut and robustness fixes made in HiGHS after 1.15 are ported.",
+  ],
   "beers-v1.0.0": [
     "Beers stands on its own: a hard fork of HiGHS 1.15.1 without the general LP, MIP and QP parts a bilevel solver does not need. Fixes for wrong optima, invalid cuts and presolve errors from HiGHS up to 1.16 are ported.",
     "<code>-r mip-lp</code> keeps the leader's integer variables integer; the default <code>-r lp-lp</code> relaxes them. Under it the bilevel heuristics also run with integer leader columns, and models whose linking leader variables are binary get exact strong-duality rows.",

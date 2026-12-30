@@ -15,6 +15,8 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ## Unreleased
 
+## beers-v1.1.0 - 2026-12-30
+
 ### Added
 
 - The log warns once when coefficients of the instance magnify the feasibility
@@ -74,7 +76,7 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   HiGHS 1.16.1's versions, written from the literature, so the tree holds no
   code derived from CSparse (LGPL); IPX's results are unchanged (#733).
 - The README names HiGHS once, as the base of the hard fork; the HiGHS
-  details stay in `NOTICE` and `third_party/highs/VENDORED.md`.
+  details stay in `NOTICE` and `third_party/highs/VENDORED.md` (#727).
 - `bilevel_root_dual_bounds` runs a second pass after the root cut loop,
   once per solve, over the root LP with the cut rows and the cutoff, when
   the root LP's objective has risen since the pass before the cut loop.
