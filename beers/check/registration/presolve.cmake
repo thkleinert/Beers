@@ -1004,6 +1004,10 @@ foreach(_relax lplp miplp)
     --require "Duality fixings +126 [(]lb 26, ub 50, row 50[)]$")
 endforeach()
 
+# Outward-rounded interval arithmetic and the elimination on it.
+beers_test_executable(beers-test-basis-enclosure TestBasisEnclosure.cpp)
+beers_test(NAME beers_unit_basis_enclosure COMMAND beers-test-basis-enclosure)
+
 # The boxes of the leader presolve (TestLeaderBoxes.cpp): a row that asks for a
 # value beyond the box of a column never moves the box there.  In
 # synth_crossed_leader_box, min -t with 2 t - x = 5 and t, x in [0, 1], a box

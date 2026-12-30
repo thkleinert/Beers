@@ -78,6 +78,7 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `instance_check.h` | The final check of the reported point against the instance as loaded: the boxes, rows and integrality from before the bilevel presolve. |
 | `status_codes.hpp` | Exit statuses. |
 | **Presolve** | |
+| `basis_enclosure.h` | Interval Gaussian elimination: enclosures of the solutions of a sparse linear system, with `interval.h` for the outward-rounded arithmetic |
 | `joint_fixing.h` | The search behind the follower presolve's duality fixing: which follower variables sit at their best value at every follower optimum, decided in exact arithmetic |
 | `ll_presolve.h` | Lower-level (follower) presolve: duality fixing, follower-row FBBT, the elastic chain, dominated bounds and empty-D duals. The reduction layer stock HiGHS presolve cannot reproduce, because it exploits *follower optimality*. Results land in the dual-facts table, not on a built model. Spec: [`docs/ll_presolve_spec.md`](docs/ll_presolve_spec.md). |
 | `ul_presolve.h` | Leader-side dual fixing for columns fully decoupled from the follower — the one reduction generic presolve must forgo under complementarity. |
