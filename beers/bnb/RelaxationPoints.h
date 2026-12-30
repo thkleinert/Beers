@@ -20,13 +20,16 @@
 namespace beers {
 namespace bnb {
 
-// The best relaxation point since the last hand-over to the completion.
+// The best relaxation point of one stock heuristic call.  The call's
+// StockHeuristicScope opens it empty and closes it, so a point of any other LP
+// solve does not enter; completeRelaxationPoint hands it over and drops it.
 struct RelaxationPoint {
+  bool open = false;
   std::vector<double> point;  // empty: none
   double objective = kHighsInf;
 
   void offer(const std::vector<double>& sol, double obj) {
-    if (!(obj < objective)) return;
+    if (!open || !(obj < objective)) return;
     point = sol;
     objective = obj;
   }

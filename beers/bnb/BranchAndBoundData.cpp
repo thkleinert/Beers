@@ -1704,6 +1704,7 @@ void BranchAndBoundData::performRestart() {
   // (an integer column's lower bound moved to zero, for one), so a point
   // of the same length can still mean other values: drop it.
   sd_root_.sd_plain_lp_sol.clear();
+  relaxation_point_ = beers::bnb::RelaxationPoint();
   pruned_treeweight = 0;
   nodequeue.clear();
   unsolved_node_lb_.store(kHighsInf, std::memory_order_relaxed);
@@ -1887,8 +1888,7 @@ bool BranchAndBoundData::addIncumbent(
   // complementary to its dual column).  An original point is checked on the
   // original pairs.
   if (!original_point && !complementarityFeasible(sol)) {
-    if (stockHeuristicSource(solution_source) && completesRelaxationPoints())
-      relaxation_point_.offer(sol, solobj);
+    relaxation_point_.offer(sol, solobj);
     return false;
   }
   // Candidate one-opt: the point with its costed columns outside the
@@ -3748,7 +3748,7 @@ void BranchAndBoundData::queryExternalSolution(
   assert(!mipsolver.submip);
   HighsCallback* callback = mipsolver.callback_;
   // Two consumers share this dispatcher.  The solver-driven heuristic hook
-  // (beers/bnb/MipHeuristicHook.h) is invoked at the four seed-publishing
+  // (beers/bnb/MipHeuristicHook.h) is invoked at the seed-publishing
   // origins -- mapped onto its call points below -- and takes precedence;
   // the kCallbackMipUserSolution user callback remains the external-API
   // channel and fires at every origin when no hook is installed.

@@ -31,12 +31,6 @@ using namespace beers::bnb;
 namespace beers {
 namespace bnb {
 namespace {
-constexpr int kStockSources[] = {
-    kSolutionSourceCentralRounding, kSolutionSourceFeasibilityPump,
-    kSolutionSourceHeuristic,       kSolutionSourceShifting,
-    kSolutionSourceFeasibilityJump, kSolutionSourceSubMip,
-    kSolutionSourceRandomizedRounding, kSolutionSourceSolveLp,
-    kSolutionSourceZiRound};
 MipHeuristicHook* stockLedgerHook(const BranchAndBoundData& md) {
   if (md.mipsolver.submip || !md.mipsolver.callback_) return nullptr;
   MipHeuristicHook* hook = md.mipsolver.callback_->mip_heuristic_hook;
@@ -53,16 +47,17 @@ MipHeuristicHook* stockLedgerHook(const BranchAndBoundData& md) {
 // (its block LPs are solves of their own, whose points reach this solve
 // only as PADM's).
 int64_t stockImprovements(const BranchAndBoundData& md) {
+  static constexpr int kSources[] = {
+      kSolutionSourceCentralRounding, kSolutionSourceFeasibilityPump,
+      kSolutionSourceHeuristic,       kSolutionSourceShifting,
+      kSolutionSourceFeasibilityJump, kSolutionSourceSubMip,
+      kSolutionSourceRandomizedRounding, kSolutionSourceSolveLp,
+      kSolutionSourceZiRound};
   int64_t n = 0;
-  for (int k : kStockSources) n += md.counters_.incumbents_by_source[k];
+  for (int k : kSources) n += md.counters_.incumbents_by_source[k];
   return n;
 }
 }  // namespace
-
-bool stockHeuristicSource(int solution_source) {
-  return std::find(std::begin(kStockSources), std::end(kStockSources),
-                   solution_source) != std::end(kStockSources);
-}
 
 StockHeuristicScope::StockHeuristicScope(BranchAndBoundData& md,
                                          TreeWorker& worker,
@@ -109,6 +104,11 @@ StockHeuristicScope::StockHeuristicScope(BranchAndBoundData& md,
     }
   }
   admitted_ = true;
+  takes_points_ = md.completesRelaxationPoints();
+  if (takes_points_) {
+    md.relaxation_point_ = RelaxationPoint();
+    md.relaxation_point_.open = true;
+  }
   worker.heur_call_tick_cap =
       ledger_ ? grant_.cap * beers::util::det_ticks_per_sec() : kHighsInf;
   iters0_ = worker.getHeurLpIterations();
@@ -124,6 +124,7 @@ StockHeuristicScope::StockHeuristicScope(BranchAndBoundData& md,
 
 StockHeuristicScope::~StockHeuristicScope() {
   if (!admitted_) return;
+  if (takes_points_) md_.relaxation_point_.open = false;
   // A call whose sub-MIPs used up its cap stopped on it: the account's
   // left or the engine's own cap.
   if (ledger_ && worker_.heurCallCapUsed())

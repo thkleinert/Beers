@@ -483,12 +483,13 @@ struct BranchAndBoundData {
 
   // The stock heuristics on a pair model with integer columns
   // (bilevel_relaxation_heuristics, RelaxationPoints.cpp).
-  // completesRelaxationPoints: a stock heuristic's point that violates a
-  // pair is kept (relaxation_point_, the best since the last hand-over) and
-  // completeRelaxationPoint hands it to the completion through the heuristic
-  // hook.  dropDualBlock leaves of `lp`, a copy of the solving model, the
-  // part that its rows connect to the integer columns, without pairs: the
-  // duals of a follower whose columns are continuous share no row with it.
+  // completesRelaxationPoints: the best point of a stock heuristic call that
+  // violates a pair is kept (relaxation_point_), and completeRelaxationPoint
+  // hands it to the completion through the heuristic hook.  dropDualBlock
+  // leaves of `lp`, a copy of the solving model or of an LP relaxation with
+  // cut rows, the part that the model's rows connect to the integer columns,
+  // without pairs: the duals of a follower whose columns are continuous share
+  // no model row with it.
   // stockHeuristicsAtRootLp runs the rounding heuristics on the first root LP
   // point, feasibilityJumpOnPairs feasibility jump on the part dropDualBlock
   // leaves.

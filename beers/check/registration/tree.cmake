@@ -1056,3 +1056,12 @@ beers_test_executable(beers-test-relaxation-points TestRelaxationPoints.cpp
     "${PROJECT_SOURCE_DIR}/third_party/highs/extern/catch")
 beers_test(NAME beers_unit_relaxation_points
   COMMAND beers-test-relaxation-points)
+
+# The same points on a root set up by hand (TestRootRelaxationPoints.cpp):
+# RENS on a root LP with cut rows frees exactly the cuts with a dual entry; a
+# point enters only during a stock heuristic call; one of another column space
+# is not published, and a restart drops the point.
+beers_test_executable(beers-test-root-relaxation-points
+  TestRootRelaxationPoints.cpp)
+beers_test(NAME beers_unit_root_relaxation_points
+  COMMAND beers-test-root-relaxation-points)

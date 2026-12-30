@@ -47,17 +47,21 @@ void BranchAndBoundData::dropDualBlock(HighsLp& lp) const {
         reach(ARindex_[i]);
     }
   }
-  // The rest is fixed and its rows are free, so that every column and row
-  // keeps its index.
-  for (HighsInt i = 0; i != lp.num_row_; ++i)
-    if (!row_seen[i]) {
-      lp.row_lower_[i] = -kHighsInf;
-      lp.row_upper_[i] = kHighsInf;
+  // The other columns are fixed and every row with an entry in one of them is
+  // free, so that all columns and rows keep their index.  A row of the model
+  // lies in one part or the other; a cut row of `lp` can join the two, and
+  // with a dual fixed at 0 it would cut off points of the part that is kept.
+  lp.a_matrix_.ensureColwise();
+  for (HighsInt j = 0; j != lp.num_col_; ++j) {
+    if (reached[j]) continue;
+    lp.col_lower_[j] = lp.col_upper_[j] =
+        std::min(std::max(0.0, lp.col_lower_[j]), lp.col_upper_[j]);
+    for (HighsInt k = lp.a_matrix_.start_[j]; k != lp.a_matrix_.start_[j + 1];
+         ++k) {
+      lp.row_lower_[lp.a_matrix_.index_[k]] = -kHighsInf;
+      lp.row_upper_[lp.a_matrix_.index_[k]] = kHighsInf;
     }
-  for (HighsInt j = 0; j != lp.num_col_; ++j)
-    if (!reached[j])
-      lp.col_lower_[j] = lp.col_upper_[j] =
-          std::min(std::max(0.0, lp.col_lower_[j]), lp.col_upper_[j]);
+  }
   lp.bilevel_.clear();
 }
 

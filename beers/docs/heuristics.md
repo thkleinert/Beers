@@ -360,15 +360,17 @@ the call.
   `-r mip-lp` builds it, a stock heuristic can find an integral leader that
   the bilevel heuristics miss, together with a follower part that is not
   optimal. Such a point is no incumbent and its value is no cutoff. The best
-  one of a call is kept, and the completion computes the follower's response
-  to its leader (`kRelaxationPoint`); the result passes the same acceptance
-  as every candidate. Three heuristics take part, at the root only:
+  one of a call is kept, points of the LPs the call itself solves included,
+  and the completion computes the follower's response to its leader
+  (`kRelaxationPoint`) right after the call; the result passes the same
+  acceptance as every candidate. Points of other LP solves do not enter. Three heuristics take part, at the root only:
   feasibility jump, randomized rounding of the first root LP point, and RENS.
   They run after the bilevel root pass, which starts as it does without them.
   Feasibility jump and the sub-MIPs of RENS search the part of the model that
   its rows connect to the integer columns, without pairs
-  (`BranchAndBoundData::dropDualBlock`): the follower's duals share no row
-  with it, and a point needs none. The other stock heuristics and the calls
+  (`BranchAndBoundData::dropDualBlock`): the follower's duals share no
+  model row with it, and a point needs none. A cut row with an entry in a dual
+  is dropped as well, since the duals are fixed there. The other stock heuristics and the calls
   in the tree are measured without value there
   ([measured_negatives.md](measured_negatives.md#stock-heuristics-on-pair-models-the-forms-not-kept)).
 - **Price.** A heuristic sub-MIP's work does not enter W; it is the call's
@@ -1659,6 +1661,7 @@ are fixed: no option sets them.
 | `beers_policy_gate_root-padm` | root PADM on nursesched-sprint02_0_100 passes its blocks' first solves and returns a point (the probe fraction) |
 | `beers_h80x6320d_0_100_miplp_heuristics_on`, `beers_T1-6-2_miplp_heuristic_completion`, `beers_K5050W12.KNP_miplp_heuristic_padm`, `beers_bmilplib_410_8_miplp_heuristic_dvs` | under `mip-lp`: the heuristics run on a continuous and on integer leaders, and the completion's, PADM's and the dual vertex search's points are the injected ones |
 | `beers_unit_relaxation_points` | a stock heuristic's point that violates a pair reaches `kRelaxationPoint` and never becomes an incumbent; with the option off the call point is not used (`TestRelaxationPoints.cpp`) |
+| `beers_unit_root_relaxation_points` | RENS on a root LP with cut rows frees exactly the cuts with an entry in a column it fixed; a point enters only during a stock heuristic call; a point of another column space is not published, and a restart drops the point (`TestRootRelaxationPoints.cpp`) |
 | `beers_general20-20-20-20-20-2_miplp_integer_cuts` and its `_off`, `_literature` controls | the stock heuristics of a pair model with integer columns run and are charged, beside the integer cut phase; without the options and under the literature preset they do not run |
 | `beers_general20-20-20-20-20-2_miplp_candidate_one_opt` and its `_off`, `_literature` controls | the one-opt moves an offered point one unit down; without it no move |
 | `beers_user_heur_*` (`TestUserHeuristics.cpp`) | registration order and slots, the node, separation-round and end-of-root call points, node verdicts and re-arming, the per-call cap and `should_stop`, failure isolation, accepted, rejected and invalid submissions, `submit_primal`'s dual completion and deadline, `follower_response` against an independent follower LP, the certification limits in both modes (`flood`, `flooddet`), the node budget and cadence, the load independence of the services (`det`), the built-in root heuristics off (`*_nobuiltin`), the example program, and the unchanged built-in log with no-op registrations (`portfolio_*`) |

@@ -223,9 +223,9 @@ void BranchAndBoundData::computeEffectiveOrigBounds() {
                  (int)n_chosen);
 }
 
-// The heuristic hook's call point for a query origin: the four
-// seed-publishing origins map onto the hook's call points (true); at every
-// other origin the hook is not invoked (false, call_point unused).
+// The heuristic hook's call point for a query origin: the seed-publishing
+// origins map onto the hook's call points (true); at every other origin the
+// hook is not invoked (false, call_point unused).
 bool BranchAndBoundData::heuristicHookCallPoint(
     const ExternalMipSolutionQueryOrigin external_solution_query_origin,
     MipHeuristicCallPoint& call_point) {
@@ -303,7 +303,9 @@ void BranchAndBoundData::publishRelaxationPoints(
     if (lpsol.size() == static_cast<size_t>(mipsolver.numCol()))
       publish_src = &lpsol;
   } else if (external_solution_query_origin ==
-             kExternalMipSolutionQueryOriginRelaxationPoint) {
+                 kExternalMipSolutionQueryOriginRelaxationPoint &&
+             relaxation_point_.point.size() ==
+                 static_cast<size_t>(mipsolver.numCol())) {
     publish_src = &relaxation_point_.point;
   }
   if (publish_alt_seed && publish_src) {
