@@ -462,7 +462,7 @@ def write_instance(inst, name, outdir):
 # The reference is computed from the written files, not from the generator's
 # dict, so it describes exactly what the solver reads. The reader covers the
 # free-format MPS subset the generator writes (no RANGES, no objective
-# constant) plus FX, MI, PL, FR and BV bounds.
+# constant) plus FX, MI, PL, FR, BV, LI and UI bounds.
 # ---------------------------------------------------------------------------
 
 
@@ -529,9 +529,9 @@ def read_instance(path):
             elif section == 'BOUNDS':
                 kind, col = p[0], p[2]
                 val = Fraction(p[3]) if len(p) > 3 else None
-                if kind == 'UP':
+                if kind in ('UP', 'UI'):
                     m.ub[col] = val
-                elif kind == 'LO':
+                elif kind in ('LO', 'LI'):
                     m.lb[col] = val
                 elif kind == 'FX':
                     m.lb[col] = m.ub[col] = val
