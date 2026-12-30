@@ -2083,8 +2083,10 @@ leader point.
   block is infeasible there. One point near the lower bounds certifies the same
   blocks on the 434 curated instances and more on `lotsize_0_100` and
   `s250r10_50_50`, except on `netdiversion_0_100`: a second point near the upper
-  bounds adds 48 blocks of one variable there (of 214294 pairs) and nothing
-  elsewhere. The search for a feasible point took most of the time on blocks
+  bounds adds 48 small blocks there (49 variables, of about 214000 pairs) under
+  `lp-lp`. The only other difference is two blocks of
+  `neos-5104907-jarama_50_50`, which the run with two points reached through a
+  larger work limit. The search for a feasible point took most of the time on blocks
   that fail.
 - **A floating-point check with a tolerance of `1e-9`** instead of the proof: 20
   more blocks on `atlanta-ip_50_50`, no gain in any solve, and no faster.

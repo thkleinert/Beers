@@ -405,7 +405,8 @@ off by
 
     delta_k = 1e-6 + 2^-50 (|dl_k| + sum_i |D_ik| lambda*_i).
 
-The first term is the tolerance of the KKT model, the second covers the rounding
+The first term is the default tolerance of the KKT model (a constant: it does not
+follow a changed `mip_feasibility_tolerance`), the second covers the rounding
 of the numbers in the row (`2^-53` relative each). With `rho_p` the rows of the
 inverse of the basis matrix, such residuals move `lambda*_r` by at most
 `shift_r = sum_p |rho_pr| delta_p`, and the price of a nonbasic variable `j` by at
@@ -423,9 +424,12 @@ model.
 The primal side needs no such margin. Rounded data move the follower value by
 some `eta` of about `1e-16` times the size of the terms. A follower optimum of
 the unrounded data then has slack of at most `eta / lambda*_r` in a row that the
-model makes an equation, and `lambda*_r` is above `1e-6` by the test above. For
-terms up to `1e4` that is below the feasibility tolerance, so the point stays
-feasible for the model. In the other direction, a side that holds only up to
+model makes an equation. The test above gives
+`lambda*_r > shift_r >= 1e-6 / max_k |D_rk|`, because
+`sum_p D_rp rho_pr = 1`. So the slack, relative to the largest coefficient of the
+row, is at most `1e6 eta`. For terms up to `1e3` that is about `1e-7`, below the
+feasibility tolerance, and the point stays feasible for the model. For much larger
+terms this is not shown. In the other direction, a side that holds only up to
 rounding is not proven, and the block is refused.
 
 The proof is relative to the model that the other rules leave: the leader box,
