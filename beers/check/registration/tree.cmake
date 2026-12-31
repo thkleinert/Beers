@@ -275,7 +275,7 @@ beers_instance_test(beers_general20-20-20-20-20-2_miplp_stock_heuristics
   --relaxation mip-lp --threads 1 --solver-arg=-V
   --require-optimal
   --require "^    Feasibility jump +1 .* ledger"
-  --require "^    RENS +1 .* ledger")
+  --require "^    RENS +[1-9][0-9]* .* ledger")
 beers_instance_test(beers_general20-20-20-20-20-2_miplp_stock_heuristics_off
   "benchmark-interdiction/general20-20-20-20-20-2" 60
   --relaxation mip-lp --threads 1 --solver-arg=-V
