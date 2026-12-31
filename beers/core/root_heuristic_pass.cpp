@@ -156,16 +156,14 @@ namespace beers
           }
 
         // USER HEURISTICS, kLast slot: after the alternate-seed pass and
-        // its check, before the lanes join.  Only the bound and the wall
+        // its check, before the lanes stop.  Only the bound and the wall
         // deadline suppress them.
         run_user_slot(RootSlot::kLast);
 
         if (builtin)
           {
+            stop_lanes_with_chain();
             stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
-
-            stop_lanes_at_bound();
-
             join_padm_lanes();
           }
         if (builtin)
@@ -368,7 +366,8 @@ namespace beers
       // -j >= 2, both at -j >= 3.  The chain is lane 0: the lanes never
       // write its state, and its engines and their order are unchanged
       // (what the lanes can still move is listed in the design record).
-      // The lanes join before the chain's seeded DVS; their candidates are
+      // The lanes stop when the chain has finished (stop_lanes_with_chain)
+      // and join before the chain's seeded DVS; their candidates are
       // appended to `cands` after its first walk, after the chain's
       // candidates, in this fixed order, so
       // inject_best's stable sort hands an objective tie to the chain,
@@ -466,6 +465,17 @@ namespace beers
       RootHeuristicPass::stop_lanes_at_bound()
       {
         if (stopped_at_bound_)
+          lanes_.stop.store(true);
+      }
+
+      // The chain has finished: the root does not wait for what a lane has
+      // left of its budget.  A lane cut here offers the point of its last
+      // completed iteration (join_padm_lanes).  The sequential lanes of
+      // the test hook start in the join, so the flag stays down for them.
+      void
+      RootHeuristicPass::stop_lanes_with_chain()
+      {
+        if (!lanes_seq_)
           lanes_.stop.store(true);
       }
 
@@ -742,8 +752,6 @@ namespace beers
       {
         if (n_lanes_ > 0)
           {
-            // Only the at-bound stop can have raised it by here.
-            const bool stop_raised = lanes_.stop.load();
             for (int k = 0; k < n_lanes_; ++k)
               {
                 HeurCandidate c;
@@ -777,7 +785,7 @@ namespace beers
                 // and attributes as NONE, so its point cannot read as an
                 // improvement the injection then ignored; the -V line
                 // still carries the value it held.
-                const bool dropped = stop_raised || c.wall_cut;
+                const bool dropped = stopped_at_bound_ || c.wall_cut;
                 const bool keep = c.found && !dropped;
                 results_.record_heur_result(
                   {lane_defs_[k].row, keep, keep ? c.obj : Real(0), c.secs});
@@ -805,23 +813,21 @@ namespace beers
                        << " found=" << (c.found ? 1 : 0)
                        << " obj=" << std::setprecision(10)
                        << (c.found ? c.obj : Real(0))
-                       << " stop=" << (stop_raised ? 1 : 0)
+                       << " at_bound=" << (stopped_at_bound_ ? 1 : 0)
                        << " wall_cut=" << (c.wall_cut ? 1 : 0)
                        << " ledger_left=" << left(budget_.ledger)
                        << " lane_ledger_left=" << left(budget_.lane_ledger)
                        << (dropped ? " dropped" : "") << "\n";
                     std::cerr << os.str();
                   }
-                // A lane cut short by the stop flag or by its wall safety
-                // net holds whatever point it had reached when the stop
-                // landed -- a function of thread timing and load, not of
-                // its tick budget -- and it could take the injection
-                // (at the bound it would even sort first), so the
-                // incumbent and the star would change from run to run.
-                // At the bound the chain already holds a point within the
-                // gap; after a wall cut the lane simply contributes
-                // nothing.  Keep the row (without its objective), drop
-                // the candidate.
+                // A lane the chain's end cut short offers the point of its
+                // last completed iteration: which one that is depends on
+                // thread timing, as a run with parallel lanes does anyway.
+                // Two cuts drop the candidate and keep the row (without
+                // its objective).  At the bound the chain already holds a
+                // point within the gap, and the lane's could sort first and
+                // take the injection; after a wall cut the lane contributes
+                // nothing.
                 if (!dropped)
                   lane_cands_.push_back(std::move(c));
               }

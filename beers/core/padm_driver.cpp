@@ -582,7 +582,10 @@ namespace beers
             // instance and burns a second full cap for nothing.
             // (measurements: docs/measured_negatives.md, "Root heuristics:
             // variants not kept")
-            if (spec.rescue && padm_up->best_upper_bound() >= Real(1e40) &&
+            // A lane told to stop is not rescued: the rebuild would only
+            // keep the join waiting.
+            if (spec.rescue && !padm_up->stop_requested() &&
+                padm_up->best_upper_bound() >= Real(1e40) &&
                 padm_up->status_code() ==
                   ::beers::padm_heuristic::StatusCode::
                     MAX_PENALTY_PARAM_REACHED)

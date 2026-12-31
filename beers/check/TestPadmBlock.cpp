@@ -811,6 +811,80 @@ static void closedGapStop(const std::string& stem) {
         "the improvement rounds (" + std::to_string(ext.rounds) + " rounds)");
 }
 
+// A run stopped from outside (PadmReformulation::set_stop_flag, the root
+// PADM lanes) reports the point of its last completed iteration, wherever
+// the stop lands: in a block LP, in a MIP 1st block, between solves.  The
+// reference is a run on its own instance that ends itself after as many
+// iterations (max_iteration): objective, point and duals must be equal,
+// also "no point".  The stop comes from a second thread after a growing
+// delay; the comparison holds for every landing point, so no timing enters
+// the verdict.
+static void stopKeepsLastPoint(const std::string& stem) {
+  using beers::padm_heuristic::PadmHeuristic;
+  using beers::padm_heuristic::PadmReformulation;
+  beers::util::InstanceLoader loader(stem + ".mps.gz", stem + ".aux");
+  const beers::util::InstanceData data = loader.get_instance_data();
+  struct Run {
+    int iterations;
+    double best, secs;
+    std::vector<double> primals, duals;
+    PadmHeuristic::StopLimit limit;
+  };
+  // delay < 0: no stop
+  const auto run = [&](bool mip, int max_iteration, double delay) {
+    std::atomic<bool> stop(false);
+    PadmReformulation p(data);
+    p.configure_models(1, false);
+    p.build_models();
+    if (mip) {
+      std::vector<int> cols;
+      for (int j = 0; j < data.ul_num_primal_vars; ++j) cols.push_back(j);
+      p.impose_integrality(cols);
+    }
+    p.set_stop_flag(&stop);
+    PadmHeuristic h(p);
+    beers::padm_heuristic::Parameters params;
+    params.time_limit(60.0).max_iteration(max_iteration).objective_cut(true);
+    std::thread stopper;
+    if (delay >= 0)
+      stopper = std::thread([&stop, delay] {
+        std::this_thread::sleep_for(std::chrono::duration<double>(delay));
+        stop.store(true);
+      });
+    const auto start = std::chrono::steady_clock::now();
+    h.solve(params);
+    const double secs = std::chrono::duration<double>(
+                            std::chrono::steady_clock::now() - start)
+                            .count();
+    if (stopper.joinable()) stopper.join();
+    Run r{int(h.iteration()), h.best_upper_bound(), secs, {}, {},
+          h.stop_limit()};
+    if (r.best < 1e40) {
+      r.primals = h.primal_solution();
+      r.duals = h.incumbent_solution_2nd();
+    }
+    return r;
+  };
+  for (const bool mip : {false, true}) {
+    const std::string what =
+        std::string("stopped run, ") + (mip ? "MIP" : "LP") + " 1st block";
+    const Run full = run(mip, 200, -1.0);
+    check(full.best < 1e40, what + ": the free run finds no point");
+    const int num_stops = 24;
+    for (int k = 0; k <= num_stops; ++k) {
+      const Run cut = run(mip, 200, full.secs * k / num_stops);
+      const Run ref = run(mip, cut.iterations, -1.0);
+      const std::string at =
+          what + " after " + std::to_string(cut.iterations) + " iterations";
+      check(cut.best == ref.best,
+            at + ": objective " + std::to_string(cut.best) + " against " +
+                std::to_string(ref.best));
+      check(cut.primals == ref.primals && cut.duals == ref.duals,
+            at + ": not the point of the last completed iteration");
+    }
+  }
+}
+
 // The time limit of a MIP block is per solve on the MIP solver's own
 // clock, which starts at zero in every solve: the block's solver object
 // must hold the bare limit, not the limit plus the run clock its earlier
@@ -974,9 +1048,10 @@ static void mipStartCompletion() {
 }
 
 int main(int argc, char** argv) {
-  if (argc != 3) {
+  if (argc != 4) {
     std::cerr << "usage: " << argv[0]
-              << " <instance stem> <quadratic-objective instance stem>\n";
+              << " <instance stem> <quadratic-objective instance stem>"
+                 " <stopped-run instance stem>\n";
     return 2;
   }
   try {
@@ -993,6 +1068,7 @@ int main(int argc, char** argv) {
     integerBlock();
     partialMinimumRule(argv[1]);
     closedGapStop(argv[1]);
+    stopKeepsLastPoint(argv[3]);
     mipTimeLimit();
     mipClampInsideLp();
     mipStartCompletion();

@@ -392,10 +392,11 @@ namespace beers
        *  sub-solve is interrupted at its next simplex iteration (the
        *  request's interrupt flag; the interrupt maps to TIME_LIMIT)
        *  and PadmHeuristic's terminator ends the alternation at its next
-       *  check.  A MIP 1st block (imposed integrality) is not interrupted
-       *  mid-solve -- the stop then lands when that solve returns.  Used by
-       *  the root PADM lanes, which stop once the serial chain has
-       *  attained the root bound.
+       *  check, before the iterate of the interrupted solve is evaluated:
+       *  the run's point stays that of its last completed iteration.  A MIP
+       *  1st block (imposed integrality) is interrupted at the MIP solver's
+       *  next limit check.  Used by the root PADM lanes, which stop once
+       *  the serial chain has finished or attained the root bound.
        */
       void set_stop_flag(const std::atomic<bool>* flag) { stop_flag_ = flag; }
 

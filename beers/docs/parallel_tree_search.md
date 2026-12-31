@@ -502,11 +502,13 @@ Solve time gains less than nodes/s for two reasons.
   instead of 1.48.  It can also go the other way: enigma-0.900000 and
   neos-686190_0_100 run 5.0 and 6.3 times as fast with 4.2 times the
   nodes/s.
-* **Work outside the tree gains nothing on average.**  At `-j 4` it runs at
-  0.92 of its `-j 1` speed, because at two or more threads the root runs
-  extra PADM lanes and waits for them.  Most of this is three of the five
-  xuLarge cells, where the wait lengthens the root heuristics from 4-12 s to
-  38-62 s; without them the ratio is 0.97.
+* **Work outside the tree gains nothing on average.**  The chain of root
+  heuristics is serial at every thread count.  In the measured runs the work
+  outside the tree ran at 0.92 of its `-j 1` speed at `-j 4`.  Most of this
+  is three of the five xuLarge cells, whose root waited for the whole budget
+  of an extra PADM lane (root heuristics of 38-62 s instead of 4-12 s);
+  without them the ratio is 0.97.  The root stops these lanes when the chain
+  has finished ([heuristics.md](heuristics.md#padm-twin-lanes)).
 
 Runs at two or more threads do not repeat ([determinism.md](determinism.md),
 "Current contract"); a run that has to repeat needs `-j 1`.

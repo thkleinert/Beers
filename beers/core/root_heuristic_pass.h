@@ -208,6 +208,7 @@ namespace beers
       };
       void start_padm_lanes();
       void stop_lanes_at_bound();
+      void stop_lanes_with_chain();
       void join_padm_lanes();
 
       // ---- the round's opening and closing -------------------------------

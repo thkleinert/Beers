@@ -42,7 +42,8 @@ deterministic: their rows charge the lane ledger, whose rows add up to its
 spend, the join leaves the serial chain's ledger as it was (the -V line of
 each lane prints what both ledgers have left), and every engine that runs
 before the join has the row it has without lanes.  At -j 3 the lanes run
-beside the chain and both ledgers' rows add up as well.
+beside the chain and stop with it; both ledgers' rows add up as well, and a
+lane's point is dropped only at the root bound or after a wall cut.
 """
 import os
 import re
@@ -231,6 +232,8 @@ elif mode == "lanes":
     JOIN = re.compile(r"^\[padm-lanes\] \S+ secs=\S+ effort=(\S+) .*"
                       r" ledger_left=(\S+)/(\S+)"
                       r" lane_ledger_left=(\S+)/(\S+)", re.M)
+    JOINED = re.compile(r"^\[padm-lanes\] \S+ secs=.* at_bound=([01])"
+                        r" wall_cut=([01]) .*?( dropped)?$", re.M)
 
     def row_table(out):
         return {r["name"].strip(): r for r in ROW.finditer(out)}
@@ -274,6 +277,10 @@ elif mode == "lanes":
         assert rc in (0, 8), par[-4000:]
         check_sums(par, LEDGER, "ledger")
         check_sums(par, LANE_LEDGER, "lane ledger")
+        joined = JOINED.findall(par)
+        assert len(joined) == 2, par[-4000:]
+        for at_bound, wall_cut, dropped in joined:
+            assert bool(dropped) == ("1" in (at_bound, wall_cut)), joined
         print(f"{instance} {relaxation}: chain left {p1}/{n1} at the join;",
               lane.group(0).strip())
 else:
