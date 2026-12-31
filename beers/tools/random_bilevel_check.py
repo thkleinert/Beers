@@ -35,6 +35,7 @@ beers/docs/random_bilevel_check.md.
 import argparse
 import collections
 import concurrent.futures
+import gzip
 import itertools
 import math
 import os
@@ -307,6 +308,43 @@ def _shape_targeted(seed, shape):
     return inst
 
 
+def _shape_tie(seed):
+    """Follower costs that tie in decimals: d = sum_r lam_r D_r, some moved.
+
+    The multipliers and some coefficients are decimals such as 1.1 or 0.3, so
+    a tie of the written numbers is mostly not one of the stored doubles
+    (3 * 1.1 against 3.3). The rows are few and the leader enters each of
+    them, so that one follower basis is often optimal at every leader point.
+    """
+    rnd = random.Random(seed * 15485863 + 97)
+    nx, ny, nr = rnd.randint(1, 3), rnd.randint(2, 4), rnd.randint(1, 3)
+    inst = dict(nx=nx, ny=ny, xcont=False, xub=rnd.choice([1, 1, 2]))
+    inst['cx'] = [rnd.randint(-2, 2) for _ in range(nx)]
+    inst['cy'] = [rnd.randint(-3, 3) for _ in range(ny)]
+    inst['lrows'] = [([1] * nx, nx * inst['xub'])]
+    entries = rnd.choice([[0, 1, 1], [0, 1, 2, 3], [0, 1, 3, Fraction(1, 10)],
+                          [0, 1, Fraction(3, 10), Fraction(7, 10), 2]])
+    frows, lam = [], []
+    for _ in range(nr):
+        D = [rnd.choice(entries) for _ in range(ny)]
+        if not any(D):
+            D[rnd.randrange(ny)] = 1
+        C = [rnd.choice([0, -1, -1, 1]) for _ in range(nx)]
+        frows.append((C, D, rnd.randint(3, 8), rnd.choice('LLLLLE')))
+        lam.append(Fraction(rnd.choice([0, 1, 3, 7, 11, 13, 33]),
+                            rnd.choice([10, 10, 1, 100])))
+    inst['frows'] = frows
+    inst['d'] = [sum(l * row[1][j] for l, row in zip(lam, frows))
+                 for j in range(ny)]
+    for j in range(ny):
+        if rnd.random() < 0.3:
+            inst['d'][j] += Fraction(rnd.choice([-3, -1, 1, 2]), 10)
+    inst['yub'] = [rnd.choice([None, None, 2, 3]) for _ in range(ny)]
+    inst['ylb'] = [0] * ny
+    inst['crows'] = []
+    return inst
+
+
 SHAPES = {
     'bin': _shape_bin,
     'mix': lambda s: _shape_mixed(s, 'mix'),
@@ -320,6 +358,7 @@ SHAPES = {
     'fix': lambda s: _shape_targeted(s, 'fix'),
     'stat': lambda s: _shape_targeted(s, 'stat'),
     'big': lambda s: _shape_targeted(s, 'big'),
+    'tie': _shape_tie,
 }
 
 
@@ -333,6 +372,16 @@ def parse_instance_name(name):
     if shape not in SHAPES or shape == name:
         raise ValueError('not an instance name: %s' % name)
     return shape, int(name[len(shape):])
+
+
+def _number(v):
+    """An integer, or a fraction with a finite decimal expansion, exactly."""
+    v = Fraction(v)
+    if v.denominator == 1:
+        return '%d' % v
+    text = '%.12f' % v
+    assert Fraction(text) == v, v
+    return text.rstrip('0')
 
 
 def write_instance(inst, name, outdir):
@@ -372,12 +421,12 @@ def write_instance(inst, name, outdir):
         L.append("    MARK0000 'MARKER' 'INTORG'")
     for v in xs:
         for rr, val in ent[v]:
-            L.append('    %s %s %d' % (v, rr, val))
+            L.append('    %s %s %s' % (v, rr, _number(val)))
     if not inst['xcont']:
         L.append("    MARK0001 'MARKER' 'INTEND'")
     for v in ys:
         for rr, val in (ent[v] or [('obj', 0)]):
-            L.append('    %s %s %d' % (v, rr, val))
+            L.append('    %s %s %s' % (v, rr, _number(val)))
     L.append('RHS')
     L.append('    rhs ubud %d' % inst['lrows'][0][1])
     for r, (_, _, rhs, _) in enumerate(inst['frows']):
@@ -400,7 +449,7 @@ def write_instance(inst, name, outdir):
         f.write('\n'.join(L) + '\n')
     # The .aux file states the follower objective in minimize convention.
     A = ['@NUMVARS', str(ny), '@NUMCONSTRS', str(len(fr)), '@VARSBEGIN']
-    A += ['%s %d' % (v, -inst['d'][j]) for j, v in enumerate(ys)]
+    A += ['%s %s' % (v, _number(-inst['d'][j])) for j, v in enumerate(ys)]
     A += ['@VARSEND', '@CONSTRSBEGIN'] + fr
     A += ['@CONSTRSEND', '@NAME', name, '@MPS', name + '.mps']
     with open(os.path.join(outdir, name + '.aux'), 'w') as f:
@@ -413,7 +462,7 @@ def write_instance(inst, name, outdir):
 # The reference is computed from the written files, not from the generator's
 # dict, so it describes exactly what the solver reads. The reader covers the
 # free-format MPS subset the generator writes (no RANGES, no objective
-# constant) plus FX, MI, PL and FR bounds.
+# constant) plus FX, MI, PL, FR, BV, LI and UI bounds.
 # ---------------------------------------------------------------------------
 
 
@@ -435,11 +484,14 @@ class Model:
 
 
 def read_instance(path):
-    """Read PATH.mps and PATH.aux."""
+    """Read PATH.mps (or PATH.mps.gz) and PATH.aux."""
     m = Model()
     section = None
     in_int = False
-    with open(path + '.mps') as f:
+    default_binary = set()  # INTORG columns without an entry in BOUNDS
+    packed = not os.path.exists(path + '.mps')
+    with (gzip.open(path + '.mps.gz', 'rt') if packed
+          else open(path + '.mps')) as f:
         for line in f:
             p = line.split()
             if not p:
@@ -465,6 +517,7 @@ def read_instance(path):
                     m.ub[col] = Fraction(1) if in_int else None
                     if in_int:
                         m.integer.add(col)
+                        default_binary.add(col)
                 for k in range(1, len(p) - 1, 2):
                     row, val = p[k], Fraction(p[k + 1])
                     if row == m.obj_row:
@@ -478,9 +531,16 @@ def read_instance(path):
             elif section == 'BOUNDS':
                 kind, col = p[0], p[2]
                 val = Fraction(p[3]) if len(p) > 3 else None
-                if kind == 'UP':
+                # As in HMpsFF.cpp: any entry replaces the default [0, 1] of
+                # an INTORG column by [0, inf).
+                if col in default_binary:
+                    default_binary.discard(col)
+                    m.ub[col] = None
+                if kind in ('BV', 'LI', 'UI'):
+                    m.integer.add(col)
+                if kind in ('UP', 'UI'):
                     m.ub[col] = val
-                elif kind == 'LO':
+                elif kind in ('LO', 'LI'):
                     m.lb[col] = val
                 elif kind == 'FX':
                     m.lb[col] = m.ub[col] = val
@@ -490,6 +550,8 @@ def read_instance(path):
                     m.ub[col] = None
                 elif kind == 'FR':
                     m.lb[col] = m.ub[col] = None
+                elif kind == 'BV':
+                    m.lb[col], m.ub[col] = Fraction(0), Fraction(1)
                 else:
                     raise ValueError('unsupported bound type %s' % kind)
             elif section == 'RANGES':
@@ -758,7 +820,7 @@ UNDECIDED = ('Unbounded relaxation', 'Time limit reached',
 # a crash through a defect that is fixed. The docs list which instance shows
 # which defect.
 SUITE_SHAPES = ['bin', 'mix', 'lb', 'ub', 'tall', 'coup',
-                'feq', 'irow', 'fix', 'stat', 'big']
+                'feq', 'irow', 'fix', 'stat', 'big', 'tie']
 SUITE_SEEDS = (1, 20)
 SUITE_EXTRA = [
     'bin00063', 'bin00092',              # implied row-dual bounds after
@@ -776,6 +838,8 @@ SUITE_EXTRA = [
                                          # doubleton equation
     'stat00578',                         # incumbent improved by the
                                          # feasibility tolerance only
+    'tie00259', 'tie00659', 'tie00920',  # a follower price that is zero in
+                                         # decimals and 1e-16 as doubles
 ]
 RELEASE_SEEDS = (1, 1700)
 

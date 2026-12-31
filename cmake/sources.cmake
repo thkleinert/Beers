@@ -305,6 +305,8 @@ set(highs_sources
     ../beers/c_api/beers_c_api.cpp
     ../beers/core/lambda_bound_derivation.cpp
     ../beers/core/joint_fixing.cpp
+    ../beers/core/block_basis.cpp
+    ../beers/core/basis_enclosure.cpp
     ../beers/core/ll_presolve.cpp
     ../beers/core/padm_driver.cpp
     ../beers/core/root_heuristic_pass.cpp
@@ -580,6 +582,9 @@ set(highs_headers
     ../beers/core/kkt_reformulation.h
     ../beers/core/lambda_bound_derivation.h
     ../beers/core/joint_fixing.h
+    ../beers/core/block_basis.h
+    ../beers/core/basis_enclosure.h
+    ../beers/core/interval.h
     ../beers/core/ll_presolve.h
     ../beers/core/padm_driver.h
     ../beers/core/root_heuristic_pass.h

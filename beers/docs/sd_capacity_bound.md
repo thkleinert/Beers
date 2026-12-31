@@ -12,7 +12,7 @@ assumptions in [Proof status and assumptions](#proof-status-and-assumptions).
 How the rows are built is in [solver_flow.md](solver_flow.md#16-kkt-model)
 (1.6, item 5), the dual-bound oracle in
 [lambda_bound_tightening.md](lambda_bound_tightening.md), the follower
-presolve rules C1.a-C1.e in [ll_presolve_spec.md](ll_presolve_spec.md), and
+presolve rules C1.a-C1.f in [ll_presolve_spec.md](ll_presolve_spec.md), and
 the controls' verdicts in [solver_options.md](solver_options.md).
 
 ## Gated networks
@@ -309,7 +309,8 @@ mapping generation (`mapped_generation`, the restart count plus one).
    relative 1e-9.
 
 Taking the minimum with `m_installed` is sound because one optimal dual
-meets the reachability bound, the capacity bound and the C1.d pins at once
+meets the reachability bound, the capacity bound and the C1.d pins at once,
+and in a block of C1.f the one dual that the model keeps does
 ([joint validity](#joint-validity-of-the-representative-dual-bounds)).
 
 ### Why a column-space refusal is reported
@@ -508,6 +509,34 @@ dominance over an unchanged feasible set, which is why it re-derives on
 `P'` verbatim; the weight `W`, not the count `|R(v)|`, is what the
 objective loss charges.
 
+### C1.f keeps one dual vector per block (proven)
+
+C1.f ([ll_presolve_spec.md](ll_presolve_spec.md#c1f-block-bases-bilevel_ll_block_basis))
+is none of the four kinds. In a certified block of the follower it leaves a
+single dual vector `lambda*` in the model, the one of a basis of the block that
+is optimal at every leader point. No operator may move it, so every other
+restriction has to hold at `lambda*` itself. `L*(x)` is a product over the
+follower's blocks and each restriction bounds single multipliers, so the other
+blocks keep the composition lemma, and only the certified block is looked at.
+
+* **Universal restrictions** hold at `lambda*`, an optimal dual.
+* **C1.d** stands down: every variable of the block is fixed or has both bounds
+  released, and `dominated_bounds` skips those.
+* **Closed form and reachability bound** can lie below `lambda*`.
+  `KktModel::oracle_ub` widens them to hold it before they become a column bound
+  or `m_installed`. An instance where that is needed is `synth_block_reach`: a
+  leader column fixed at 1 lets `h_v` be 6 where `M_v` is 2.
+* **Capacity bound**: holds at `lambda*`, so neither the cut nor `m_installed`
+  needs a change. Step (i) is empty: the cap row of `v` has the single follower
+  column `a_v`, so if `h_v > 0` the row is nonbasic, `a_v` is basic, and
+  `mu_lb(a_v) = 0`. Steps (ii)-(iv) hold at every optimal dual with
+  `q_e >= 0`, which `lambda*` has: `detect` refuses a structure with a flipped
+  row, so every row of the network is `<=` in the block's LP too. They also need
+  `Lambda <= LAM`. `detect` takes only a budget row with a right-hand side above
+  `1 - 1e-9`, so `Lambda >= 1` is the rounded-down budget itself, and the
+  replacement of a budget of 0 by 1 in `publish_capbound_links` is never reached
+  (a network with gate budget 0 has no structure and no links).
+
 ### The combinations the code builds
 
 | combination | where | verdict |
@@ -521,10 +550,11 @@ objective loss charges.
 | closed form + C1.d lower-bound side | facts table | **proven** disjoint: a lower-bound witness has a negative coefficient, so the closed form declines every row of that column |
 | any + C1.a, C1.b, C1.c, C1.e pins | facts table | **proven** (universal, downward or independent, given each rule's certificate) |
 | any + lambda-probe pins, C3 and C5 in Presolver, HiGHS propagation | tree, presolve | **proven**: the lambda-probe pins, C3 and propagation hold at every feasible point of the current model, so at the constructed certificate; C5 maps every feasible point of the model it runs on to one with the released `lambda` at 0, and it runs on a model that already carries every restriction above, so the image of a certificate still satisfies them. Next to the capacity cut no proof covers C5, and the guard switches it off ([pair features](#the-pair-features-next-to-the-capacity-cut)) |
+| any + C1.f in a certified block | dual columns, SD block, capacity cut | **proven** ([above](#c1f-keeps-one-dual-vector-per-block-proven)): all of them hold at the one dual vector kept |
 | any + strategy-value cuts | root rows | **proven**: primal columns only, valid at every bilevel-feasible point (given the idle-column conditions) |
 | capacity cut + the solver's reductions (presolve, symmetry, restarts) | presolve, tree, restarts | **proven** for every reduction that runs on this class, under the assumptions of [Proof status and assumptions](#proof-status-and-assumptions); the rest is switched off: [next section](#the-capacity-cut-composed-with-the-solvers-reductions) |
 
-The verdicts rest on each rule's own certificate (C1.a-C1.e in
+The verdicts rest on each rule's own certificate (C1.a-C1.f in
 `ll_presolve.h` and [ll_presolve_spec.md](ll_presolve_spec.md)), which this
 section re-proves only for the closed form, the reachability bound and the
 capacity bound.
@@ -898,6 +928,7 @@ The inventory (front-end rules as in [ll_presolve_spec.md](ll_presolve_spec.md))
 | feature | where | removes | class | verdict next to the cut |
 |---|---|---|---|---|
 | C1.a duality fixing, C1.b dead rows and bound releases, elastic chain (C1.c), C1.e empty-D pins | `LLPresolve` (front end) | follower bounds pinned, duals pinned to 0, rows flipped to `=` | universal or downward on the dual ([Four kinds of restriction](#four-kinds-of-restriction)) | **proven** (part of the definition of `M`; the composition lemma; single-rule certificates (A3)) |
+| C1.f block bases | `LLPresolve::block_basis` (front end) | every dual vector of a certified block but one; pairs, bounds and row senses as C1.a and C1.b | one representative dual, kept whole | **proven** ([C1.f keeps one dual vector per block](#c1f-keeps-one-dual-vector-per-block-proven)) |
 | upper-level presolve: interval bound tightening on the leader rows, rounded for integer leader columns | `ULPresolve::fbbt_leader_boxes` (`bilevel_presolve_upper_level`) | leader values that no point satisfying the leader rows takes | valid for every leader-feasible point; follower boxes are read, never written | **proven**: it acts before `M` is built and removes no bilevel-feasible point |
 | C1.d dominated bounds, closed form `M_r`, reachability bound `M_v` | `LLPresolve::apply_dominated`, `lambda_bound_derivation.h`, `gated_network_structure.h` | dual values above the bound | existence-based (representative dual) | **proven** ([The combinations the code builds](#the-combinations-the-code-builds)) |
 | complementarity bound tightening: C2 scratch FBBT, C3 member upper bounds, the free-dual pass, the pair rules `col-dual-zero`, `col-slack-zero`, `col-slack-pos`, `col-dual-pos`, `row-dual-zero`, `row-nonbinding`, `row-pin-active` | `Presolver::complementarityBoundTighten`, `complFreeDualUbPass` | dual values above an interval bound; the side of a pair whose partner is provably positive; a row pinned active | valid for every point of the system read | **proven** (V) |
@@ -1210,7 +1241,7 @@ Assumptions, none re-proven here:
 * (A1) exact arithmetic; HiGHS's tolerances are not modelled.
 * (A2) HiGHS's presolve contract: each (V) reduction keeps every point of
   the model it reads, and each (P) reduction keeps an optimal point.
-* (A3) the single-rule certificates of C1.a-C1.e as stated in
+* (A3) the single-rule certificates of C1.a-C1.f as stated in
   `ll_presolve.h` and [ll_presolve_spec.md](ll_presolve_spec.md).
 * (A4) a restart presolve drops no constraint of the model rows when the
   cut rows leave the matrix: the model after the restart, without its cut
@@ -1245,6 +1276,7 @@ Verdicts and reasons are in [solver_options.md](solver_options.md).
 | `bilevel_sd_capacity_bounds` | on | publishes the capacity links (needs `bilevel_sd_exact_row`); off: no links, no separator, no guard |
 | `bilevel_derived_dual_bounds` | on | the closed form, one source of the dual boxes |
 | `bilevel_ll_dominated_bounds` | on | C1.d, which runs next to the capacity bound |
+| `bilevel_ll_block_basis` | on | C1.f, whose dual vector meets the capacity bound |
 | `bilevel_strategy_value_cuts` | off | the shield-point minorants as root rows |
 | `bilevel_presolve_compl_redundancy` | on | C5; off under the guard whatever its value |
 | `BEERS_SD_CAPBOUND_DEBUG` | off | prints the refusal, the remap survival counts and each emission |
@@ -1286,6 +1318,7 @@ There is no option for the guard.
 | `beers_unit_sd_cert_refusal_*` (`TestSdCertRefusal.cpp`) | one test per certificate leg ([above](#binarization-certificate-the-guards-and-their-counterexamples)) |
 | `beers_sd_exact_tree25`, `beers_sd_exact_rndgraph25` | end to end: the rows prove optimality within the limit, which the run without them does not |
 | `beers_synth_sdcover_*`, `beers_tree25_*_sd_exact_*`, `beers_K5050W12.KNP_*_sd_exact_*` | which binarity source and which dual box answers, the coverage counterexample, the option-off arms |
+| `beers_synth_block_reach`, `beers_synth_block_capacity` | C1.f next to the reachability bound (6 against 2) and with published capacity links |
 | `beers_synth_gatebud_clean`, `_attract`, `_forced`, `_lb` | the idle-column conditions of `detect` |
 | `beers_synth_sdjoint`, `_capcuts`, `_capmut0.1` | every representative source fires on one model (optimum 0.5 by brute force); capacity cuts are separated; at a tenth of the bound the run proves the wrong optimum 1, so the case reaches the cut (on this instance only factors up to 0.2 bite: a too-small bound shows only when the cut removes the optimum before an incumbent holds it) |
 | `beers_sd_capacity_guard_tree25`, `_nolinks`; `beers_synth_sd_capguard_lplp_guard_on`, `_guard_off` | the guard is on exactly where links are published, and its effect on the presolved size |

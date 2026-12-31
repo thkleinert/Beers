@@ -96,8 +96,10 @@ for relaxation in ("lp-lp", "mip-lp"):
     wrong = os.path.join(work, "start-%s-pair.sol" % relaxation)
     if os.path.exists(sol):
         os.remove(sol)
+    # Both rules would settle the pair and the dual the points violate.
     fixing_off = "bilevel_ll_duality_fixing=off"
-    opt, _ = run(relaxation, "solution_file=" + sol, fixing_off,
+    blocks_off = "bilevel_ll_block_basis=off"
+    opt, _ = run(relaxation, "solution_file=" + sol, fixing_off, blocks_off,
                  instance=small)
     assert abs(opt - 1) <= 1e-6, (relaxation, opt)
     solved = open(sol).read()
@@ -117,14 +119,15 @@ for relaxation in ("lp-lp", "mip-lp"):
         with open(wrong, "w") as f:
             f.write(text)
         obj, out = run(relaxation, "read_solution_file=" + wrong, fixing_off,
-                       instance=small)
+                       blocks_off, instance=small)
         assert re.search(r"^MIP start solution is infeasible", out, re.M), (
             what, out)
         assert abs(obj - 1) <= 1e-6, (relaxation, what, obj)
         print("%s: start point with a %s not taken" % (relaxation, what))
         if values is pair:
             _, out = solve(relaxation, "read_solution_file=" + wrong,
-                           fixing_off, "mip_max_nodes=0", instance=small)
+                           fixing_off, blocks_off, "mip_max_nodes=0",
+                           instance=small)
             for line in (r"  Status +Solution limit reached",
                          r"  Primal bound +inf",
                          r" +1 [(]compl[.] viol[.], max 1[)]"):

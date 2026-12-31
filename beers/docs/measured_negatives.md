@@ -2066,6 +2066,33 @@ under both relaxations).
   the search then reaches its work limit on 45 instances instead of 5; with
   them the rule as it is reaches it on 10.
 
+### Block bases: variants not kept
+
+Rule C1.f ([ll_presolve_spec.md](ll_presolve_spec.md#c1f-block-bases-bilevel_ll_block_basis))
+drops the pairs of a follower block with one optimal dual vector for every
+leader point.
+
+- **Blocks that restrict nothing** (every feasible follower point of the block is
+  optimal): dropping their pairs is sound and costs nodes. On
+  `lectsched-5-obj_0_100` under `mip-lp` the tree takes 2.7 times the nodes
+  (geometric mean over 14 seeds, 95 % interval 1.6 to 4.8). The bound is at the
+  optimum from the root on, so this is the search for a first incumbent. On
+  `lectsched-5-obj_50_50` it is neutral (0.94, 0.44 to 2.05, 15 seeds).
+- **More leader points for the basis**: the middle of the box, two further inner
+  points, and the mean of vertices of the block's joint polyhedron where the
+  block is infeasible there. One point near the lower bounds certifies the same
+  blocks on the 434 curated instances and more on `lotsize_0_100` and
+  `s250r10_50_50`, except on `netdiversion_0_100`: a second point near the upper
+  bounds adds 48 small blocks there (49 variables, of about 214000 pairs) under
+  `lp-lp`. The only other difference is two blocks of
+  `neos-5104907-jarama_50_50`, which the run with two points reached through a
+  larger work limit. The search for a feasible point took most of the time on blocks
+  that fail.
+- **A floating-point check with a tolerance of `1e-9`** instead of the proof: 20
+  more blocks on `atlanta-ip_50_50`, no gain in any solve, and no faster.
+- **A test before the LP that every cost has a multiplier that can support it at
+  all leader points**: refutes 1 of 18 expensive failing instances.
+
 ### Strong duality, cuts, and the root strong-duality block
 
 **Reduced-cost fixing cannot rescue a vacuous root strong-duality block (`bilevel_sd_root_block`) — closed negative, structurally.** Of

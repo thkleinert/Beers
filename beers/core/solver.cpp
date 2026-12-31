@@ -441,30 +441,31 @@ Solver::build_reformulation(const Options& options,
         const util::FeatureControlFields features = resolved;
         problem_.model().set_feature_controls(features);
         ll_options.features = features;
+        ll_options.threads = int(resolved.threads);
         if (features.bilevel_follower_unboundedness_check)
           {
-            const HighsInt effective_threads = resolved.threads;
             ll_options.check_follower_unboundedness = true;
             ll_options.deterministic_recession = util::det_effort();
             ll_options.follower_unboundedness_time_limit = follower_budget_;
-            ll_options.threads = int(effective_threads);
-            const auto now = std::chrono::steady_clock::now();
-            const Real remaining = time_limit_ -
-                problem_.model().construction_time() -
-                std::chrono::duration<double>(now - time_start_).count();
-            const auto latest = std::chrono::steady_clock::time_point::max();
-            const double horizon = std::chrono::duration<double>(latest - now).count();
-            // The C++ API permits an unlimited or very large time budget.
-            // Saturate before converting seconds to the clock's integer ticks.
-            if (!(remaining > 0))
-              ll_options.deadline = now;
-            else if (!std::isfinite(remaining) || remaining >= horizon)
-              ll_options.deadline = latest;
-            else
-              ll_options.deadline = now +
-                  std::chrono::duration_cast<std::chrono::steady_clock::duration>(
-                    std::chrono::duration<double>(remaining));
           }
+        {
+          const auto now = std::chrono::steady_clock::now();
+          const Real remaining = time_limit_ -
+              problem_.model().construction_time() -
+              std::chrono::duration<double>(now - time_start_).count();
+          const auto latest = std::chrono::steady_clock::time_point::max();
+          const double horizon = std::chrono::duration<double>(latest - now).count();
+          // The C++ API permits an unlimited or very large time budget.
+          // Saturate before converting seconds to the clock's integer ticks.
+          if (!(remaining > 0))
+            ll_options.deadline = now;
+          else if (!std::isfinite(remaining) || remaining >= horizon)
+            ll_options.deadline = latest;
+          else
+            ll_options.deadline = now +
+                std::chrono::duration_cast<std::chrono::steady_clock::duration>(
+                  std::chrono::duration<double>(remaining));
+        }
         const auto presolve_outcome = problem_.model().run_bilevel_presolve(ll_options);
         if (presolve_outcome != BilevelPresolveOutcome::kReady)
           {

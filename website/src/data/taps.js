@@ -8,7 +8,7 @@
 export const taps = {
   bilevel_presolve_lower_level: {
     group: "Presolve",
-    what: "Master switch for the follower presolve: duality fixing, dead rows, elastic chains and dominated bounds.",
+    what: "Master switch for the follower presolve: duality fixing, dead rows, elastic chains, dominated bounds and block bases.",
   },
   bilevel_presolve_upper_level: { group: "Presolve", what: "Master switch for the leader presolve." },
   bilevel_ll_duality_fixing: {
@@ -107,6 +107,10 @@ export const taps = {
   bilevel_ll_empty_d_rows: {
     group: "Presolve",
     what: "Follower presolve: a follower row without follower variables gets its dual fixed to zero.",
+  },
+  bilevel_ll_block_basis: {
+    group: "Presolve",
+    what: "Follower presolve: a follower block with one optimal dual vector for every leader decision loses its complementarity pairs.",
   },
   bilevel_presolve_compl_redundancy: { group: "Presolve", what: "Releases pairs whose dual is provably vacuous." },
   bilevel_presolve_compl_prescan: { group: "Presolve", what: "An up-front scan for complementarity infeasibility." },

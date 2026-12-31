@@ -79,41 +79,42 @@ beers_test(NAME beers_unit_settled_presolve
 set(_no_heuristics --solver-arg=-P --solver-arg=off
   --solver-arg=--no-builtin-root-heur
   --solver-arg=-o --solver-arg=mip_heuristic_effort=0)
-# Duality fixing gives the follower (max w, w <= 1) its value, and these models
-# are then solved without such a leaf: it is off here, and one run each has it
-# on.
-set(_no_duality_fixing
-  --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off)
+# Duality fixing gives the follower (max w, w <= 1) its value, the block bases
+# its multipliers, and these models are then solved without such a leaf: both
+# are off here, and one run each has them on.
+set(_open_follower
+  --solver-arg=-o --solver-arg=bilevel_ll_duality_fixing=off
+  --solver-arg=-o --solver-arg=bilevel_ll_block_basis=off)
 foreach(_threads 1 2 4)
   foreach(_case leaf root)
     beers_instance_test(beers_synth_rejected_${_case}_j${_threads}
       "synthetic/synth_rejected_${_case}" 30
       --relaxation mip-lp --threads ${_threads} --require-optimal
-      ${_no_duality_fixing})
+      ${_open_follower})
   endforeach()
   foreach(_case open unbounded)
     beers_instance_test(beers_synth_rejected_leaf_${_case}_j${_threads}
       "synthetic/synth_rejected_leaf_${_case}" 30
       --relaxation mip-lp --threads ${_threads} --expect-exit 4
-      ${_no_duality_fixing}
+      ${_open_follower}
       --require "^  Reason +numerical trouble: .*: -p off .option presolve=off.$")
   endforeach()
   foreach(_case infeasible split)
     beers_instance_test(beers_synth_rejected_leaf_${_case}_j${_threads}
       "synthetic/synth_rejected_leaf_${_case}" 30
       --relaxation mip-lp --threads ${_threads} --require-optimal
-      ${_no_heuristics} ${_no_duality_fixing})
+      ${_no_heuristics} ${_open_follower})
   endforeach()
   beers_instance_test(beers_synth_rejected_leaf_restart_j${_threads}
     "synthetic/synth_rejected_leaf_restart" 30
     --relaxation mip-lp --threads ${_threads} --expect-exit 4
-    ${_no_heuristics} ${_no_duality_fixing} --require "^Model after restart"
+    ${_no_heuristics} ${_open_follower} --require "^Model after restart"
     --require "^  Reason +numerical trouble: ")
 endforeach()
 beers_instance_test(beers_synth_rejected_leaf_no_heuristics
   "synthetic/synth_rejected_leaf" 30
   --relaxation mip-lp --threads 1 --require-optimal
-  ${_no_heuristics} ${_no_duality_fixing}
+  ${_no_heuristics} ${_open_follower}
   --require "leaves 1 re-solved tight")
 foreach(_case leaf root leaf_open leaf_unbounded leaf_infeasible leaf_split
               leaf_restart)
