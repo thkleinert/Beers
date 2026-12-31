@@ -201,9 +201,9 @@ double LpRelaxation::LpRow::getMaxAbsVal(
 // generic separators next to ComplementarityCuts and SdCapBoundCuts on a
 // pair model, so a row pinned by row-active complementarity branching does
 // reach the transformed LP, and the global reading here is what keeps their
-// pooled cuts globally valid.  Pair models without the mark run the generic
-// separators only in the root's integer cut phase (rootIntegerCutPhase),
-// where no row is pinned node-locally.
+// pooled cuts globally valid.  Pair models without the mark register only
+// ComplementarityCuts and SdCapBoundCuts, which ignore their transLp
+// argument.
 double LpRelaxation::slackLower(HighsInt row,
                                      const VariableDomain& globaldom) const {
   switch (lprows[row].origin) {

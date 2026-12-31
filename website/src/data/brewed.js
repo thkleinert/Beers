@@ -72,7 +72,7 @@ export const phases = [
       {
         name: "Tighten the root",
         sum: "Bounds on the duals, a probe and rounds of complementarity cuts tighten the root.",
-        gist: "With an incumbent, the duals of the pairs get lower bounds that the root LP and the cutoff prove: their minima over the root LP. Once a cutoff exists, a probe fixes pair sides the cutoff refutes. Rounds of complementarity intersection cuts follow until the bound stops moving; on a model with integer columns the generic MIP cuts have already raised the dual bound on a copy of the root LP (<code>bilevel_root_integer_cuts</code>), and these rounds pick from their pool; with the exact strong-duality rows the generic cuts are separated here. Once an incumbent exists, complementarity RINS pins the pairs that the incumbent and the root LP point, taken before the cuts, decide the same way and searches the rest.",
+        gist: "With an incumbent, the duals of the pairs get lower bounds that the root LP and the cutoff prove: their minima over the root LP. Once a cutoff exists, a probe fixes pair sides the cutoff refutes. Rounds of complementarity intersection cuts follow until the bound stops moving; with the exact strong-duality rows the generic MIP cuts join them. Once an incumbent exists, complementarity RINS pins the pairs that the incumbent and the root LP point, taken before the cuts, decide the same way and searches the rest.",
       },
     ],
     docs: [doc("Solver flow, section 3", "solver_flow.md", "#3-root-node"), doc("Beers LP", "beers_lp.md"), doc("Heuristics", "heuristics.md"), doc("Intersection cuts", "intersection_cuts.md")],

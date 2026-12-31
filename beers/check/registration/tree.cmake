@@ -178,13 +178,6 @@ beers_test_executable(beers-test-root-row-pin-resolve
 beers_test(NAME beers_unit_root_row_pin_resolve
   COMMAND beers-test-root-row-pin-resolve)
 
-# The integer cut phase of the root (TestRootIntegerCuts.cpp): on random pair
-# models with binary columns its cuts hold at every point, the root LP keeps
-# its rows, the root cut loop takes the cuts from the pool, and a root LP
-# that holds cuts is left alone.
-beers_test_executable(beers-test-root-integer-cuts TestRootIntegerCuts.cpp)
-beers_test(NAME beers_unit_root_integer_cuts
-  COMMAND beers-test-root-integer-cuts)
 
 # A backtracked trial leaves no column or row pending for the LP
 # (TestTrialChangedLists.cpp): a lambda probe pass that pins nothing and the
@@ -272,32 +265,27 @@ beers_instance_test(beers_K5050W12.KNP_miplp_heuristic_padm
   --require-optimal
   --require "^[[]heuristics[]] enabled under mip-lp: 50 integer leader columns$"
   --require "^ +[*] +PADM +4562 ")
-# The integer cut phase and the stock heuristics of a pair model with integer
-# columns: on general20-20-20-20-20-2 (40 integer leader columns) the phase
-# lifts the root bound from -61.5 to 23.4, and the ledger charges feasibility
-# jump and RENS.  With the two options off, and under the literature preset,
-# none of it runs; every run ends at the optimum.
-beers_instance_test(beers_general20-20-20-20-20-2_miplp_integer_cuts
+# The stock heuristics of a pair model with integer columns: on
+# general20-20-20-20-20-2 (40 integer leader columns) the ledger charges
+# feasibility jump and RENS.  With the option off, and under the literature
+# preset, none of them runs; every run ends at the optimum.
+beers_instance_test(beers_general20-20-20-20-20-2_miplp_stock_heuristics
   "benchmark-interdiction/general20-20-20-20-20-2" 60
   --relaxation mip-lp --threads 1 --solver-arg=-V
   --require-optimal
-  --require "^  Integer cuts +[0-9]+ rounds, [0-9]+ cuts, objective 23[.]39"
   --require "^    Feasibility jump +1 .* ledger"
   --require "^    RENS +1 .* ledger")
-beers_instance_test(beers_general20-20-20-20-20-2_miplp_integer_cuts_off
+beers_instance_test(beers_general20-20-20-20-20-2_miplp_stock_heuristics_off
   "benchmark-interdiction/general20-20-20-20-20-2" 60
   --relaxation mip-lp --threads 1 --solver-arg=-V
-  --solver-arg=-o --solver-arg=bilevel_root_integer_cuts=off
   --solver-arg=-o --solver-arg=bilevel_relaxation_heuristics=off
   --require-optimal
-  --forbid "^  Integer cuts"
   --forbid "^    (Feasibility jump|RENS|Randomized rounding) ")
-beers_instance_test(beers_general20-20-20-20-20-2_miplp_integer_cuts_literature
+beers_instance_test(beers_general20-20-20-20-20-2_miplp_stock_heuristics_literature
   "benchmark-interdiction/general20-20-20-20-20-2" 60
   --relaxation mip-lp --threads 1 --solver-arg=-V
   --solver-arg=--preset --solver-arg=literature
   --require-optimal
-  --forbid "^  Integer cuts"
   --forbid "^    (Feasibility jump|RENS|Randomized rounding) ")
 # The dual vertex search: on bmilplib_410_8 (410 integer leader columns,
 # which the root-LP lane walks fixed: int_fixed=410) the lane's point is
@@ -1060,7 +1048,8 @@ beers_test(NAME beers_unit_relaxation_points
 # The same points on a root set up by hand (TestRootRelaxationPoints.cpp):
 # RENS on a root LP with cut rows frees exactly the cuts with a dual entry; a
 # point enters only during a stock heuristic call; one of another column space
-# is not published, and a restart drops the point.
+# is not published, and a restart drops the point; feasibility jump stops at
+# the time limit.
 beers_test_executable(beers-test-root-relaxation-points
   TestRootRelaxationPoints.cpp)
 beers_test(NAME beers_unit_root_relaxation_points

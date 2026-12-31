@@ -67,7 +67,7 @@ The follower results are facts about the follower LP, so they are collected per 
 2. **Dual facts.** Sign constraints, then the zero pins from the follower presolve, then closed-form λ bounds (`bilevel_derived_dual_bounds`), then dominated bounds, which must come after the sources that can pin its witness to zero.
 3. **Dual block.** Dual columns at those bounds, plus the stationarity rows.
 4. **Free duals published.** The duals of follower equality rows belong to no pair; they are handed to the MIP presolve, which can bound them.
-5. **Exact strong-duality rows** (`bilevel_sd_exact_row`). The rows are built when two facts hold, whatever their source: the linking leader columns are binary, and every follower row dual that multiplies one has a finite box at this point (after the bilevel presolve and the dual-bound writers of the build, before the MIP presolve: the state the strong-duality template of 1.7 reads). Binarity is answered per column: declared (an integer column of the model with a box inside `[0,1]`; under `-r mip-lp`, where the model keeps the leader's types) or implied by the structure (the certificate of an integral leader polytope, a zero-sum objective and a gated network that is the whole lower level; valid in both relaxations, for all linking columns or none; the columns then become binary columns). The dual boxes are the model's dual columns, lowered by the sources of the dual-bound oracle; the reachability bound of the gated-network structure is one that the oracle hands out only where the linking columns are binary. Each product of a dual and a leader column gets one column and one McCormick row, exact at binary leader values. The rows replace only the root strong-duality block of 1.7: the pairs are registered as usual, everything that works on pairs keeps working (the dual vertex search walks with the integer columns fixed at its start point's rounded values), and the model is marked (`BilevelAnnotations::sd_exact_rows`) so that the generic MIP separators, which a pair model otherwise runs in the integer cut phase of the root only (3.5), and the stock primal heuristics run next to the pair machinery. The tree branches on integer columns before pairs, and at an integral leader the rows imply complementarity, so a pair is branched on only where tolerances leave one violated. One limit applies to the generic separators in this mode: a sub-MIP of such a model runs without them (its budget counts LP iterations, not separation work). A mix per term (exact products where the leader column is binary and the dual boxed, the root block for the rest) is a possible extension with no known instances at the moment ([measured_negatives.md](measured_negatives.md#exact-strong-duality-rows-a-per-term-mix-considered-not-built)).
+5. **Exact strong-duality rows** (`bilevel_sd_exact_row`). The rows are built when two facts hold, whatever their source: the linking leader columns are binary, and every follower row dual that multiplies one has a finite box at this point (after the bilevel presolve and the dual-bound writers of the build, before the MIP presolve: the state the strong-duality template of 1.7 reads). Binarity is answered per column: declared (an integer column of the model with a box inside `[0,1]`; under `-r mip-lp`, where the model keeps the leader's types) or implied by the structure (the certificate of an integral leader polytope, a zero-sum objective and a gated network that is the whole lower level; valid in both relaxations, for all linking columns or none; the columns then become binary columns). The dual boxes are the model's dual columns, lowered by the sources of the dual-bound oracle; the reachability bound of the gated-network structure is one that the oracle hands out only where the linking columns are binary. Each product of a dual and a leader column gets one column and one McCormick row, exact at binary leader values. The rows replace only the root strong-duality block of 1.7: the pairs are registered as usual, everything that works on pairs keeps working (the dual vertex search walks with the integer columns fixed at its start point's rounded values), and the model is marked (`BilevelAnnotations::sd_exact_rows`) so that the generic MIP separators and the stock primal heuristics, which a pair model switches off, run next to the pair machinery. The tree branches on integer columns before pairs, and at an integral leader the rows imply complementarity, so a pair is branched on only where tolerances leave one violated. One limit applies to the generic separators in this mode: a sub-MIP of such a model runs without them (its budget counts LP iterations, not separation work). A mix per term (exact products where the leader column is binary and the dual boxed, the root block for the rest) is a possible extension with no known instances at the moment ([measured_negatives.md](measured_negatives.md#exact-strong-duality-rows-a-per-term-mix-considered-not-built)).
 6. **Pairs registered.** A pair whose dual upper bound or primal residual range is at most 1e-8 is already satisfied and is never created. The bound of a follower row's dual is multiplied by the row's largest coefficient on a follower variable first: next to a coefficient of 1e10 a dual of 1e-10 carries a whole unit of reduced cost.
 
 ### 1.7 Strong-duality template (skipped in exact strong-duality mode)
@@ -182,7 +182,7 @@ Domain and clique structures, plus the λ-cleanup and λ-probe structures. Symme
 
 ## 3. Root node
 
-The stock MIP heuristics cannot produce complementarity-feasible points, so on a model with pairs and without integer columns none of them runs: trivial heuristics, feasibility jump, rounding, shifting, ZI rounding, RENS, RINS and the feasibility pump. On a pair model with integer columns, as `-r mip-lp` builds it, feasibility jump, randomized rounding and RENS run at the root after the bilevel engines. Their points satisfy the rows and the integer columns but usually violate a pair, so they are never incumbents; the completion computes the follower's response to their leaders (`bilevel_relaxation_heuristics`). A model with the exact strong-duality rows of 1.6 takes the points directly: a point with an integral leader that satisfies the rows satisfies complementarity, so there the root reduced-cost heuristic, randomized and central rounding, shifting, ZI rounding, RENS, RINS and the feasibility pump run as in a plain MIP, also in sub-MIPs; feasibility jump and the trivial heuristics still do not run. Each call is admitted and charged by the heuristic ledger ([heuristics.md](heuristics.md), "Stock heuristics"). Primal work at the root comes from the bilevel engines below.
+The stock MIP heuristics cannot produce complementarity-feasible points, so on a model with pairs and without integer columns none of them runs: trivial heuristics, feasibility jump, rounding, shifting, ZI rounding, RENS, RINS and the feasibility pump. On a pair model with integer columns, as `-r mip-lp` builds it, feasibility jump, randomized rounding and RENS run at the root after the bilevel engines. Their points satisfy the rows and the integer columns, but most of them violate a pair. Such a point is never an incumbent and its value is never a cutoff; the completion computes the follower's response to its leader (`bilevel_relaxation_heuristics`). A model with the exact strong-duality rows of 1.6 takes the points directly: a point with an integral leader that satisfies the rows satisfies complementarity, so there the root reduced-cost heuristic, randomized and central rounding, shifting, ZI rounding, RENS, RINS and the feasibility pump run as in a plain MIP, also in sub-MIPs; feasibility jump and the trivial heuristics still do not run. Each call is admitted and charged by the heuristic ledger ([heuristics.md](heuristics.md), "Stock heuristics"). Primal work at the root comes from the bilevel engines below.
 
 ### 3.1 Root LP
 
@@ -220,23 +220,7 @@ A small cleanup LP re-derives canonical duals at the root point. A complementari
 
 It runs only when the root LP took at least 4 effort-seconds, and again when the root is done if no incumbent exists by then.
 
-### 3.5 Integer cut phase (`bilevel_root_integer_cuts`, models with integer columns)
-
-Under `-r mip-lp` a part of the root gap comes from the leader's integer columns. The complementarity cuts of 3.8 do not see it, and no other step of the root closes it. So before the root heuristics, separation rounds run on a copy of the root LP with three generic MIP separators (tableau, path aggregation, mod-k) next to the complementarity cuts.
-
-What the phase leaves behind is a bound and a filled cut pool:
-
-- **The bound.** The value the last LP reaches is the global dual bound from then on. Reported gaps, the closed-gap stop of the heuristics and the probe use it.
-- **The cuts.** They hold at every point of the row model, which contains every point of the pair model, so they stay in the global pool. The separation rounds of 3.8 take from it what the root LP violates, with their usual selection.
-- **The root LP is untouched.** The heuristics start from its point, the probe from its basis and the cut loop from its vertex. Handing the phase's tight cuts to the root LP instead is a measured loss ([measured_negatives.md](measured_negatives.md#integer-cut-phase-the-forms-not-kept)).
-
-The phase comes before the heuristics because their first incumbent starts the root probe, which can take the rest of the time on a model with many pairs.
-
-It ends when no integer column is fractional, when a round finds no cut, after five rounds in a row that each add less than 1 % of the lift so far, once 5 effort seconds went by without such progress, or at 20 effort seconds. The effort is the LP work of the copy plus a price per matrix entry the separators visit, so the phase ends at the same round in every run. The progress of a round shows only at its end, so the same 5 effort seconds bound one round, once for its separators and once for its LP solves; a round cut off in its LP leaves its cuts in the pool but no bound. Only the `-t` deadline, which also ends a round, is wall time; no round starts that would end after it if it took as long as the round before.
-
-It runs once, at the first root and in the main MIP only. A restart builds a new cut pool: of the phase's cuts it keeps those that are rows of the root LP at that moment, and it keeps the bound. A model with the exact strong-duality rows of 1.6 has the generic separators in its regular rounds and skips the phase.
-
-### 3.6 Root heuristic pass
+### 3.5 Root heuristic pass
 
 The bilevel engines run as one pass, each admitted at its start by the heuristic ledger ([heuristics.md](heuristics.md)), ordered by how strongly leader and follower are coupled. Every candidate is re-certified by the MIP solver.
 
@@ -257,11 +241,11 @@ The presolved boxes are first mapped back onto the original columns, so the engi
 9. **Seeded DVS** from the best point so far, plus a chained DVS from the best lane point. Skipped on large presolved models.
 10. **Best candidate injected.**
 
-### 3.7 Root restart check (models with integer columns)
+### 3.6 Root restart check (models with integer columns)
 
 The stock restart fires when at least 10 % of the integer columns have become inactive. Under `-r lp-lp` only a model with the exact strong-duality rows of an implied-binary leader has integer columns (its binarized linking variables); pure-pair models never restart from the root. Under `-r mip-lp` the leader's integer columns count as well.
 
-### 3.8 Separation rounds
+### 3.7 Separation rounds
 
 Before the first round the branching point is decided on the root LP (`bilevel_complementarity_branching_point`, default `auto`; [branching_policies.md](branching_policies.md#7-branching-point-strategies)). With the face-canonical point the rounds separate no complementarity intersection cuts, as with `-C none`: such cuts leave the bound of the degenerate root LPs unmoved but stay tight on the optimal face, and the face point would then depend on the root vertex.
 
@@ -269,14 +253,14 @@ Complementarity intersection cuts, round by round, until the bound stops moving.
 
 A round propagates, re-solves the LP, propagates reduced costs, runs the separators, and re-evaluates the root (which may probe). While no incumbent exists, the heuristic hook then fires on the re-solved point.
 
-The loop ends when a round finds no cut, finds only template rows, after five rounds without bound movement, or at the round limit: 2√(log₂ of the maximum tree size), which is 2√k for a pure-pair model with k pairs. On models with pairs these rounds, and those of the tree, do not run the generic separators (tableau, path aggregation, mod-k, implied bounds, cliques); 3.5 has filled the pool with cuts of the first three. The exception is the main MIP of a model with the exact strong-duality rows of 1.6, where they run next to the complementarity cuts; its sub-MIPs run without them.
+The loop ends when a round finds no cut, finds only template rows, after five rounds without bound movement, or at the round limit: 2√(log₂ of the maximum tree size), which is 2√k for a pure-pair model with k pairs. The generic separators (tableau, path aggregation, mod-k, implied bounds, cliques) are not registered on models with pairs, except in the main MIP of a model with the exact strong-duality rows of 1.6, where they run next to the complementarity cuts; its sub-MIPs run without them.
 
 1. **Intersection cuts** on violated pairs, at most 30 per call (`-C root`, the default; none with the face point).
 2. **Capacity-bound cuts** on the exact strong-duality path, inert until an incumbent exists.
 
 These cuts and the strong-duality root rows are rounded so that each row stays valid: the right-hand side is summed in double-double and rounded once, on the side that keeps the row valid, and the rounding residual of each coefficient is paid over the column box, or the coefficient is rounded toward the weaker row. A row whose residual no bound can pay is not built.
 
-### 3.9 Complementarity RINS (`bilevel_clns`, once an incumbent exists)
+### 3.8 Complementarity RINS (`bilevel_clns`, once an incumbent exists)
 
 Pins every pair that the incumbent and the root LP point decide the same way, and searches the remaining pair tree with the full branch-and-bound machinery. The LP point is the root LP optimum before the separation rounds, also at the root of a restart: the intersection cuts cut that vertex off, and the re-solved point agrees with the incumbent on fewer pairs. The search LP keeps the cuts.
 
@@ -284,7 +268,7 @@ A ladder retries an exhaustively searched neighbourhood with the least confident
 
 An incumbent found since the last root LP evaluation (the ladder's, or a rounding or shifting point, or a user-callback solution) can lower the cutoff so far that propagation leaves the global domain infeasible: no better point exists. The stock root heuristics that copy the global domain then return at once, as root reduced-cost fixing does, and the next root LP evaluation ends the root.
 
-### 3.10 Root done
+### 3.9 Root done
 
 If there is still no incumbent: the λ overlay again, a second heuristic pass from the cut-strengthened point, then DVS in feasibility mode once (at most 30 s).
 

@@ -24,7 +24,6 @@ void HighsLpAggregator::addRow(HighsInt row, double weight) {
   const double* vals;
   const HighsInt* inds;
   lprelaxation.getRow(row, len, inds, vals);
-  entries_ += len + 1;
 
   for (HighsInt i = 0; i != len; ++i) vectorsum.add(inds[i], weight * vals[i]);
 
@@ -51,7 +50,6 @@ void HighsLpAggregator::getCurrentAggregation(std::vector<HighsInt>& inds,
   inds = vectorsum.getNonzeros();
   HighsInt len = inds.size();
   vals.resize(len);
-  entries_ += len;
 
   if (negate)
     for (HighsInt i = 0; i != len; ++i) vals[i] = -vectorsum.getValue(inds[i]);
@@ -60,9 +58,3 @@ void HighsLpAggregator::getCurrentAggregation(std::vector<HighsInt>& inds,
 }
 
 void HighsLpAggregator::clear() { vectorsum.clear(); }
-
-bool HighsLpAggregator::limitReached() const {
-  const BranchAndBound& mipsolver = lprelaxation.getMipSolver();
-  return entries_ >= entry_limit_ ||
-         mipsolver.timer_.read() >= mipsolver.options_mip_->time_limit;
-}

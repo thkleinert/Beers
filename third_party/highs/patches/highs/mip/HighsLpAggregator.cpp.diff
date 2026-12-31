@@ -20,11 +20,7 @@
  }
  
  void HighsLpAggregator::addRow(HighsInt row, double weight) {
-@@ -21,10 +24,11 @@
-   const double* vals;
-   const HighsInt* inds;
-   lprelaxation.getRow(row, len, inds, vals);
-+  entries_ += len + 1;
+@@ -24,7 +27,7 @@
  
    for (HighsInt i = 0; i != len; ++i) vectorsum.add(inds[i], weight * vals[i]);
  
@@ -33,7 +29,7 @@
  }
  
  void HighsLpAggregator::getCurrentAggregation(std::vector<HighsInt>& inds,
-@@ -33,19 +37,21 @@
+@@ -33,14 +36,15 @@
    const double droptol =
        lprelaxation.getMipSolver().options_mip_->small_matrix_value;
    const HighsInt numCol = lprelaxation.numCols();
@@ -51,19 +47,3 @@
    });
  
    inds = vectorsum.getNonzeros();
-   HighsInt len = inds.size();
-   vals.resize(len);
-+  entries_ += len;
- 
-   if (negate)
-     for (HighsInt i = 0; i != len; ++i) vals[i] = -vectorsum.getValue(inds[i]);
-@@ -54,3 +60,9 @@
- }
- 
- void HighsLpAggregator::clear() { vectorsum.clear(); }
-+
-+bool HighsLpAggregator::limitReached() const {
-+  const BranchAndBound& mipsolver = lprelaxation.getMipSolver();
-+  return entries_ >= entry_limit_ ||
-+         mipsolver.timer_.read() >= mipsolver.options_mip_->time_limit;
-+}

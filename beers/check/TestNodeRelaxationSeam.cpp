@@ -577,9 +577,6 @@ int childLeaf(const std::string& mask, int items) {
         "mip_heuristic_run_rins", "mip_heuristic_run_root_reduced_cost",
         "bilevel_root_heuristics", "bilevel_clns", "bilevel_padm_node"})
     h.setOptionValue(o, false);
-  // The root's integer cuts close most of the knapsack's gap, and the tree
-  // is to have leaves.
-  h.setOptionValue("bilevel_root_integer_cuts", false);
   if (mask != "default") {
     g_handicaps = (unsigned)std::stoul(mask);
     h.setOptionValue("bilevel_node_relaxation", "test-handicapped");

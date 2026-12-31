@@ -35,23 +35,7 @@
      } else {
        vals[i] = gamma_l(vals[i]);
      }
-@@ -577,6 +578,7 @@
-   deltas.erase(std::remove(deltas.begin(), deltas.end(), 0.0), deltas.end());
-   double bestdelta = -1;
-   double bestefficacy = minEfficacy;
-+  numScans_ += int64_t(deltas.size()) * int64_t(integerinds.size());
- 
-   for (double delta : deltas) {
-     double scale = 1.0 / delta;
-@@ -648,6 +650,7 @@
-     if (upper[k] == kHighsInf) continue;
-     if (solval[k] <= feastol) continue;
- 
-+    numScans_ += integerinds.size();
-     flipComplementation(k);
- 
-     double delta = bestdelta;
-@@ -694,7 +697,7 @@
+@@ -694,7 +695,7 @@
    HighsCDouble f0 = scalrhs - downrhs;
    HighsCDouble oneoveroneminusf0 = 1.0 / (1.0 - f0);
  
@@ -60,7 +44,7 @@
    integralSupport = true;
    integralCoefficients = false;
    for (HighsInt j = 0; j != rowlen; ++j) {
-@@ -757,7 +760,8 @@
+@@ -757,7 +758,8 @@
    return std::ldexp(1.0, expshift);
  }
  
@@ -70,7 +54,7 @@
    // right hand sides slightly below zero are likely due to numerical errors and
    // can cause numerical troubles with scaling, so set them to zero
    if (rhs < 0 && rhs > -epsilon) rhs = 0;
-@@ -782,45 +786,35 @@
+@@ -782,45 +784,35 @@
  
    // determine minimal allowed coefficient
    double minCoefficientValue = 100 * feastol * std::max(maxAbsValue, 1e-3);
@@ -143,7 +127,7 @@
  
    if (integralSupport) {
      // integral support -> determine scale to make all coefficients integral
-@@ -858,12 +852,12 @@
+@@ -858,12 +850,12 @@
            double ub = globaldom.col_upper_[inds[i]];
            if (ub == kHighsInf) return false;
  
@@ -158,7 +142,7 @@
          }
        }
  
-@@ -950,7 +944,7 @@
+@@ -950,7 +942,7 @@
          // printf("remove: vals[i] = %g  upper[i] = %g\n", vals[i], upper[i]);
          if (vals[i] < 0) {
            if (upper[i] == kHighsInf) return false;
@@ -167,7 +151,7 @@
          }
  
          ++numZeros;
-@@ -960,7 +954,10 @@
+@@ -960,7 +952,10 @@
  
        hasContinuous = true;
      } else {
@@ -179,7 +163,7 @@
          hasUnboundedInts = true;
          hasGeneralInts = true;
        } else if (upper[i] != 1.0) {
-@@ -993,7 +990,7 @@
+@@ -993,7 +988,7 @@
        HighsInt j = cancelNzs[i];
  
        if (vals[j] < 0) {
@@ -188,7 +172,7 @@
        } else
          maxact -= vals[j] * upper[j];
  
-@@ -1102,14 +1099,19 @@
+@@ -1102,14 +1097,19 @@
    }
  #endif
  
@@ -210,7 +194,7 @@
    complementation.clear();
    bool hasUnboundedInts = false;
    bool hasGeneralInts = false;
-@@ -1154,21 +1156,21 @@
+@@ -1154,21 +1154,21 @@
  
    // transform the cut back into the original space, i.e. remove the bound
    // substitution and replace implicit slack variables
@@ -236,7 +220,7 @@
    rhs_ = (double)rhs;
    vals_.resize(rowlen);
    inds_.resize(rowlen);
-@@ -1189,6 +1191,7 @@
+@@ -1189,6 +1189,7 @@
    // tolerance, add it to the cutpool
    HighsInt cutindex = cutpool.addCut(lpRelaxation.getMipSolver(), inds_.data(),
                                       vals_.data(), inds_.size(), rhs_,
@@ -244,7 +228,7 @@
                                       integralSupport && integralCoefficients);
  
    // only return true if cut was accepted by the cutpool, i.e. not a duplicate
-@@ -1225,13 +1228,16 @@
+@@ -1225,13 +1226,16 @@
              ? std::min(globaldom.col_upper_[col], localdomain.col_upper_[col])
              : std::max(globaldom.col_lower_[col], localdomain.col_lower_[col]);
      if (vals[i] < 0 && globaldom.col_upper_[col] != kHighsInf) {
@@ -263,7 +247,7 @@
        complementation[i] = 0;
        solval[i] = solval[i] - globaldom.col_lower_[col];
      }
-@@ -1261,16 +1267,16 @@
+@@ -1261,16 +1265,16 @@
    if (!complementation.empty()) {
      for (HighsInt i = 0; i != rowlen; ++i) {
        if (complementation[i]) {
@@ -283,7 +267,7 @@
  
    proofvals.resize(rowlen);
    proofinds.resize(rowlen);
-@@ -1283,7 +1289,8 @@
+@@ -1283,7 +1287,8 @@
  
    HighsInt cutindex = cutpool.addCut(lpRelaxation.getMipSolver(),
                                       proofinds.data(), proofvals.data(), rowlen,
@@ -293,7 +277,7 @@
  
    // only return true if cut was accepted by the cutpool, i.e. not a duplicate
    // of a cut already in the pool
-@@ -1293,7 +1300,9 @@
+@@ -1293,7 +1298,9 @@
  bool HighsCutGeneration::finalizeAndAddCut(const VariableDomain& globaldom,
                                             std::vector<HighsInt>& inds_,
                                             std::vector<double>& vals_,
@@ -304,7 +288,7 @@
    complementation.clear();
    rowlen = inds_.size();
    inds = inds_.data();
-@@ -1320,7 +1329,7 @@
+@@ -1320,7 +1327,7 @@
                                                                 rowlen, rhs_);
    // apply cut postprocessing including scaling and removal of small
    // coefficients
@@ -313,7 +297,7 @@
    rhs_ = (double)rhs;
    vals_.resize(rowlen);
    inds_.resize(rowlen);
-@@ -1339,9 +1348,10 @@
+@@ -1339,9 +1346,10 @@
  
    // if the cut is violated by a small factor above the feasibility
    // tolerance, add it to the cutpool
@@ -327,7 +311,7 @@
  
    // only return true if cut was accepted by the cutpool, i.e. not a duplicate
    // of a cut already in the pool
-@@ -1355,7 +1365,7 @@
+@@ -1355,7 +1363,7 @@
    // flip complementation
    complementation[index] = 1 - complementation[index];
    solval[index] = upper[index] - solval[index];

@@ -181,17 +181,6 @@ class HighsGFkSolve {
 
   template <unsigned int k, int kNumRhs = 1, typename ReportSolution>
   void solve(ReportSolution&& reportSolution) {
-    solve<k, kNumRhs>(reportSolution, [](int64_t) { return true; });
-  }
-
-  // spendWork(n) is called after each pivot and each solution with the matrix
-  // entries scanned since the last call; false ends the solve.  A search for
-  // an entry in a row's tree counts as kScansPerSearch scanned entries.
-  static constexpr int64_t kScansPerSearch = 16;
-
-  template <unsigned int k, int kNumRhs = 1, typename ReportSolution,
-            typename SpendWork>
-  void solve(ReportSolution&& reportSolution, SpendWork&& spendWork) {
     auto cmpPrio = [](const std::pair<HighsInt, HighsInt>& a,
                       const std::pair<HighsInt, HighsInt>& b) {
       return a.first > b.first;
@@ -255,7 +244,6 @@ class HighsGFkSolve {
       rowposColsizes.clear();
       storeRowPositions(rowroot[pivotRow]);
       assert(pivotRowLen == (HighsInt)rowpositions.size());
-      int64_t numVisited = pivotRowLen;
       HighsInt next;
       for (HighsInt coliter = colhead[pivotCol]; coliter != -1;
            coliter = next) {
@@ -269,7 +257,6 @@ class HighsGFkSolve {
         HighsInt row = Arow[coliter];
         if (rowUsed[row]) continue;
 
-        numVisited += pivotRowLen;
         unsigned int pivotRowScale = pivotInverse * (k - Avalue[coliter]);
 
         for (HighsInt i = 0; i < kNumRhs; ++i)
@@ -293,8 +280,6 @@ class HighsGFkSolve {
           }
         }
       }
-
-      if (!spendWork(kScansPerSearch * numVisited)) return;
 
       ++numPivot;
       factorColPerm.push_back(pivotCol);
@@ -364,12 +349,6 @@ class HighsGFkSolve {
     // For each column we want to iterate one basic solution where the
     // column is basic
     std::vector<std::pair<HighsInt, HighsInt>> basisSwaps;
-    // The factor rows from the last to the first, entry by entry, for the
-    // back substitutions below.
-    std::vector<HighsInt> factorStart(1, 0);
-    std::vector<HighsInt> factorIndex;
-    std::vector<unsigned int> factorValue;
-    factorStart.reserve(numFactorRows + 1);
     assert(iterstack.empty());
     for (HighsInt i = numFactorRows - 1; i >= 0; --i) {
       HighsInt row = factorRowPerm[i];
@@ -384,22 +363,12 @@ class HighsGFkSolve {
         if (ARright[rowpos] != -1) iterstack.push_back(ARright[rowpos]);
 
         HighsInt col = Acol[rowpos];
-        factorIndex.push_back(col);
-        factorValue.push_back(Avalue[rowpos]);
         if (colBasisStatus[col] != 0) continue;
 
         colBasisStatus[col] = -1;
         basisSwaps.emplace_back(i, col);
       }
-      factorStart.push_back(factorIndex.size());
     }
-
-    // The solution's weight of each column.  A back substitution scans the
-    // entries of the factor rows and reads the weights here: a solution can
-    // have thousands of entries, and only few of them lie in a given row.
-    std::array<std::vector<unsigned int>, kNumRhs> weight;
-    for (int rhsIndex = 0; rhsIndex < kNumRhs; ++rhsIndex)
-      if (hasSolution[rhsIndex]) weight[rhsIndex].assign(numCol, 0);
 
     HighsInt basisSwapPos = 0;
 
@@ -407,30 +376,31 @@ class HighsGFkSolve {
     do {
       performedBasisSwap = false;
 
+      for (int rhsIndex = 0; rhsIndex < kNumRhs; ++rhsIndex)
+        solution[rhsIndex].clear();
+
       for (HighsInt i = numFactorRows - 1; i >= 0; --i) {
         HighsInt row = factorRowPerm[i];
-        HighsInt col = factorColPerm[i];
 
         std::array<unsigned int, kNumRhs> solval;
-        solval.fill(0);
-        unsigned int colVal = 0;
 
-        const HighsInt first = factorStart[numFactorRows - 1 - i];
-        const HighsInt last = factorStart[numFactorRows - i];
-        for (HighsInt j = first; j != last; ++j) {
-          if (factorIndex[j] == col) colVal = factorValue[j];
-          for (int rhsIndex = 0; rhsIndex < kNumRhs; ++rhsIndex)
-            if (hasSolution[rhsIndex])
-              solval[rhsIndex] +=
-                  factorValue[j] * weight[rhsIndex][factorIndex[j]];
-        }
+        for (int rhsIndex = 0; rhsIndex < kNumRhs; ++rhsIndex) {
+          if (!hasSolution[rhsIndex]) continue;
+          solval[rhsIndex] = 0;
 
-        for (int rhsIndex = 0; rhsIndex < kNumRhs; ++rhsIndex)
+          for (const SolutionEntry& solentry : solution[rhsIndex]) {
+            HighsInt pos = findNonzero(row, solentry.index);
+            if (pos != -1) solval[rhsIndex] += Avalue[pos] * solentry.weight;
+          }
+
           solval[rhsIndex] =
               rhs[kNumRhs * row + rhsIndex] + k - (solval[rhsIndex] % k);
+        }
 
-        assert(colVal != 0);
-        unsigned int colValInverse = HighsGFk<k>::inverse(colVal);
+        HighsInt col = factorColPerm[i];
+        HighsInt pos = findNonzero(row, col);
+        assert(pos != -1);
+        unsigned int colValInverse = HighsGFk<k>::inverse(Avalue[pos]);
 
         for (int rhsIndex = 0; rhsIndex < kNumRhs; ++rhsIndex) {
           if (!hasSolution[rhsIndex]) continue;
@@ -442,26 +412,14 @@ class HighsGFkSolve {
           assert(solval[rhsIndex] >= 0 && solval[rhsIndex] < k);
 
           // only record nonzero solution values
-          if (solval[rhsIndex] != 0) {
+          if (solval[rhsIndex] != 0)
             solution[rhsIndex].emplace_back(
                 SolutionEntry{col, solval[rhsIndex]});
-            weight[rhsIndex][col] = solval[rhsIndex];
-          }
         }
       }
 
-      // reportSolution can change the solution's vector
-      for (int rhsIndex = 0; rhsIndex < kNumRhs; ++rhsIndex)
-        for (const SolutionEntry& solentry : solution[rhsIndex])
-          weight[rhsIndex][solentry.index] = 0;
-
       for (int rhsIndex = 0; rhsIndex < kNumRhs; ++rhsIndex)
         if (hasSolution[rhsIndex]) reportSolution(solution[rhsIndex], rhsIndex);
-
-      for (int rhsIndex = 0; rhsIndex < kNumRhs; ++rhsIndex)
-        solution[rhsIndex].clear();
-
-      if (!spendWork(factorIndex.size())) return;
 
       if (basisSwapPos < (HighsInt)basisSwaps.size()) {
         HighsInt basisIndex = basisSwaps[basisSwapPos].first;

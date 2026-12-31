@@ -32,8 +32,7 @@ mode, solver, root = sys.argv[1], sys.argv[2], Path(sys.argv[3])
 ENV = environ_without("BEERS_")
 MIPLP_TREE_HEUR_OFF = ("bilevel_greedy=off", "bilevel_padm_root=off",
                       "bilevel_padm_node=off", "bilevel_dvs_seeded=off",
-                      "bilevel_dvs_root_lp=off", "bilevel_dvs_no_point=off",
-                      "bilevel_root_integer_cuts=off")
+                      "bilevel_dvs_root_lp=off", "bilevel_dvs_no_point=off")
 ASYNC_RE = re.compile(r"^\[async-tree\] workers=(\d+) .*\)( restart)?$", re.M)
 
 
@@ -42,8 +41,7 @@ def run(instance, relax, threads, limit, *args, codes=(0,)):
                         "-j", str(threads), "-t", str(limit), "-V",
                         # under mip-lp the pair tree is under test, not
                         # the exact strong-duality formulation, nor the
-                        # heuristics and the integer cut phase, whose early
-                        # incumbents and bound end the tree
+                        # heuristics whose early incumbents end the tree
                         # (TestUtil.hpp, kMipLpTreeHeuristicsOff)
                         *(["-o", "bilevel_sd_exact_row=off"]
                           + [a for o in MIPLP_TREE_HEUR_OFF for a in ("-o", o)]

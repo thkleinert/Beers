@@ -70,8 +70,6 @@ namespace beers::app
           // litbase-300).
           {"bilevel_compl_root_cuts",         "off"},
           {"bilevel_compl_node_cuts",         "off"},
-          // Cuts from the integer columns of a pair model.
-          {"bilevel_root_integer_cuts",       "off"},
           // The HiGHS simplex: every interface LP is solved by the
           // HiGHS simplex alone, so the literature arm measures none of
           // the Beers LP engine's work.

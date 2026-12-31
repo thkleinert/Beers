@@ -42,10 +42,6 @@ export const taps = {
     what: "Complementarity intersection cuts at the root, skipped while pair branching uses the face-canonical point (the automatic branching point chooses it only on models without integer columns). The -C flag sets this and the next one together.",
   },
   bilevel_compl_node_cuts: { group: "Cuts", what: "Locally valid intersection cuts at tree nodes." },
-  bilevel_root_integer_cuts: {
-    group: "Cuts",
-    what: "Under -r mip-lp, on pair models with integer columns: generic MIP cuts, separated on a copy of the root LP before the root heuristics. Their value becomes the dual bound, and the root cut loop takes the cuts it needs from the pool.",
-  },
   bilevel_compl_propagation: {
     group: "Propagation",
     what: "Pair propagation rules as bits: 1 primal > 0 ⇒ dual 0, 2 slack > 0 ⇒ dual 0, 4 dual > 0 ⇒ row active.",

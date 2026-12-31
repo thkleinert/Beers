@@ -22,20 +22,7 @@
  
    bool preprocessBaseInequality(bool& hasUnboundedInts, bool& hasGeneralInts,
                                  bool& hasContinuous);
-@@ -90,7 +96,12 @@
-                       bool onlyInitialCMIRScale = false,
-                       bool allowRejectCut = true, bool lpSol = true);
- 
-+  int64_t numScans_ = 0;
-+
-  public:
-+  /// the row entries scanned to evaluate mixed-integer rounding cuts so far
-+  int64_t numScans() const { return numScans_; }
-+
-   HighsCutGeneration(const LpRelaxation& lpRelaxation,
-                      HighsCutPool& cutpool);
- 
-@@ -107,10 +118,22 @@
+@@ -107,10 +113,22 @@
                          std::vector<double>& proofvals, double& proofrhs);
  
    /// applies postprocessing to an externally generated cut and adds it to the

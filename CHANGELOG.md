@@ -17,11 +17,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
-- Under `-r mip-lp`, generic MIP cuts from the integer columns raise the dual
-  bound at the root (`bilevel_root_integer_cuts`), and feasibility jump,
-  randomized rounding and RENS propose leaders that the follower's response
-  completes (`bilevel_relaxation_heuristics`). Both are on by default and off
-  in the `literature` preset (#766).
+- Under `-r mip-lp`, feasibility jump, randomized rounding and RENS run at the
+  root and propose leaders that the follower's response completes
+  (`bilevel_relaxation_heuristics`, on by default, off in the `literature`
+  preset) (#766).
 
 ## beers-v1.1.0 - 2026-12-30
 

@@ -135,18 +135,16 @@
        }
      }
  
-@@ -172,7 +173,9 @@
+@@ -172,7 +173,7 @@
    std::vector<std::pair<std::vector<HighsInt>, std::vector<double>>>
        aggregatedPath;
    std::array<double, 2> scales;
 -  for (HighsInt i = 0; i != lp.num_row_; ++i) {
 +  for (HighsInt i = 0; i != lp.num_row; ++i) {
-+    if (rowtype[i] != RowType::kUnusuable && lpAggregator.limitReached()) break;
-+
      switch (rowtype[i]) {
        case RowType::kUnusuable:
          continue;
-@@ -310,7 +313,7 @@
+@@ -310,7 +311,7 @@
  
          for (HighsInt j = 0; j != baseRowLen; ++j) {
            HighsInt col = baseRowInds[j];
@@ -155,7 +153,7 @@
                lpRelaxation.isColIntegral(col))
              continue;
  
-@@ -401,23 +404,27 @@
+@@ -401,23 +402,27 @@
          std::vector<double> solval;
          std::vector<double> upper;
          std::vector<uint8_t> isIntegral;
@@ -190,7 +188,7 @@
              pathLen = k;
              break;
            }
-@@ -433,7 +440,7 @@
+@@ -433,7 +438,7 @@
              break;
            }
  
@@ -199,7 +197,7 @@
  
            HighsInt len = aggregatedPath[k].first.size();
            for (HighsInt j = 0; j < len; ++j) {
-@@ -468,12 +475,12 @@
+@@ -468,12 +473,12 @@
            std::vector<HighsCDouble> downSum(numInds);
            std::vector<HighsCDouble> fSum(numInds);
  
@@ -215,7 +213,7 @@
              HighsInt len = aggregatedPath[k].first.size();
              cutRhs += fDiff;
              for (HighsInt j = 0; j < len; ++j) {
-@@ -513,7 +520,7 @@
+@@ -513,7 +518,7 @@
  
                if (viol > 10 * mip.mipdata_->feastol) {
                  scale = -delta;
@@ -224,7 +222,7 @@
                  for (HighsInt j = 0; j < numInds; ++j) {
                    cutVals[j] *= scale;
                  }
-@@ -529,9 +536,12 @@
+@@ -529,9 +534,12 @@
                  cutVals.resize(numInds);
                  inds.resize(numInds);
  

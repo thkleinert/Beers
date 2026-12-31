@@ -97,7 +97,6 @@ namespace beers { namespace util {
     bool bilevel_cut_use_detector = true;
     bool bilevel_node_cut_globalization = true;
     bool bilevel_bound_product_cuts = true;
-    bool bilevel_root_integer_cuts = true;
     // Strong duality root block.
     bool bilevel_sd_root_block = true;
     bool bilevel_sd_root_corners = true;

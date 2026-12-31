@@ -1,4 +1,3 @@
-#include <limits>
 #include <numeric>
 
 #include "HCheckConfig.h"
@@ -100,62 +99,4 @@ TEST_CASE("GFkSolve", "[mip]") {
   testGFkSolve<5>(Avalue, Aindex, Astart, numRow);
   testGFkSolve<7>(Avalue, Aindex, Astart, numRow);
   testGFkSolve<11>(Avalue, Aindex, Astart, numRow);
-}
-
-// A chain of n rows with two equal columns between each pair of neighbours:
-// every solution has n entries and every row at most four, and there is one
-// solution for each of the n columns that can enter the basis.  A solution
-// costs a scan of the rows, not a search for each of its entries in each row.
-TEST_CASE("GFkSolve-long-solutions", "[mip]") {
-  const HighsInt n = 1000;
-  std::vector<HighsInt> Avalue, Aindex, Astart;
-  Astart.push_back(0);
-  auto addCol = [&](std::vector<HighsInt> rows) {
-    for (HighsInt row : rows) {
-      Aindex.push_back(row);
-      Avalue.push_back(1);
-    }
-    Astart.push_back(Aindex.size());
-  };
-  addCol({0});
-  for (HighsInt i = 0; i + 1 != n; ++i) {
-    addCol({i, i + 1});
-    addCol({i, i + 1});
-  }
-
-  auto run = [&](int64_t limit, HighsInt& numSolutions) {
-    HighsGFkSolve GFkSolve;
-    GFkSolve.fromCSC<2>(Avalue, Aindex, Astart, n);
-    GFkSolve.setRhs<2>(n - 1, 1);
-    numSolutions = 0;
-    int64_t visited = 0;
-    GFkSolve.solve<2>(
-        [&](const std::vector<HighsGFkSolve::SolutionEntry>& solution, int) {
-          ++numSolutions;
-          std::vector<HighsInt> sums(n);
-          for (const auto& solentry : solution)
-            for (HighsInt j = Astart[solentry.index];
-                 j != Astart[solentry.index + 1]; ++j)
-              ++sums[Aindex[j]];
-          bool solves = (HighsInt)solution.size() == n;
-          for (HighsInt i = 0; i != n; ++i)
-            solves = solves && sums[i] % 2 == (i == n - 1);
-          REQUIRE(solves);
-        },
-        [&](int64_t work) {
-          visited += work;
-          return visited < limit;
-        });
-    return visited;
-  };
-
-  const int64_t nnz = Avalue.size();
-  HighsInt numSolutions;
-  const int64_t all = run(std::numeric_limits<int64_t>::max(), numSolutions);
-  REQUIRE(all <= 2 * (n + 1) * nnz);
-  REQUIRE(numSolutions == n);
-  // The limit ends the solve after the solution that reaches it.
-  REQUIRE(run(all / 2, numSolutions) <= all / 2 + nnz);
-  REQUIRE(numSolutions < 3 * n / 4);
-  REQUIRE(numSolutions > n / 4);
 }

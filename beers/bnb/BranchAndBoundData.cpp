@@ -2909,7 +2909,7 @@ restart:
   // and re-takes them.
   const bool sentence_root_log =
       !mipsolver.submip && mipsolver.model_->bilevel_.from_bilevel_driver();
-  double sentence_sep_time0 = counters_.root_sep_time_;
+  const double sentence_sep_time0 = counters_.root_sep_time_;
 
   if (detectSymmetries) {
     profiling->start(kMipClockStartSymmetryDetection);
@@ -3117,13 +3117,6 @@ restart:
   in_root_heuristics_ = true;
   const bool after_hook = completesRelaxationPoints();
   if (!after_hook) stockHeuristicsAtRootLp(worker);
-
-  // The generic MIP cuts of a pair model with integer columns, on a copy of
-  // the root LP: before the heuristics and before the pair probe that their
-  // first incumbent starts, since either can take the rest of the time.
-  if (rootIntegerCutPhase(worker)) return clockOff(profiling);
-  // The Separation row starts here: the phase has a row of its own.
-  sentence_sep_time0 = counters_.root_sep_time_;
 
   // External heuristics on the FIRST root LP solution, before any root cut
   // separation -- the same timing as the stock heuristics above.  This is

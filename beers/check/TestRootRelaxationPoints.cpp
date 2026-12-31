@@ -13,16 +13,60 @@
 //  - A point enters only during a stock heuristic call.
 //  - A point of another column space is not published, and a restart drops
 //    the point.
+//  - Feasibility jump on the part of a pair model stops at the time limit.
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <vector>
 
-#include "RootTestSupport.hpp"
+#include "TestUtil.hpp"
+#include "beers/bnb/BranchAndBound.h"
+#include "beers/bnb/BranchAndBoundData.h"
 #include "beers/bnb/MipHeuristicHook.h"
+#include "beers/bnb/SeparationDiagnostics.h"
+#include "beers/bnb/TreeWorker.h"
+#include "beers/lp_data/Highs.h"
 
 namespace {
 
 using beers_test::check;
+
+// Solves the root LP of `lp`, a model that MIP presolve is not to change, and
+// hands the root to `test`.  `callback` can carry a heuristic hook.
+void atRoot(HighsProfiling& profiling, const HighsLp& lp,
+                   HighsCallback& callback,
+                   const std::function<void(BranchAndBoundData&, TreeWorker&)>&
+                       test) {
+  BeersOptions options;
+  options.output_flag = false;
+  options.threads = 1;
+  options.presolve = "off";
+  const HighsSolution start;
+  BranchAndBound solver(callback, options, lp, start);
+  solver.setProfiling(&profiling);
+  solver.timer_.start();
+  // No start solution and no solution file (BranchAndBound::run sets both).
+  solver.improving_solution_file_ = nullptr;
+  solver.solution_objective_ = kHighsInf;
+  solver.runMipPresolve(-1);
+  BranchAndBoundData& data = *solver.mipdata_;
+  check(solver.numCol() == lp.num_col_ &&
+                        solver.numRow() == lp.num_row_,
+                    "the model reaches the root as it is");
+  // What run() and the root evaluation set up for the separators.
+  data.counters_.separation_diagnostics.reset(
+      new beers::bnb::SeparationDiagnostics());
+  solver.separation_diagnostics_ = data.counters_.separation_diagnostics.get();
+  data.root_eval_active_ = true;
+  data.getLp().setProfiling(&profiling);
+  data.runSetup();
+  data.getLp().loadModel();
+  data.getLp().resolveLp();
+  data.workers.emplace_back(solver, &data.getLp(), &data.getDomain(),
+                            &data.getCutPool(), &data.getConflictPool(),
+                            &data.getPseudoCost());
+  test(data, data.workers[0]);
+}
 
 constexpr HighsInt kBinaries = 24;
 constexpr HighsInt kPairs = 2;
@@ -115,7 +159,7 @@ class CountPoints : public MipHeuristicHook {
 void testRensWithCuts(HighsProfiling& profiling) {
   const HighsLp lp = model();
   HighsCallback callback(nullptr);
-  beers_test::atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
+  atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
                                                   TreeWorker& worker) {
     data.in_root_heuristics_ = true;
     // The root LP without the cuts ends in an incumbent, whose value would
@@ -161,7 +205,7 @@ void testHeldPoint(HighsProfiling& profiling) {
   HighsCallback callback(nullptr);
   CountPoints hook;
   callback.mip_heuristic_hook = &hook;
-  beers_test::atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
+  atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
                                                   TreeWorker& worker) {
     data.in_root_heuristics_ = true;
     // integral, and it violates the first pair
@@ -196,6 +240,53 @@ void testHeldPoint(HighsProfiling& profiling) {
   callback.mip_heuristic_hook = nullptr;
 }
 
+// The effort feasibility jump books on a model without a feasible point, where
+// only its limits end it: two rows 2 x(S) = |S| - 1 or |S| over binaries, one
+// of them with an odd side.
+double jumpEffort(HighsProfiling& profiling, bool late) {
+  constexpr HighsInt n = 4000;
+  HighsLp part;
+  part.num_col_ = n;
+  part.num_row_ = 2;
+  part.col_cost_.assign(n, 1.0);
+  part.col_lower_.assign(n, 0.0);
+  part.col_upper_.assign(n, 1.0);
+  part.integrality_.assign(n, HighsVarType::kInteger);
+  part.row_lower_ = part.row_upper_ = {double(n - 1), double(n)};
+  part.a_matrix_.format_ = MatrixFormat::kColwise;
+  part.a_matrix_.start_.assign(1, 0);
+  for (HighsInt j = 0; j < n; ++j) {
+    for (HighsInt i = 0; i < 2; ++i) {
+      part.a_matrix_.index_.push_back(i);
+      part.a_matrix_.value_.push_back(2.0);
+    }
+    part.a_matrix_.start_.push_back((HighsInt)part.a_matrix_.index_.size());
+  }
+  part.setMatrixDimensions();
+
+  double effort = 0.0;
+  HighsCallback callback(nullptr);
+  atRoot(profiling, model(), callback, [&](BranchAndBoundData& data,
+                                           TreeWorker& worker) {
+    // the options object is atRoot's own, and not const
+    if (late)
+      const_cast<BeersOptions*>(data.mipsolver.options_mip_)->time_limit = 0.0;
+    const double before = worker.heur_call_work;
+    data.feasibilityJump(worker, part);
+    effort = worker.heur_call_work - before;
+  });
+  return effort;
+}
+
+void testJumpTimeLimit(HighsProfiling& profiling) {
+  const double full = jumpEffort(profiling, false);
+  const double late = jumpEffort(profiling, true);
+  std::printf("feasibility jump: %g entries, %g after the time limit\n", full,
+              late);
+  check(late > 0.0 && late < 0.5 * full,
+        "feasibility jump stops at the time limit");
+}
+
 }  // namespace
 
 int main() {
@@ -208,5 +299,6 @@ int main() {
   owner.initializeSingleThreadedProfiling(&profiling);
   testRensWithCuts(profiling);
   testHeldPoint(profiling);
+  testJumpTimeLimit(profiling);
   return beers_test::failures ? 1 : 0;
 }
