@@ -142,8 +142,10 @@ bool BranchAndBound::runRootRestartPhase(TreeWorker& master_worker,
     return false;
   }
   // Apply the feasibility jump heuristic (if enabled).  It is blind to
-  // complementarity pairs: any point it finds is rejected by addIncumbent,
-  // so on a pair model (exact strong-duality rows or not) it does not run.
+  // complementarity pairs: addIncumbent rejects a point that violates one, so
+  // here it runs on no pair model.  On a pair model with integer columns it
+  // runs in the root evaluation, on the leader part, and its point goes to the
+  // completion (BranchAndBoundData::feasibilityJumpOnPairs).
   if (options_mip_->mip_heuristic_run_feasibility_jump &&
       !model_->bilevel_.hasComplementarityPairs()) {
     profiling_->start(kMipClockFeasibilityJump);
