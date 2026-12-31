@@ -15,6 +15,8 @@
 #define MIP_HIGHS_LP_AGGREGATOR_H_
 
 #include <cstdint>
+#include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "util/HighsSparseVectorSum.h"
@@ -32,6 +34,7 @@ class HighsLpAggregator {
 
   HighsSparseVectorSum vectorsum;
   int64_t entries_ = 0;
+  int64_t entry_limit_ = std::numeric_limits<int64_t>::max();
 
  public:
   HighsLpAggregator(const LpRelaxation& lprelaxation,
@@ -51,9 +54,19 @@ class HighsLpAggregator {
   /// checks whether the current aggregation is empty
   bool isEmpty() { return vectorsum.nonzeroinds.empty(); }
 
-  /// row entries added and aggregation entries read so far: the
-  /// deterministic measure of the separators' work
+  /// row entries added, aggregation entries read and entries booked so far:
+  /// the deterministic measure of the separators' work
   int64_t entries() const { return entries_; }
+
+  /// books work a separator does outside the aggregation
+  void addEntries(int64_t entries) { entries_ += entries; }
+
+  /// the entries this aggregator's separators may handle in total
+  void setEntryLimit(int64_t limit) { entry_limit_ = limit; }
+
+  /// true once the entry limit or the MIP's time limit is reached: a separator
+  /// tests it before each row, basis row or solution it starts, and stops
+  bool limitReached() const;
 };
 
 #endif

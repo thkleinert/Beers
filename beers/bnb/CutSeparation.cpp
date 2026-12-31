@@ -245,6 +245,7 @@ HighsInt CutSeparation::separationRound(VariableDomain& propdomain,
     return 0;
   }
   HighsLpAggregator lpAggregator(*lp, mipworker_.getGlobalDomain());
+  lpAggregator.setEntryLimit(round_entry_limit_);
 
   for (const std::unique_ptr<HighsSeparator>& separator : separators) {
     separator->run(*lp, lpAggregator, transLp, mipworker_.getCutPool());

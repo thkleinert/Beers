@@ -24,10 +24,13 @@ namespace {
 constexpr HighsInt kStallRounds = 5;
 constexpr double kProgressShare = 0.01;
 // The phase's allowance in effort seconds, a safety cap: the stall ends the
-// phase below it except on a few models with several 100 000 nonzeros.
+// phase below it except on a few models with several 100 000 nonzeros.  No
+// round starts beyond it, and within one round neither the separators nor the
+// LP solves may cost more than it: on a model with 50 000 fractional columns
+// one mod-k round, or one LP solve with its cuts, can take minutes.
 constexpr double kPhaseEffort = 20.0;
-// The price of the separators' own work in LP work units per aggregated row
-// entry (CutSeparation::aggregatedEntries), fitted to the phase's wall time
+// The price of the separators' own work in LP work units per matrix entry they
+// visit (CutSeparation::aggregatedEntries), fitted to the phase's wall time
 // outside its LPs: 4 to 30 units per entry on phases of 0.1 to 40 s.
 constexpr double kTicksPerEntry = 10.0;
 }  // namespace
@@ -57,9 +60,12 @@ bool BranchAndBoundData::rootIntegerCutPhase(TreeWorker& worker) {
   lp.setWorkTally(&lp_work);
   lp.setObjectiveLimit(upper_limit);
   lp.setIterationLimit(std::max(10000, int(10 * avgrootlpiters)));
+  const double max_ticks = kPhaseEffort * beers::util::det_ticks_per_sec();
+  lp.setWorkDeadline(lp.effort() + max_ticks);
   LpRelaxation::Status status = lp.resolveLp();
   CutSeparation separation(worker, /*generic=*/true);
   separation.setLpRelaxation(&lp);
+  separation.setRoundEntryLimit(int64_t(max_ticks / kTicksPerEntry));
   const auto effort = [&] {
     return (lp_work.total() +
             kTicksPerEntry * double(separation.aggregatedEntries())) /
@@ -68,8 +74,9 @@ bool BranchAndBoundData::rootIntegerCutPhase(TreeWorker& worker) {
   HighsInt rounds = 0;
   HighsInt stalled = 0;
   bool infeasible = false;
-  // A round is not interrupted, so none starts that would end after the time
-  // limit if it took as long as the one before.
+  // The separators and the LP solves stop at the time limit, which loses the
+  // round's bound, so no round starts that would end after it if it took as
+  // long as the one before.
   double round_start = mipsolver.timer_.read();
   double round_time = 0.0;
   const auto endsInTime = [&] {
@@ -81,6 +88,7 @@ bool BranchAndBoundData::rootIntegerCutPhase(TreeWorker& worker) {
   while (lp.scaledOptimal(status) && !lp.getFractionalIntegers().empty() &&
          stalled < kStallRounds && effort() < kPhaseEffort && endsInTime() &&
          !checkLimits()) {
+    lp.setWorkDeadline(lp.effort() + max_ticks);
     const HighsInt found = separation.separationRound(getDomain(), status);
     ++rounds;
     infeasible = status == LpRelaxation::Status::kInfeasible ||

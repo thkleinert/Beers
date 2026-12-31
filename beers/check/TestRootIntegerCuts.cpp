@@ -16,13 +16,17 @@
 //    objective rises and its rows are pool cuts, entry by entry;
 //  - the root LP gets every column bound the phase changed, and the pool can
 //    age out every cut: no LP counts as holding one;
+//  - the separators stop inside a round, at its entry limit and at the time
+//    limit;
 //  - an LP that holds cuts: the phase does not run.  It separates on a copy
 //    of the LP, and giving up the copy's rows returns their cuts to the pool;
 //    a cut the root LP holds as well would age out of the pool, the next cut
 //    would take its slot, and the LP's row would then stand for that cut.
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <limits>
 #include <numeric>
 #include <random>
 #include <string>
@@ -172,6 +176,47 @@ void testLeftovers(HighsProfiling& profiling, unsigned seed, Counts& counts) {
   });
 }
 
+// One round with the generic separators on a copy of the root LP: the row
+// entries they visit under `limit`, and after the time limit if `late`.
+int64_t roundEntries(HighsProfiling& profiling, unsigned seed, int64_t limit,
+                     bool late) {
+  int64_t entries = 0;
+  const HighsLp lp = model(seed);
+  HighsCallback callback(nullptr);
+  beers_test::atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
+                                                  TreeWorker& worker) {
+    LpRelaxation copy(data.getLp());
+    copy.setMipWorker(worker);
+    LpRelaxation::Status status = copy.resolveLp();
+    CutSeparation separation(worker, /*generic=*/true);
+    separation.setLpRelaxation(&copy);
+    separation.setRoundEntryLimit(limit);
+    // the options object is atRoot's own, and not const
+    if (late)
+      const_cast<BeersOptions*>(data.mipsolver.options_mip_)->time_limit = 0.0;
+    separation.separationRound(data.getDomain(), status);
+    entries = separation.aggregatedEntries();
+    if (copy.numRows() > lp.num_row_) copy.removeCuts();
+  });
+  return entries;
+}
+
+// The separators stop inside a round at its entry limit and at the time
+// limit: each may finish the one row or pivot it is at.
+void testRoundLimits(HighsProfiling& profiling) {
+  const int64_t none = std::numeric_limits<int64_t>::max();
+  int64_t all = 0, limited = 0, late = 0;
+  for (unsigned seed = 0; seed < 8; ++seed) {
+    all += roundEntries(profiling, seed, none, false);
+    limited += roundEntries(profiling, seed, 1, false);
+    late += roundEntries(profiling, seed, none, true);
+  }
+  std::printf("%d entries in 8 rounds, %d under a limit of 1, %d after the "
+              "time limit\n", (int)all, (int)limited, (int)late);
+  check(limited < all / 4, "the entry limit ends a round");
+  check(late < all / 10, "the time limit ends a round");
+}
+
 void testSeed(HighsProfiling& profiling, unsigned seed, Counts& counts) {
   const std::string name = "seed " + std::to_string(seed) + ": ";
   const HighsLp lp = model(seed);
@@ -231,6 +276,7 @@ int main() {
   owner.initializeSingleThreadedProfiling(&profiling);
   Counts counts;
   for (unsigned seed = 0; seed < 8; ++seed) testSeed(profiling, seed, counts);
+  testRoundLimits(profiling);
   for (unsigned seed = 0; seed < 200; ++seed)
     testLeftovers(profiling, seed, counts);
   check(counts.fixed >= 5, "the phase changes column bounds");

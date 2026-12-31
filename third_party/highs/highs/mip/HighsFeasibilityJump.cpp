@@ -108,7 +108,8 @@ HighsModelStatus BranchAndBoundData::feasibilityJump(TreeWorker& worker,
   const size_t kMaxTotalEffort = (size_t)nnz << 10;
   const size_t kMaxEffortSinceLastImprovement = (size_t)nnz << 8;
   // On a pair model a unit of the jump's effort (one matrix entry visited) is
-  // one tick of the call's charge, and the call's cap ends the jump.
+  // one tick of the call's charge, and the call's cap or the time limit ends
+  // the jump.
   const double max_ticks = leader_part ? worker.heur_call_tick_cap : kHighsInf;
   size_t effort = 0;
 
@@ -126,7 +127,9 @@ HighsModelStatus BranchAndBoundData::feasibilityJump(TreeWorker& worker,
     }
     if (status.effortSinceLastImprovement > kMaxEffortSinceLastImprovement ||
         status.totalEffort > kMaxTotalEffort ||
-        double(status.totalEffort) > max_ticks) {
+        double(status.totalEffort) > max_ticks ||
+        (leader_part && mipsolver.timer_.read() >=
+                            mipsolver.options_mip_->time_limit)) {
       return external_feasibilityjump::CallbackControlFlow::Terminate;
     } else {
       return external_feasibilityjump::CallbackControlFlow::Continue;

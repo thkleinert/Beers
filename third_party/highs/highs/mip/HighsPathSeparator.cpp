@@ -174,6 +174,8 @@ void HighsPathSeparator::separateLpSolution(LpRelaxation& lpRelaxation,
       aggregatedPath;
   std::array<double, 2> scales;
   for (HighsInt i = 0; i != lp.num_row; ++i) {
+    if (rowtype[i] != RowType::kUnusuable && lpAggregator.limitReached()) break;
+
     switch (rowtype[i]) {
       case RowType::kUnusuable:
         continue;

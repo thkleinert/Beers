@@ -60,3 +60,9 @@ void HighsLpAggregator::getCurrentAggregation(std::vector<HighsInt>& inds,
 }
 
 void HighsLpAggregator::clear() { vectorsum.clear(); }
+
+bool HighsLpAggregator::limitReached() const {
+  const BranchAndBound& mipsolver = lprelaxation.getMipSolver();
+  return entries_ >= entry_limit_ ||
+         mipsolver.timer_.read() >= mipsolver.options_mip_->time_limit;
+}

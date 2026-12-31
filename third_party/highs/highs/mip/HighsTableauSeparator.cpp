@@ -139,6 +139,8 @@ void HighsTableauSeparator::separateLpSolution(LpRelaxation& lpRelaxation,
   numTries += fractionalBasisvars.size();
 
   for (auto& fracvar : fractionalBasisvars) {
+    if (lpAggregator.limitReached()) return;
+
     if (lpRelaxation.basisInverseRow(fracvar.basisIndex, rowEpBuffer) !=
         LpReturn::kOk)
       continue;
@@ -189,6 +191,7 @@ void HighsTableauSeparator::separateLpSolution(LpRelaxation& lpRelaxation,
 
   for (const auto& fracvar : fractionalBasisvars) {
     if (cutpool.getNumCuts() - numCuts >= 1000) break;
+    if (lpAggregator.limitReached()) break;
 
     if (fracvar.score <
         bestScoreFac[cutpool.getNumCuts() - numCuts >= 50] * bestScore)

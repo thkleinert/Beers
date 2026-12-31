@@ -36,7 +36,7 @@
      if (edgeWt) {
        // printf("choosing %ld/%zu with DSE weights\n", maxTries,
        // fractionalBasisvars.size());
-@@ -135,14 +133,14 @@
+@@ -135,14 +133,16 @@
      fractionalBasisvars.resize(maxTries);
    }
  
@@ -49,12 +49,22 @@
    for (auto& fracvar : fractionalBasisvars) {
 -    if (lpSolver.getBasisInverseRowSparse(fracvar.basisIndex, rowEpBuffer) !=
 -        HighsStatus::kOk)
++    if (lpAggregator.limitReached()) return;
++
 +    if (lpRelaxation.basisInverseRow(fracvar.basisIndex, rowEpBuffer) !=
 +        LpReturn::kOk)
        continue;
  
      // handled by other separator
-@@ -225,7 +223,7 @@
+@@ -191,6 +191,7 @@
+ 
+   for (const auto& fracvar : fractionalBasisvars) {
+     if (cutpool.getNumCuts() - numCuts >= 1000) break;
++    if (lpAggregator.limitReached()) break;
+ 
+     if (fracvar.score <
+         bestScoreFac[cutpool.getNumCuts() - numCuts >= 50] * bestScore)
+@@ -225,7 +226,7 @@
      }
  
      mip.mipdata_->debugSolution.checkRowAggregation(

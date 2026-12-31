@@ -17,6 +17,7 @@
 #define BEERS_BNB_CUT_SEPARATION_H_
 
 #include <cstdint>
+#include <limits>
 #include <vector>
 
 #include "mip/HighsCutPool.h"
@@ -46,15 +47,19 @@ class CutSeparation {
   // stay exact across the root separation object and the per-worker ones.
   void flushCutStats();
 
-  // The row entries the separators of this object aggregated so far
+  // The matrix entries the separators of this object visited so far
   // (HighsLpAggregator::entries).
   int64_t aggregatedEntries() const { return aggregated_entries_; }
+
+  // The matrix entries the separators may visit in one round.
+  void setRoundEntryLimit(int64_t limit) { round_entry_limit_ = limit; }
 
   ~CutSeparation();
 
  private:
   TreeWorker& mipworker_;
   int64_t aggregated_entries_ = 0;
+  int64_t round_entry_limit_ = std::numeric_limits<int64_t>::max();
   // Depth of the node currently being separated; refreshed at the top of
   // separate() and read by the separators through setNodeDepthPtr().
   HighsInt cur_node_depth_ = 0;

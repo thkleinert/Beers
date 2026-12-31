@@ -27,6 +27,7 @@ static bool separateModKCuts(const std::vector<int64_t>& intSystemValue,
                              const std::vector<HighsInt>& intSystemIndex,
                              const std::vector<HighsInt>& intSystemStart,
                              const HighsCutPool& cutpool, HighsInt numCol,
+                             HighsLpAggregator& lpAggregator,
                              FoundModKCut&& foundModKCut) {
   HighsGFkSolve GFkSolve;
 
@@ -35,7 +36,10 @@ static bool separateModKCuts(const std::vector<int64_t>& intSystemValue,
   GFkSolve.fromCSC<k>(intSystemValue, intSystemIndex, intSystemStart,
                       numCol + 1);
   GFkSolve.setRhs<k>(numCol, 1);
-  GFkSolve.solve<k>(foundModKCut);
+  GFkSolve.solve<k>(foundModKCut, [&](int64_t numVisited) {
+    lpAggregator.addEntries(numVisited);
+    return !lpAggregator.limitReached();
+  });
 
   return cutpool.getNumCuts() != numCuts;
 }
@@ -245,24 +249,24 @@ void HighsModkSeparator::separateLpSolution(LpRelaxation& lpRelaxation,
 
   k = 2;
   if (separateModKCuts<2>(intSystemValue, intSystemIndex, intSystemStart,
-                          cutpool, lp.num_col, foundCut))
+                          cutpool, lp.num_col, lpAggregator, foundCut))
     return;
 
   usedWeights.clear();
   k = 3;
   if (separateModKCuts<3>(intSystemValue, intSystemIndex, intSystemStart,
-                          cutpool, lp.num_col, foundCut))
+                          cutpool, lp.num_col, lpAggregator, foundCut))
     return;
 
   usedWeights.clear();
   k = 5;
   if (separateModKCuts<5>(intSystemValue, intSystemIndex, intSystemStart,
-                          cutpool, lp.num_col, foundCut))
+                          cutpool, lp.num_col, lpAggregator, foundCut))
     return;
 
   usedWeights.clear();
   k = 7;
   if (separateModKCuts<7>(intSystemValue, intSystemIndex, intSystemStart,
-                          cutpool, lp.num_col, foundCut))
+                          cutpool, lp.num_col, lpAggregator, foundCut))
     return;
 }

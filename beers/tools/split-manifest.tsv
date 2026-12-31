@@ -29,7 +29,7 @@ check/TestFactor.cpp	third_party/highs/check/TestFactor.cpp	vendored	V	check/Tes
 check/TestFilereader.cpp	third_party/highs/check/TestFilereader.cpp	vendored	P	check/TestFilereader.cpp	mv
 check/TestHSet.cpp	third_party/highs/check/TestHSet.cpp	vendored	V	check/TestHSet.cpp	mv
 check/TestHighsCDouble.cpp	third_party/highs/check/TestHighsCDouble.cpp	vendored	P	check/TestHighsCDouble.cpp	mv
-check/TestHighsGFkSolve.cpp	third_party/highs/check/TestHighsGFkSolve.cpp	vendored	V	check/TestHighsGFkSolve.cpp	mv
+check/TestHighsGFkSolve.cpp	third_party/highs/check/TestHighsGFkSolve.cpp	vendored	P	check/TestHighsGFkSolve.cpp	mv
 check/TestHighsHash.cpp	third_party/highs/check/TestHighsHash.cpp	vendored	P	check/TestHighsHash.cpp	mv
 check/TestHighsHessian.cpp	third_party/highs/check/TestHighsHessian.cpp	vendored	R	check/TestHighsHessian.cpp	mv
 check/TestHighsIntegers.cpp	third_party/highs/check/TestHighsIntegers.cpp	vendored	V	check/TestHighsIntegers.cpp	mv
@@ -363,7 +363,7 @@ highs/mip/HighsDynamicRowMatrix.cpp	third_party/highs/highs/mip/HighsDynamicRowM
 highs/mip/HighsDynamicRowMatrix.h	third_party/highs/highs/mip/HighsDynamicRowMatrix.h	vendored	V	highs/mip/HighsDynamicRowMatrix.h	mv
 highs/mip/HighsFeasibilityJump.cpp	third_party/highs/highs/mip/HighsFeasibilityJump.cpp	vendored	P	highs/mip/HighsFeasibilityJump.cpp	mv
 highs/mip/HighsGFkSolve.cpp	third_party/highs/highs/mip/HighsGFkSolve.cpp	vendored	V	highs/mip/HighsGFkSolve.cpp	mv
-highs/mip/HighsGFkSolve.h	third_party/highs/highs/mip/HighsGFkSolve.h	vendored	V	highs/mip/HighsGFkSolve.h	mv
+highs/mip/HighsGFkSolve.h	third_party/highs/highs/mip/HighsGFkSolve.h	vendored	P	highs/mip/HighsGFkSolve.h	mv
 highs/mip/HighsImplications.cpp	third_party/highs/highs/mip/HighsImplications.cpp	vendored	P	highs/mip/HighsImplications.cpp	mv
 highs/mip/HighsImplications.h	third_party/highs/highs/mip/HighsImplications.h	vendored	P	highs/mip/HighsImplications.h	mv
 highs/mip/HighsLpAggregator.cpp	third_party/highs/highs/mip/HighsLpAggregator.cpp	vendored	P	highs/mip/HighsLpAggregator.cpp	mv
