@@ -21,6 +21,12 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
   leader decision loses its complementarity pairs (`bilevel_ll_block_basis`, off
   in the `literature` preset) (#764).
 
+### Changed
+
+- `parallel_tree_search.md` and the website page "How it's brewed" show the
+  speedup at two and four threads and say that runs repeat only at one
+  thread (#767).
+
 ## beers-v1.1.0 - 2026-12-30
 
 ### Added
