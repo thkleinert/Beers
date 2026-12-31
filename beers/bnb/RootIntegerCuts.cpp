@@ -25,10 +25,13 @@ constexpr HighsInt kStallRounds = 5;
 constexpr double kProgressShare = 0.01;
 // The phase's allowance in effort seconds, a safety cap: the stall ends the
 // phase below it except on a few models with several 100 000 nonzeros.  No
-// round starts beyond it, and within one round neither the separators nor the
-// LP solves may cost more than it: on a model with 50 000 fractional columns
-// one mod-k round, or one LP solve with its cuts, can take minutes.
+// round starts beyond it.
 constexpr double kPhaseEffort = 20.0;
+// The effort seconds the phase may spend since its last progress, whatever the
+// number of rounds.  It also bounds a single round, whose progress shows only
+// at its end: once for the separators and once for the LP solves.  On a few
+// models one round, or one LP solve with its cuts, would take minutes.
+constexpr double kStallEffort = 5.0;
 // The price of the separators' own work in LP work units per matrix entry they
 // visit (CutSeparation::aggregatedEntries), fitted to the phase's wall time
 // outside its LPs: 4 to 30 units per entry on phases of 0.1 to 40 s.
@@ -60,7 +63,7 @@ bool BranchAndBoundData::rootIntegerCutPhase(TreeWorker& worker) {
   lp.setWorkTally(&lp_work);
   lp.setObjectiveLimit(upper_limit);
   lp.setIterationLimit(std::max(10000, int(10 * avgrootlpiters)));
-  const double max_ticks = kPhaseEffort * beers::util::det_ticks_per_sec();
+  const double max_ticks = kStallEffort * beers::util::det_ticks_per_sec();
   lp.setWorkDeadline(lp.effort() + max_ticks);
   LpRelaxation::Status status = lp.resolveLp();
   CutSeparation separation(worker, /*generic=*/true);
@@ -73,6 +76,7 @@ bool BranchAndBoundData::rootIntegerCutPhase(TreeWorker& worker) {
   };
   HighsInt rounds = 0;
   HighsInt stalled = 0;
+  double effort_at_progress = 0.0;
   bool infeasible = false;
   // The separators and the LP solves stop at the time limit, which loses the
   // round's bound, so no round starts that would end after it if it took as
@@ -86,8 +90,9 @@ bool BranchAndBoundData::rootIntegerCutPhase(TreeWorker& worker) {
     return now + round_time < mipsolver.options_mip_->time_limit;
   };
   while (lp.scaledOptimal(status) && !lp.getFractionalIntegers().empty() &&
-         stalled < kStallRounds && effort() < kPhaseEffort && endsInTime() &&
-         !checkLimits()) {
+         stalled < kStallRounds &&
+         effort() < std::min(kPhaseEffort, effort_at_progress + kStallEffort) &&
+         endsInTime() && !checkLimits()) {
     lp.setWorkDeadline(lp.effort() + max_ticks);
     const HighsInt found = separation.separationRound(getDomain(), status);
     ++rounds;
@@ -98,8 +103,10 @@ bool BranchAndBoundData::rootIntegerCutPhase(TreeWorker& worker) {
     if (lp.unscaledDualFeasible(status)) {
       const double obj = lp.getObjective();
       if (obj > reached + std::max(1e-6 * std::max(1.0, std::fabs(obj)),
-                                   kProgressShare * (obj - start)))
+                                   kProgressShare * (obj - start))) {
         stalled = 0;
+        effort_at_progress = effort();
+      }
       reached = std::max(reached, obj);
     }
     if (found == 0) break;

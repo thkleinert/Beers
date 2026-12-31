@@ -36,8 +36,8 @@ static bool separateModKCuts(const std::vector<int64_t>& intSystemValue,
   GFkSolve.fromCSC<k>(intSystemValue, intSystemIndex, intSystemStart,
                       numCol + 1);
   GFkSolve.setRhs<k>(numCol, 1);
-  GFkSolve.solve<k>(foundModKCut, [&](int64_t numVisited) {
-    lpAggregator.addEntries(numVisited);
+  GFkSolve.solve<k>(foundModKCut, [&](int64_t scans) {
+    lpAggregator.addScans(scans);
     return !lpAggregator.limitReached();
   });
 
@@ -217,6 +217,10 @@ void HighsModkSeparator::separateLpSolution(LpRelaxation& lpRelaxation,
     pdqsort(weights.begin(), weights.end());
     if (!usedWeights.insert(weights)) return;
 
+    // A solution can combine thousands of rows, and the cut generation's scans
+    // grow with the square of the length of the row it gets.
+    const int64_t scansBefore = cutGen.numScans();
+
     assert(lpAggregator.isEmpty());
     for (const auto& w : weights) {
       double weight = integralScales[w.index].second *
@@ -245,6 +249,7 @@ void HighsModkSeparator::separateLpSolution(LpRelaxation& lpRelaxation,
     cutGen.generateCut(transLp, inds, vals, rhs, true);
 
     lpAggregator.clear();
+    lpAggregator.addScans(cutGen.numScans() - scansBefore);
   };
 
   k = 2;

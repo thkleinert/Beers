@@ -184,8 +184,11 @@ class HighsGFkSolve {
     solve<k, kNumRhs>(reportSolution, [](int64_t) { return true; });
   }
 
-  // spendWork(n) is called with the matrix entries visited since the last
-  // call, after each pivot and each solution; false ends the solve.
+  // spendWork(n) is called after each pivot and each solution with the matrix
+  // entries scanned since the last call; false ends the solve.  A search for
+  // an entry in a row's tree counts as kScansPerSearch scanned entries.
+  static constexpr int64_t kScansPerSearch = 16;
+
   template <unsigned int k, int kNumRhs = 1, typename ReportSolution,
             typename SpendWork>
   void solve(ReportSolution&& reportSolution, SpendWork&& spendWork) {
@@ -291,7 +294,7 @@ class HighsGFkSolve {
         }
       }
 
-      if (!spendWork(numVisited)) return;
+      if (!spendWork(kScansPerSearch * numVisited)) return;
 
       ++numPivot;
       factorColPerm.push_back(pivotCol);

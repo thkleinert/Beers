@@ -578,6 +578,7 @@ bool HighsCutGeneration::cmirCutGenerationHeuristic(double minEfficacy,
   deltas.erase(std::remove(deltas.begin(), deltas.end(), 0.0), deltas.end());
   double bestdelta = -1;
   double bestefficacy = minEfficacy;
+  numScans_ += int64_t(deltas.size()) * int64_t(integerinds.size());
 
   for (double delta : deltas) {
     double scale = 1.0 / delta;
@@ -649,6 +650,7 @@ bool HighsCutGeneration::cmirCutGenerationHeuristic(double minEfficacy,
     if (upper[k] == kHighsInf) continue;
     if (solval[k] <= feastol) continue;
 
+    numScans_ += integerinds.size();
     flipComplementation(k);
 
     double delta = bestdelta;

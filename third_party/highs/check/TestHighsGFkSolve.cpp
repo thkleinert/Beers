@@ -151,10 +151,11 @@ TEST_CASE("GFkSolve-long-solutions", "[mip]") {
 
   const int64_t nnz = Avalue.size();
   HighsInt numSolutions;
-  REQUIRE(run(std::numeric_limits<int64_t>::max(), numSolutions) <= 2 * (n + 1) * nnz);
+  const int64_t all = run(std::numeric_limits<int64_t>::max(), numSolutions);
+  REQUIRE(all <= 2 * (n + 1) * nnz);
   REQUIRE(numSolutions == n);
   // The limit ends the solve after the solution that reaches it.
-  REQUIRE(run(20 * nnz, numSolutions) <= 22 * nnz);
-  REQUIRE(numSolutions < 25);
-  REQUIRE(numSolutions > 5);
+  REQUIRE(run(all / 2, numSolutions) <= all / 2 + nnz);
+  REQUIRE(numSolutions < 3 * n / 4);
+  REQUIRE(numSolutions > n / 4);
 }

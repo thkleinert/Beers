@@ -96,7 +96,12 @@ class HighsCutGeneration {
                       bool onlyInitialCMIRScale = false,
                       bool allowRejectCut = true, bool lpSol = true);
 
+  int64_t numScans_ = 0;
+
  public:
+  /// the row entries scanned to evaluate mixed-integer rounding cuts so far
+  int64_t numScans() const { return numScans_; }
+
   HighsCutGeneration(const LpRelaxation& lpRelaxation,
                      HighsCutPool& cutpool);
 

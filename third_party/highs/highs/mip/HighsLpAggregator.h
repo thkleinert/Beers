@@ -34,6 +34,7 @@ class HighsLpAggregator {
 
   HighsSparseVectorSum vectorsum;
   int64_t entries_ = 0;
+  int64_t scans_ = 0;
   int64_t entry_limit_ = std::numeric_limits<int64_t>::max();
 
  public:
@@ -58,8 +59,14 @@ class HighsLpAggregator {
   /// the deterministic measure of the separators' work
   int64_t entries() const { return entries_; }
 
-  /// books work a separator does outside the aggregation
-  void addEntries(int64_t entries) { entries_ += entries; }
+  /// books matrix entries a separator scans outside the aggregation: 16 of
+  /// them cost about as much as an entry of the aggregation, whose price
+  /// includes the cut generation on rows of ordinary length
+  void addScans(int64_t scans) {
+    scans_ += scans;
+    entries_ += scans_ / 16;
+    scans_ %= 16;
+  }
 
   /// the entries this aggregator's separators may handle in total
   void setEntryLimit(int64_t limit) { entry_limit_ = limit; }

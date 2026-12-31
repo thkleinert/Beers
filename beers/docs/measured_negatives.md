@@ -4747,6 +4747,17 @@ and clique separation in the phase.
   equal on the tenth.
 - **The phase again after a root restart**: it raised the bound on one
   instance (bab5_0_100).
+- **Limits on the phase relative to the first root LP, or at the first round
+  without progress.** On 161 models that reach the phase, a useful phase
+  costs 100 to 10 000 times the first root LP, which is almost free on them;
+  with an allowance of 10 times the work before the phase, 95 of the first
+  120 models lose part of the lift. Rounds without progress before the first
+  one with it are the rule: ending at the first such round takes lift from
+  102 of the 120. Work without progress separates the cases: a limit of 3, 5
+  or 8 effort seconds on it takes lift from none of the 161 models, a limit
+  of 2 from five (toguru, mine-90-10 and puriri among them), and it ends the
+  phase early where it costs most and gives nothing (biella1_0_100: 5 effort
+  seconds instead of 13).
 - **Implied-bound and clique separation in the phase.** Both fill the solve's
   global implication and clique tables, and every later propagation reads
   them, so the tree changes even where the phase raises no bound.

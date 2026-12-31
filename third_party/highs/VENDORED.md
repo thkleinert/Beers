@@ -328,7 +328,7 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `check/TestCheckSolution.cpp` | 0 | 44 | removed read-lp-file-basis, which tests the basis file reader on a reordered LP file |
 | `check/TestFilereader.cpp` | 51 | 96 | removed the matrix-hessian-image case with the PBM image writer it tested; handle-blank-space-names expects the blank-name warning from the solution write that the removed basis write gave; the free-against-fixed reader comparisons (filereader-free-format-parser-qp, filereader-free-format-parser-lp and the fixed read of filereader-integrality-constraints) are removed with the fixed-format MPS reader, and filereader-read-mps-qp reads qjh and qjh_quadobj against stored values; mps-warnings expects an error from the undefined rows R11 to R15 and the undefined column C10 of warnings.mps, and the warning status from a copy with those entries on R1 to R5 and without the bound on C10 |
 | `check/TestHighsCDouble.cpp` | 31 | 0 | test case for the division of operands that are not normalised (port) |
-| `check/TestHighsGFkSolve.cpp` | 58 | 0 | a case with long solutions: the entries visited, and the end at a limit |
+| `check/TestHighsGFkSolve.cpp` | 59 | 0 | a case with long solutions: the entries visited, and the end at a limit |
 | `check/TestHighsHash.cpp` | 39 | 0 | test case for hash tree common-element search with 16-bit hash collisions |
 | `check/TestHighsModel.cpp` | 3 | 1 | test expects an error for quadratic objectives since the QP solver is removed |
 | `check/TestHighsVersion.cpp` | 0 | 9 | removed the checks of the compilation date and of the third-party notice |
@@ -418,17 +418,17 @@ Beers banner; `check` compares each with its HiGHS 1.15.1 file.
 | `highs/mip/HighsCliqueTable.h` | 32 | 5 | size-two clique lists; clique partition with a clique index and a time-limit stop; removed getPresolveFlag and getNumFixings (no caller); fixSubstitutedCols (port) |
 | `highs/mip/HighsConflictPool.cpp` | 49 | 1 | conflicts with row entries are not stored or synchronised; debugCheckStoredConflict hook on every stored conflict |
 | `highs/mip/HighsConflictPool.h` | 0 | 4 | removed getModificationCount (no caller) |
-| `highs/mip/HighsCutGeneration.cpp` | 73 | 65 | exact cut right-hand side (compensated products, transformed right-hand side in HighsCDouble, huge bound products rejected); tiny coefficients dropped through safeDropTinyCoefficients, optionally skipped; cuts carry their sense |
-| `highs/mip/HighsCutGeneration.h` | 21 | 3 | skipTinyDrop option for cut postprocessing and the finalized cut |
+| `highs/mip/HighsCutGeneration.cpp` | 75 | 65 | exact cut right-hand side (compensated products, transformed right-hand side in HighsCDouble, huge bound products rejected); tiny coefficients dropped through safeDropTinyCoefficients, optionally skipped; cuts carry their sense; counts the row entries it scans for mixed-integer rounding cuts |
+| `highs/mip/HighsCutGeneration.h` | 26 | 3 | skipTinyDrop option for cut postprocessing and the finalized cut; counts the row entries it scans for mixed-integer rounding cuts |
 | `highs/mip/HighsCutPool.cpp` | 67 | 3 | deferred cut retraction and slot generations; addCut takes the cut's sense (a >= cut is negated); counts of a cut family's additions and deletions |
 | `highs/mip/HighsCutPool.h` | 64 | 8 | cut retraction, slot generations and cut-family counters; addCut takes the cut's sense (CutSense); agelim clamped to at least 1 in the ageDistribution resize; removed getRowNormalization (no caller) |
 | `highs/mip/HighsFeasibilityJump.cpp` | 22 | 7 | runs on a given model, the solving model or the part of a pair model that its rows connect to the integer columns; there the point goes to the completion instead of the incumbent, and the call books its effort and stops at the heuristic ledger's cap |
-| `highs/mip/HighsGFkSolve.h` | 59 | 20 | a back substitution scans the entries of the factor rows against a dense solution instead of searching each solution entry in each row; the caller can count the entries visited and end the solve |
+| `highs/mip/HighsGFkSolve.h` | 62 | 20 | a back substitution scans the entries of the factor rows against a dense solution instead of searching each solution entry in each row; the caller can count the entries visited and end the solve |
 | `highs/mip/HighsImplications.cpp` | 99 | 21 | debug-solution check of probing implications; row entries skipped when harvesting implications; a probe restores both changed lists after its backtrack; best variable bounds from plain LP value and dual vectors; cuts carry their sense |
 | `highs/mip/HighsImplications.h` | 21 | 9 | best variable bound lookups take plain LP value/dual vectors; getVarBounds lists the variable bounds of a column (for tests) |
 | `highs/mip/HighsLpAggregator.cpp` | 19 | 7 | LP aggregator reads the relaxation's views and drops a term only when it is negligible over the column's global bounds; counts the row entries it handles, the measure of the separators' work; holds the limit of the separators' work and tests it with the time limit |
-| `highs/mip/HighsLpAggregator.h` | 23 | 1 | LP aggregator holds the global domain and the count of handled row entries, and the limit of the separators' work |
-| `highs/mip/HighsModkSeparator.cpp` | 31 | 26 | mod-k separator reads the LP through relaxation views; it books the solve modulo k as separator work and stops at the work and time limits |
+| `highs/mip/HighsLpAggregator.h` | 30 | 1 | LP aggregator holds the global domain and the count of handled row entries, and the limit of the separators' work |
+| `highs/mip/HighsModkSeparator.cpp` | 36 | 26 | mod-k separator reads the LP through relaxation views; it books the solve modulo k and its cut generation as separator work and stops at the work and time limits |
 | `highs/mip/HighsObjectiveFunction.cpp` | 3 | 2 | objective function passes the MIP solver to the clique partition (its time-limit stop) |
 | `highs/mip/HighsObjectiveFunction.h` | 1 | 0 | objective function stores the MIP solver pointer |
 | `highs/mip/HighsPathSeparator.cpp` | 63 | 53 | path separator reads the LP through the relaxation's views; exact cut right-hand sides (HighsCDouble path right-hand sides, multi-row transform, a cut whose untransform fails is dropped); it stops at the work and time limits of the separators |

@@ -1,21 +1,24 @@
 --- a/highs/mip/HighsGFkSolve.h
 +++ b/highs/mip/HighsGFkSolve.h
-@@ -181,6 +181,14 @@
+@@ -181,6 +181,17 @@
  
    template <unsigned int k, int kNumRhs = 1, typename ReportSolution>
    void solve(ReportSolution&& reportSolution) {
 +    solve<k, kNumRhs>(reportSolution, [](int64_t) { return true; });
 +  }
 +
-+  // spendWork(n) is called with the matrix entries visited since the last
-+  // call, after each pivot and each solution; false ends the solve.
++  // spendWork(n) is called after each pivot and each solution with the matrix
++  // entries scanned since the last call; false ends the solve.  A search for
++  // an entry in a row's tree counts as kScansPerSearch scanned entries.
++  static constexpr int64_t kScansPerSearch = 16;
++
 +  template <unsigned int k, int kNumRhs = 1, typename ReportSolution,
 +            typename SpendWork>
 +  void solve(ReportSolution&& reportSolution, SpendWork&& spendWork) {
      auto cmpPrio = [](const std::pair<HighsInt, HighsInt>& a,
                        const std::pair<HighsInt, HighsInt>& b) {
        return a.first > b.first;
-@@ -244,6 +252,7 @@
+@@ -244,6 +255,7 @@
        rowposColsizes.clear();
        storeRowPositions(rowroot[pivotRow]);
        assert(pivotRowLen == (HighsInt)rowpositions.size());
@@ -23,7 +26,7 @@
        HighsInt next;
        for (HighsInt coliter = colhead[pivotCol]; coliter != -1;
             coliter = next) {
-@@ -257,6 +266,7 @@
+@@ -257,6 +269,7 @@
          HighsInt row = Arow[coliter];
          if (rowUsed[row]) continue;
  
@@ -31,16 +34,16 @@
          unsigned int pivotRowScale = pivotInverse * (k - Avalue[coliter]);
  
          for (HighsInt i = 0; i < kNumRhs; ++i)
-@@ -281,6 +291,8 @@
+@@ -281,6 +294,8 @@
          }
        }
  
-+      if (!spendWork(numVisited)) return;
++      if (!spendWork(kScansPerSearch * numVisited)) return;
 +
        ++numPivot;
        factorColPerm.push_back(pivotCol);
        factorRowPerm.push_back(pivotRow);
-@@ -349,6 +361,12 @@
+@@ -349,6 +364,12 @@
      // For each column we want to iterate one basic solution where the
      // column is basic
      std::vector<std::pair<HighsInt, HighsInt>> basisSwaps;
@@ -53,7 +56,7 @@
      assert(iterstack.empty());
      for (HighsInt i = numFactorRows - 1; i >= 0; --i) {
        HighsInt row = factorRowPerm[i];
-@@ -363,12 +381,22 @@
+@@ -363,12 +384,22 @@
          if (ARright[rowpos] != -1) iterstack.push_back(ARright[rowpos]);
  
          HighsInt col = Acol[rowpos];
@@ -76,7 +79,7 @@
  
      HighsInt basisSwapPos = 0;
  
-@@ -376,31 +404,30 @@
+@@ -376,31 +407,30 @@
      do {
        performedBasisSwap = false;
  
@@ -126,7 +129,7 @@
  
          for (int rhsIndex = 0; rhsIndex < kNumRhs; ++rhsIndex) {
            if (!hasSolution[rhsIndex]) continue;
-@@ -412,14 +439,26 @@
+@@ -412,14 +442,26 @@
            assert(solval[rhsIndex] >= 0 && solval[rhsIndex] < k);
  
            // only record nonzero solution values
