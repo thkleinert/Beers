@@ -4757,7 +4757,11 @@ and clique separation in the phase.
   or 8 effort seconds on it takes lift from none of the 161 models, a limit
   of 2 from five (toguru, mine-90-10 and puriri among them), and it ends the
   phase early where it costs most and gives nothing (biella1_0_100: 5 effort
-  seconds instead of 13).
+  seconds instead of 13). The same 5 effort seconds as the bound on the
+  separators and the LP solves of a single round cost lift on two models:
+  square41_0_100 loses its 0.06 %, whose first round costs 14, and
+  eilA101-2_0_100 keeps 0.339 of 0.346 %. A second, larger constant for the
+  round would serve these two only.
 - **Implied-bound and clique separation in the phase.** Both fill the solve's
   global implication and clique tables, and every later propagation reads
   them, so the tree changes even where the phase raises no bound.
