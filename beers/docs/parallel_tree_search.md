@@ -81,7 +81,12 @@ only with the lower threshold it is 0.91 (54 cells) and 0.83 (15 cells).  At
 the one open node per thread is slower (1.05 over the eleven cells, eight
 seeds).
 
-The earlier start can grow a tree (interKP-200-100-4-1 doubles), and it
+The earlier start can grow a tree (interKP-200-100-4-1 doubles).  Under
+`-r mip-lp` this costs time on general20-20-10-20-20-8 (1.38 [1.02, 1.88],
+eight seeds) and general20-30-20-20-20-9 (1.20 [1.03, 1.40], five seeds),
+the two clear losses among the 15 cells rerun because they were slower in
+the sweep; the 18 parallel xuLarge cells are at 1.02 [0.99, 1.04] (three
+seeds).  None of the three `-r lp-lp` cells rerun is clearly slower.  It also
 costs memory, because every worker holds a copy of the LP: the cells that
 go parallel only with the lower threshold need 1.3 (`-r lp-lp`) and 1.4
 (`-r mip-lp`) times the memory, the two widden instances 10 to 12 GB instead
