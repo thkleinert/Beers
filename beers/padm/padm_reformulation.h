@@ -395,7 +395,8 @@ namespace beers
        *  check, before the iterate of the interrupted solve is evaluated:
        *  the run's point stays that of its last completed iteration.  A MIP
        *  1st block (imposed integrality) is interrupted at the MIP solver's
-       *  next limit check.  Used by the root PADM lanes, which stop once
+       *  next limit check.  The presolve of a block does not read the
+       *  flag and runs to its end.  Used by the root PADM lanes, which stop once
        *  the serial chain has finished or attained the root bound.
        */
       void set_stop_flag(const std::atomic<bool>* flag) { stop_flag_ = flag; }

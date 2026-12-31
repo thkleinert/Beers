@@ -845,7 +845,8 @@ optima the seeded run misses.
   root does not wait for the budget a lane has left. The stop flag
   (`PadmReformulation::set_stop_flag`) interrupts each lane's running block
   LP at its next simplex iteration (a MIP first block at its next
-  interrupt callback, the MIP solver's limit checks); a lane still building
+  interrupt callback, the MIP solver's limit checks; a presolve runs to its
+  end, ["Known limits"](#known-limits)); a lane still building
   its instance ends without a run, and no stall rescue starts. A stopped
   lane offers its best point up to its last completed iteration; the
   iteration the stop interrupts is never evaluated. Which iteration that is
@@ -1656,7 +1657,10 @@ rule, the cooperative user cap) are not repeated here.
 - **Uninterruptible work.** A tick clamp stops a simplex only at an
   iteration, so an uninterruptible cold factorization is not bounded by an
   effort budget (a root-LP lane of 1.2 effort seconds can take several
-  seconds of wall).
+  seconds of wall). The stop flag of the PADM lanes is not read inside the
+  presolve of a block's first LP or of its MIP, so the join can wait for the
+  rest of one presolve (1.5 s on eil33-2_0_100 under `lp-lp`, 8 to 9 s on
+  nw04-0.100000 under `mip-lp`).
 - **Uncharged work.** A PADM lane that throws while building its own
   instance charges nothing (no instance, no ticks to read); node PADM's lazy
   build of the persistent instance books nothing; a dual vertex search walk
