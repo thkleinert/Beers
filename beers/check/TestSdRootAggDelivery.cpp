@@ -151,8 +151,11 @@ main(int argc, char** argv)
   // contract under test is internal bookkeeping, so the test asks for the
   // diagnostic channel explicitly rather than the default view keeping a line
   // alive for it.
+  //
+  // The block bases would settle the follower and leave no block to append.
   const std::string common =
-    " -i " + instance + " -r lp-lp -t 30 -j 1 -V 2>&1";
+    " -o bilevel_ll_block_basis=off -i " + instance +
+    " -r lp-lp -t 30 -j 1 -V 2>&1";
 
   const std::string out_off =
     run_capture(binary + " -o bilevel_sd_root_block=off" + common);

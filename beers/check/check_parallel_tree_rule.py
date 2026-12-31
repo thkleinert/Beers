@@ -11,9 +11,8 @@ CTest helper: which tree a -j 2 run gets.
     (miblp_20_20_50_0110_15_5 under -r mip-lp) gets the asynchronous tree,
     a second worker processes nodes, and the optimum is the -j 1 optimum.
     Its tree (about 4 s and 100,000 nodes at -j 1) reached a second worker
-    in 30 of 30 runs at -j 2 on a loaded machine; the 0.2 s tree of
-    hp1.dat-100 stays on one worker at some seeds, so it does not serve
-    here.  The asynchronous tree has tree restarts
+    in 30 of 30 runs at -j 2 on a loaded machine; hp1.dat-100 is solved at the root, so it
+    does not serve here.  The asynchronous tree has tree restarts
     (parallel_tree_search.md), so such a model needs no serial tree;
   * so does a pure-pair model (OR10x100-0.50_10.dat-50 under -r lp-lp);
   * --serial-tree keeps the serial tree.

@@ -202,6 +202,7 @@ namespace util {
        kPerSolve},
       {"BEERS_TICKS_PER_SEC", K::kNumber, "2.1e8", 0, kInf, true,
        kPerSolve},
+      {"BEERS_WRITE_BLOCK_BASES", K::kText, "unset", 0, 0, false},
       {"BEERS_WRITE_MODEL", K::kText, "unset", 0, 0, false},
       {"BEERS_WRITE_SOL", K::kText, "unset", 0, 0, false},
     };

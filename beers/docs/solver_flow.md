@@ -354,7 +354,7 @@ The search runs exactly as at `-j 1` until the queue holds 8 open nodes per thre
 
 Each worker has its own queue; every tenth refill takes the best-bound node across all queues, and an idle worker steals from the fullest. The incumbent value is shared without locks. Workers pause on a new solution or every 5 s to synchronise solutions, cut pools and domains.
 
-The parallel tree is not deterministic. The incumbent restart of a pure-pair model (4.9) does not fire in it; the stock huge-tree restart does, and on a model with integer columns the incumbent trigger is checked in the single-worker pre-phase and at each pause ([restart_policy.md](restart_policy.md)). A model whose presolved form has no pairs runs the stock parallel loop instead, which keeps its restarts. The exact strong-duality rows keep the pairs, so a bilevel model gets there only when the presolve resolves every pair and integer columns remain; no instance of the collection does.
+The parallel tree is not deterministic. The incumbent restart of a pure-pair model (4.9) does not fire in it; the stock huge-tree restart does, and on a model with integer columns the incumbent trigger is checked in the single-worker pre-phase and at each pause ([restart_policy.md](restart_policy.md)). A model whose presolved form has no pairs runs the stock parallel loop instead, which keeps its restarts. The exact strong-duality rows keep the pairs, so a bilevel model gets there only when the presolve or a restart resolves every pair and integer columns remain (sorrell3_0_100 under `-r mip-lp`).
 
 ## 5. Finish
 
