@@ -6,17 +6,24 @@
 // The relaxation points of the stock heuristics at the root of a pair model
 // with binary columns (bilevel_relaxation_heuristics), on a root set up by
 // hand:
-//  - RENS on a root LP that holds cut rows.  A cut with a dual entry must not
-//    bind, since the duals are fixed at 0 there: each of these cuts alone
-//    would leave the sub-MIP no point.  A cut without one must bind: the
-//    cheapest point of the model's rows violates each of them.
-//  - A point enters only during a stock heuristic call.
+//  - RENS on a root LP that holds cut rows, on a model with a row that joins
+//    the duals to the leader.  Such a row, and a cut with a dual entry, must
+//    not bind, since the duals are fixed at 0 there: each of them alone would
+//    leave the sub-MIP no point.  A cut without one must bind: the cheapest
+//    point of the model's rows violates each of them.
+//  - A point enters only during a stock heuristic call, and there is no call
+//    where the completion is not available.
 //  - A point of another column space is not published, and a restart drops
 //    the point.
-//  - Feasibility jump on the part of a pair model stops at the time limit.
+//  - Feasibility jump stops at the cap of the heuristic call and at the time
+//    limit, at the root and in a sub-MIP, whose jump the call is charged.
+//  - Presolve leaves the dominated columns of a leader part alone.
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <random>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "TestUtil.hpp"
@@ -73,11 +80,14 @@ constexpr HighsInt kPairs = 2;
 constexpr HighsInt kCuts = 8;  // of each kind
 
 // min -sum c_i x_i - sum y_j: binaries x, pairs y_j complementary to l_j; a
-// knapsack row over x and y, and the row l_0 + l_1 >= 0.5 over the duals.
+// knapsack row over x and y, the row l_0 + l_1 >= 0.5 over the duals, and a
+// row that joins the two as a corner row of the strong-duality root block
+// does: l_0 + l_1 - 0.01 x_0 >= 0.4, valid by the second row and violated
+// where the duals are 0.
 HighsLp model() {
   HighsLp lp;
   lp.num_col_ = kBinaries + 2 * kPairs;
-  lp.num_row_ = 2;
+  lp.num_row_ = 3;
   lp.a_matrix_.format_ = MatrixFormat::kColwise;
   lp.a_matrix_.start_.assign(1, 0);
   double weight = 0.0;
@@ -93,10 +103,14 @@ HighsLp model() {
                                      : HighsVarType::kContinuous);
     lp.a_matrix_.index_.push_back(dual ? 1 : 0);
     lp.a_matrix_.value_.push_back(w);
+    if (dual || j == 0) {
+      lp.a_matrix_.index_.push_back(2);
+      lp.a_matrix_.value_.push_back(dual ? 1.0 : -0.01);
+    }
     lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
   }
-  lp.row_lower_ = {-kHighsInf, 0.5};
-  lp.row_upper_ = {std::floor(0.7 * weight) + 0.5, kHighsInf};
+  lp.row_lower_ = {-kHighsInf, 0.5, 0.4};
+  lp.row_upper_ = {std::floor(0.7 * weight) + 0.5, kHighsInf, kHighsInf};
   lp.setMatrixDimensions();
   for (HighsInt j = 0; j < kPairs; ++j)
     lp.bilevel_.pairs.emplace_back(kBinaries + j, kBinaries + kPairs + j);
@@ -145,6 +159,8 @@ void addCuts(BranchAndBoundData& data) {
 
 class CountPoints : public MipHeuristicHook {
  public:
+  bool available = true;
+  bool completionAvailable() const override { return available; }
   int points = 0;
   int empty = 0;
   void runHeuristics(MipHeuristicCallPoint call_point,
@@ -159,6 +175,8 @@ class CountPoints : public MipHeuristicHook {
 void testRensWithCuts(HighsProfiling& profiling) {
   const HighsLp lp = model();
   HighsCallback callback(nullptr);
+  CountPoints hook;
+  callback.mip_heuristic_hook = &hook;
   atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
                                                   TreeWorker& worker) {
     data.in_root_heuristics_ = true;
@@ -178,11 +196,20 @@ void testRensWithCuts(HighsProfiling& profiling) {
     data.getLp().exportLp(part);
     data.dropDualBlock(part);
     bool as_expected = part.row_upper_[0] == lp.row_upper_[0] &&
-                       part.row_lower_[1] == -kHighsInf;
+                       part.row_lower_[1] == -kHighsInf &&
+                       part.row_lower_[2] == -kHighsInf;
     for (HighsInt i = 0; i < kCuts; ++i)
-      as_expected = as_expected && part.row_upper_[2 + 2 * i] == 1.0 &&
-                    part.row_upper_[3 + 2 * i] == kHighsInf;
+      as_expected = as_expected &&
+                    part.row_upper_[lp.num_row_ + 2 * i] == 1.0 &&
+                    part.row_upper_[lp.num_row_ + 2 * i + 1] == kHighsInf;
     check(as_expected, "exactly the rows with a dual entry are free");
+    bool fixed = true;
+    for (HighsInt j = 0; j < lp.num_col_; ++j)
+      fixed = fixed && (part.col_upper_[j] == part.col_lower_[j]) ==
+                           (j >= kBinaries + kPairs);
+    check(fixed, "exactly the duals are fixed");
+    check(part.bilevel_.leader_part && !part.bilevel_.hasComplementarityPairs(),
+          "the part is marked and has no pairs");
 
     data.rootlpsol = data.getLp().colValues();
     {
@@ -198,6 +225,7 @@ void testRensWithCuts(HighsProfiling& profiling) {
       holds = holds && activity(x, i) <= 1.0 + 1e-6;
     check(holds, "the point satisfies the cuts without a dual entry");
   });
+  callback.mip_heuristic_hook = nullptr;
 }
 
 void testHeldPoint(HighsProfiling& profiling) {
@@ -217,6 +245,14 @@ void testHeldPoint(HighsProfiling& profiling) {
     offer();
     check(data.relaxation_point_.point.empty(),
           "a point outside a call is not kept");
+    hook.available = false;
+    {
+      beers::bnb::StockHeuristicScope stock(data, worker, "RENS", 'L');
+      check(!stock.admitted(), "no call without the completion");
+      offer();
+    }
+    check(data.relaxation_point_.point.empty(), "and no point");
+    hook.available = true;
     {
       beers::bnb::StockHeuristicScope stock(data, worker, "RENS", 'L');
       offer();
@@ -240,10 +276,9 @@ void testHeldPoint(HighsProfiling& profiling) {
   callback.mip_heuristic_hook = nullptr;
 }
 
-// The effort feasibility jump books on a model without a feasible point, where
-// only its limits end it: two rows 2 x(S) = |S| - 1 or |S| over binaries, one
-// of them with an odd side.
-double jumpEffort(HighsProfiling& profiling, bool late) {
+// A model without a feasible point, where only its limits end feasibility jump:
+// two rows 2 x(S) = |S| - 1 or |S| over binaries, one of them with an odd side.
+HighsLp parityModel() {
   constexpr HighsInt n = 4000;
   HighsLp part;
   part.num_col_ = n;
@@ -263,28 +298,155 @@ double jumpEffort(HighsProfiling& profiling, bool late) {
     part.a_matrix_.start_.push_back((HighsInt)part.a_matrix_.index_.size());
   }
   part.setMatrixDimensions();
+  return part;
+}
 
+// The effort feasibility jump books on the parity model, as the leader part at
+// the root of a pair model or, with `submip`, as the model of a sub-MIP on it:
+// under the call's cap of `cap` ticks, and after the time limit if `late`.
+double jumpEffort(HighsProfiling& profiling, bool submip, double cap,
+                  bool late) {
+  HighsLp part = parityModel();
+  part.bilevel_.leader_part = submip;
   double effort = 0.0;
   HighsCallback callback(nullptr);
-  atRoot(profiling, model(), callback, [&](BranchAndBoundData& data,
-                                           TreeWorker& worker) {
-    // the options object is atRoot's own, and not const
-    if (late)
-      const_cast<BeersOptions*>(data.mipsolver.options_mip_)->time_limit = 0.0;
-    const double before = worker.heur_call_work;
-    data.feasibilityJump(worker, part);
-    effort = worker.heur_call_work - before;
-  });
+  atRoot(profiling, submip ? part : model(), callback,
+         [&](BranchAndBoundData& data, TreeWorker& worker) {
+           // the options object is atRoot's own, and not const
+           if (late)
+             const_cast<BeersOptions*>(data.mipsolver.options_mip_)
+                 ->time_limit = 0.0;
+           if (submip)
+             data.mipsolver.jump_tick_cap = cap;
+           else
+             worker.heur_call_tick_cap = cap;
+           data.feasibilityJump(worker,
+                                submip ? *data.mipsolver.model_ : part);
+           effort = submip ? data.jump_ticks_ : worker.heur_call_work;
+         });
   return effort;
 }
 
-void testJumpTimeLimit(HighsProfiling& profiling) {
-  const double full = jumpEffort(profiling, false);
-  const double late = jumpEffort(profiling, true);
-  std::printf("feasibility jump: %g entries, %g after the time limit\n", full,
-              late);
-  check(late > 0.0 && late < 0.5 * full,
-        "feasibility jump stops at the time limit");
+void testJumpLimits(HighsProfiling& profiling) {
+  for (const bool submip : {false, true}) {
+    const std::string where = submip ? "in a sub-MIP" : "at the root";
+    const double full = jumpEffort(profiling, submip, kHighsInf, false);
+    const double capped = jumpEffort(profiling, submip, 1e6, false);
+    const double late = jumpEffort(profiling, submip, kHighsInf, true);
+    std::printf("feasibility jump %s: %g entries, %g under a cap of 1e6, %g "
+                "after the time limit\n",
+                where.c_str(), full, capped, late);
+    check(capped >= 1e6 && capped < 0.75 * full,
+          "feasibility jump " + where + " stops at the cap of the call");
+    check(late > 0.0 && late < 0.5 * capped,
+          "feasibility jump " + where + " stops at the time limit");
+  }
+}
+
+// The heuristic call of a sub-MIP on the leader part is charged the sub-MIP's
+// feasibility jump, which stops at the call's cap.  The sub-MIP has the rows
+// a x <= A, b x <= B and (a + b) x > A + B, which presolve does not refute, so
+// that the jump runs to its limit; the model itself has a feasible third row.
+void testSubMipCharge(HighsProfiling& profiling) {
+  constexpr HighsInt n = 2000;
+  std::mt19937 gen(1);
+  HighsLp lp;
+  lp.num_col_ = n + 2;
+  lp.num_row_ = 3;
+  lp.a_matrix_.format_ = MatrixFormat::kColwise;
+  lp.a_matrix_.start_.assign(1, 0);
+  double sum[2] = {0.0, 0.0};
+  for (HighsInt j = 0; j < n + 2; ++j) {
+    if (j < n) {
+      const double a = 1 + gen() % 50, b = 1 + gen() % 50;
+      sum[0] += a;
+      sum[1] += b;
+      const double column[3] = {a, b, a + b};
+      for (HighsInt i = 0; i < 3; ++i) {
+        lp.a_matrix_.index_.push_back(i);
+        lp.a_matrix_.value_.push_back(column[i]);
+      }
+    }
+    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.col_cost_.push_back(j < n ? 1.0 : 0.0);
+    // the last two columns are a pair, so that the sub-MIP is one on a leader
+    // part
+    lp.integrality_.push_back(j < n ? HighsVarType::kInteger
+                                    : HighsVarType::kContinuous);
+  }
+  lp.col_lower_.assign(n + 2, 0.0);
+  lp.col_upper_.assign(n + 2, 1.0);
+  const double half[2] = {std::floor(sum[0] / 2), std::floor(sum[1] / 2)};
+  lp.row_lower_ = {-kHighsInf, -kHighsInf, 0.5 * (half[0] + half[1])};
+  lp.row_upper_ = {half[0], half[1], kHighsInf};
+  lp.setMatrixDimensions();
+  lp.bilevel_.pairs.emplace_back(n, n + 1);
+  HighsCallback callback(nullptr);
+  CountPoints hook;
+  callback.mip_heuristic_hook = &hook;
+  atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
+                                      TreeWorker& worker) {
+    data.in_root_heuristics_ = true;
+    worker.heur_call_tick_cap = 1e6;
+    HighsLp submip;
+    data.getLp().exportLp(submip);
+    submip.row_lower_[2] = half[0] + half[1] + 1.0;
+    HighsBasis basis;
+    data.getLp().getBasis(basis);
+    data.heuristics.solveSubMip(worker, std::move(submip), basis, 0.5,
+                                data.getDomain().col_lower_,
+                                data.getDomain().col_upper_, 1, 1, 1);
+    std::printf("sub-MIP charged %g ticks\n", worker.heur_call_work);
+    check(worker.heur_call_work >= 1e6 && worker.heur_call_work < 1.4e6,
+          "the call is charged the sub-MIP's feasibility jump, up to its cap");
+  });
+  callback.mip_heuristic_hook = nullptr;
+}
+
+// Presolver::dominatedColumns fixes columns of random set packing models, but
+// not of one marked as the leader part of a pair model.
+void testDominatedColumns(HighsProfiling& profiling) {
+  HighsInt kept[2] = {0, 0};
+  for (unsigned seed = 0; seed < 20; ++seed)
+    for (const bool marked : {false, true}) {
+      std::mt19937 gen(seed);
+      HighsLp lp;
+      lp.num_col_ = 30;
+      lp.num_row_ = 12;
+      lp.a_matrix_.format_ = MatrixFormat::kColwise;
+      lp.a_matrix_.start_.assign(1, 0);
+      for (HighsInt j = 0; j < lp.num_col_; ++j) {
+        lp.col_cost_.push_back(-double(1 + gen() % 9));
+        for (HighsInt i = 0; i < lp.num_row_; ++i)
+          if (gen() % 4 == 0) {
+            lp.a_matrix_.index_.push_back(i);
+            lp.a_matrix_.value_.push_back(1.0);
+          }
+        lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+      }
+      lp.col_lower_.assign(lp.num_col_, 0.0);
+      lp.col_upper_.assign(lp.num_col_, 1.0);
+      lp.integrality_.assign(lp.num_col_, HighsVarType::kInteger);
+      lp.row_lower_.assign(lp.num_row_, -kHighsInf);
+      lp.row_upper_.assign(lp.num_row_, 1.0);
+      lp.setMatrixDimensions();
+      lp.bilevel_.leader_part = marked;
+      BeersOptions options;
+      options.output_flag = false;
+      options.threads = 1;
+      HighsCallback callback(nullptr);
+      const HighsSolution start;
+      BranchAndBound solver(callback, options, lp, start);
+      solver.setProfiling(&profiling);
+      solver.timer_.start();
+      solver.improving_solution_file_ = nullptr;
+      solver.solution_objective_ = kHighsInf;
+      solver.runMipPresolve(-1);
+      kept[marked] += solver.numCol();
+    }
+  std::printf("presolve keeps %d columns, %d of the marked models\n",
+              (int)kept[0], (int)kept[1]);
+  check(kept[1] > kept[0], "a leader part keeps its dominated columns");
 }
 
 }  // namespace
@@ -299,6 +461,8 @@ int main() {
   owner.initializeSingleThreadedProfiling(&profiling);
   testRensWithCuts(profiling);
   testHeldPoint(profiling);
-  testJumpTimeLimit(profiling);
+  testJumpLimits(profiling);
+  testSubMipCharge(profiling);
+  testDominatedColumns(profiling);
   return beers_test::failures ? 1 : 0;
 }

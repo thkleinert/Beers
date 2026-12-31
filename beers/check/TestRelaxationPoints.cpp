@@ -94,6 +94,7 @@ double pairViolation(const ComplModel& m, const std::vector<double>& x) {
 class OfferBack : public MipHeuristicHook {
  public:
   explicit OfferBack(const ComplModel& m) : m_(m) {}
+  bool completionAvailable() const override { return true; }
   int points = 0;
   int violating = 0;
   int accepted = 0;

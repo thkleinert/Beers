@@ -17,9 +17,11 @@ using namespace beers::bnb;
 
 bool BranchAndBoundData::completesRelaxationPoints() const {
   const auto& options = *mipsolver.options_mip_;
+  const MipHeuristicHook* hook =
+      mipsolver.callback_ ? mipsolver.callback_->mip_heuristic_hook : nullptr;
   return in_root_heuristics_ && !mipsolver.submip && !integral_cols.empty() &&
-         options.bilevel_relaxation_heuristics &&
-         options.bilevel_root_heuristics && options.bilevel_greedy &&
+         options.bilevel_relaxation_heuristics && hook &&
+         hook->completionAvailable() &&
          mipsolver.model_->bilevel_.hasComplementarityPairs() &&
          !mipsolver.orig_model_->bilevel_.sd_exact_rows;
 }
@@ -28,6 +30,15 @@ void BranchAndBoundData::dropDualBlock(HighsLp& lp) const {
   const HighsLp& model = *mipsolver.model_;
   std::vector<uint8_t> reached(model.num_col_, 0), row_seen(model.num_row_, 0);
   std::vector<HighsInt> stack;
+  // A row with the dual of a pair is no way from the leader to the duals: a
+  // corner row of the strong-duality root block holds both.
+  const auto skipRowsOf = [&](HighsInt dual) {
+    for (HighsInt k = model.a_matrix_.start_[dual];
+         k != model.a_matrix_.start_[dual + 1]; ++k)
+      row_seen[model.a_matrix_.index_[k]] = 1;
+  };
+  for (const auto& p : model.bilevel_.pairs) skipRowsOf(p.second);
+  for (const auto& p : model.bilevel_.row_pairs) skipRowsOf(p.second);
   const auto reach = [&](HighsInt col) {
     if (reached[col]) return;
     reached[col] = 1;
@@ -48,9 +59,9 @@ void BranchAndBoundData::dropDualBlock(HighsLp& lp) const {
     }
   }
   // The other columns are fixed and every row with an entry in one of them is
-  // free, so that all columns and rows keep their index.  A row of the model
-  // lies in one part or the other; a cut row of `lp` can join the two, and
-  // with a dual fixed at 0 it would cut off points of the part that is kept.
+  // free, so that all columns and rows keep their index.  A corner row or a
+  // cut row of `lp` can join the two parts; with a dual fixed at 0 it would
+  // cut off points of the part that is kept.
   lp.a_matrix_.ensureColwise();
   for (HighsInt j = 0; j != lp.num_col_; ++j) {
     if (reached[j]) continue;
@@ -63,6 +74,7 @@ void BranchAndBoundData::dropDualBlock(HighsLp& lp) const {
     }
   }
   lp.bilevel_.clear();
+  lp.bilevel_.leader_part = true;
 }
 
 void BranchAndBoundData::completeRelaxationPoint() {

@@ -93,6 +93,7 @@ bool HighsPrimalHeuristics::solveSubMip(
   submip.bilevel_.sd_exact_rows = mipsolver.orig_model_->bilevel_.sd_exact_rows;
   // On a pair model whose points go to the completion the sub-MIP searches
   // the part of the model that its integer columns reach, without pairs.
+  submip.bilevel_.leader_part = mipsolver.orig_model_->bilevel_.leader_part;
   const bool leader_part = mipsolver.mipdata_->completesRelaxationPoints();
   if (leader_part) mipsolver.mipdata_->dropDualBlock(submip);
 
@@ -170,6 +171,11 @@ bool HighsPrimalHeuristics::solveSubMip(
   lp_iteration_limit = worker.heurCallIterationLimit(lp_iteration_limit,
                                                      submip_nnz);
   submipsolver.submip_lp_iteration_limit = lp_iteration_limit;
+  // On the leader part of a pair model feasibility jump gets what the call,
+  // or the parent sub-MIP, has left.
+  submipsolver.jump_tick_cap =
+      leader_part ? worker.heur_call_tick_cap
+                  : mipsolver.jump_tick_cap - mipsolver.mipdata_->jump_ticks_;
   submipsolver.separation_diagnostics_ = mipsolver.separation_diagnostics_;
   HighsPseudocostInitialization pscostinit(worker.getPseudocost(), 1);
   submipsolver.pscostinit = &pscostinit;
@@ -215,6 +221,12 @@ bool HighsPrimalHeuristics::solveSubMip(
         double(submipsolver.mipdata_->total_lp_iterations +
                submipsolver.mipdata_->total_repair_lp_iterations),
         submip_nnz);
+  if (submipsolver.mipdata_) {
+    if (leader_part)
+      worker.bookHeurCallWork(submipsolver.mipdata_->jump_ticks_);
+    else
+      mipsolver.mipdata_->jump_ticks_ += submipsolver.mipdata_->jump_ticks_;
+  }
   worker.updateHeurStatsMaxSubMipLevel(submipsolver.max_submip_level + 1);
   if (!mipsolver.submip && !mipsolver.mipdata_->parallelLockActive()) {
     // Only stop timing the submip if the calling MIP isn't a sub-MIP

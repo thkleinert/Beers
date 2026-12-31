@@ -4763,6 +4763,14 @@ not have.
   their points completed). No better point on any instance, and worse ones on
   eil33-2_0_100, ns1830653_0_100 and rmine6_50_50.
 - **Without RENS.** air04-0.100000 needs it for its point.
+- **Where the coupling gate switches the completion off.** Their points then
+  have no taker. In 138 such runs at 300 s the heuristics took 906 s and
+  gave no point, and the time ratio was 1.025, against 0.981 where the
+  completion is available.
+- **The dominated columns of presolve in the sub-MIPs of RENS.** The rule is
+  off on a pair model and would run on the leader part. On co-100_50_50 it
+  makes one RENS call take 75 s instead of 9 s, reads no clock, and books
+  nothing.
 - **A narrower dual block**, found from the pairs' dual columns instead of
   from the integer columns: the same results with a longer rule.
 - **Models with the exact strong-duality rows.** Their stock heuristics

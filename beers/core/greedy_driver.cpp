@@ -439,7 +439,8 @@ namespace beers
 
       bool
       GreedyDriver::sepa_round_builtin(const HighsCallbackOutput* data_out,
-                                       std::vector<HeurCandidate>& cands)
+                                       std::vector<HeurCandidate>& cands,
+                                       const char* tag, const char* row)
       {
         // greedy is this lane's ONLY producer, so rounding_enabled_ cannot
         // keep it useful.  Gated on rounding as well, the 103
@@ -460,8 +461,7 @@ namespace beers
         // The ledger's admission (after the face test: a face already
         // tried is not a call), on this round's incumbent and bound.
         std::optional<HeurCandidate> gc =
-          run_completion(data_out, "[greedy-sepa]", "greedy-sepa",
-                         RoundPoints::of(*data_out));
+          run_completion(data_out, tag, row, RoundPoints::of(*data_out));
         // NOTE: this candidate carries producer == kGreedy and is NOT
         // polished -- see polish_candidate's header.  Anyone writing
         // "polish every kGreedy candidate" wires this lane by accident

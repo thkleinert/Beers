@@ -144,17 +144,18 @@ namespace beers
                  const HighsCallbackOutput* data_out) const;
 
 
-      // The completion lane of kRootSepaRound (KktHeuristics::
-      // sepa_round_heuristics; the option bilevel_root_heuristics): when the
-      // completion is on, a point is published and its face (the pair
-      // sides it decodes to) is new, the completion from the published
-      // point, admitted on this round's incumbent and bound; its candidate
-      // is appended to `cands`; true when the lane ran, and the caller
-      // then runs the round's ONE inject_best.
+      // The completion lane of kRootSepaRound and kRelaxationPoint
+      // (KktHeuristics::sepa_round_heuristics, relaxation_point_heuristics;
+      // the option bilevel_root_heuristics): when the completion is on, a
+      // point is published and its face (the pair sides it decodes to) is
+      // new, the completion from the published point, admitted on this
+      // round's incumbent and bound; its candidate is appended to `cands`;
+      // true when the lane ran, and the caller then runs the round's ONE
+      // inject_best.  `row` is its row of the Heuristics table.
       bool
       sepa_round_builtin(const HighsCallbackOutput* data_out,
-                         std::vector<HeurCandidate>& cands);
-
+                         std::vector<HeurCandidate>& cands, const char* tag,
+                         const char* row);
 
       // Lazy construction of the shared rounding instance.
       void

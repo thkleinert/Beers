@@ -2366,21 +2366,24 @@ bool BranchAndBoundData::rootSeparationRound(
       getLp().colValues();
 
   if (mipsolver.submip || incumbent.empty()) {
-    {
-      // heuristics report (MipCounters)
-      beers::bnb::StockHeuristicScope stock(*this, worker,
-          "Randomized rounding", 'R');
-      if (stock.admitted())
-        heuristics.randomizedRounding(worker, solvals);
-    }
-    if (mipsolver.options_mip_->mip_heuristic_run_shifting)
+    // Not where a point would need the completion: the call point below runs
+    // the completion on the round's LP point itself.
+    if (!completesRelaxationPoints()) {
       {
+        // heuristics report (MipCounters)
+        beers::bnb::StockHeuristicScope stock(*this, worker,
+            "Randomized rounding", 'R');
+        if (stock.admitted())
+          heuristics.randomizedRounding(worker, solvals);
+      }
+      if (mipsolver.options_mip_->mip_heuristic_run_shifting) {
         // heuristics report (MipCounters)
         beers::bnb::StockHeuristicScope stock(*this, worker, "Shifting", 'I');
         if (stock.admitted())
           heuristics.shifting(worker, solvals);
       }
-    heuristics.flushStatistics(mipsolver, worker);
+      heuristics.flushStatistics(mipsolver, worker);
+    }
     // External heuristics on the round's re-solved LP point, mirroring the
     // stock per-round rounding/shifting above: fired only while no
     // incumbent exists -- the gate is the throttle, there is no cadence.

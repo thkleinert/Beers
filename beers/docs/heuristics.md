@@ -74,7 +74,7 @@ The MIP solver runs its own primal heuristics around them.
 |---|---|---|
 | before the root | after setup, before the root evaluation (`runRootRestartPhase`) | feasibility jump, on a model without complementarity pairs only; the trivial heuristics, on a model without continuous columns only (`trivialHeuristics`) |
 | `kFirstRootLp` | the first root LP point, before separation; once per solve | the root lambda overlay (after a root LP of at least 4 effort seconds), then the root pass |
-| after `kFirstRootLp` | on a pair model with integer columns, at every root; feasibility jump at the first one | feasibility jump and randomized rounding (["Stock heuristics"](#stock-heuristics)) |
+| after `kFirstRootLp` | on a pair model with integer columns whose completion is available, at every root; feasibility jump at the first one | feasibility jump and randomized rounding (["Stock heuristics"](#stock-heuristics)) |
 | `kRelaxationPoint` | after each stock heuristic of a pair model that left a point violating a pair | the completion from that point |
 | `kRootSepaRound` | after a root separation round, while no incumbent exists | the completion on the round's point (a pattern already tried is skipped) and the user heuristics of that call point, with one candidate vector and one `inject_best` |
 | root heuristics pass of `evaluateRootNode` | after separation, at every root (also a restarted one) | complementarity RINS when an incumbent exists, then the stock root heuristics (`runRootHeuristicsPass`) |
@@ -351,10 +351,11 @@ the call.
   `BranchAndBoundData::stockHeuristicsApply` is the one test of where they
   run: on a model without pairs; on a model with the exact strong-duality
   rows, where a point with an integral leader that satisfies the rows is
-  complementary (feasibility jump and the trivial heuristics stay off
-  there); and at the root of any other pair model with integer columns,
-  where their points go to the completion (next item). A model without pairs
-  solved by Beers has the hook and draws the ledger like an exact-row model.
+  complementary (feasibility jump and the trivial heuristics stay off there);
+  and at the root of any other pair model with integer columns whose
+  completion is available, where their points go to the completion (next
+  item). A model without pairs solved by Beers has the hook and draws the
+  ledger like an exact-row model.
 - **Points that violate a pair** (`bilevel_relaxation_heuristics`,
   `beers/bnb/RelaxationPoints.cpp`). On a pair model with integer columns, as
   `-r mip-lp` builds it, a stock heuristic can find an integral leader that
@@ -362,31 +363,43 @@ the call.
   optimal. Such a point is no incumbent and its value is no cutoff. The best
   one of a call is kept, points of the LPs the call itself solves included,
   and the completion computes the follower's response to its leader
-  (`kRelaxationPoint`) right after the call; the result passes the same
-  acceptance as every candidate. Points of other LP solves do not enter. Three
-  heuristics take part, at the root only: feasibility jump, randomized
-  rounding of the first root LP point, and RENS. They run after the bilevel
-  root pass, which starts as it does without them. Feasibility jump and the
-  sub-MIPs of RENS search the part of the model that its rows connect to the
-  integer columns, without pairs (`BranchAndBoundData::dropDualBlock`): the
-  follower's duals share no model row with it, and a point needs none. A cut
-  row with an entry in a dual is dropped as well, since the duals are fixed
-  there. The other stock heuristics and the calls in the tree are measured
-  without value there
+  (`kRelaxationPoint`, table row `Completion (stock)`) right after the call;
+  the result passes the same acceptance as every candidate. Points of other LP
+  solves do not enter. Without the completion nobody could take the points, so
+  none of the heuristics runs then: with `bilevel_greedy` or
+  `bilevel_root_heuristics` off, and where the coupling gate switches the
+  completion off (`MipHeuristicHook::completionAvailable`). Three heuristics
+  take part, at the root only: feasibility jump, randomized rounding of the
+  first root LP point, and RENS. They run after the bilevel root pass, which
+  starts as it does without them. In the separation rounds no stock heuristic
+  runs on such a model, since the completion itself runs on each round's LP
+  point (`kRootSepaRound`).
+- **The leader part.** Feasibility jump and the sub-MIPs of RENS search a part
+  of the model without pairs (`BranchAndBoundData::dropDualBlock`): the
+  columns that the rows connect to the integer columns, where a row with the
+  dual of a pair does not count. All other columns, the duals, are fixed, and
+  every row with an entry in one of them is free: the stationarity rows, a
+  corner row of the strong-duality root block, and a cut that holds a dual.
+  This only relaxes the search for a leader; the completion checks the result.
+  The mark `BilevelAnnotations::leader_part` keeps presolve from comparing the
+  columns of the part for dominance, which the pairs prevent on the model
+  itself and which can take minutes on dense rows. The other stock heuristics
+  and the calls in the tree are measured without value there
   ([measured_negatives.md](measured_negatives.md#stock-heuristics-on-pair-models-the-forms-not-kept)).
 - **Price.** A heuristic sub-MIP's work does not enter W; it is the call's
   charge. Each sub-MIP is priced as a PADM MIP block solve is
-  (`mip_solve_work`, `beers/util/det_effort.hpp`: the larger of its
-  joint-LP ticks and its LP iterations at max(42 000, 1.26 nnz) ticks each),
-  and every other LP iteration of the call (the RINS and RENS dives, a
-  rounding's completion LP in `tryRoundedPoint` and `randomizedRounding`)
-  at the same rate on the model's size. The cap is each sub-MIP's LP
-  iteration limit (`mip_iteration_limit` of what the call has left); a dive
-  is not capped and is charged what it used. Feasibility jump solves no LP:
-  on a pair model it books one tick per matrix entry it visits and stops at
-  the call's cap and at the time limit; on a model without pairs it books nothing. Small LPs are
-  overpriced by the rate's floor, and a sub-MIP's presolve books nothing
-  (["Known limits"](#known-limits)).
+  (`mip_solve_work`, `beers/util/det_effort.hpp`: the larger of its joint-LP
+  ticks and its LP iterations at max(42 000, 1.26 nnz) ticks each), and every
+  other LP iteration of the call (the RINS and RENS dives, a rounding's
+  completion LP in `tryRoundedPoint` and `randomizedRounding`) at the same
+  rate on the model's size. The cap is each sub-MIP's LP iteration limit
+  (`mip_iteration_limit` of what the call has left); a dive is not capped and
+  is charged what it used. Feasibility jump solves no LP: on the leader part
+  of a pair model, at the root and in the sub-MIPs of RENS, it books one tick
+  per matrix entry it visits and stops at the call's cap and at the time
+  limit; on a model without pairs it books nothing. Small LPs are overpriced
+  by the rate's floor, and a sub-MIP's presolve books nothing (["Known
+  limits"](#known-limits)).
 - **Wall mode.** A call charges its wall time, less the wall of node-PADM
   runs that a serial dive's node query started inside it; its cap still
   becomes the sub-MIPs' LP iteration limit at the calibrated tick rate, so
@@ -1662,8 +1675,9 @@ are fixed: no option sets them.
 | `beers_policy_gate_root-padm` | root PADM on nursesched-sprint02_0_100 passes its blocks' first solves and returns a point (the probe fraction) |
 | `beers_h80x6320d_0_100_miplp_heuristics_on`, `beers_T1-6-2_miplp_heuristic_completion`, `beers_K5050W12.KNP_miplp_heuristic_padm`, `beers_bmilplib_410_8_miplp_heuristic_dvs` | under `mip-lp`: the heuristics run on a continuous and on integer leaders, and the completion's, PADM's and the dual vertex search's points are the injected ones |
 | `beers_unit_relaxation_points` | a stock heuristic's point that violates a pair reaches `kRelaxationPoint` and never becomes an incumbent; with the option off the call point is not used (`TestRelaxationPoints.cpp`) |
-| `beers_unit_root_relaxation_points` | RENS on a root LP with cut rows frees exactly the cuts with an entry in a column it fixed; a point enters only during a stock heuristic call; a point of another column space is not published, and a restart drops the point; feasibility jump stops at the time limit (`TestRootRelaxationPoints.cpp`) |
-| `beers_general20-20-20-20-20-2_miplp_stock_heuristics` and its `_off`, `_literature` controls | the stock heuristics of a pair model with integer columns run and are charged; without the option and under the literature preset they do not run |
+| `beers_unit_root_relaxation_points` | RENS on a root LP with cut rows and a row that joins the duals to the leader frees exactly the rows with a dual; a point enters only during a stock heuristic call, and there is none without the completion; a point of another column space is not published, and a restart drops the point; feasibility jump stops at the cap of the call and at the time limit, also in a sub-MIP, whose jump the call is charged; presolve keeps the dominated columns of a leader part (`TestRootRelaxationPoints.cpp`) |
+| `beers_miblp_20_20_50_0110_15_5_miplp_stock_heuristics` and its `_off`, `_literature` controls | the stock heuristics of a pair model with integer columns run and are charged, and the completion of their points is accepted; without the option and under the literature preset they do not run |
+| `beers_general20-20-20-20-20-2_miplp_stock_heuristics_gated` | they do not run where the coupling gate switches the completion off |
 | `beers_general20-20-20-20-20-2_miplp_candidate_one_opt` and its `_off`, `_literature` controls | the one-opt moves an offered point one unit down; without it no move |
 | `beers_user_heur_*` (`TestUserHeuristics.cpp`) | registration order and slots, the node, separation-round and end-of-root call points, node verdicts and re-arming, the per-call cap and `should_stop`, failure isolation, accepted, rejected and invalid submissions, `submit_primal`'s dual completion and deadline, `follower_response` against an independent follower LP, the certification limits in both modes (`flood`, `flooddet`), the node budget and cadence, the load independence of the services (`det`), the built-in root heuristics off (`*_nobuiltin`), the example program, and the unchanged built-in log with no-op registrations (`portfolio_*`) |
 | `beers_user_service_budget` | the user services' charges |

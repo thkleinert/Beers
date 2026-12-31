@@ -179,7 +179,6 @@ beers_test_executable(beers-test-root-row-pin-resolve
 beers_test(NAME beers_unit_root_row_pin_resolve
   COMMAND beers-test-root-row-pin-resolve)
 
-
 # A backtracked trial leaves no column or row pending for the LP
 # (TestTrialChangedLists.cpp): a lambda probe pass that pins nothing and the
 # probing of a binary column on the global domain each pin a row by pair
@@ -267,27 +266,38 @@ beers_instance_test(beers_K5050W12.KNP_miplp_heuristic_padm
   --require "^[[]heuristics[]] enabled under mip-lp: 50 integer leader columns$"
   --require "^ +[*] +PADM +4562 ")
 # The stock heuristics of a pair model with integer columns: on
-# general20-20-20-20-20-2 (40 integer leader columns) the ledger charges
-# feasibility jump and RENS.  With the option off, and under the literature
-# preset, none of them runs; every run ends at the optimum.
-beers_instance_test(beers_general20-20-20-20-20-2_miplp_stock_heuristics
-  "benchmark-interdiction/general20-20-20-20-20-2" 60
+# miblp_20_20_50_0110_15_5 the ledger charges feasibility jump and RENS, and
+# the completion of their points is an incumbent (its row "Completion (stock)":
+# found and accepted).  With the option off, and under the literature preset,
+# none of them runs; every run ends at the optimum.
+beers_instance_test(beers_miblp_20_20_50_0110_15_5_miplp_stock_heuristics
+  "benchmark-pure-integer/miblp_20_20_50_0110_15_5" 60
   --relaxation mip-lp --threads 1 --solver-arg=-V
   --require-optimal
+  --require "^    Completion [(]stock[)] +[1-9][0-9]* +[0-9]+ +[1-9][0-9]* +[1-9]"
   --require "^    Feasibility jump +1 .* ledger"
   --require "^    RENS +[1-9][0-9]* .* ledger")
-beers_instance_test(beers_general20-20-20-20-20-2_miplp_stock_heuristics_off
-  "benchmark-interdiction/general20-20-20-20-20-2" 60
+beers_instance_test(beers_miblp_20_20_50_0110_15_5_miplp_stock_heuristics_off
+  "benchmark-pure-integer/miblp_20_20_50_0110_15_5" 60
   --relaxation mip-lp --threads 1 --solver-arg=-V
   --solver-arg=-o --solver-arg=bilevel_relaxation_heuristics=off
   --require-optimal
-  --forbid "^    (Feasibility jump|RENS|Randomized rounding) ")
-beers_instance_test(beers_general20-20-20-20-20-2_miplp_stock_heuristics_literature
-  "benchmark-interdiction/general20-20-20-20-20-2" 60
+  --forbid "^    (Feasibility jump|RENS|Randomized rounding|Completion [(]stock[)]) ")
+beers_instance_test(beers_miblp_20_20_50_0110_15_5_miplp_stock_heuristics_literature
+  "benchmark-pure-integer/miblp_20_20_50_0110_15_5" 60
   --relaxation mip-lp --threads 1 --solver-arg=-V
   --solver-arg=--preset --solver-arg=literature
   --require-optimal
-  --forbid "^    (Feasibility jump|RENS|Randomized rounding) ")
+  --forbid "^    (Feasibility jump|RENS|Randomized rounding|Completion [(]stock[)]) ")
+# Without the completion there is nobody to take their points: on
+# general20-20-20-20-20-2 the coupling gate switches it off, and none of them
+# runs.
+beers_instance_test(beers_general20-20-20-20-20-2_miplp_stock_heuristics_gated
+  "benchmark-interdiction/general20-20-20-20-20-2" 60
+  --relaxation mip-lp --threads 1 --solver-arg=-V
+  --require-optimal
+  --require "^[[]greedy-root[]] disabled: "
+  --forbid "^    (Feasibility jump|RENS|Randomized rounding|Completion [(]stock[)]) ")
 # The dual vertex search: on bmilplib_410_8 (410 integer leader columns,
 # which the root-LP lane walks fixed: int_fixed=410) the lane's point is
 # the injected one.  The completion and PADM are off, so the case shows
@@ -1047,10 +1057,12 @@ beers_test(NAME beers_unit_relaxation_points
   COMMAND beers-test-relaxation-points)
 
 # The same points on a root set up by hand (TestRootRelaxationPoints.cpp):
-# RENS on a root LP with cut rows frees exactly the cuts with a dual entry; a
-# point enters only during a stock heuristic call; one of another column space
-# is not published, and a restart drops the point; feasibility jump stops at
-# the time limit.
+# RENS on a root LP with cut rows frees exactly the rows with a dual entry; a
+# point enters only during a stock heuristic call, and there is none without
+# the completion; a point of another column space is not published, and a
+# restart drops the point; feasibility jump stops at the cap of the call and
+# at the time limit, also in a sub-MIP; presolve leaves the dominated columns
+# of a leader part alone.
 beers_test_executable(beers-test-root-relaxation-points
   TestRootRelaxationPoints.cpp)
 beers_test(NAME beers_unit_root_relaxation_points

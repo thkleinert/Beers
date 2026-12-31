@@ -65,6 +65,9 @@ Presolver::Result Presolver::dominatedColumns(
   // objective / column duals, which do not govern the follower/dual columns.
   // Also off under the capacity guard (see capacityGuard()).
   if (dualReductionsBanned()) return Result::kOk;
+  // Off on the leader part of a pair model as well, for its cost
+  // (BilevelAnnotations::leader_part).
+  if (mipsolver->orig_model_->bilevel_.leader_part) return Result::kOk;
   // See section 6.4 "Dominated columns", Achterberg et al., Presolve Reductions
   // in Mixed Integer Programming, INFORMS Journal on Computing 32(2):473-506.
   // See also Gamrath, G., Koch, T., Martin, A. et al., Progress in presolving
