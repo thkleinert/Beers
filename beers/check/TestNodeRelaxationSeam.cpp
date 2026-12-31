@@ -968,11 +968,9 @@ void caseCorrectness() {
 void caseParallel() {
   // Both budget policies must actually enter the parallel tree. In work mode,
   // worker clones prove that tick budgets do not force serial scheduling.
-  // Seed 3: at seed 0 the handicapped tree of the trials mask closes
-  // before its frontier arms the parallel tree (rows holding a column
-  // with an infinite bound propagate, and the tree starts warm from the
-  // strong-duality block's first LP); at seed 3 both masks go parallel
-  // under both policies.
+  // The handicapped tree of the trials mask can close after little more
+  // than 100 nodes.  Its frontier arms the parallel tree before that: both
+  // masks go parallel under both policies at each of the seeds 0 to 9.
   for (const char* env : {"BEERS_DETERMINISTIC=0", "BEERS_DETERMINISTIC=1"}) {
     const Run d =
         runChild("kkt default \"" + kktParallel + "\" mip-lp 4 seed3", env);
