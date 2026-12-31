@@ -363,15 +363,16 @@ the call.
   one of a call is kept, points of the LPs the call itself solves included,
   and the completion computes the follower's response to its leader
   (`kRelaxationPoint`) right after the call; the result passes the same
-  acceptance as every candidate. Points of other LP solves do not enter. Three heuristics take part, at the root only:
-  feasibility jump, randomized rounding of the first root LP point, and RENS.
-  They run after the bilevel root pass, which starts as it does without them.
-  Feasibility jump and the sub-MIPs of RENS search the part of the model that
-  its rows connect to the integer columns, without pairs
-  (`BranchAndBoundData::dropDualBlock`): the follower's duals share no
-  model row with it, and a point needs none. A cut row with an entry in a dual
-  is dropped as well, since the duals are fixed there. The other stock heuristics and the calls
-  in the tree are measured without value there
+  acceptance as every candidate. Points of other LP solves do not enter. Three
+  heuristics take part, at the root only: feasibility jump, randomized
+  rounding of the first root LP point, and RENS. They run after the bilevel
+  root pass, which starts as it does without them. Feasibility jump and the
+  sub-MIPs of RENS search the part of the model that its rows connect to the
+  integer columns, without pairs (`BranchAndBoundData::dropDualBlock`): the
+  follower's duals share no model row with it, and a point needs none. A cut
+  row with an entry in a dual is dropped as well, since the duals are fixed
+  there. The other stock heuristics and the calls in the tree are measured
+  without value there
   ([measured_negatives.md](measured_negatives.md#stock-heuristics-on-pair-models-the-forms-not-kept)).
 - **Price.** A heuristic sub-MIP's work does not enter W; it is the call's
   charge. Each sub-MIP is priced as a PADM MIP block solve is
@@ -383,7 +384,7 @@ the call.
   iteration limit (`mip_iteration_limit` of what the call has left); a dive
   is not capped and is charged what it used. Feasibility jump solves no LP:
   on a pair model it books one tick per matrix entry it visits and stops at
-  the call's cap; on a model without pairs it books nothing. Small LPs are
+  the call's cap and at the time limit; on a model without pairs it books nothing. Small LPs are
   overpriced by the rate's floor, and a sub-MIP's presolve books nothing
   (["Known limits"](#known-limits)).
 - **Wall mode.** A call charges its wall time, less the wall of node-PADM
@@ -1234,8 +1235,8 @@ dual vertex search whose rounded start breaks a leader row mostly finds
 nothing, and skipping it is a measured negative
 ([measured_negatives.md](measured_negatives.md), "Root heuristics: variants
 not kept"). The stock heuristics add leaders of their own at the root
-(["Stock heuristics"](#stock-heuristics)). Under `-V` the solve prints `[heuristics] enabled under mip-lp:
-<n> integer leader columns`.
+(["Stock heuristics"](#stock-heuristics)). Under `-V` the solve prints
+`[heuristics] enabled under mip-lp: <n> integer leader columns`.
 
 ## User-defined heuristics
 
