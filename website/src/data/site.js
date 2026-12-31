@@ -35,7 +35,7 @@ export const flags = [
   ["-b <rule>", "max-product", "Pair branching rule (option bilevel_complementarity_branching_policy); score |s|·|λ|"],
   ["-C <mode>", "root", "Complementarity cuts: none, root, node, both (options bilevel_compl_root_cuts and bilevel_compl_node_cuts)"],
   ["-r <r>", "lp-lp", "Relaxation: lp-lp relaxes the leader's integer variables, mip-lp keeps their integrality (the follower's are relaxed in both)"],
-  ["-j <N>", "1", "Threads (option threads); at 2 or more the root probe, the root LP race and, once enough nodes are open, the tree run in parallel"],
+  ["-j <N>", "1", "Threads (option threads); at 2 or more the root probe, the root LP race and, once enough nodes are open, the tree run in parallel, and runs no longer repeat exactly"],
   ["-V", "off", "Verbose log; shorthand for -o bilevel_verbose=on"],
   ["-P <mode>", "improve", "PADM: improve (root and node PADM on) or off (options bilevel_padm_root and bilevel_padm_node)"],
   ["--simplex <s>", "beers-lp", "Simplex solver (option bilevel_simplex_solver): beers-lp, the project's own dual simplex, or highs, the HiGHS simplex"],

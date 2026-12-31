@@ -61,6 +61,16 @@ seeds (2 at `-j 2`): kp500 7.15 / 3.85 / 2.42 (2.96x), assig 1.85 / 0.94 /
 xu1000 4.62 / 4.32 / 4.41 (1.05x); or30x250 at 120 s 3.2x the nodes, dual
 bound 61747 at `-j 1` and 64202 at `-j 4`.
 
+A lower threshold does not pay for its memory.  Starting at one open node
+per thread takes 0.98 (`-r lp-lp`) and 1.00 (`-r mip-lp`) of the time over
+653 cells of the benchmark set (`-j 4`, one seed).  It helps narrow trees
+with expensive nodes (neos-4722843-widden_0_100 0.69, _50_50 0.67, eight
+seeds) and costs time where the earlier start grows the tree
+(general20-20-10-20-20-8 1.38, general20-30-20-20-20-9 1.20, `-r mip-lp`).
+Every worker holds a copy of the LP: the cells that go parallel only with
+the lower threshold need 1.3 (`-r lp-lp`) and 1.4 (`-r mip-lp`) times the
+memory, the widden instances 10 to 12 GB instead of 5 GB.
+
 **Frontier-dependent operations are forbidden on the global queue.**
 `NodeQueue::pruneInfeasibleNodes` lifts a column bound into the
 global domain when every queued node shares it -- valid only over the
@@ -431,6 +441,62 @@ ceiling from four concurrent serial solves: 3.4x / 3.8x / 4.0x.  A
 per-queue best-bound cadence measured the same node rate and an or30x250
 dual bound of 62427 instead of 64687 -- the global minimum sat unprocessed
 in one queue.
+
+## Speedup at 2 and 4 threads
+
+Set: the 50 cells (7 `-r lp-lp`, 43 `-r mip-lp`) of the 434 benchmark
+instances that one thread solves in 10 s or more, with at least 70 % of the
+time in the tree and at least 1000 nodes, selected on seed 0.  Seeds 1-3,
+600 s limit, one job per group of six cores with a shared L3 cache (EPYC
+7413).  Geometric means
+of the per-run ratios to `-j 1`; a run at the limit counts as 600 s.
+Nodes/s is nodes over branch-and-bound seconds and mostly reflects the
+parallel search itself (a different tree also has nodes of a different
+cost); solve time also contains the changed tree and everything outside the
+tree.
+
+| cells | nodes/s `-j 2` | nodes/s `-j 4` | solve time speedup `-j 2` | solve time speedup `-j 4` | nodes `-j 2` | nodes `-j 4` |
+|---|---|---|---|---|---|---|
+| all (50) | 1.77 | 3.14 | 1.48 | 2.41 | 1.15 | 1.19 |
+| `-r lp-lp` (7) | 1.65 | 2.44 | 1.61 | 2.34 | 1.00 | 0.99 |
+| `-r mip-lp` (43) | 1.79 | 3.27 | 1.46 | 2.43 | 1.17 | 1.23 |
+| 50,000 nodes or more at `-j 1` (34) | 1.87 | 3.57 | 1.63 | 3.04 | 1.11 | 1.09 |
+| fewer nodes (16) | 1.57 | 2.39 | 1.21 | 1.48 | 1.23 | 1.44 |
+
+By family (`-r mip-lp` unless noted):
+
+| family | nodes/s `-j 4` | solve time speedup `-j 4` | nodes `-j 4` |
+|---|---|---|---|
+| 2AP05 (7) | 3.75 | 3.19 | 1.15 |
+| general (17) | 3.72 | 3.21 | 1.09 |
+| plusBCP (2) | 3.66 | 4.06 | 0.89 |
+| interKP (2) | 3.53 | 1.87 | 1.83 |
+| xuLarge (5) | 2.92 | 1.50 | 1.14 |
+| OR (2) | 2.63 | 2.74 | 0.90 |
+| all `-r lp-lp` cells (7) | 2.44 | 2.34 | 0.99 |
+| other, mostly MIPLIB-based (8) | 2.40 | 1.29 | 1.86 |
+
+The two neos-4722843-widden cells (`-r lp-lp`) rarely open the 32 nodes that
+the frontier gate asks for at `-j 4` and stay serial in most runs (nodes/s
+1.10, solve time 0.93 at `-j 4`); the other five `-r lp-lp` cells reach 3.35
+and 3.38.
+
+Solve time gains less than nodes/s for two reasons.
+
+* **The tree changes.**  Workers dive in several subtrees before the
+  incumbent that would have pruned them exists.  Small trees grow more (1.44
+  against 1.09 at `-j 4`).  A single instance of any size can go either way:
+  enigma-0.900000 and neos-686190_0_100 run 5.0 and 6.3 times as fast at
+  `-j 4` with 4.2 times the nodes/s, while the two lectsched-5-obj cells
+  (0.56, 0.59) and neos-2746589-doon_0_100 (0.75) are slower than at `-j 1`
+  with 2.4 to 2.9 times the nodes/s.
+* **Work outside the tree gains nothing on average.**  At `-j 4` it runs at
+  0.92 of its `-j 1` speed, because at two or more threads the root runs
+  extra PADM lanes and waits for them.  On three of the five xuLarge cells
+  the wait lengthens the root heuristics from 4-12 s to 38-62 s.
+
+Runs at two or more threads do not repeat ([determinism.md](determinism.md),
+"Current contract"); a run that has to repeat needs `-j 1`.
 
 ## Checking for data races (ThreadSanitizer)
 
