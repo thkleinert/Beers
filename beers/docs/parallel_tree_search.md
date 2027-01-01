@@ -507,8 +507,8 @@ Solve time gains less than nodes/s for two reasons.
   outside the tree ran at 0.92 of its `-j 1` speed at `-j 4`.  Most of this
   is three of the five xuLarge cells, whose root waited for the whole budget
   of an extra PADM lane (root heuristics of 38-62 s instead of 4-12 s);
-  without them the ratio is 0.97.  The root stops these lanes when the chain
-  has finished ([heuristics.md](heuristics.md#padm-twin-lanes)).
+  without them the ratio is 0.97.  The root limits these lanes to
+  1.1 times the chain's effort ([heuristics.md](heuristics.md#padm-twin-lanes)).
 
 Runs at two or more threads do not repeat ([determinism.md](determinism.md),
 "Current contract"); a run that has to repeat needs `-j 1`.

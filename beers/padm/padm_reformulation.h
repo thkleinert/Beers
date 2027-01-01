@@ -122,9 +122,12 @@ namespace beers
        *  presolve.  A continuous linear block is an LP on its own solver
        *  object and the clamp is its request's work limit.  The stop
        *  maps to TIME_LIMIT.
+       *
+       *  @param  spent  see PadmBlock::solve
        */
       MIPSolverExitCode
-      solve_1st(Real time_limit, double tick_clamp = 0.0);
+      solve_1st(Real time_limit, double tick_clamp = 0.0,
+                const std::function<bool(double)>& spent = {});
 
       /**
        *  @brief  Solve the 2nd model.
@@ -397,7 +400,7 @@ namespace beers
        *  1st block (imposed integrality) is interrupted at the MIP solver's
        *  next limit check.  The presolve of a block does not read the
        *  flag and runs to its end.  Used by the root PADM lanes, which stop once
-       *  the serial chain has finished or attained the root bound.
+       *  the serial chain has attained the root bound.
        */
       void set_stop_flag(const std::atomic<bool>* flag) { stop_flag_ = flag; }
 

@@ -75,7 +75,8 @@ PadmReformulation::build_models()
       }
 
 MIPSolverExitCode
-PadmReformulation::solve_1st(Real time_limit, double tick_clamp)
+PadmReformulation::solve_1st(Real time_limit, double tick_clamp,
+			     const std::function<bool(double)>& spent)
       {
 	// Budget already spent: report the deadline instead of asking the
 	// solver to solve in ~0 seconds (a limit <= kMinSolveSecs aborts the
@@ -92,7 +93,7 @@ PadmReformulation::solve_1st(Real time_limit, double tick_clamp)
 	tag.owner = this;
 	tag.other_work = block_2nd_.work();
 	const MIPSolverExitCode code =
-	  block_1st_.solve(time_limit, tick_clamp, stop_flag_, tag);
+	  block_1st_.solve(time_limit, tick_clamp, stop_flag_, tag, spent);
 	if (block_1st_.clamp_hit()) ++clamp_hits_;
 	return code;
       }

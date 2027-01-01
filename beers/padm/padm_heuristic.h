@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <functional>
 #include <vector>
 #include <iostream>
 #include <iomanip>
@@ -145,14 +146,23 @@ namespace beers
       /// The run's tick budget: Parameters::tick_limit(), lowered once the run
       /// holds a point of its own to the ticks spent up to that point plus
       /// Parameters::point_tick_limit() (the heuristic ledger's move from its
-      /// no-point account to the point account).
+      /// no-point account to the point account) and to what
+      /// Parameters::effort_limit() leaves.
       double       tick_budget(const Parameters& parameters) const
       {
-	return parameters.tick_limit() > 0.0 && parameters.point_tick_limit() > 0.0
-	    && ticks_at_point_ >= 0.0
-	  ? std::min(parameters.tick_limit(),
-		     ticks_at_point_ + parameters.point_tick_limit())
-	  : parameters.tick_limit();
+	double budget = parameters.tick_limit();
+	if (budget > 0.0 && parameters.point_tick_limit() > 0.0
+	    && ticks_at_point_ >= 0.0)
+	  budget = std::min(budget,
+			    ticks_at_point_ + parameters.point_tick_limit());
+	if (budget > 0.0 && parameters.has_effort_limit())
+	  budget = std::min(budget, effort_limit_ticks(parameters));
+	return budget;
+      }
+      /// Parameters::effort_left() in ticks.
+      static double effort_limit_ticks(const Parameters& parameters)
+      {
+	return parameters.effort_left() * beers::util::det_ticks_per_sec();
       }
       /// Ticks and wall seconds since resume() when the run first held a
       /// point of its own (< 0: it holds none).
@@ -360,6 +370,15 @@ namespace beers
       solve_tick_clamp(const Parameters& parameters) const;
 
       /**
+       *  @brief  The test a MIP 1st-block solve makes at its limit checks
+       *          with its work so far: true once the run has passed
+       *          Parameters::effort_limit(), which may have been lowered
+       *          since the solve took its clamp.  Empty without a limit.
+       */
+      std::function<bool(double)>
+      effort_test(const Parameters& parameters) const;
+
+      /**
        * @brief  Data passed to Visitor at each event point.
        */
 
@@ -542,6 +561,17 @@ namespace beers
 	// (failure cases: docs/determinism.md, on PADM's hard wall stop)
 	if (std::chrono::steady_clock::now() - heuristic.time_resume()
 	    > parameters.time_limit())
+	  {
+	    status_code = StatusCode::TIME_LIMIT_REACHED;
+	    return true;
+	  }
+	// The effort limit in wall mode (under a tick budget it is part of
+	// tick_budget above).
+	if (!(parameters.tick_limit() > 0.0) && parameters.has_effort_limit()
+	    && std::chrono::duration<double>(
+		 std::chrono::steady_clock::now() - heuristic.time_resume())
+		   .count()
+		 > parameters.effort_left())
 	  {
 	    status_code = StatusCode::TIME_LIMIT_REACHED;
 	    return true;

@@ -18,7 +18,8 @@
 # warm state of a PadmReformulation on one instance; a run starts no
 # improvement round once its point closes the gap against the dual bound
 # (the closed-gap stop); a run stopped from outside keeps the point of its
-# last completed iteration; a quadratic objective is refused by the instance
+# last completed iteration, and an effort limit gives the run of that tick
+# budget; a quadratic objective is refused by the instance
 # loader and by a block.
 # The test starts std::threads (the scheduler case, the stopped runs).
 beers_test_executable(beers-test-padm-block TestPadmBlock.cpp THREADS)

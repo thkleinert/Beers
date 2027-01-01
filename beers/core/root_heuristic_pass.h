@@ -188,12 +188,16 @@ namespace beers
       };
       static const LaneDef lane_defs_[2];
       // Joined in the destructor on every exit, the throwing ones
-      // included: the futures reference `specs`, `root_point`, `build`
-      // and `stop`, and a lane must never outlive this pass (nor the
-      // PADM driver its lambda calls).
+      // included: the futures reference `specs`, `root_point`, `build`,
+      // `stop` and `effort_limit`, and a lane must never outlive this pass
+      // (nor the PADM driver its lambda calls).
       struct PadmLanes
       {
         std::atomic<bool> stop{false};
+        // The effort each lane may spend (effort seconds; wall seconds in
+        // wall mode): +inf until the chain has finished.
+        std::atomic<double> effort_limit{
+          std::numeric_limits<double>::infinity()};
         RealVector root_point;     // one copy, shared read-only by the lanes
         PadmBuildInputs build;     // ditto
         std::vector<PadmLaneSpec> specs;
@@ -208,7 +212,9 @@ namespace beers
       };
       void start_padm_lanes();
       void stop_lanes_at_bound();
-      void stop_lanes_with_chain();
+      void limit_lanes_to_chain();
+      // What the built-in engines have charged the built-in ledger so far.
+      Real chain_effort() const;
       void join_padm_lanes();
 
       // ---- the round's opening and closing -------------------------------
@@ -277,6 +283,8 @@ namespace beers
       bool lanes_seq_ = false;
       // Whether a point was in hand when the lanes started (report).
       bool lanes_had_point_ = false;
+      // chain_effort() when the lanes started.
+      Real lanes_chain_effort0_ = Real(0);
       // The joined lane candidates, held apart until the round's own DVS
       // has run (see join_padm_lanes).
       std::vector<HeurCandidate> lane_cands_;

@@ -42,8 +42,9 @@ deterministic: their rows charge the lane ledger, whose rows add up to its
 spend, the join leaves the serial chain's ledger as it was (the -V line of
 each lane prints what both ledgers have left), and every engine that runs
 before the join has the row it has without lanes.  At -j 3 the lanes run
-beside the chain and stop with it; both ledgers' rows add up as well, and a
-lane's point is dropped only at the root bound or after a wall cut.
+beside the chain; both ledgers' rows add up as well, the lanes' effort limit
+is 1.1 times the effort of the chain's rows, and a lane's point is dropped
+only at the root bound or after a wall cut.
 """
 import os
 import re
@@ -232,7 +233,8 @@ elif mode == "lanes":
     JOIN = re.compile(r"^\[padm-lanes\] \S+ secs=\S+ effort=(\S+) .*"
                       r" ledger_left=(\S+)/(\S+)"
                       r" lane_ledger_left=(\S+)/(\S+)", re.M)
-    JOINED = re.compile(r"^\[padm-lanes\] \S+ secs=.* at_bound=([01])"
+    JOINED = re.compile(r"^\[padm-lanes\] \S+ secs=.* effort_limit=(\S+)"
+                        r" .* at_bound=([01])"
                         r" wall_cut=([01]) .*?( dropped)?$", re.M)
 
     def row_table(out):
@@ -279,8 +281,18 @@ elif mode == "lanes":
         check_sums(par, LANE_LEDGER, "lane ledger")
         joined = JOINED.findall(par)
         assert len(joined) == 2, par[-4000:]
-        for at_bound, wall_cut, dropped in joined:
+        # the chain's engines: what the built-in ledger was charged between
+        # the lanes' start and the chain's end (rows printed to 1e-3)
+        chain = [r for r in ROW.finditer(par)
+                 if r["name"].strip() in BEFORE_JOIN + ("DVS (root LP)",)]
+        effort = sum(float(r["effort"]) for r in chain)
+        for limit, at_bound, wall_cut, dropped in joined:
+            assert abs(float(limit) - 1.1 * effort) <= 1e-3 * (
+                1 + len(chain)), (limit, effort, par[-4000:])
             assert bool(dropped) == ("1" in (at_bound, wall_cut)), joined
+        # the sequential lanes keep their full budgets
+        assert [j[0] for j in JOINED.findall(seq)] == ["inf", "inf"], (
+            seq[-4000:])
         print(f"{instance} {relaxation}: chain left {p1}/{n1} at the join;",
               lane.group(0).strip())
 else:

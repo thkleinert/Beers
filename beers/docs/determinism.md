@@ -332,7 +332,7 @@ relative nets (a factor x cap) act in wall mode only:
 | User dual completion (`user_complete_duals`) | the service's account | the `-t` wall left | min(`-t` left, the budget) |
 | User follower response (`user_follower_response`) | the service's account | the `-t` wall left | min(`-t` left, the cap) |
 | Root PADM, serial (`padm_run_root`) | the run's budget; every LP block solve clamped ("Root-PADM work budget") | the `-t` wall left | the budget in wall s |
-| PADM lanes (`padm_run_lane`, `bilevel_padm_lanes`) | the lane ledger's grant at launch; every LP block solve clamped; beside the chain also the chain's end, whenever that comes | the `-t` wall left | min(budget, max(1, `kLaneWallFactor` x budget) - time since the lane's start, build and stall rescue included) |
+| PADM lanes (`padm_run_lane`, `bilevel_padm_lanes`) | the lane ledger's grant at launch; every LP block solve clamped; once the chain has finished, also `kLaneEffortFactor` (1.1) times the chain's effort, which a running LP block solve does not read | the `-t` wall left | min(budget, max(1, `kLaneWallFactor` x budget) - time since the lane's start, build and stall rescue included); once the chain has finished, also `kLaneEffortFactor` x the chain's wall s |
 | Node PADM (`padm_run_node`) | the ledger's grant; every LP block solve clamped ("Node-PADM work budget") | the `-t` wall left | the budget in wall s |
 | Strategy cuts (the Kelley loop, `strategy_cuts.cpp`) | `work_deadline` = the Kelley LP's `effort()` at the start + cap x `BEERS_TICKS_PER_SEC` (auxiliary clock) | the `-t` wall left | min(`-t` left, the cap in wall s) |
 | LP presolve of an auxiliary LP | the request's work stop (`Highs::setPresolveWorkLimit`) | the site's net | the site's net |

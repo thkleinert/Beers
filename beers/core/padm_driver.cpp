@@ -554,6 +554,9 @@ namespace beers
             p.warmstart_1st(*spec.seed);
           else
             p.warmstart_2nd(*spec.seed);
+          if (spec.effort_limit)
+            padm_options.effort_limit(spec.effort_limit,
+                                      padm_effort(since(t0)));
           p.solve(padm_options);
         };
         // Fold this run's best into the pass best -- also on the give-up
@@ -582,9 +585,11 @@ namespace beers
             // instance and burns a second full cap for nothing.
             // (measurements: docs/measured_negatives.md, "Root heuristics:
             // variants not kept")
-            // A lane told to stop is not rescued: the rebuild would only
-            // keep the join waiting.
+            // A lane told to stop, or past its effort limit, is not
+            // rescued: the rebuild would only keep the join waiting.
             if (spec.rescue && !padm_up->stop_requested() &&
+                !(spec.effort_limit
+                  && padm_effort(since(t0)) >= spec.effort_limit->load()) &&
                 padm_up->best_upper_bound() >= Real(1e40) &&
                 padm_up->status_code() ==
                   ::beers::padm_heuristic::StatusCode::
@@ -724,6 +729,7 @@ namespace beers
                                  bool seed_duals, bool scale_aware,
                                  const char* tag,
                                  const std::atomic<bool>* stop,
+                                 const std::atomic<double>* effort_limit,
                                  const RealVector& root_point,
                                  const PadmBuildInputs& build) const
       {
@@ -746,6 +752,7 @@ namespace beers
         L.wall_left = budget_.wall_left(data_out);
         L.build = &build;
         L.stop = stop;
+        L.effort_limit = effort_limit;
         L.gap_closed = padm_gap_test(RoundPoints::of(*data_out));
         return L;
       }
@@ -817,6 +824,7 @@ namespace beers
                 spec.threads = IntValue(1);
                 spec.build = L.build;
                 spec.stop = L.stop;
+                spec.effort_limit = L.effort_limit;
                 spec.clamp_every = true;
                 spec.point_cap =
                   L.grant.account == HeuristicLedger::Account::kN

@@ -119,7 +119,7 @@ namespace beers
   enum class RootSlot
   {
     kFirst,  ///< before every built-in engine (ahead of the completion)
-    kLast,   ///< after the alternate-seed pass, before the PADM lanes stop
+    kLast,   ///< after the alternate-seed pass, before the PADM lanes join
   };
 
   /// When and how often a heuristic runs.  Read once, at registration.

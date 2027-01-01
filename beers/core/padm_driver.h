@@ -254,6 +254,9 @@ namespace beers
         IntValue threads = 1;               // rescue rebuild
         const PadmBuildInputs* build = nullptr;   // rescue rebuild inputs
         const std::atomic<bool>* stop = nullptr;  // rescue rebuild stop flag
+        // A limit on the run's effort (PadmRunResult::effort, the rescue
+        // included) that may be lowered while it runs; nullptr: none
+        const std::atomic<double>* effort_limit = nullptr;
         bool clamp_every = false;           // Parameters::clamp_every_solve
         // >= 0: the effort the run may spend after its first point of its
         // own (Parameters::point_tick_limit / point_time_limit): what the
@@ -319,6 +322,11 @@ namespace beers
       static constexpr double kLaneWallFactor = 2.0;
 
     public:
+      // A lane's effort limit, as a multiple of the effort the serial chain
+      // spent in the same root pass (RootHeuristicPass::
+      // limit_lanes_to_chain).  The chain's end sets it.
+      static constexpr double kLaneEffortFactor = 1.1;
+
       // A root PADM LANE: a COLD run on its own instance, from the root LP
       // point alone -- no greedy warm start, no objective cut, no warm
       // bases.  `seed_duals` seeds the root duals (warmstart_2nd, the
@@ -338,6 +346,7 @@ namespace beers
         Real wall_left = Real(0);
         const PadmBuildInputs* build = nullptr;
         const std::atomic<bool>* stop = nullptr;
+        const std::atomic<double>* effort_limit = nullptr;  // as PadmRunSpec
         // The lane ledger's grant at launch (the cap, and P's left for a lane
         // launched without a point); the lane is charged at the join.
         HeuristicLedger::Grant grant;
@@ -358,7 +367,7 @@ namespace beers
       // A lane's spec, on the calling (MIP) thread: the published root
       // point, the ledger's grant at launch (capped by the -P
       // time limit when one is set, through heur_budget), the -t wall
-      // anchor, the build inputs and the stop flag.
+      // anchor, the build inputs, the stop flag and the effort limit.
       // The closed-gap stop of a run on this call (Parameters::gap_closed):
       // RoundPoints::at_bound on the run's objective, which includes the
       // leader objective constant as the call's bounds do.  `round`'s dual
@@ -372,6 +381,7 @@ namespace beers
                      bool seed_duals,
                      bool scale_aware, const char* tag,
                      const std::atomic<bool>* stop,
+                     const std::atomic<double>* effort_limit,
                      const RealVector& root_point,
                      const PadmBuildInputs& build) const;
 

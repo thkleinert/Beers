@@ -21,6 +21,7 @@
 #define PADM_HEURISTIC_PADM_BLOCK_H 1
 
 #include <atomic>
+#include <functional>
 #include <map>
 #include <memory>
 #include <string>
@@ -113,13 +114,18 @@ namespace beers
        *                      LP's work
        *  @param  stop        polled during a solve (a MIP solve: at its
        *                      limit checks); true stops it (nullptr = none)
+       *  @param  spent       asked by a MIP solve at its limit checks with
+       *                      its work so far; true stops it as the clamp
+       *                      does (empty: never).  An LP solve does not ask
+       *                      it: it ends at its clamp or its optimum
        *
        *  A work stop and a stop request both map to TIME_LIMIT; an
        *  unmappable outcome to NUMERIC.  A failed solver call throws.
        */
       MIPSolverExitCode solve(Real time_limit, double tick_clamp,
                               const std::atomic<bool>* stop,
-                              const TraceTag& tag);
+                              const TraceTag& tag,
+                              const std::function<bool(double)>& spent = {});
       /// The last solve ended on its positive tick clamp.
       bool clamp_hit() const { return clamp_hit_; }
       /// Column values of the last solve.
@@ -153,7 +159,8 @@ namespace beers
       void to_block_lp();
       MIPSolverExitCode solve_model(Real time_limit, double tick_clamp,
                                     const std::atomic<bool>* stop,
-                                    const TraceTag& tag);
+                                    const TraceTag& tag,
+                                    const std::function<bool(double)>& spent);
       MIPSolverExitCode solve_lp(Real time_limit, double tick_clamp,
                                  const std::atomic<bool>* stop,
                                  const TraceTag& tag);

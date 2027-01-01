@@ -156,14 +156,15 @@ namespace beers
           }
 
         // USER HEURISTICS, kLast slot: after the alternate-seed pass and
-        // its check, before the lanes stop.  Only the bound and the wall
+        // its check, before the lanes join.  Only the bound and the wall
         // deadline suppress them.
         run_user_slot(RootSlot::kLast);
 
         if (builtin)
           {
-            stop_lanes_with_chain();
+            limit_lanes_to_chain();
             stopped_at_bound_ = stopped_at_bound_ || heur_proves_optimal();
+            stop_lanes_at_bound();
             join_padm_lanes();
           }
         if (builtin)
@@ -366,8 +367,8 @@ namespace beers
       // -j >= 2, both at -j >= 3.  The chain is lane 0: the lanes never
       // write its state, and its engines and their order are unchanged
       // (what the lanes can still move is listed in the design record).
-      // The lanes stop when the chain has finished (stop_lanes_with_chain)
-      // and join before the chain's seeded DVS; their candidates are
+      // The chain's end limits their effort (limit_lanes_to_chain), and
+      // they join before the chain's seeded DVS; their candidates are
       // appended to `cands` after its first walk, after the chain's
       // candidates, in this fixed order, so
       // inject_best's stable sort hands an objective tie to the chain,
@@ -426,14 +427,15 @@ namespace beers
           }
         if (n_lanes_ > 0)
           {
+            lanes_chain_effort0_ = chain_effort();
             lanes_.root_point = data_out_->mip_solution;
             lanes_.build = padm_.padm_build_inputs();
             for (int k = 0; k < n_lanes_; ++k)
               lanes_.specs.push_back(padm_.padm_lane_spec(
                 data_out_, lanes_had_point_, lane_defs_[k].seed_duals,
                 lane_defs_[k].scale_aware,
-                lane_defs_[k].tag, &lanes_.stop, lanes_.root_point,
-                lanes_.build));
+                lane_defs_[k].tag, &lanes_.stop, &lanes_.effort_limit,
+                lanes_.root_point, lanes_.build));
             if (!lanes_seq_)
               {
                 for (int k = 0; k < n_lanes_; ++k)
@@ -468,15 +470,28 @@ namespace beers
           lanes_.stop.store(true);
       }
 
-      // The chain has finished: the root does not wait for what a lane has
-      // left of its budget.  A lane cut here offers the point of its last
-      // completed iteration (join_padm_lanes).  The sequential lanes of
-      // the test hook start in the join, so the flag stays down for them.
+      RootHeuristicPass::Real
+      RootHeuristicPass::chain_effort() const
+      {
+        using A = HeuristicLedger::Account;
+        return budget_.ledger.spent(A::kP) + budget_.ledger.spent(A::kN);
+      }
+
+      // The chain has finished: from here on a lane goes on only while its
+      // own effort is below kLaneEffortFactor times the chain's, so the
+      // root waits for work in proportion to the chain's and not for the
+      // rest of the lane's budget.  The user heuristics charge a ledger of
+      // their own and do not count.  A lane cut here offers the point of
+      // its last completed iteration (join_padm_lanes).  The sequential
+      // lanes of the test hook start in the join and keep their full
+      // budgets.
       void
-      RootHeuristicPass::stop_lanes_with_chain()
+      RootHeuristicPass::limit_lanes_to_chain()
       {
         if (!lanes_seq_)
-          lanes_.stop.store(true);
+          lanes_.effort_limit.store(
+            PadmDriver::kLaneEffortFactor
+            * (chain_effort() - lanes_chain_effort0_));
       }
 
       // The polish is the only chain member that sits OUTSIDE the soft
@@ -810,6 +825,7 @@ namespace beers
                     os << "[padm-lanes] " << lane_defs_[k].row
                        << " secs=" << std::setprecision(4) << c.secs
                        << " effort=" << c.effort
+                       << " effort_limit=" << lanes_.effort_limit.load()
                        << " found=" << (c.found ? 1 : 0)
                        << " obj=" << std::setprecision(10)
                        << (c.found ? c.obj : Real(0))
@@ -820,9 +836,10 @@ namespace beers
                        << (dropped ? " dropped" : "") << "\n";
                     std::cerr << os.str();
                   }
-                // A lane the chain's end cut short offers the point of its
-                // last completed iteration: which one that is depends on
-                // thread timing, as a run with parallel lanes does anyway.
+                // A lane cut at its effort limit offers the point of its
+                // last completed iteration: which one that is can depend
+                // on when the chain finished, as a run with parallel lanes
+                // does anyway.
                 // Two cuts drop the candidate and keep the row (without
                 // its objective).  At the bound the chain already holds a
                 // point within the gap, and the lane's could sort first and
