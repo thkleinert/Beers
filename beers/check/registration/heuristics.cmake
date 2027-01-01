@@ -17,13 +17,16 @@
 # solver object it was built in; integer blocks stay solver objects; the
 # warm state of a PadmReformulation on one instance; a run starts no
 # improvement round once its point closes the gap against the dual bound
-# (the closed-gap stop); a quadratic objective is refused by the instance
+# (the closed-gap stop); a run stopped from outside keeps the point of its
+# last completed iteration, and an effort limit gives the run of that tick
+# budget; a quadratic objective is refused by the instance
 # loader and by a block.
-# The test starts a std::thread (the scheduler case).
+# The test starts std::threads (the scheduler case, the stopped runs).
 beers_test_executable(beers-test-padm-block TestPadmBlock.cpp THREADS)
 beers_test(NAME beers_padm_block COMMAND beers-test-padm-block
   "${BEERS_INSTANCE_ROOT}/benchmark-mixed-integer/bmilplib_110_10"
-  "${BEERS_INSTANCE_ROOT}/malformed/quadratic_objective")
+  "${BEERS_INSTANCE_ROOT}/malformed/quadratic_objective"
+  "${BEERS_INSTANCE_ROOT}/benchmark-interdiction/general20-20-10-20-20-4")
 
 beers_test_executable(beers-test-rounding-budget TestRoundingBudget.cpp)
 beers_test(NAME "beers_user_service_budget"

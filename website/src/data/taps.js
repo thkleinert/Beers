@@ -151,7 +151,7 @@ export const taps = {
   },
   bilevel_padm_lanes: {
     group: "Heuristics",
-    what: "Extra cold PADM runs at the root, beside the main chain, each seeded differently: one lane at -j 2, two from -j 3.",
+    what: "Extra cold PADM runs at the root, beside the main chain, each seeded differently: one lane at -j 2, two from -j 3. Once the main chain has finished, a lane goes on only while its own effort is below 1.1 times the chain's.",
   },
   bilevel_dvs_root_lp: {
     group: "Heuristics",

@@ -237,7 +237,7 @@ The presolved boxes are first mapped back onto the original columns, so the engi
 5. **PADM** from the root LP point.
 6. **Alternate seed.** Greedy, then PADM, from the optimum of the plain LP, the presolved model without the strong-duality rows (`bilevel_plain_optimum_seed`), so a second starting basin, independent of which optimal vertex the root LP returned, gets its own pass. It exists only where an aggregated row was appended and moved the root vertex.
 7. **User heuristics,** last slot.
-8. **Lanes joined.**
+8. **Lanes joined.** Once the chain has finished, a lane goes on only while its effort is below 1.1 times the chain's; it then offers its best point up to its last completed iteration.
 9. **Seeded DVS** from the best point so far, plus a chained DVS from the best lane point. Skipped on large presolved models.
 10. **Best candidate injected.**
 

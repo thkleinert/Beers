@@ -106,9 +106,9 @@ restart.
    alternate root point (the plain LP's optimum without the strong-duality
    rows);
 8. the user heuristics of slot `kLast`;
-9. the lanes join; the seeded dual vertex search from the chain's best
-   candidate, and once more from the best lane point when that is strictly
-   better;
+9. the lanes join, limited to 1.1 times the chain's effort; the seeded dual
+   vertex search from the chain's best candidate, and once more from the best
+   lane point when that is strictly better;
 10. `CandidateInjector::inject_best` offers the candidates, best objective
     first.
 
@@ -878,24 +878,45 @@ optima the seeded run misses.
   (["The heuristic ledger"](#the-heuristic-ledger)): the chain and what
   follows the join keep their budget. The `-V` line of each lane prints what
   both ledgers have left after its charge (`ledger_left`,
-  `lane_ledger_left`, each P/N). A lane's result is a function of its
-  tick budget only: every LP block solve is clamped to the run's remaining
-  budget, a MIP first block through its LP iteration limit, and the stall
-  rescue gets what the first attempt left of the one budget. The wall
-  stops (`kLaneWallFactor` = 2 in wall mode) are
+  `lane_ledger_left`, each P/N) and its `effort_limit`. A lane cut short is
+  charged what it used up to the cut. Every LP block solve is clamped to the
+  run's remaining budget, a MIP first block through its LP iteration limit,
+  and the stall rescue gets what the first attempt left of the one budget.
+  The wall stops (`kLaneWallFactor` = 2 in wall mode) are
   [determinism.md](determinism.md)'s; a lane cut by a wall stop keeps its
-  table row without objective and its candidate is dropped. A lane that
-  ends on a sub-solve's other limit (iteration limit, cutoff, out of memory,
+  table row without objective and its candidate is dropped. A lane that ends
+  on a sub-solve's other limit (iteration limit, cutoff, out of memory,
   `PadmHeuristic::stop_limit`) keeps the point of its last completed
   iteration.
+- **Effort limit.** When the chain has finished, after the alternate-seed
+  pass and the `kLast` slot, its effort in this pass is known: what the
+  built-in engines charged to the built-in ledger since the lanes started, P
+  and N together (user heuristics have a ledger of their own and do not
+  count). From then on a lane goes on only while its own effort, the stall
+  rescue included, is below `kLaneEffortFactor` = 1.1 times that
+  (`RootHeuristicPass::limit_lanes_to_chain`); its grant on the lane ledger
+  stays in force, whichever comes first. So the root waits for work in
+  proportion to the chain's, not for the rest of a lane's budget. In wall
+  mode both efforts are wall seconds. The factor is the same for every block
+  type, relaxation and thread count: on the root passes of the 434 benchmark
+  set every lane point that beats the chain's under `lp-lp` (39 cells), and
+  35 of 39 under `mip-lp`, is found within 1.1 times the chain's effort; 1.5
+  doubles the wait under `mip-lp` and keeps no further point.
+  The limit lowers the run's tick budget (`PadmHeuristic::tick_budget`), so
+  the checks between block solves and the clamp of every later solve obey it.
+  A MIP first block that is already running asks for it at the MIP solver's
+  limit checks. An LP block solve that is already running keeps the clamp it
+  started with and runs to its end, and a presolve is not interrupted
+  (["Known limits"](#known-limits)). No stall rescue starts past the limit. A
+  lane cut at the limit offers its best point up to its last completed
+  iteration; the iteration the limit interrupts is never evaluated.
 - **At-bound stop.** Once the chain attains the root bound, a stop flag
   (`PadmReformulation::set_stop_flag`) interrupts each lane's running block
-  LP at its next simplex iteration (a MIP first block at its next
-  interrupt callback, the MIP solver's limit checks). A stopped lane's row
-  is kept and its candidate dropped: the
-  point depends on when the flag landed, and at the bound it would sort
-  first and could take the injection.
-- **Join.** After the alternate-seed pass and the `kLast` slot, the lane
+  LP within its next simplex iterations and a MIP first block at the MIP solver's
+  next limit check; a lane still building its instance ends without a run.
+  Every lane's row is then kept and its candidate dropped: at the bound it
+  could sort first and take the injection.
+- **Join.** The pass waits for the lanes to end; the lane
   candidates are appended after the chain's in the fixed order dual-first,
   scale-aware, whatever the finish order; `inject_best`'s stable sort gives
   a tie to the chain, then to the first lane. The seeded dual vertex search
@@ -1597,14 +1618,16 @@ header line sums the runs, the booked effort and the wall. The columns:
 - `wall-s`: wall seconds.
 - the stop reasons: `own` (the engine's own end: converged, dry, found, the
   penalty stall, an exception), `allowance` (the ledger account its cap came
-  from), `cap` (its own per-call cap: the polish's 5.43, the dual vertex
-  search's cap, complementarity RINS's ladder budget or node limit, a user
-  heuristic's `time_cap`, a stock call whose sub-MIPs used up its cap),
-  `clamp` (a PADM block solve or the overlay's cleanup LP cut at its tick
-  clamp), `probe` (PADM's progress probe), `deadline` (the `-t` wall, or for
-  the uncapped completion a work stop at the effort the whole limit had
-  left), `skipped` (due, and refused: the ledger's admission below the
-  engine's floor, or the root pass's deadline stop).
+  from; for a PADM lane also the cut at its effort limit), `cap` (its own
+  per-call cap: the polish's 5.43, the dual vertex search's cap,
+  complementarity RINS's ladder budget or node limit, a user heuristic's
+  `time_cap`, a stock call whose sub-MIPs used up its cap), `clamp` (a PADM
+  block solve or the overlay's cleanup LP cut at its tick clamp; for a PADM
+  lane also a block solve cut at its effort limit), `probe` (PADM's progress
+  probe), `deadline` (the `-t` wall, or for the uncapped completion a work
+  stop at the effort the whole limit had left), `skipped` (due, and refused:
+  the ledger's admission below the engine's floor, or the root pass's
+  deadline stop).
 - `charges`: the ledger the engine draws (`ledger`, `lane ledger`,
   `user ledger` or `none`); a row that books nothing adds
   `(books no effort)`, or `(LP work, not booked)` when it shows LP work it does not charge (the root
@@ -1673,7 +1696,7 @@ are fixed: no option sets them.
 
 | test | checks |
 |---|---|
-| `beers_heuristic_ledger_time_limits`, `beers_heuristic_ledger_no_point`, `beers_heuristic_ledger_stock`, `beers_heuristic_ledger_lanes` | a solved instance has the same tree at two time limits under work budgets; on a bilevel-infeasible instance the no-point runs stop at N; the stock heuristics are charged and can be refused; the PADM lanes charge the lane ledger, the chain's ledger and the rows before the join are those of a run without lanes, and both ledgers' rows add up (`check_heuristic_ledger.py`) |
+| `beers_heuristic_ledger_time_limits`, `beers_heuristic_ledger_no_point`, `beers_heuristic_ledger_stock`, `beers_heuristic_ledger_lanes` | a solved instance has the same tree at two time limits under work budgets; on a bilevel-infeasible instance the no-point runs stop at N; the stock heuristics are charged and can be refused; the PADM lanes charge the lane ledger, the chain's ledger and the rows before the join are those of a run without lanes, both ledgers' rows add up, and beside the chain the lanes' effort limit is 1.1 times the chain's rows and cuts a lane that wants far more; the heuristics table shows the objective of every lane point that was not dropped, and no other (`check_heuristic_ledger.py`) |
 | `beers_deterministic_backend` | single-thread repeatability under work budgets (bounded by nodes and work), including the PADM lanes run one after the other with `BEERS_TEST_PADM_LANES_SEQUENTIAL` (`check_deterministic_backend.py`) |
 | `beers_heuristic_nominal_budget` | the ledger's arithmetic, admission and concurrent charges, and the lane ledger beside it (`TestHeuristicBudget.cpp`) |
 | `beers_work_report` | W and the Heuristics report: the ledger-charging rows add up to the ledger's charges; two `-j 1` runs print the same effort columns |
@@ -1682,7 +1705,7 @@ are fixed: no option sets them.
 | `beers_general20-20-10-20-20-4_rootprimal`, `beers_rootprimal_alive`, `beers_rootprimal_off` | the root primal stack: the reference optimum with it on; the root-LP lane and complementarity RINS run, the optimum is held on the first B&B row and two runs give the same fingerprint; with every part off nothing of it runs |
 | `beers_dvs_nopoint_repro` | the no-point walk on a bilevel-infeasible instance stops on work: four runs give the same fingerprint |
 | `beers_leader_lift_root`, `beers_leader_lift_root_padm` | the lifted completion's point is the injected one; under the literature preset the lifted PADM run closes the root |
-| `beers_padm_block`, `beers_padm_root_work_budget`, `beers_node_padm_work_budget`, `beers_node_padm_load_independent`, `beers_padm_work_measure`, `beers_padm_scan_work`, `beers_padm_work_wall` | PADM's blocks, clamps and work measure ([determinism.md](determinism.md), "Controls and tests"); the root case also checks the penalty-stall stop and the alternate run's point |
+| `beers_padm_block`, `beers_padm_root_work_budget`, `beers_node_padm_work_budget`, `beers_node_padm_load_independent`, `beers_padm_work_measure`, `beers_padm_scan_work`, `beers_padm_work_wall` | PADM's blocks, clamps and work measure ([determinism.md](determinism.md), "Controls and tests"); the block case also checks that a run cut from outside keeps the point of its last completed iteration and that an effort limit gives the run of that tick budget; the root case also checks the penalty-stall stop and the alternate run's point |
 | `beers_policy_gate_root-padm` | root PADM on nursesched-sprint02_0_100 passes its blocks' first solves and returns a point (the probe fraction) |
 | `beers_h80x6320d_0_100_miplp_heuristics_on`, `beers_T1-6-2_miplp_heuristic_completion`, `beers_K5050W12.KNP_miplp_heuristic_padm`, `beers_bmilplib_410_8_miplp_heuristic_dvs` | under `mip-lp`: the heuristics run on a continuous and on integer leaders, and the completion's, PADM's and the dual vertex search's points are the injected ones |
 | `beers_unit_relaxation_points` | a stock heuristic's point that violates a pair reaches `kRelaxationPoint` and never becomes an incumbent; with the option off the call point is not used (`TestRelaxationPoints.cpp`) |
@@ -1703,7 +1726,19 @@ rule, the cooperative user cap) are not repeated here.
 - **Uninterruptible work.** A tick clamp stops a simplex only at an
   iteration, so an uninterruptible cold factorization is not bounded by an
   effort budget (a root-LP lane of 1.2 effort seconds can take several
-  seconds of wall).
+  seconds of wall). The PADM lanes can keep the root waiting in the same way.
+  Their effort limit and stop flag are not read inside the presolve of a
+  block's first LP or of its MIP (1.4 s on eil33-2_0_100 under `lp-lp`). The
+  presolve of a MIP block also books no work, so a lane that spends its time
+  there keeps the root waiting longer than its effort says (34 s on
+  nw04-0.100000 under `mip-lp`). An LP block solve that is running when the
+  chain ends does not read the effort limit (up to 0.7 s on
+  neos-950242_0_100), and neither does the LP that completes a MIP block's
+  start point. A lane that is still building its instance finishes the build
+  first.
+- **A chain that books nothing.** The lanes' effort limit is a multiple of
+  what the chain charged, so a chain that charged nothing leaves the lanes no
+  effort after its end.
 - **Uncharged work.** A PADM lane that throws while building its own
   instance charges nothing (no instance, no ticks to read); node PADM's lazy
   build of the persistent instance books nothing; a dual vertex search walk

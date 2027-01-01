@@ -15,7 +15,9 @@
 // includes
 // ----------------------------------------------------------------------------
 
+#include <atomic>
 #include <functional>
+#include <limits>
 
 #include <beers/padm/time_traits.hpp>
 
@@ -112,8 +114,8 @@ namespace beers
       /// the global deadline).  A block solve that crossed the budget and
       /// was judged only afterwards ran 298 s on a 15 s budget
       /// (docs/determinism.md, "Root-PADM work budget").  A MIP
-      /// 1st block cannot be tick-clamped (PadmReformulation::solve_1st)
-      /// and keeps its wall time limit, so it is not bounded by it.
+      /// 1st block takes the clamp as an LP iteration limit and at the MIP
+      /// solver's limit checks (PadmBlock::solve).
       bool          clamp_every_solve()            const { return clamp_every_solve_; }
       /// Record the instance's warm state after the run's first ADM
       /// iteration (PadmReformulation::save_warm_state), for a later run on
@@ -126,6 +128,18 @@ namespace beers
       /// round (PadmHeuristic::act_on_iterate).  Unset: never.
       bool          gap_closed(Real objective)     const
       { return gap_closed_ && gap_closed_(objective); }
+      /// Whether effort_limit is set.
+      bool          has_effort_limit()             const
+      { return effort_limit_ != nullptr; }
+      /// What effort_limit leaves this run now (+inf: no limit): effort
+      /// seconds under a tick budget, wall seconds otherwise, both since
+      /// resume().
+      Real          effort_left()                  const
+      {
+	return effort_limit_
+	  ? effort_limit_->load(std::memory_order_relaxed) - effort_before_
+	  : std::numeric_limits<Real>::infinity();
+      }
       //@}
 
       /** @name  Setter methods. */
@@ -158,6 +172,12 @@ namespace beers
       { record_warm_state_ = v; return *this; }
       Parameters& gap_closed(std::function<bool(Real)> test)
       { gap_closed_ = std::move(test); return *this; }
+      /// A limit on the effort that another thread may lower during the run
+      /// (not owned; nullptr: none), in the units of effort_left().
+      /// `before`: the effort that already counts against it when the run
+      /// starts.
+      Parameters& effort_limit(const std::atomic<double>* limit, Real before)
+      { effort_limit_ = limit; effort_before_ = before; return *this; }
       //@}
 
 
@@ -189,6 +209,10 @@ namespace beers
 
       /// See gap_closed().
       std::function<bool(Real)> gap_closed_;
+
+      /// See effort_limit().
+      const std::atomic<double>* effort_limit_ = nullptr;
+      Real effort_before_ = Real(0);
 
     }; // class Parameters
 

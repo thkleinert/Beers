@@ -42,7 +42,11 @@ deterministic: their rows charge the lane ledger, whose rows add up to its
 spend, the join leaves the serial chain's ledger as it was (the -V line of
 each lane prints what both ledgers have left), and every engine that runs
 before the join has the row it has without lanes.  At -j 3 the lanes run
-beside the chain and both ledgers' rows add up as well.
+beside the chain; both ledgers' rows add up as well, the lanes' effort limit
+is 1.1 times the effort of the chain's rows, and the heuristics table shows
+a lane's objective exactly when the lane found a point that was not dropped.
+On interKP-400-100-4-4 the penalty lane, which goes on far past the limit when
+nothing limits it, ends below half of that effort.
 """
 import os
 import re
@@ -231,15 +235,33 @@ elif mode == "lanes":
     JOIN = re.compile(r"^\[padm-lanes\] \S+ secs=\S+ effort=(\S+) .*"
                       r" ledger_left=(\S+)/(\S+)"
                       r" lane_ledger_left=(\S+)/(\S+)", re.M)
+    JOINED = re.compile(r"^\[padm-lanes\] (\S+) secs=.* effort=(\S+)"
+                        r" effort_limit=(\S+)"
+                        r" found=([01]) obj=(\S+) .*?( dropped)?$", re.M)
+    TAGS = dict(zip(("padm-dual-first", "padm-scale-aware"), LANES))
 
     def row_table(out):
         return {r["name"].strip(): r for r in ROW.finditer(out)}
 
-    for instance, relaxation in (
+    def check_table(out):
+        # the Heuristics table of the (one) root pass: a lane's objective,
+        # or "--" for a lane without a point or with a dropped one
+        joined = JOINED.findall(out)
+        assert len(joined) == 2, out[-4000:]
+        for tag, _, _, found, obj, dropped in joined:
+            shown = re.findall(r"^  [* ] " + re.escape(TAGS[tag])
+                               + r" +(\S+) +[0-9.]+$", out, re.M)
+            want = obj if found == "1" and not dropped else "--"
+            assert shown == [want], (tag, shown, want, out[-4000:])
+        return joined
+
+    for instance, relaxation, cut in (
             # PADM without a point in hand (account N), a MIP first block
-            ("benchmark-mixed-integer/bmilplib_110_10", "mip-lp"),
+            ("benchmark-mixed-integer/bmilplib_110_10", "mip-lp", False),
             # the completion's point in hand (account P)
-            ("benchmark-interdiction/general20-20-10-20-20-4", "lp-lp")):
+            ("benchmark-interdiction/general20-20-10-20-20-4", "lp-lp", False),
+            # the penalty lane wants 17 times its effort limit
+            ("benchmark-interdiction/interKP-400-100-4-4", "mip-lp", True)):
         # one node: the table is the root's
         args = ("-o", "mip_max_nodes=1")
         rc, plain = solve(instance, relaxation, 120, extra_args=args)
@@ -274,6 +296,24 @@ elif mode == "lanes":
         assert rc in (0, 8), par[-4000:]
         check_sums(par, LEDGER, "ledger")
         check_sums(par, LANE_LEDGER, "lane ledger")
+        joined = check_table(par)
+        # the chain's engines: what the built-in ledger was charged between
+        # the lanes' start and the chain's end (rows rounded to 1e-3)
+        chain = [r for r in ROW.finditer(par)
+                 if r["name"].strip() in BEFORE_JOIN + ("DVS (root LP)",)]
+        effort = sum(float(r["effort"]) for r in chain)
+        for _, _, limit, _, _, _ in joined:
+            assert abs(float(limit) - 1.1 * effort) <= 6e-4 * len(chain), (
+                limit, effort, par[-4000:])
+        # the sequential lanes keep their full budgets
+        full = check_table(seq)
+        assert [j[2] for j in full] == ["inf", "inf"], seq[-4000:]
+        if cut:
+            # the limit reaches the lane: it ends far below its full effort
+            (_, used, limit, *_), (_, wanted, *_) = joined[1], full[1]
+            assert float(wanted) > 10.0 * float(limit), (wanted, limit)
+            assert float(used) < 0.5 * float(wanted), (
+                used, wanted, limit, par[-4000:])
         print(f"{instance} {relaxation}: chain left {p1}/{n1} at the join;",
               lane.group(0).strip())
 else:

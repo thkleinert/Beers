@@ -120,7 +120,7 @@ PadmHeuristic::resume(const Parameters& parameters)
 	    // update and solve 1st PADM problem
 	    problem_.update_1st(penalty_parameter_);
 	    TimePoint solver_time_start = std::chrono::steady_clock::now();
-	    MIPSolverExitCode exit_code_1st = problem_.solve_1st(remaining_time(parameters), solve_tick_clamp(parameters));
+	    MIPSolverExitCode exit_code_1st = problem_.solve_1st(remaining_time(parameters), solve_tick_clamp(parameters), effort_test(parameters));
 	    status_code_ = padm_1st_exit_code_to_status_code(exit_code_1st);
 	    // the eps-optimality certificate below reasons about the 1ST model
 	    // only, so remember which solve produced an infeasible status
@@ -722,6 +722,12 @@ PadmHeuristic::remaining_time(const Parameters& parameters)
 	TimeDuration elapsed_time = std::chrono::steady_clock::now() - time_resume_;
 	TimeDuration remaining_time = parameters.time_limit() - elapsed_time;
 	Real secs = std::max(0.0, remaining_time.count());
+	// The effort limit in wall mode (under a tick budget it is part of
+	// tick_budget): past it no time is left, so the next block solve
+	// returns TIME_LIMIT at once and the run ends there.
+	if (!(parameters.tick_limit() > 0.0) && parameters.has_effort_limit())
+	  secs = std::min(secs, std::max(Real(0), parameters.effort_left()
+						    - elapsed_time.count()));
 	// While the progress probe is armed, no SINGLE sub-solve may outlive
 	// it.  The terminator can only judge progress between solves, so an
 	// unclamped solve_1st/solve_2nd would spend the entire budget before
@@ -764,6 +770,20 @@ PadmHeuristic::solve_tick_clamp(const Parameters& parameters) const
 	    clamp = clamp > 0.0 ? std::min(clamp, left) : left;
 	  }
 	return clamp;
+      }
+
+std::function<bool(double)>
+PadmHeuristic::effort_test(const Parameters& parameters) const
+      {
+	if (!parameters.has_effort_limit()) return {};
+	const double before = ticks_used();
+	return [this, &parameters, before](double solve_work) {
+	  if (parameters.tick_limit() > 0.0)
+	    return before + solve_work > effort_limit_ticks(parameters);
+	  return std::chrono::duration<double>(
+	    std::chrono::steady_clock::now() - time_resume_).count()
+	      > parameters.effort_left();
+	};
       }
 
   } // namespace padm_heuristic

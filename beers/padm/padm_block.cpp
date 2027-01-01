@@ -353,7 +353,8 @@ PadmBlock::use_primal_simplex()
 
 MIPSolverExitCode
 PadmBlock::solve(Real time_limit, double tick_clamp,
-                 const std::atomic<bool>* stop, const TraceTag& tag)
+                 const std::atomic<bool>* stop, const TraceTag& tag,
+                 const std::function<bool(double)>& spent)
 {
   // A block is linear: one handed a quadratic objective is refused
   if (!lp_ && model_.getModel().isQp())
@@ -361,12 +362,13 @@ PadmBlock::solve(Real time_limit, double tick_clamp,
                                           ::beers::util::kQuadraticObjectiveRefusal);
   if (!lp_ && lp_eligible()) to_block_lp();
   return lp_ ? solve_lp(time_limit, tick_clamp, stop, tag)
-             : solve_model(time_limit, tick_clamp, stop, tag);
+             : solve_model(time_limit, tick_clamp, stop, tag, spent);
 }
 
 MIPSolverExitCode
 PadmBlock::solve_model(Real time_limit, double tick_clamp,
-                       const std::atomic<bool>* stop, const TraceTag& tag)
+                       const std::atomic<bool>* stop, const TraceTag& tag,
+                       const std::function<bool(double)>& spent)
 {
   // Only a MIP block solves on its solver object: a continuous block is
   // on its LP (to_block_lp) from its first solve on.
@@ -396,7 +398,7 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
   const double limit = tick_clamp > 0.0
     ? tick_clamp : std::numeric_limits<double>::infinity();
   m.setCallback(
-    [seen_ptr, ticks_ptr, clamped_ptr, limit, stop, mip_nnz](
+    [seen_ptr, ticks_ptr, clamped_ptr, limit, stop, mip_nnz, &spent](
       int type, const std::string&, const HighsCallbackOutput* out,
       HighsCallbackInput* in, void*)
     {
@@ -406,7 +408,7 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
         double(out->synthetic_ticks),
         double(std::max<int64_t>(0, out->mip_total_lp_iterations)),
         mip_nnz));
-      if (*seen_ptr > limit)
+      if (*seen_ptr > limit || (spent && spent(*seen_ptr)))
         {
           *clamped_ptr = true;
           in->user_interrupt = true;
@@ -437,10 +439,10 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
       const RealVector mip_start =
         padm_block_detail::complete_mip_start(m, mip_start_, time_limit, stop);
       // per solve on the MIP solver's own clock (see the top)
-      const Real spent = std::chrono::duration<Real>(
+      const Real used = std::chrono::duration<Real>(
         std::chrono::steady_clock::now() - wall_entry).count();
       ::beers::util::hgs_param(m, util::SolverRealParam::TIME_LIMIT,
-                               std::max(Real(0), Real(time_limit) - spent),
+                               std::max(Real(0), Real(time_limit) - used),
                                false);
       ::beers::util::hgs_optimize(m, mip_start);
     }

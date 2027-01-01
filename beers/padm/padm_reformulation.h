@@ -105,7 +105,7 @@ namespace beers
        *
        *  @param  time_limit  wall-clock cap handed to the sub-solver
        *  @param  tick_clamp  if > 0, deterministic work cap for THIS solve
-       *                      (not on a MIP block)
+       *                      (a MIP block: see PadmBlock::solve)
        *
        *  The tick clamp.  Clamping early sub-solves by WALL seconds (probe
        *  ticks converted at the reference rate) would make the
@@ -122,9 +122,12 @@ namespace beers
        *  presolve.  A continuous linear block is an LP on its own solver
        *  object and the clamp is its request's work limit.  The stop
        *  maps to TIME_LIMIT.
+       *
+       *  @param  spent  see PadmBlock::solve
        */
       MIPSolverExitCode
-      solve_1st(Real time_limit, double tick_clamp = 0.0);
+      solve_1st(Real time_limit, double tick_clamp = 0.0,
+                const std::function<bool(double)>& spent = {});
 
       /**
        *  @brief  Solve the 2nd model.
@@ -378,8 +381,10 @@ namespace beers
 
       /**
        *  @brief  Whether the 1st block is solved as a MIP (imposed
-       *          integrality, impose_integrality).  Its solves are then
-       *          not bounded by the tick clamp -- only by the wall limit.
+       *          integrality, impose_integrality).  The tick clamp then
+       *          bounds a solve as an LP iteration limit and at the MIP
+       *          solver's limit checks; its presolve has the clamp as a
+       *          limit of its own and books no work.
        */
       bool
       first_block_is_mip() const { return block_1st_.is_mip(); }
@@ -392,10 +397,12 @@ namespace beers
        *  sub-solve is interrupted at its next simplex iteration (the
        *  request's interrupt flag; the interrupt maps to TIME_LIMIT)
        *  and PadmHeuristic's terminator ends the alternation at its next
-       *  check.  A MIP 1st block (imposed integrality) is not interrupted
-       *  mid-solve -- the stop then lands when that solve returns.  Used by
-       *  the root PADM lanes, which stop once the serial chain has
-       *  attained the root bound.
+       *  check, before the iterate of the interrupted solve is evaluated:
+       *  the run's point stays that of its last completed iteration.  A MIP
+       *  1st block (imposed integrality) is interrupted at the MIP solver's
+       *  next limit check.  The presolve of a block does not read the
+       *  flag and runs to its end.  Used by the root PADM lanes, which stop once
+       *  the serial chain has attained the root bound.
        */
       void set_stop_flag(const std::atomic<bool>* flag) { stop_flag_ = flag; }
 
