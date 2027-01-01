@@ -17,6 +17,10 @@ The first release, `beers-v0.1.0`, lists the notable changes merged since
 
 ### Added
 
+- Under `-r mip-lp`, feasibility jump, randomized rounding and RENS run at the
+  root and propose leaders that the follower's response completes
+  (`bilevel_relaxation_heuristics`, on by default, off in the `literature`
+  preset) (#766).
 - Follower presolve: a follower block with one optimal dual vector for every
   leader decision loses its complementarity pairs (`bilevel_ll_block_basis`, off
   in the `literature` preset) (#764).

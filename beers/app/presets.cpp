@@ -64,6 +64,7 @@ namespace beers::app
           {"bilevel_mixed_pair_restarts",     "off"},
           // Primal heuristics beyond the literature baseline.
           {"bilevel_candidate_one_opt",       "off"},
+          {"bilevel_relaxation_heuristics",   "off"},
           // The node LP vertex as branching point, not the Beers face selector.
           {"bilevel_complementarity_branching_point", "node"},
           // Complementarity intersection cuts off, as -C none (measured

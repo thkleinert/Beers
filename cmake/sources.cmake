@@ -260,6 +260,7 @@ set(highs_sources
     ../third_party/highs/highs/mip/HighsObjectiveFunction.cpp
     ../third_party/highs/highs/mip/HighsPathSeparator.cpp
     ../third_party/highs/highs/mip/HighsPrimalHeuristics.cpp
+    ../beers/bnb/RelaxationPoints.cpp
     ../beers/bnb/RootPrimal.cpp
     ../third_party/highs/highs/mip/HighsPseudocost.cpp
     ../third_party/highs/highs/mip/HighsRedcostFixing.cpp
@@ -518,6 +519,7 @@ set(highs_headers
     ../beers/bnb/PairValuation.h
     ../beers/bnb/PairRestartState.h
     ../beers/bnb/RepairLp.h
+    ../beers/bnb/RelaxationPoints.h
     ../beers/bnb/RootPrimalState.h
     ../beers/bnb/SdRootState.h
     ../beers/bnb/UserSolutionState.h
@@ -784,6 +786,7 @@ set(beers_support_headers
     ../beers/bnb/PairRestartState.h
     ../beers/bnb/ProbeSideThread.h
     ../beers/bnb/RepairLp.h
+    ../beers/bnb/RelaxationPoints.h
     ../beers/bnb/RootPrimalState.h
     ../beers/bnb/SdRootState.h
     ../beers/bnb/SeparationDiagnostics.h

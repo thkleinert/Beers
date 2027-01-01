@@ -451,6 +451,17 @@ struct BilevelAnnotations {
   // which inherits the mark (HighsPrimalHeuristics::solveSubMip).
   bool sd_exact_rows = false;
 
+  // The model is the leader part of a pair model
+  // (BranchAndBoundData::dropDualBlock), which a heuristic sub-MIP searches
+  // for a leader; the pairs and the duals are gone.  Two decisions read it.
+  // Presolver::dominatedColumns stays off, as on the pair model itself: it
+  // compares columns entry by entry without a limit on work or time, takes
+  // minutes on dense rows, and a sub-MIP's presolve books nothing.
+  // Feasibility jump books its effort and stops at the cap of the heuristic
+  // call the sub-MIP belongs to.  Read from the original model and inherited
+  // by the sub-MIPs of the sub-MIP, like sd_exact_rows.
+  bool leader_part = false;
+
   // The model carries complementarity pairs: column pairs, row pairs or
   // both.  Asked of the model whose pairs the caller means: the presolved
   // model_ or the original orig_model_ of a MIP solve, the solver
@@ -482,6 +493,7 @@ struct BilevelAnnotations {
     instance_point_check = nullptr;
     from_driver = false;
     sd_exact_rows = false;
+    leader_part = false;
   }
 };
 

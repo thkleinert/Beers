@@ -104,6 +104,11 @@ StockHeuristicScope::StockHeuristicScope(BranchAndBoundData& md,
     }
   }
   admitted_ = true;
+  takes_points_ = md.completesRelaxationPoints();
+  if (takes_points_) {
+    md.relaxation_point_ = RelaxationPoint();
+    md.relaxation_point_.open = true;
+  }
   worker.heur_call_tick_cap =
       ledger_ ? grant_.cap * beers::util::det_ticks_per_sec() : kHighsInf;
   iters0_ = worker.getHeurLpIterations();
@@ -119,6 +124,7 @@ StockHeuristicScope::StockHeuristicScope(BranchAndBoundData& md,
 
 StockHeuristicScope::~StockHeuristicScope() {
   if (!admitted_) return;
+  if (takes_points_) md_.relaxation_point_.open = false;
   // A call whose sub-MIPs used up its cap stopped on it: the account's
   // left or the engine's own cap.
   if (ledger_ && worker_.heurCallCapUsed())
@@ -172,10 +178,11 @@ bool BranchAndBoundData::stockHeuristicsApply() const {
   // leader that satisfies the rows satisfies strong duality, hence
   // complementary slackness, so a stock heuristic's point is
   // complementarity-feasible up to tolerance and the heuristics run as in
-  // a plain MIP.  addIncumbent still checks every candidate.  Feasibility
-  // jump does not run on any pair model (BranchAndBound::
-  // runRootRestartPhase).
+  // a plain MIP.  addIncumbent still checks every candidate.  And except at
+  // the root of a pair model with integer columns, where the completion
+  // answers the violating points (completesRelaxationPoints).
   if (mipsolver.orig_model_->bilevel_.sd_exact_rows) return true;
+  if (completesRelaxationPoints()) return true;
   return !mipsolver.model_->bilevel_.hasComplementarityPairs();
 }
 

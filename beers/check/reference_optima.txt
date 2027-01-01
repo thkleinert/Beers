@@ -397,6 +397,7 @@ synth_sdcover_rhsleg                 lp-lp                   4
 synth_sdcover_ulrow                  lp-lp                   5
 
 K5050W12.KNP                         mip-lp               4562
+general20-20-20-20-20-2              mip-lp              99941
 T1-6-2                               mip-lp     -134.666666667
 interKP-400-100-4-4                  mip-lp               4755
 interdiction45-3                     mip-lp      558.691176471

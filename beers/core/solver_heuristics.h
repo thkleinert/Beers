@@ -122,6 +122,12 @@ namespace beers
         void noteGapTolerances(const MipGapTolerances& tolerances) override;
         bool hasLedger() const override { return true; }
         bool runsEngines() const override { return run_engines; }
+        // The latch of the completion: the feature controls, the coupling
+        // gate and a lower level that is there have written it.
+        bool completionAvailable() const override
+        {
+          return owner->heur_.latches.greedy_enabled_;
+        }
         MipHeuristicGrant admitHeuristic(MipHeuristicEngine engine,
                                          bool point_in_hand) override;
         void chargeHeuristic(const MipHeuristicGrant& grant,

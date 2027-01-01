@@ -227,6 +227,7 @@ for it, it is here:
 | **Root dual lower bounds** | `beers/bnb/RootDualBounds.{h,cpp}` — lower bounds of the pair duals from their minima over the root LP under the cutoff (`bilevel_root_dual_bounds`) |
 | **Dual degeneracy** | `beers/bnb/LambdaCleanup.{h,cpp}`; it and the lambda probe (`beers/bnb/LambdaProbe.{h,cpp}`) read the solver through `beers/bnb/PairModelView.h` |
 | **MIP-layer primal heuristics** (complementarity RINS, the candidate one-opt) | `beers/bnb/RootPrimal.cpp`, configured in `beers/bnb/root_primal.hpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
+| **Stock heuristics on pair models** (points that violate a pair go to the completion) | `beers/bnb/RelaxationPoints.{h,cpp}` — see [`docs/heuristics.md`](docs/heuristics.md), "Stock heuristics" |
 | **Pair remapping across presolve** | `beers/bnb/BranchAndBoundDataRemap.cpp` — `BranchAndBoundData::remap*` |
 | **Final check of the reported point** | `beers/core/instance_check.{h,cpp}`, called through `beers/bnb/InstancePointCheck.h`; the test of a value against its two sides, shared with the incumbent gate, in `beers/bnb/SideViolation.h` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |

@@ -38,7 +38,8 @@ enum ExternalMipSolutionQueryOrigin {
   // no incumbent exists.  Appended after Dive so existing consumers keep
   // their enum values.
   kExternalMipSolutionQueryOriginRootFirstLp,
-  kExternalMipSolutionQueryOriginRootSepaRound
+  kExternalMipSolutionQueryOriginRootSepaRound,
+  kExternalMipSolutionQueryOriginRelaxationPoint
 };
 
 // fork addition: solver-driven external heuristics

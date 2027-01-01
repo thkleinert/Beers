@@ -62,6 +62,8 @@ class NodeSearch {
   HighsInt depthoffset;
   bool inbranching;
   bool inheuristic;
+  // See setStopAtWorkDeadline.
+  bool stop_at_work_deadline_ = false;
   // MipSolutionSource of this search's incumbents while inheuristic.  Not
   // initialised here: the enum lives in BranchAndBoundData.h, which includes
   // THIS header, so the constant is not visible at this point.  Set to
@@ -349,6 +351,11 @@ class NodeSearch {
     this->inheuristic = inheuristic;
     if (inheuristic) childselrule = ChildSelectionRule::kHybridInferenceCost;
   }
+
+  // dive() returns kOpen at a node whose LP stopped at the work deadline of
+  // the search's LP (LpRelaxation::setWorkDeadline), instead of branching on
+  // without a solution: the search of RENS on the leader part of a pair model.
+  void setStopAtWorkDeadline(bool stop) { stop_at_work_deadline_ = stop; }
 
   // Which source letter this search's incumbents carry while inheuristic.
   // Default kSolutionSourceHeuristic ("H", the generic heuristic source); a

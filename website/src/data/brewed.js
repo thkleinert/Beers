@@ -67,7 +67,7 @@ export const phases = [
       {
         name: "Find a first solution",
         sum: "Bilevel heuristics look for a first feasible point, and every candidate is re-certified.",
-        gist: "On a pair model the stock MIP heuristics cannot satisfy complementarity, so bilevel ones take over: greedy follower response, PADM and dual-vertex search. With the exact strong-duality rows, a point with an integral leader that satisfies the rows satisfies complementarity, so the stock heuristics run as well. Every candidate is re-certified.",
+        gist: "On a pair model the stock MIP heuristics cannot satisfy complementarity, so bilevel ones take over: greedy follower response, PADM and dual-vertex search. With integer columns, feasibility jump, randomized rounding and RENS propose further leaders, and the greedy response completes them (<code>bilevel_relaxation_heuristics</code>). With the exact strong-duality rows, a point with an integral leader that satisfies the rows satisfies complementarity, so the stock heuristics run as well. Every candidate is re-certified.",
       },
       {
         name: "Tighten the root",

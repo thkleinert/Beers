@@ -1,0 +1,82 @@
+--- a/highs/mip/HighsFeasibilityJump.cpp
++++ b/highs/mip/HighsFeasibilityJump.cpp
+@@ -9,9 +9,10 @@
+ #include "mip/feasibilityjump.hh"
+ #include "util/HighsSparseMatrix.h"
+ 
+-HighsModelStatus BranchAndBoundData::feasibilityJump() {
+-  // This is the (presolved) model being solved
+-  const HighsLp* model = this->mipsolver.model_;
++HighsModelStatus BranchAndBoundData::feasibilityJump(TreeWorker& worker,
++                                                     const HighsLp& lp) {
++  const HighsLp* model = &lp;
++  const bool leader_part = model != mipsolver.model_;
+   const HighsLogOptions& log_options = mipsolver.options_mip_->log_options;
+   double sense_multiplier = static_cast<double>(model->sense_);
+ 
+@@ -27,7 +28,7 @@
+   std::vector<double> col_value(model->num_col_, 0.0);
+   double objective_function_value;
+ 
+-  const bool use_incumbent = !incumbent.empty();
++  const bool use_incumbent = !incumbent.empty() && !leader_part;
+ 
+   // Configure Feasibility Jump and pass it the problem
+   auto solver = external_feasibilityjump::FeasibilityJumpSolver(
+@@ -106,11 +107,23 @@
+   const HighsInt nnz = a_matrix.numNz();
+   const size_t kMaxTotalEffort = (size_t)nnz << 10;
+   const size_t kMaxEffortSinceLastImprovement = (size_t)nnz << 8;
++  // On the leader part of a pair model, at the root or in a sub-MIP of the
++  // stock heuristics, a unit of the jump's effort (one matrix entry visited)
++  // is one tick of the heuristic call's charge, and the call's cap or the time
++  // limit ends the jump.
++  const bool in_part = mipsolver.orig_model_->bilevel_.leader_part;
++  const bool budgeted = leader_part || in_part;
++  const double max_ticks = leader_part ? worker.heur_call_tick_cap
++                           : in_part   ? mipsolver.jump_tick_cap
++                                       : kHighsInf;
++  size_t effort = 0;
+ 
+   auto fjControlCallback =
+       [=, &col_value, &found_integer_feasible_solution,
+-       &objective_function_value](external_feasibilityjump::FJStatus status)
++       &objective_function_value,
++       &effort](external_feasibilityjump::FJStatus status)
+       -> external_feasibilityjump::CallbackControlFlow {
++    effort = status.totalEffort;
+     if (status.solution != nullptr) {
+       found_integer_feasible_solution = true;
+       col_value = std::vector<double>(status.solution,
+@@ -119,7 +132,10 @@
+           model->offset_ + sense_multiplier * status.solutionObjectiveValue;
+     }
+     if (status.effortSinceLastImprovement > kMaxEffortSinceLastImprovement ||
+-        status.totalEffort > kMaxTotalEffort) {
++        status.totalEffort > kMaxTotalEffort ||
++        double(status.totalEffort) > max_ticks ||
++        (budgeted && mipsolver.timer_.read() >=
++                         mipsolver.options_mip_->time_limit)) {
+       return external_feasibilityjump::CallbackControlFlow::Terminate;
+     } else {
+       return external_feasibilityjump::CallbackControlFlow::Continue;
+@@ -127,12 +143,18 @@
+   };
+ 
+   solver.solve(col_value.data(), fjControlCallback);
++  if (leader_part) worker.bookHeurCallWork(double(effort));
++  if (in_part) jump_ticks_ += double(effort);
+ 
+   if (found_integer_feasible_solution) {
+     // Initial assignments that violate integrality or column bounds can lead to
+     // infeasible results. Even if those initial assignments should not occur,
+     // use trySolution rather than addIncumbent for an explicit check.
+-    trySolution(col_value, kSolutionSourceFeasibilityJump);
++    if (leader_part)
++      relaxation_point_.offer(col_value,
++                              objective_function_value - model->offset_);
++    else
++      trySolution(col_value, kSolutionSourceFeasibilityJump);
+   }
+   return HighsModelStatus::kNotset;
+ #endif

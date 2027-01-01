@@ -62,6 +62,7 @@ namespace beers { namespace util {
     bool bilevel_dvs_root_lp = true;
     bool bilevel_dvs_no_point = true;
     bool bilevel_clns = true;
+    bool bilevel_relaxation_heuristics = true;
     bool bilevel_root_dual_overlay = true;
     bool bilevel_plain_optimum_seed = true;
     bool bilevel_user_solution_dual_repair = true;

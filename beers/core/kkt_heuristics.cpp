@@ -58,6 +58,9 @@ namespace beers
             case MipHeuristicCallPoint::kNode:
               node_heuristics(data_out, data_in);
               break;
+            case MipHeuristicCallPoint::kRelaxationPoint:
+              relaxation_point_heuristics(data_out, data_in);
+              break;
           }
       }
 
@@ -224,7 +227,8 @@ namespace beers
         const size_t attr_from = heur_.results.heur_results_.size();
         bool ran = false;
         if (heur_.latches.builtin_root_)
-          ran = greedy_.sepa_round_builtin(data_out, cands);
+          ran = greedy_.sepa_round_builtin(data_out, cands, "[greedy-sepa]",
+                                           "greedy-sepa");
         if (!heur_.user.heuristics.empty())
           ran = user_.sepa_round_user(data_out, data_in, cands) || ran;
         if (!ran)
@@ -240,6 +244,22 @@ namespace beers
               data_in->user_printed_log = true;
               break;
             }
+      }
+
+      void
+      KktHeuristics::relaxation_point_heuristics(
+        const HighsCallbackOutput* data_out, HighsCallbackInput* data_in)
+      {
+        if (!heur_.latches.builtin_root_)
+          return;
+        std::vector<HeurCandidate> cands;
+        const size_t attr_from = heur_.results.heur_results_.size();
+        if (!greedy_.sepa_round_builtin(data_out, cands, "[greedy-stock]",
+                                        "greedy-stock"))
+          return;
+        injector_.inject_best(cands, data_in, data_out->mip_primal_bound);
+        report_.emit_attribution("relax", data_out->mip_primal_bound,
+                                 attr_from);
       }
 
       void

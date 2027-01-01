@@ -95,6 +95,9 @@ class BranchAndBound {
   // Highs::setMipLpIterationLimit (a PADM MIP block's work clamp);
   // unlimited otherwise.
   int64_t submip_lp_iteration_limit = std::numeric_limits<int64_t>::max();
+  // The effort feasibility jump may spend in this sub-MIP on the leader part
+  // of a pair model, in ticks (solveSubMip); unlimited otherwise.
+  double jump_tick_cap = kHighsInf;
   // Where the separators of this solve count their statistics: the object
   // run() creates in this solve's MIP data for a top-level solve, and the
   // starting solve's object for a sub-MIP (solveSubMip), so a sub-MIP's

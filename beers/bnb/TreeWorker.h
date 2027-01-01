@@ -105,6 +105,8 @@ class TreeWorker {
   // booked and taken off the cap.
   void bookHeurCallSubMip(double joint_lp_ticks, double lp_iterations,
                           double nnz);
+  // Work of the call in ticks, booked and taken off the cap.
+  void bookHeurCallWork(double ticks);
   // The call has used up its cap: it starts no further sub-MIP.
   bool heurCallCapUsed() const { return heur_call_tick_cap <= 0.0; }
 

@@ -73,6 +73,10 @@ export const taps = {
     group: "Heuristics",
     what: "Complementarity RINS: pin the pairs the incumbent and the root LP point before the cuts agree on, search the rest.",
   },
+  bilevel_relaxation_heuristics: {
+    group: "Heuristics",
+    what: "Under -r mip-lp, on pair models with integer columns: feasibility jump, randomized rounding and RENS at the root. Their points ignore the follower's optimality, so each leader they find is completed with the follower's response before it can become an incumbent.",
+  },
   bilevel_candidate_one_opt: {
     group: "Heuristics",
     what: "Under -r mip-lp, on pair models with integer columns: before a candidate point is offered, each costed integer column outside every pair moves to its cheaper bound as far as its rows allow.",
