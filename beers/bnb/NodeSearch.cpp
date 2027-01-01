@@ -2108,6 +2108,9 @@ NodeSearch::NodeResult NodeSearch::dive(int64_t nodeLim) {
 
     if (result != NodeResult::kOpen) return result;
 
+    if (stop_at_work_deadline_ && relaxation_->lastOutcome().interrupted)
+      return result;
+
     // Possibly publish this node's LP point to the user-solution callback
     // (external heuristic re-seeding, the node query frequency)
     if (!mipsolver.submip) {

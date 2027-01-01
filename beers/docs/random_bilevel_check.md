@@ -47,7 +47,7 @@ finite lower bounds, a leader budget row `sum x <= k`, follower rows
 `C x + D y (<=, >=, =) b`, and, on some instances, coupling rows: leader
 rows `F x + E y <= g` that contain follower columns. The leader minimizes
 `c_x x + c_y y`; the follower maximizes `d y` over its rows and bounds. All
-data are small integers. The files are in the BOBILib format (`.mps` and
+data are small integers, with decimals in the shape `tie`. The files are in the BOBILib format (`.mps` and
 `.aux`), named after the shape and seed, for example `ub02606`.
 
 | shape | what it raises |
@@ -64,6 +64,7 @@ data are small integers. The files are in the BOBILib format (`.mps` and
 | `fix` | follower columns fixed by equal bounds inside equations whose leader term spans the follower range |
 | `stat` | follower columns in many equality rows: several free duals on one stationarity row |
 | `big` | up to 7 leaders and 8 followers, some follower columns fixed |
+| `tie` | follower costs that are decimal combinations of the follower rows, some moved by 0.1 to 0.3: optimal faces of the written numbers that rounding to doubles breaks |
 
 A `(shape, seed)` pair always gives the same instance: every shape draws
 from its own random stream, in a fixed order of calls. Changing a shape's
@@ -147,10 +148,10 @@ public solver runs (`lp-lp`) and the internal one whose optimum the brute
 force gives (`mip-lp`), each at the defaults and under the preset the
 literature comparison uses.
 
-The panel is seeds 1 to 20 of the eleven shapes with an exact reference
-(220 instances), twenty instances that each end in a wrong answer or
-a crash on `beers-v0.5.2` through a defect fixed since, and `stat00578`,
-241 instances in all. Each test takes about 5 s on one core. On
+The panel is seeds 1 to 20 of the twelve shapes with an exact reference
+(240 instances), twenty instances that each end in a wrong answer or
+a crash on `beers-v0.5.2` through a defect fixed since, `stat00578`, and
+three instances of `tie`, 264 instances in all. Each test takes about 5 s on one core. On
 `beers-v0.5.2` all four tests fail, and every defect is caught by at least
 one instance:
 
@@ -170,6 +171,10 @@ feasibility tolerance alone: without the check of `toleranceSizedGain`
 ([heuristics.md](heuristics.md)) the answer is -1.00000000014e-06 for 0, just
 beyond the drift limit.
 
+`tie00259`, `tie00659` and `tie00920` pin that the follower presolve does not
+trust a price that is zero in decimals and about `1e-16` as doubles
+([ll_presolve_spec.md](ll_presolve_spec.md#c1f-block-bases-bilevel_ll_block_basis)).
+
 `fix00009` (`mip-lp`, a wrong `Infeasible`) fails on 0.5.2 as well. The
 attribution comes from builds of `develop` after each of the fixes:
 an instance belongs to the fix after which it is first answered correctly.
@@ -185,13 +190,13 @@ python3 beers/tools/random_bilevel_check.py run --beers build/bin/beers \
     --panel release -j 6 --results release-panel.tsv
 ```
 
-Seeds 1 to 1700 of all twelve shapes, 20400 instances, all four arms; the
+Seeds 1 to 1700 of all thirteen shapes, 22100 instances, all four arms; the
 `cont` instances are scored against presolve off as above. On six cores it
 takes a few minutes. [RELEASING.md](../../RELEASING.md) asks for no wrong
 answer and no crash, and for the undecided and drift counts in the release
 pull request.
 
-On the release branch of 1.0.0 the release panel has no wrong answer and no
+On the release branch of 1.0.0 the release panel (without `tie`) has no wrong answer and no
 crash (about a minute on twelve cores):
 
 | arm | cells | correct | drift | undecided | agrees | unscored |

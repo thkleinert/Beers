@@ -245,6 +245,8 @@ KNOWN_EXCEPTIONS = (
     ("beers/core/joint_fixing.cpp", "beers/lp/ExactSign.h",
      "a header-only exact sum that depends on nothing; beers/lp uses it and "
      "may not include beers/util"),
+    ("beers/core/block_basis.cpp", "beers/lp/ExactSign.h",
+     "the same header: whether the arithmetic can be trusted to be exact"),
 )
 
 # The units of beers/lp_iface that adapt the solver object and may name

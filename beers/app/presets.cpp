@@ -38,6 +38,8 @@ namespace beers::app
           {"bilevel_padm_lanes",              "off"},
           // Joint duality fixing in the follower presolve.
           {"bilevel_ll_duality_fixing",       "off"},
+          // Follower blocks with one optimal dual vector.
+          {"bilevel_ll_block_basis",          "off"},
           // Probing on complementarity pairs in presolve and at the root,
           // pair propagation, reduced-cost tightening (at the root, which
           // includes the probe's own fixing, and at nodes).
@@ -62,6 +64,7 @@ namespace beers::app
           {"bilevel_mixed_pair_restarts",     "off"},
           // Primal heuristics beyond the literature baseline.
           {"bilevel_candidate_one_opt",       "off"},
+          {"bilevel_relaxation_heuristics",   "off"},
           // The node LP vertex as branching point, not the Beers face selector.
           {"bilevel_complementarity_branching_point", "node"},
           // Complementarity intersection cuts off, as -C none (measured

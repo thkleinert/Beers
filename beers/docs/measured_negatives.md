@@ -2066,6 +2066,33 @@ under both relaxations).
   the search then reaches its work limit on 45 instances instead of 5; with
   them the rule as it is reaches it on 10.
 
+### Block bases: variants not kept
+
+Rule C1.f ([ll_presolve_spec.md](ll_presolve_spec.md#c1f-block-bases-bilevel_ll_block_basis))
+drops the pairs of a follower block with one optimal dual vector for every
+leader point.
+
+- **Blocks that restrict nothing** (every feasible follower point of the block is
+  optimal): dropping their pairs is sound and costs nodes. On
+  `lectsched-5-obj_0_100` under `mip-lp` the tree takes 2.7 times the nodes
+  (geometric mean over 14 seeds, 95 % interval 1.6 to 4.8). The bound is at the
+  optimum from the root on, so this is the search for a first incumbent. On
+  `lectsched-5-obj_50_50` it is neutral (0.94, 0.44 to 2.05, 15 seeds).
+- **More leader points for the basis**: the middle of the box, two further inner
+  points, and the mean of vertices of the block's joint polyhedron where the
+  block is infeasible there. One point near the lower bounds certifies the same
+  blocks on the 434 curated instances and more on `lotsize_0_100` and
+  `s250r10_50_50`, except on `netdiversion_0_100`: a second point near the upper
+  bounds adds 48 small blocks there (49 variables, of about 214000 pairs) under
+  `lp-lp`. The only other difference is two blocks of
+  `neos-5104907-jarama_50_50`, which the run with two points reached through a
+  larger work limit. The search for a feasible point took most of the time on blocks
+  that fail.
+- **A floating-point check with a tolerance of `1e-9`** instead of the proof: 20
+  more blocks on `atlanta-ip_50_50`, no gain in any solve, and no faster.
+- **A test before the LP that every cost has a multiplier that can support it at
+  all leader points**: refutes 1 of 18 expensive failing instances.
+
 ### Strong duality, cuts, and the root strong-duality block
 
 **Reduced-cost fixing cannot rescue a vacuous root strong-duality block (`bilevel_sd_root_block`) — closed negative, structurally.** Of
@@ -4716,6 +4743,45 @@ setting switched.
 
 Here sgeo(s) is the shifted geometric mean of the wall times with shift s
 seconds.
+
+### Stock heuristics on pair models: the forms not kept
+
+On a pair model with integer columns, feasibility jump, randomized rounding
+and RENS run at the root and hand their points to the completion
+(`bilevel_relaxation_heuristics`, [heuristics.md](heuristics.md), "Stock
+heuristics"). Setup: `-r mip-lp -t 60 -j 1`, seed 0, on 32 instances that end
+at the time limit, unless said otherwise. Both arms of each comparison also
+ran extra rounds of generic MIP separation at the root, which the solver does
+not have.
+
+- **Feasibility pump.** It took about 150 s in total over these instances and
+  returned no point.
+- **Root reduced-cost heuristic.** Up to 15 s of 60 on xuLarge700-7, most of
+  it in presolve, which books nothing. No instance ends with a better point
+  that seed noise does not explain.
+- **The tree's stock heuristics** (RINS, RENS and rounding at the nodes, with
+  their points completed). No better point on any instance, and worse ones on
+  eil33-2_0_100, ns1830653_0_100 and rmine6_50_50.
+- **Without RENS.** air04-0.100000 needs it for its point.
+- **Where the coupling gate switches the completion off.** Their points then
+  have no taker. In 138 such runs at 300 s the heuristics took 906 s and
+  gave no point, and the time ratio was 1.025, against 0.981 where the
+  completion is available.
+- **A RENS search without a cap.** On ex10_0_100 its dive takes 226 of 300 s
+  and gives no point; with the cap of the call it takes about 6 s. The
+  instances that owe their first point to these heuristics and were run with
+  the cap (air04-0.100000, neos-4300652-rahue_0_100, neos-4722843-widden_0_100,
+  satellites1-25_0_100, tbfp-network_0_100) keep it.
+- **The dominated columns of presolve in the sub-MIPs of RENS.** The rule is
+  off on a pair model and would run on the leader part. On co-100_50_50 it
+  makes one RENS call take 75 s instead of 9 s, reads no clock, and books
+  nothing.
+- **A narrower dual block**, found from the pairs' dual columns instead of
+  from the integer columns: the same results with a longer rule.
+- **Models with the exact strong-duality rows.** Their stock heuristics
+  already accept points directly. Completing the violating ones as well
+  changes no solved count over 20 runs and takes longer; RENS on the model
+  without its dual block loses OR30x250-0.50_7.dat-0 at 100 s.
 
 ### Face-canonical branching point: selector variants not kept
 

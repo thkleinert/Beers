@@ -327,8 +327,11 @@ int64_t TreeWorker::heurCallIterationLimit(int64_t limit,
 
 void TreeWorker::bookHeurCallSubMip(double joint_lp_ticks,
                                         double lp_iterations, double nnz) {
-  const double work =
-      beers::util::mip_solve_work(joint_lp_ticks, lp_iterations, nnz);
-  heur_call_work += work;
-  if (heur_call_tick_cap < kHighsInf) heur_call_tick_cap -= work;
+  bookHeurCallWork(
+      beers::util::mip_solve_work(joint_lp_ticks, lp_iterations, nnz));
+}
+
+void TreeWorker::bookHeurCallWork(double ticks) {
+  heur_call_work += ticks;
+  if (heur_call_tick_cap < kHighsInf) heur_call_tick_cap -= ticks;
 }

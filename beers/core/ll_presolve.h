@@ -66,6 +66,7 @@
 #include <beers/data/ll_row_view.hpp>
 #include <beers/core/follower_unboundedness.h>
 #include <beers/core/joint_fixing.h>
+#include <beers/core/block_basis.h>
 
 namespace beers
 {
@@ -126,6 +127,16 @@ namespace beers
       LL_Dominated_Side_Stats dominated_ub;
       LL_Dominated_Side_Stats dominated_lb;
       int    lambda_pinned       = 0;
+      //< C1.f: the census of the follower blocks and what the certified ones fix
+      BlockBasis block;
+      bool   block_ran           = false;
+      int    block_tight_rows    = 0;
+      int    block_zero_rows     = 0;
+      int    block_fixed_vars    = 0;
+      int    block_free_vars     = 0;  //< both bound multipliers are zero
+      int    block_conflicts     = 0;  //< blocks refused: lambda* breaks a
+                                       //  fact of an earlier rule
+      double block_secs          = 0.0;
       int    pairs_removed       = 0;
       double secs                = 0.0;
       bool recession_checked     = false;
@@ -152,7 +163,7 @@ namespace beers
                empty_d_rows || forced_rows ||
                bound_releases_lb || bound_releases_ub ||
                dominated_ub.any() || dominated_lb.any() || lambda_pinned ||
-               pairs_removed;
+               block_ran || pairs_removed;
       }
     };
 
@@ -181,8 +192,8 @@ namespace beers
      *
      * Controls (LLPresolveOptions::features): bilevel_presolve_lower_level
      * (master, default on), rule switches bilevel_ll_duality_fixing /
-     * _dead_rows / _elastic_chain / _dominated_bounds / _empty_d_rows (each
-     * default on, effective only while the master is on).
+     * _dead_rows / _elastic_chain / _dominated_bounds / _empty_d_rows /
+     * _block_basis (each default on, effective only while the master is on).
      */
     class LLPresolve
     {
@@ -415,7 +426,13 @@ namespace beers
 
       // C1.a: LL row `r` (LOCAL) defines a fixed variable's value, so it is
       // tight at every bilevel-feasible point and its multiplier stays >= 0.
+      // C1.f: also a row with a positive multiplier in a certified block.
       bool row_tight(Index r) const;
+
+      // C1.f: a value that lambda*_r does not exceed, for LL row `r` (LOCAL)
+      // of a certified block, else 0.  The model keeps lambda* alone there, so
+      // a bound that only SOME optimal dual meets must not go below it.
+      Real block_lambda(Index r) const;
 
       // C1.a: puts the box a variable had before it was fixed at a bound
       // back into lb/ub (GLOBAL indices), for the structure detections.
@@ -645,6 +662,9 @@ namespace beers
       // Row entries the joint duality fixing visits in exact arithmetic
       // (about 0.3 s).
       static constexpr long kFixingWorkLimit = 5000000L;
+      // C1.f: about entries visited, over all blocks: 0.3 s, up to 1 s where
+      // the LP's own work understates its time.
+      static constexpr long kBlockWorkLimit = 300000000L;
       // Verification-loop cap for the elastic flips (monotone shrink, so this
       // is only a backstop).
       static constexpr int  kMaxFlipVerifyIters = 10;
@@ -846,6 +866,37 @@ namespace beers
       void
       elastic_chain(InstanceData& data);
 
+      // ----------------------------------------------------------------------
+      // C1.f -- block bases (block_basis.h; proof in
+      // docs/ll_presolve_spec.md).  In a certified block one dual vector
+      // lambda* is optimal at every leader point, so the model may keep that
+      // one alone:
+      //  * lambda*_r > 0: the row is tight at every follower optimum
+      //    (tight_row_, as for C1.a).
+      //  * lambda*_r = 0: lambda_r := 0 and no pair (dead_row_).  The row
+      //    stays an inequality: it may be tight or not.
+      //  * a positive bound multiplier: the variable sits at that bound
+      //    (fixed_side_, as for C1.a).
+      //  * both bound multipliers zero: both released, the bounds stay.
+      //  * an equation has no pair, and its multiplier stays free.
+      // The dual side is handled in apply_dual_side.  After elastic_chain (it
+      // checks lambda* against the facts of C1.a to C1.c) and before
+      // dominated_bounds (which skips variables with these facts).
+      // ----------------------------------------------------------------------
+      void
+      block_basis(InstanceData& data, const LLPresolveOptions& options);
+
+      // The variables that connect no rows in C1.f: fixed by the instance, or
+      // fixed by C1.a at a bound that no row and no multiplier opposes.
+      std::vector<char> block_constants(const InstanceData& data) const;
+
+      // BEERS_WRITE_BLOCK_BASES: the leader box, the certified blocks and their
+      // bases, for a check outside the solver.
+      void
+      dump_block_basis(const InstanceData& data, const std::vector<Real>& lb,
+                       const std::vector<Real>& ub,
+                       const std::vector<char>& constant) const;
+
       // ---- state ----
       bool              enabled_ = true;
       bool              presolve_on_ = true;  //< the master control of the last run
@@ -865,6 +916,7 @@ namespace beers
       std::vector<char> empty_d_row_;  //< C1.e: D_p == 0, lambda := [0, 0]
       std::vector<char> tight_row_;    //< defines a fixed variable's value
       std::vector<char> flipped_row_;  //< sense flipped to '=' (forced / pin>0)
+      std::vector<Real> block_lambda_; //< C1.f: see block_lambda()
       // C1.e gate, read once in run() because the detection sits inside
       // build_ll_structure rather than in the rule dispatch block
       bool              empty_d_enabled_ = true;

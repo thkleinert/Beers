@@ -64,6 +64,10 @@ enum class MipHeuristicCallPoint {
   // frequency of the solver object (Highs::setMipNodeQueryFrequency; query
   // origin Dive).
   kNode,
+  // A point of a stock heuristic that satisfies the rows, bounds and integer
+  // columns but violates a pair (BranchAndBoundData::
+  // completeRelaxationPoint), at the root.
+  kRelaxationPoint,
 };
 
 // "A point in hand" for the bilevel heuristics: the best point's gap to the
@@ -261,6 +265,10 @@ class MipHeuristicHook {
   // The hook keeps a heuristic ledger (admitHeuristic decides): the rule
   // of a solve without one (moreHeuristicsAllowed) then does not apply.
   virtual bool hasLedger() const { return false; }
+  // The completion can answer a kRelaxationPoint call: without it the stock
+  // heuristics do not run on a pair model (BranchAndBoundData::
+  // completesRelaxationPoints).
+  virtual bool completionAvailable() const { return false; }
   // Admission and charge of the engines the MIP solver runs itself (the
   // CLNS ladder, its row and the stock rows are the MIP solver's,
   // MipCounters): `point_in_hand` (heuristicPointInHand) picks the

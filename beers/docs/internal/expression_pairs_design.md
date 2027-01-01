@@ -448,14 +448,15 @@ limitations become load-bearing and must be finished first:
 - **Fixed-model final LP** (`BranchAndBoundData::runCertificationRepair`):
   pins the victim side; the row-pin path exists, the dual-side pin
   gains a row case.
-- **Heuristics**: the stock primal heuristics do not run on a pair model
-  except under the exact strong-duality rows, where they do not read the
-  pairs (`BranchAndBoundData::stockHeuristicsApply`); feasibility jump is
-  off on every pair model (`BranchAndBound::runRootRestartPhase`); so
-  nothing to do there. The wrapper-side rounding/PADM heuristics consume the
-  reformulation's own original-space lists (`compl_col_pairs_` /
-  `compl_row_pairs_`, read by `bilevel_rounding.h`), which this design
-  leaves untouched (§2.4).
+- **Heuristics**: the stock primal heuristics do not accept points of a pair
+  model by themselves. Under the exact strong-duality rows they do not read
+  the pairs (`BranchAndBoundData::stockHeuristicsApply`); on another pair model
+  with integer columns they search the leader part, which
+  `BranchAndBoundData::dropDualBlock` finds from the duals of the pairs, and
+  this is the one place that would have to read a pair over expressions. The
+  wrapper-side rounding/PADM heuristics consume the reformulation's own
+  original-space lists (`compl_col_pairs_` / `compl_row_pairs_`, read by
+  `bilevel_rounding.h`), which this design leaves untouched (§2.4).
 - **Restart**: pure pair models never take the stock restart triggers
   (`restartAllowed`); since 2026-10-01 they restart only via the serial-tree
   incumbent trigger (`pairIncumbentRestartDue`), which rebuilds through the

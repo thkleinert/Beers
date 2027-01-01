@@ -1119,8 +1119,9 @@ searches. Such a search runs on a private copy of a relaxation's LP
 (`LpRelaxation` copy constructor, `clone()` of the backend): the
 complementarity neighbourhood search CLNS at the root
 (`HighsPrimalHeuristics::complementarityLns`, one copy per rung) and the
-dives of the stock neighbourhood heuristics on models without pairs or
-with the exact strong-duality rows. The
+dives of the stock neighbourhood heuristics, on models without pairs, on
+models with the exact strong-duality rows and, for RENS at the root, on
+other pair models with integer columns. The
 search sets a dive context on its LP around each node evaluation and around
 the conflict re-solve of an infeasible node
 (`beers::bnb::LpSolvePurpose::dive`, set by `NodeSearch` when the

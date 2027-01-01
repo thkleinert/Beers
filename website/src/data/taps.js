@@ -8,7 +8,7 @@
 export const taps = {
   bilevel_presolve_lower_level: {
     group: "Presolve",
-    what: "Master switch for the follower presolve: duality fixing, dead rows, elastic chains and dominated bounds.",
+    what: "Master switch for the follower presolve: duality fixing, dead rows, elastic chains, dominated bounds and block bases.",
   },
   bilevel_presolve_upper_level: { group: "Presolve", what: "Master switch for the leader presolve." },
   bilevel_ll_duality_fixing: {
@@ -73,6 +73,10 @@ export const taps = {
     group: "Heuristics",
     what: "Complementarity RINS: pin the pairs the incumbent and the root LP point before the cuts agree on, search the rest.",
   },
+  bilevel_relaxation_heuristics: {
+    group: "Heuristics",
+    what: "Under -r mip-lp, on pair models with integer columns: feasibility jump, randomized rounding and RENS at the root. Their points ignore the follower's optimality, so each leader they find is completed with the follower's response before it can become an incumbent.",
+  },
   bilevel_candidate_one_opt: {
     group: "Heuristics",
     what: "Under -r mip-lp, on pair models with integer columns: before a candidate point is offered, each costed integer column outside every pair moves to its cheaper bound as far as its rows allow.",
@@ -107,6 +111,10 @@ export const taps = {
   bilevel_ll_empty_d_rows: {
     group: "Presolve",
     what: "Follower presolve: a follower row without follower variables gets its dual fixed to zero.",
+  },
+  bilevel_ll_block_basis: {
+    group: "Presolve",
+    what: "Follower presolve: a follower block with one optimal dual vector for every leader decision loses its complementarity pairs.",
   },
   bilevel_presolve_compl_redundancy: { group: "Presolve", what: "Releases pairs whose dual is provably vacuous." },
   bilevel_presolve_compl_prescan: { group: "Presolve", what: "An up-front scan for complementarity infeasibility." },

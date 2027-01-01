@@ -314,6 +314,9 @@ class StockHeuristicScope {
   const char* name_;
   char source_;
   bool admitted_ = false;
+  // The call's points that violate a pair go to relaxation_point_
+  // (BranchAndBoundData::completesRelaxationPoints).
+  bool takes_points_ = false;
   bool ledger_ = false;
   bool master_ = true;
   MipHeuristicGrant grant_;

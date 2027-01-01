@@ -91,6 +91,11 @@ bool HighsPrimalHeuristics::solveSubMip(
   // The exact-rows signal is read from a solve's original model, and for
   // the sub-MIP that is this copy of the presolved model.
   submip.bilevel_.sd_exact_rows = mipsolver.orig_model_->bilevel_.sd_exact_rows;
+  // On a pair model whose points go to the completion the sub-MIP searches
+  // the part of the model that its integer columns reach, without pairs.
+  submip.bilevel_.leader_part = mipsolver.orig_model_->bilevel_.leader_part;
+  const bool leader_part = mipsolver.mipdata_->completesRelaxationPoints();
+  if (leader_part) mipsolver.mipdata_->dropDualBlock(submip);
 
   // set limits
   submipoptions.mip_max_leaves = maxleaves;
@@ -166,6 +171,11 @@ bool HighsPrimalHeuristics::solveSubMip(
   lp_iteration_limit = worker.heurCallIterationLimit(lp_iteration_limit,
                                                      submip_nnz);
   submipsolver.submip_lp_iteration_limit = lp_iteration_limit;
+  // On the leader part of a pair model feasibility jump gets what the call,
+  // or the parent sub-MIP, has left.
+  submipsolver.jump_tick_cap =
+      leader_part ? worker.heur_call_tick_cap
+                  : mipsolver.jump_tick_cap - mipsolver.mipdata_->jump_ticks_;
   submipsolver.separation_diagnostics_ = mipsolver.separation_diagnostics_;
   HighsPseudocostInitialization pscostinit(worker.getPseudocost(), 1);
   submipsolver.pscostinit = &pscostinit;
@@ -211,6 +221,12 @@ bool HighsPrimalHeuristics::solveSubMip(
         double(submipsolver.mipdata_->total_lp_iterations +
                submipsolver.mipdata_->total_repair_lp_iterations),
         submip_nnz);
+  if (submipsolver.mipdata_) {
+    if (leader_part)
+      worker.bookHeurCallWork(submipsolver.mipdata_->jump_ticks_);
+    else
+      mipsolver.mipdata_->jump_ticks_ += submipsolver.mipdata_->jump_ticks_;
+  }
   worker.updateHeurStatsMaxSubMipLevel(submipsolver.max_submip_level + 1);
   if (!mipsolver.submip && !mipsolver.mipdata_->parallelLockActive()) {
     // Only stop timing the submip if the calling MIP isn't a sub-MIP
@@ -267,7 +283,11 @@ bool HighsPrimalHeuristics::solveSubMip(
   double oldUpperLimit = worker.upper_limit;
   if (submipsolver.modelstatus_ != HighsModelStatus::kInfeasible &&
       !submipsolver.solution_.empty()) {
-    trySolution(submipsolver.solution_, kSolutionSourceSubMip, worker);
+    if (leader_part)
+      mipsolver.mipdata_->relaxation_point_.offer(
+          submipsolver.solution_, submipsolver.solution_objective_);
+    else
+      trySolution(submipsolver.solution_, kSolutionSourceSubMip, worker);
   }
 
   if (worker.upper_limit < oldUpperLimit) {
@@ -496,6 +516,19 @@ void HighsPrimalHeuristics::RENS(TreeWorker& worker,
   HighsInt targetdepth = 1;
   HighsInt nbacktracks = -1;
   HeuristicNeighbourhood neighbourhood(mipsolver, localdom);
+  // On the leader part of a pair model the LPs of the search, retries
+  // included, get the cap of the call as well.  A search stopped on it ends
+  // the call: its last LP has no solution to go on from.
+  const bool search_capped = mipsolver.mipdata_->completesRelaxationPoints();
+  const double search_stop =
+      search_capped ? heurlp.effort() + worker.heur_call_tick_cap : kHighsInf;
+  heurlp.setWorkDeadline(search_stop);
+  heur.setStopAtWorkDeadline(search_capped);
+  const auto searchCapUsed = [&]() {
+    if (heurlp.effort() < search_stop) return false;
+    worker.heur_call_tick_cap = 0.0;  // the call reports a stop on its cap
+    return true;
+  };
 retry:
   ++nbacktracks;
   neighbourhood.backtracked();
@@ -515,6 +548,10 @@ retry:
     // printf("evaluating node\n");
     heur.evaluateNode();
     // printf("done evaluating node\n");
+    if (searchCapUsed()) {
+      worker.getHeurLpIterations() += heur.getLocalLpIterations();
+      return;
+    }
     if (heur.currentNodePruned()) {
       ++nbacktracks;
       if (worker.getGlobalDomain().infeasible()) {
@@ -666,6 +703,7 @@ retry:
     // heur.childselrule = ChildSelectionRule::kBestCost;
     heur.setMinReliable(0);
     heur.solveDepthFirst(10, kDepthFirstNodeLimit);
+    searchCapUsed();
     worker.getHeurLpIterations() += heur.getLocalLpIterations();
     if (mipsolver.submip) mipsolver.mipdata_->num_nodes += heur.getLocalNodes();
     // lpiterations += heur.lpiterations;
@@ -679,6 +717,10 @@ retry:
     LpRelaxation::PurposeScope dive_scope(
         &heurlp, &beers::bnb::LpSolvePurpose::dive);
     heurlp.removeObsoleteRows(false);
+  }
+  if (searchCapUsed()) {
+    worker.getHeurLpIterations() += heur.getLocalLpIterations();
+    return;
   }
   HighsInt node_reduction_factor =
       mipsolver.mipdata_->parallelLockActive()

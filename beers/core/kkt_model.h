@@ -253,6 +253,11 @@ namespace beers
       void
       enable_sd_exact_mode();
 
+      // The oracle's upper bound on follower row dual r (< 0: none).  It holds
+      // at SOME optimal dual vector.  In a certified block the model keeps
+      // lambda* alone (C1.f), so there the bound is widened to hold it.
+      double oracle_ub(Index r, const core::LambdaBoundOracle& oracle) const;
+
       // The box [lo, hi] of follower row dual p: the model column's box,
       // with the upper bound lowered to the oracle's where it has one.
       // The single reader of a dual box, for the exact rows and for the

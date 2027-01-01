@@ -361,7 +361,8 @@ beers_instance_test(beers_general20-20-10-20-20-4_miplp_sd_exact_declared_binary
 # reach the same values through the pair tree.
 # synth_sd_exact_general_int is mixed_b with the box of the linking
 # column x0 widened to [0, 2]: an integer linking column that is not
-# binary refuses the gate.
+# binary refuses the gate.  The block bases settle some of the multipliers and
+# so save their products; they are off for the count.
 foreach(_syn_id a b)
   if(_syn_id STREQUAL "a")
     set(_syn_products 5)
@@ -371,6 +372,7 @@ foreach(_syn_id a b)
   beers_instance_test(beers_synth_sd_exact_mixed_${_syn_id}_miplp_sd_exact_declared_binary
     "synthetic/synth_sd_exact_mixed_${_syn_id}" 30
     --relaxation mip-lp --threads 1 --require-optimal
+    --solver-arg=-o --solver-arg=bilevel_ll_block_basis=off
     --require "^Detected declared-binary leader with bounded follower duals: adding the exact strong-duality rows [(][0-9]+ linking vars, ${_syn_products} products, complementarity kept[)]$")
   beers_instance_test(beers_synth_sd_exact_mixed_${_syn_id}_miplp_sd_exact_declared_binary_off
     "synthetic/synth_sd_exact_mixed_${_syn_id}" 30

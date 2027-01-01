@@ -112,6 +112,7 @@ namespace beers
         if (tag == "greedy-root")     return suffix("Completion", "");
         if (tag == "greedy-alt")      return suffix("Completion", "alt");
         if (tag == "greedy-sepa")     return suffix("Completion", "sepa");
+        if (tag == "greedy-stock")    return suffix("Completion", "stock");
         if (tag == "round-cand")      return suffix("Polish", "");
         if (tag == "round-cand-alt")  return suffix("Polish", "alt");
         if (tag == "padm-root")       return suffix("PADM", "");

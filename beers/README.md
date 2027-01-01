@@ -78,8 +78,10 @@ here is **pairs eliminated (Δk)**, not rows and columns removed.
 | `instance_check.h` | The final check of the reported point against the instance as loaded: the boxes, rows and integrality from before the bilevel presolve. |
 | `status_codes.hpp` | Exit statuses. |
 | **Presolve** | |
+| `block_basis.h` | The search behind the follower presolve's block bases: which follower blocks have one optimal dual vector for every leader point. An LP proposes a basis, the proof is exact or outward rounded |
+| `basis_enclosure.h` | Interval Gaussian elimination: enclosures of the solutions of a sparse linear system, with `interval.h` for the outward-rounded arithmetic |
 | `joint_fixing.h` | The search behind the follower presolve's duality fixing: which follower variables sit at their best value at every follower optimum, decided in exact arithmetic |
-| `ll_presolve.h` | Lower-level (follower) presolve: duality fixing, follower-row FBBT, the elastic chain, dominated bounds and empty-D duals. The reduction layer stock HiGHS presolve cannot reproduce, because it exploits *follower optimality*. Results land in the dual-facts table, not on a built model. Spec: [`docs/ll_presolve_spec.md`](docs/ll_presolve_spec.md). |
+| `ll_presolve.h` | Lower-level (follower) presolve: duality fixing, follower-row FBBT, the elastic chain, dominated bounds, block bases and empty-D duals. The reduction layer stock HiGHS presolve cannot reproduce, because it exploits *follower optimality*. Results land in the dual-facts table, not on a built model. Spec: [`docs/ll_presolve_spec.md`](docs/ll_presolve_spec.md). |
 | `ul_presolve.h` | Leader-side dual fixing for columns fully decoupled from the follower — the one reduction generic presolve must forgo under complementarity. |
 | **λ bounds** | |
 | `lambda_bound_derivation.h` | Closed-form upper bounds on follower row duals. |
@@ -225,6 +227,7 @@ for it, it is here:
 | **Root dual lower bounds** | `beers/bnb/RootDualBounds.{h,cpp}` — lower bounds of the pair duals from their minima over the root LP under the cutoff (`bilevel_root_dual_bounds`) |
 | **Dual degeneracy** | `beers/bnb/LambdaCleanup.{h,cpp}`; it and the lambda probe (`beers/bnb/LambdaProbe.{h,cpp}`) read the solver through `beers/bnb/PairModelView.h` |
 | **MIP-layer primal heuristics** (complementarity RINS, the candidate one-opt) | `beers/bnb/RootPrimal.cpp`, configured in `beers/bnb/root_primal.hpp` — see [`docs/heuristics.md`](docs/heuristics.md) |
+| **Stock heuristics on pair models** (points that violate a pair go to the completion) | `beers/bnb/RelaxationPoints.{h,cpp}` — see [`docs/heuristics.md`](docs/heuristics.md), "Stock heuristics" |
 | **Pair remapping across presolve** | `beers/bnb/BranchAndBoundDataRemap.cpp` — `BranchAndBoundData::remap*` |
 | **Final check of the reported point** | `beers/core/instance_check.{h,cpp}`, called through `beers/bnb/InstancePointCheck.h`; the test of a value against its two sides, shared with the incumbent gate, in `beers/bnb/SideViolation.h` |
 | **LP / simplex groundwork** | see [`docs/lp_groundwork.md`](docs/lp_groundwork.md) |

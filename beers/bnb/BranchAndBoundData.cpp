@@ -1704,6 +1704,7 @@ void BranchAndBoundData::performRestart() {
   // (an integer column's lower bound moved to zero, for one), so a point
   // of the same length can still mean other values: drop it.
   sd_root_.sd_plain_lp_sol.clear();
+  relaxation_point_ = beers::bnb::RelaxationPoint();
   pruned_treeweight = 0;
   nodequeue.clear();
   unsolved_node_lb_.store(kHighsInf, std::memory_order_relaxed);
@@ -1886,7 +1887,10 @@ bool BranchAndBoundData::addIncumbent(
   // alike (for a row pair the residual of the inequality row must be
   // complementary to its dual column).  An original point is checked on the
   // original pairs.
-  if (!original_point && !complementarityFeasible(sol)) return false;
+  if (!original_point && !complementarityFeasible(sol)) {
+    relaxation_point_.offer(sol, solobj);
+    return false;
+  }
   // Candidate one-opt: the point with its costed columns outside the
   // follower's structure moved to where its rows allow is offered first;
   // the point as given follows when that one is not taken.
@@ -2362,21 +2366,24 @@ bool BranchAndBoundData::rootSeparationRound(
       getLp().colValues();
 
   if (mipsolver.submip || incumbent.empty()) {
-    {
-      // heuristics report (MipCounters)
-      beers::bnb::StockHeuristicScope stock(*this, worker,
-          "Randomized rounding", 'R');
-      if (stock.admitted())
-        heuristics.randomizedRounding(worker, solvals);
-    }
-    if (mipsolver.options_mip_->mip_heuristic_run_shifting)
+    // Not where a point would need the completion: the call point below runs
+    // the completion on the round's LP point itself.
+    if (!completesRelaxationPoints()) {
       {
+        // heuristics report (MipCounters)
+        beers::bnb::StockHeuristicScope stock(*this, worker,
+            "Randomized rounding", 'R');
+        if (stock.admitted())
+          heuristics.randomizedRounding(worker, solvals);
+      }
+      if (mipsolver.options_mip_->mip_heuristic_run_shifting) {
         // heuristics report (MipCounters)
         beers::bnb::StockHeuristicScope stock(*this, worker, "Shifting", 'I');
         if (stock.admitted())
           heuristics.shifting(worker, solvals);
       }
-    heuristics.flushStatistics(mipsolver, worker);
+      heuristics.flushStatistics(mipsolver, worker);
+    }
     // External heuristics on the round's re-solved LP point, mirroring the
     // stock per-round rounding/shifting above: fired only while no
     // incumbent exists -- the gate is the throttle, there is no cadence.
@@ -2585,11 +2592,16 @@ bool BranchAndBoundData::runRootHeuristicsPass(
     TreeWorker& worker, CutSeparation& sepa, HighsProfiling* profiling,
     LpRelaxation::Status& status, HighsInt& nseparounds) {
   if (rootlpsol.empty()) return false;
+  // Of these heuristics only RENS pays on a pair model whose points go to
+  // the completion (measured_negatives.md, "Stock heuristics on pair models:
+  // the forms not kept").
+  const bool rens_only = completesRelaxationPoints();
   // Complementarity RINS (bilevel_clns, RootPrimal.cpp)
   if (runComplementarityLnsLadder(worker)) return true;
   if (upper_limit != kHighsInf && !moreHeuristicsAllowed()) return false;
 
-  if (mipsolver.options_mip_->mip_heuristic_run_root_reduced_cost) {
+  if (mipsolver.options_mip_->mip_heuristic_run_root_reduced_cost &&
+      !rens_only) {
     profiling->start(kMipClockRootHeuristicsReducedCost);
     {
       // heuristics report (MipCounters)
@@ -2635,6 +2647,7 @@ bool BranchAndBoundData::runRootHeuristicsPass(
         heuristics.RENS(worker, rootlpsol);
     }
     profiling->stop(kMipClockRootHeuristicsRens);
+    completeRelaxationPoint();
     heuristics.flushStatistics(mipsolver, worker);
   }
 
@@ -2664,7 +2677,8 @@ bool BranchAndBoundData::runRootHeuristicsPass(
           kExternalMipSolutionQueryOriginEvaluateRootNode3);
   }
 
-  if (upper_limit != kHighsInf || mipsolver.submip) return false;
+  if (upper_limit != kHighsInf || mipsolver.submip || rens_only)
+    return false;
 
   if (checkLimits()) return true;
   profiling->start(kMipClockRootFeasibilityPump);
@@ -2851,6 +2865,10 @@ BranchAndBoundData::RootRestartOutcome BranchAndBoundData::performRootRestart(
 }
 
 void BranchAndBoundData::evaluateRootNode(TreeWorker& worker) {
+  struct RootHeuristics {
+    bool& on;
+    ~RootHeuristics() { on = false; }
+  } root_heuristics{in_root_heuristics_};
   // The analytic centre only feeds central rounding (a heuristic that cannot
   // produce complementarity-feasible points) and bound fixing; skip the IPM
   // solve entirely when complementarity pairs are present.
@@ -3096,31 +3114,12 @@ restart:
   last_disptime = -kHighsInf;
   disptime = 0;
 
-  if (mipsolver.options_mip_->mip_heuristic_run_zi_round)
-    {
-      // heuristics report (MipCounters)
-      beers::bnb::StockHeuristicScope stock(*this, worker, "ZI round", 'Z');
-      if (stock.admitted())
-        heuristics.ziRound(worker, firstlpsol);
-    }
-  profiling->start(kMipClockRandomizedRounding);
-  {
-    // heuristics report (MipCounters)
-    beers::bnb::StockHeuristicScope stock(*this, worker,
-        "Randomized rounding", 'R');
-    if (stock.admitted())
-      heuristics.randomizedRounding(worker, firstlpsol);
-  }
-  profiling->stop(kMipClockRandomizedRounding);
-  if (mipsolver.options_mip_->mip_heuristic_run_shifting)
-    {
-      // heuristics report (MipCounters)
-      beers::bnb::StockHeuristicScope stock(*this, worker, "Shifting", 'I');
-      if (stock.admitted())
-        heuristics.shifting(worker, firstlpsol);
-    }
-
-  heuristics.flushStatistics(mipsolver, worker);
+  // The stock rounding heuristics on the first root LP point; on a pair
+  // model after the hook call below, so that the bilevel heuristics start as
+  // they do without them.
+  in_root_heuristics_ = true;
+  const bool after_hook = completesRelaxationPoints();
+  if (!after_hook) stockHeuristicsAtRootLp(worker);
 
   // External heuristics on the FIRST root LP solution, before any root cut
   // separation -- the same timing as the stock heuristics above.  This is
@@ -3131,6 +3130,10 @@ restart:
   if (!mipsolver.submip)
     queryExternalSolution(mipsolver.solution_objective_,
                           kExternalMipSolutionQueryOriginRootFirstLp);
+  if (after_hook) {
+    if (!checkLimits()) feasibilityJumpOnPairs(worker);
+    if (!checkLimits()) stockHeuristicsAtRootLp(worker);
+  }
 
   // The dual lower bounds under the incumbent's cutoff; evaluateRootLp
   // below propagates them and re-solves the root LP.
@@ -3741,7 +3744,7 @@ void BranchAndBoundData::queryExternalSolution(
   assert(!mipsolver.submip);
   HighsCallback* callback = mipsolver.callback_;
   // Two consumers share this dispatcher.  The solver-driven heuristic hook
-  // (beers/bnb/MipHeuristicHook.h) is invoked at the four seed-publishing
+  // (beers/bnb/MipHeuristicHook.h) is invoked at the seed-publishing
   // origins -- mapped onto its call points below -- and takes precedence;
   // the kCallbackMipUserSolution user callback remains the external-API
   // channel and fires at every origin when no hook is installed.

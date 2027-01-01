@@ -1,0 +1,28 @@
+NAME synth_block_tie
+ROWS
+ N OBJ
+ L F0
+ L F1
+COLUMNS
+ M1 'MARKER' 'INTORG'
+ x0 OBJ 0
+ x0 F0 -1
+ x0 F1 1
+ M2 'MARKER' 'INTEND'
+ y0 OBJ 1
+ y0 F0 1
+ y0 F1 1
+ y1 OBJ -1
+ y1 F0 3
+ y1 F1 3
+RHS
+ RHS F0 5
+ RHS F1 3
+BOUNDS
+ LO B x0 0
+ UP B x0 1
+ LO B y0 0
+ PL B y0
+ LO B y1 0
+ UP B y1 2
+ENDATA

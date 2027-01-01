@@ -98,6 +98,10 @@ namespace beers
              "Lower-level presolve: follower rows without follower variables "
              "are pinned",
              "bilevel_presolve_lower_level"),
+      on_off("bilevel_ll_block_basis", &F::bilevel_ll_block_basis,
+             "Lower-level presolve: follower blocks with one optimal dual "
+             "vector for every leader point lose their pairs",
+             "bilevel_presolve_lower_level"),
       on_off("bilevel_follower_unboundedness_check",
              &F::bilevel_follower_unboundedness_check,
              "Recession LP on the original follower: a follower that is "
@@ -150,6 +154,12 @@ namespace beers
              "Complementarity RINS at the root: a ladder of sub-searches "
              "around the incumbent with pinned pair sides",
              "bilevel_root_heuristics"),
+      on_off("bilevel_relaxation_heuristics",
+             &F::bilevel_relaxation_heuristics,
+             "Stock MIP heuristics on pair models with integer columns: a "
+             "point that violates a pair goes to the completion, which "
+             "answers it with the follower's response",
+             "bilevel_root_heuristics bilevel_greedy"),
       on_off("bilevel_root_dual_overlay", &F::bilevel_root_dual_overlay,
              "Root lambda overlay: the dual clean-up's canonical duals on "
              "the root LP point, tried as an incumbent",
