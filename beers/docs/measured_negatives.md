@@ -4767,6 +4767,11 @@ not have.
   have no taker. In 138 such runs at 300 s the heuristics took 906 s and
   gave no point, and the time ratio was 1.025, against 0.981 where the
   completion is available.
+- **A RENS search without a cap.** On ex10_0_100 its dive takes 226 of 300 s
+  and gives no point; with the cap of the call it takes about 6 s. The
+  instances that owe their first point to these heuristics and were run with
+  the cap (air04-0.100000, neos-4300652-rahue_0_100, neos-4722843-widden_0_100,
+  satellites1-25_0_100, tbfp-network_0_100) keep it.
 - **The dominated columns of presolve in the sub-MIPs of RENS.** The rule is
   off on a pair model and would run on the leader part. On co-100_50_50 it
   makes one RENS call take 75 s instead of 9 s, reads no clock, and books

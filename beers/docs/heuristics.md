@@ -393,13 +393,15 @@ the call.
   other LP iteration of the call (the RINS and RENS dives, a rounding's
   completion LP in `tryRoundedPoint` and `randomizedRounding`) at the same
   rate on the model's size. The cap is each sub-MIP's LP iteration limit
-  (`mip_iteration_limit` of what the call has left); a dive is not capped and
-  is charged what it used. Feasibility jump solves no LP: on the leader part
-  of a pair model, at the root and in the sub-MIPs of RENS, it books one tick
-  per matrix entry it visits and stops at the call's cap and at the time
-  limit; on a model without pairs it books nothing. Small LPs are overpriced
-  by the rate's floor, and a sub-MIP's presolve books nothing (["Known
-  limits"](#known-limits)).
+  (`mip_iteration_limit` of what the call has left); a dive is charged what it
+  used. On the leader part of a pair model the cap is also the work deadline
+  of the LPs of the RENS search, over all its retries, and a search that
+  reaches it ends the call; no other dive is capped. Feasibility jump solves
+  no LP: on the leader part of a pair model, at the root and in the sub-MIPs
+  of RENS, it books one tick per matrix entry it visits and stops at the
+  call's cap and at the time limit; on a model without pairs it books nothing.
+  Small LPs are overpriced by the rate's floor, and a sub-MIP's presolve books
+  nothing (["Known limits"](#known-limits)).
 - **Wall mode.** A call charges its wall time, less the wall of node-PADM
   runs that a serial dive's node query started inside it; its cap still
   becomes the sub-MIPs' LP iteration limit at the calibrated tick rate, so
@@ -1675,7 +1677,7 @@ are fixed: no option sets them.
 | `beers_policy_gate_root-padm` | root PADM on nursesched-sprint02_0_100 passes its blocks' first solves and returns a point (the probe fraction) |
 | `beers_h80x6320d_0_100_miplp_heuristics_on`, `beers_T1-6-2_miplp_heuristic_completion`, `beers_K5050W12.KNP_miplp_heuristic_padm`, `beers_bmilplib_410_8_miplp_heuristic_dvs` | under `mip-lp`: the heuristics run on a continuous and on integer leaders, and the completion's, PADM's and the dual vertex search's points are the injected ones |
 | `beers_unit_relaxation_points` | a stock heuristic's point that violates a pair reaches `kRelaxationPoint` and never becomes an incumbent; with the option off the call point is not used (`TestRelaxationPoints.cpp`) |
-| `beers_unit_root_relaxation_points` | RENS on a root LP with cut rows and a row that joins the duals to the leader frees exactly the rows with a dual; a point enters only during a stock heuristic call, and there is none without the completion; a point of another column space is not published, and a restart drops the point; feasibility jump stops at the cap of the call and at the time limit, also in a sub-MIP, whose jump the call is charged; presolve keeps the dominated columns of a leader part (`TestRootRelaxationPoints.cpp`) |
+| `beers_unit_root_relaxation_points` | RENS on a root LP with cut rows and a row that joins the duals to the leader frees exactly the rows with a dual; a point enters only during a stock heuristic call, and there is none without the completion; a point of another column space is not published, and a restart drops the point; feasibility jump stops at the cap of the call and at the time limit, also in a sub-MIP, whose jump the call is charged; the cap also ends the LP search of RENS, and no search outside the leader part; presolve keeps the dominated columns of a leader part (`TestRootRelaxationPoints.cpp`) |
 | `beers_miblp_20_20_50_0110_15_5_miplp_stock_heuristics` and its `_off`, `_literature` controls | the stock heuristics of a pair model with integer columns run and are charged, and the completion of their points is accepted; without the option and under the literature preset they do not run |
 | `beers_general20-20-20-20-20-2_miplp_stock_heuristics_gated` | they do not run where the coupling gate switches the completion off |
 | `beers_general20-20-20-20-20-2_miplp_candidate_one_opt` and its `_off`, `_literature` controls | the one-opt moves an offered point one unit down; without it no move |

@@ -1061,8 +1061,8 @@ beers_test(NAME beers_unit_relaxation_points
 # point enters only during a stock heuristic call, and there is none without
 # the completion; a point of another column space is not published, and a
 # restart drops the point; feasibility jump stops at the cap of the call and
-# at the time limit, also in a sub-MIP; presolve leaves the dominated columns
-# of a leader part alone.
+# at the time limit, also in a sub-MIP; the cap also ends the LP search of
+# RENS; presolve leaves the dominated columns of a leader part alone.
 beers_test_executable(beers-test-root-relaxation-points
   TestRootRelaxationPoints.cpp)
 beers_test(NAME beers_unit_root_relaxation_points

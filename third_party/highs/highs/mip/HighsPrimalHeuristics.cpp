@@ -516,6 +516,19 @@ void HighsPrimalHeuristics::RENS(TreeWorker& worker,
   HighsInt targetdepth = 1;
   HighsInt nbacktracks = -1;
   HeuristicNeighbourhood neighbourhood(mipsolver, localdom);
+  // On the leader part of a pair model the LPs of the search, retries
+  // included, get the cap of the call as well.  A search stopped on it ends
+  // the call: its last LP has no solution to go on from.
+  const bool search_capped = mipsolver.mipdata_->completesRelaxationPoints();
+  const double search_stop =
+      search_capped ? heurlp.effort() + worker.heur_call_tick_cap : kHighsInf;
+  heurlp.setWorkDeadline(search_stop);
+  heur.setStopAtWorkDeadline(search_capped);
+  const auto searchCapUsed = [&]() {
+    if (heurlp.effort() < search_stop) return false;
+    worker.heur_call_tick_cap = 0.0;  // the call reports a stop on its cap
+    return true;
+  };
 retry:
   ++nbacktracks;
   neighbourhood.backtracked();
@@ -535,6 +548,10 @@ retry:
     // printf("evaluating node\n");
     heur.evaluateNode();
     // printf("done evaluating node\n");
+    if (searchCapUsed()) {
+      worker.getHeurLpIterations() += heur.getLocalLpIterations();
+      return;
+    }
     if (heur.currentNodePruned()) {
       ++nbacktracks;
       if (worker.getGlobalDomain().infeasible()) {
@@ -686,6 +703,7 @@ retry:
     // heur.childselrule = ChildSelectionRule::kBestCost;
     heur.setMinReliable(0);
     heur.solveDepthFirst(10, kDepthFirstNodeLimit);
+    searchCapUsed();
     worker.getHeurLpIterations() += heur.getLocalLpIterations();
     if (mipsolver.submip) mipsolver.mipdata_->num_nodes += heur.getLocalNodes();
     // lpiterations += heur.lpiterations;
@@ -699,6 +717,10 @@ retry:
     LpRelaxation::PurposeScope dive_scope(
         &heurlp, &beers::bnb::LpSolvePurpose::dive);
     heurlp.removeObsoleteRows(false);
+  }
+  if (searchCapUsed()) {
+    worker.getHeurLpIterations() += heur.getLocalLpIterations();
+    return;
   }
   HighsInt node_reduction_factor =
       mipsolver.mipdata_->parallelLockActive()

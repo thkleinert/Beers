@@ -17,7 +17,10 @@
 //    the point.
 //  - Feasibility jump stops at the cap of the heuristic call and at the time
 //    limit, at the root and in a sub-MIP, whose jump the call is charged.
+//  - The cap of the call ends the LP search of RENS on the leader part, its
+//    depth-first part included, and no search elsewhere.
 //  - Presolve leaves the dominated columns of a leader part alone.
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -29,7 +32,9 @@
 #include "TestUtil.hpp"
 #include "beers/bnb/BranchAndBound.h"
 #include "beers/bnb/BranchAndBoundData.h"
+#include "beers/bnb/LpRelaxation.h"
 #include "beers/bnb/MipHeuristicHook.h"
+#include "beers/bnb/NodeSearch.h"
 #include "beers/bnb/SeparationDiagnostics.h"
 #include "beers/bnb/TreeWorker.h"
 #include "beers/lp_data/Highs.h"
@@ -403,6 +408,122 @@ void testSubMipCharge(HighsProfiling& profiling) {
   callback.mip_heuristic_hook = nullptr;
 }
 
+// 40 triangles of binaries with a row x_i + x_j <= 1 per edge, and one pair:
+// every binary is 0.5 in the root LP point, so that the RENS search has to
+// round columns and solve LPs before it has fixed enough of them.
+HighsLp triangles() {
+  constexpr HighsInt n = 120;
+  HighsLp lp;
+  lp.num_col_ = n + 2;
+  lp.num_row_ = n;
+  lp.a_matrix_.format_ = MatrixFormat::kColwise;
+  lp.a_matrix_.start_.assign(1, 0);
+  for (HighsInt j = 0; j < n + 2; ++j) {
+    if (j < n) {  // row j joins column j and the next one of its triangle
+      const HighsInt first = j - j % 3;
+      const HighsInt rows[2] = {j, first + (j - first + 2) % 3};
+      for (const HighsInt row : {std::min(rows[0], rows[1]),
+                                 std::max(rows[0], rows[1])}) {
+        lp.a_matrix_.index_.push_back(row);
+        lp.a_matrix_.value_.push_back(1.0);
+      }
+    }
+    lp.a_matrix_.start_.push_back((HighsInt)lp.a_matrix_.index_.size());
+    lp.col_cost_.push_back(j < n ? -100.0 - j % 7 : 0.0);
+    lp.integrality_.push_back(j < n ? HighsVarType::kInteger
+                                    : HighsVarType::kContinuous);
+  }
+  lp.col_lower_.assign(n + 2, 0.0);
+  lp.col_upper_.assign(n + 2, 1.0);
+  lp.row_lower_.assign(n, -kHighsInf);
+  lp.row_upper_.assign(n, 1.0);
+  lp.setMatrixDimensions();
+  lp.bilevel_.pairs.emplace_back(n, n + 1);
+  return lp;
+}
+
+// The LP iterations of a RENS call outside its sub-MIPs, and whether it reports
+// a stop on its cap of `cap` ticks; as on a model without the search on the
+// leader part if `!leader_part`.
+struct RensWork {
+  int64_t search_iterations = 0;
+  bool cap_used = false;
+};
+RensWork rensWork(HighsProfiling& profiling, bool leader_part, double cap) {
+  RensWork work;
+  HighsCallback callback(nullptr);
+  CountPoints hook;
+  callback.mip_heuristic_hook = &hook;
+  atRoot(profiling, triangles(), callback, [&](BranchAndBoundData& data,
+                                           TreeWorker& worker) {
+    data.in_root_heuristics_ = leader_part;
+    data.incumbent.clear();
+    data.upper_bound = data.upper_limit = data.optimality_limit = kHighsInf;
+    worker.upper_bound = worker.upper_limit = worker.optimality_limit =
+        kHighsInf;
+    data.getLp().setObjectiveLimit(kHighsInf);
+    data.rootlpsol = data.getLp().colValues();
+    worker.heur_call_tick_cap = cap;
+    const int64_t before = worker.getHeurLpIterations();
+    data.heuristics.RENS(worker, data.rootlpsol);
+    work.search_iterations = worker.getHeurLpIterations() - before -
+                             worker.heur_call_submip_iters;
+    work.cap_used = worker.heurCallCapUsed();
+  });
+  callback.mip_heuristic_hook = nullptr;
+  return work;
+}
+
+// The cap of a call bounds the LPs of the RENS search on the leader part of a
+// pair model, and only there.
+void testRensSearchCap(HighsProfiling& profiling) {
+  const RensWork full = rensWork(profiling, true, kHighsInf);
+  const RensWork capped = rensWork(profiling, true, 1.0);
+  std::printf("RENS search: %d LP iterations, %d under a cap of one tick\n",
+              (int)full.search_iterations, (int)capped.search_iterations);
+  check(!full.cap_used && capped.search_iterations < full.search_iterations &&
+            capped.cap_used,
+        "the cap of the call ends the RENS search and the call");
+  const RensWork other = rensWork(profiling, false, kHighsInf);
+  const RensWork other_capped = rensWork(profiling, false, 1.0);
+  check(other.search_iterations > 0 &&
+            other_capped.search_iterations >= other.search_iterations,
+        "the search is not capped without the leader part");
+
+  // the depth-first search of RENS: no node after a stopped LP
+  HighsCallback callback(nullptr);
+  int64_t nodes[2] = {0, 0};
+  for (const bool stop : {false, true})
+    atRoot(profiling, model(), callback, [&](BranchAndBoundData& data,
+                                             TreeWorker& worker) {
+      data.incumbent.clear();
+      data.upper_bound = data.upper_limit = data.optimality_limit = kHighsInf;
+      worker.upper_bound = worker.upper_limit = worker.optimality_limit =
+          kHighsInf;
+      HighsPseudocost pscost(worker.getPseudocost());
+      NodeSearch search(worker, pscost);
+      search.setHeuristic(true);
+      LpRelaxation lp(worker.getLpRelaxation());
+      lp.setMipWorker(worker);
+      lp.setObjectiveLimit(kHighsInf);
+      search.setLpRelaxation(&lp);
+      search.createNewNode();
+      search.setMinReliable(0);
+      search.setStopAtWorkDeadline(stop);
+      if (stop) lp.setWorkDeadline(lp.effort());
+      // move a bound that the LP point uses, so that the LP has work to do
+      const auto& frac = lp.getFractionalIntegers();
+      if (!frac.empty())
+        search.branchUpwards(frac[0].first, 1.0, frac[0].second);
+      search.solveDepthFirst(10, 1000);
+      nodes[stop] = search.getLocalNodes();
+    });
+  std::printf("depth-first search: %d nodes, %d after the work deadline\n",
+              (int)nodes[0], (int)nodes[1]);
+  check(nodes[0] > 1 && nodes[1] == 1,
+        "the depth-first search ends at a stopped LP");
+}
+
 // Presolver::dominatedColumns fixes columns of random set packing models, but
 // not of one marked as the leader part of a pair model.
 void testDominatedColumns(HighsProfiling& profiling) {
@@ -463,6 +584,7 @@ int main() {
   testHeldPoint(profiling);
   testJumpLimits(profiling);
   testSubMipCharge(profiling);
+  testRensSearchCap(profiling);
   testDominatedColumns(profiling);
   return beers_test::failures ? 1 : 0;
 }
