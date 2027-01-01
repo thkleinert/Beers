@@ -315,16 +315,16 @@ namespace beers
                     Real& pass_best,
                     std::chrono::steady_clock::time_point t0);
 
-      // A lane's wall safety net, as a multiple of its tick budget in
-      // seconds (see padm_run_lane): fires only when the tick calibration
-      // mis-rates the lane's work by more than 2x (OR30x250-0.25_9.dat-0:
-      // ~5x), or on a MIP 1st block or IPM init, which count no ticks.
+      // Wall mode: the wall seconds a whole lane may take, instance build
+      // and stall rescue included, as a multiple of its budget in seconds
+      // (see padm_run_lane).  Under work budgets a lane has no wall limit
+      // but the -t deadline.
       static constexpr double kLaneWallFactor = 2.0;
 
     public:
-      // A lane's effort limit, as a multiple of the effort the serial chain
-      // spent in the same root pass (RootHeuristicPass::
-      // limit_lanes_to_chain).  The chain's end sets it.
+      // Once the serial chain has finished, a lane goes on only while its
+      // own effort is below this multiple of the chain's effort in the same
+      // root pass (RootHeuristicPass::limit_lanes_to_chain).
       static constexpr double kLaneEffortFactor = 1.1;
 
       // A root PADM LANE: a COLD run on its own instance, from the root LP

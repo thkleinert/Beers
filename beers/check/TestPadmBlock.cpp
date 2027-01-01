@@ -812,146 +812,160 @@ static void closedGapStop(const std::string& stem) {
         "the improvement rounds (" + std::to_string(ext.rounds) + " rounds)");
 }
 
-// A run stopped from outside (PadmReformulation::set_stop_flag, or
-// Parameters::effort_limit lowered to 0; the root PADM lanes) reports the point of its last completed iteration, wherever
-// the stop lands: in a block LP, in a MIP 1st block, between solves.  The
-// reference is a run on its own instance that ends itself after as many
-// iterations (max_iteration): objective, point and duals must be equal,
-// also "no point".  The stop comes from a second thread after a growing
-// delay; the comparison holds for every landing point, so no timing enters
-// the verdict.
-static void stopKeepsLastPoint(const std::string& stem) {
-  using beers::padm_heuristic::PadmHeuristic;
-  using beers::padm_heuristic::PadmReformulation;
-  beers::util::InstanceLoader loader(stem + ".mps.gz", stem + ".aux");
-  const beers::util::InstanceData data = loader.get_instance_data();
-  struct Run {
-    int iterations;
-    double best, secs;
-    std::vector<double> primals, duals;
-    PadmHeuristic::StopLimit limit;
-  };
-  // delay < 0: no stop
-  const auto run = [&](bool mip, int max_iteration, double delay,
-                       bool by_limit = false) {
-    std::atomic<bool> stop(false);
-    std::atomic<double> effort_limit(std::numeric_limits<double>::infinity());
-    PadmReformulation p(data);
-    p.configure_models(1, false);
-    p.build_models();
-    if (mip) {
-      std::vector<int> cols;
-      for (int j = 0; j < data.ul_num_primal_vars; ++j) cols.push_back(j);
-      p.impose_integrality(cols);
-    }
-    p.set_stop_flag(&stop);
-    PadmHeuristic h(p);
-    beers::padm_heuristic::Parameters params;
-    params.time_limit(60.0).max_iteration(max_iteration).objective_cut(true);
-    params.tick_limit(1e12).clamp_every_solve(true).effort_limit(&effort_limit,
-                                                                 0.0);
-    std::thread stopper;
-    if (delay >= 0)
-      stopper = std::thread([&stop, &effort_limit, by_limit, delay] {
-        std::this_thread::sleep_for(std::chrono::duration<double>(delay));
-        if (by_limit)
-          effort_limit.store(0.0);
-        else
-          stop.store(true);
-      });
-    const auto start = std::chrono::steady_clock::now();
-    h.solve(params);
-    const double secs = std::chrono::duration<double>(
-                            std::chrono::steady_clock::now() - start)
-                            .count();
-    if (stopper.joinable()) stopper.join();
-    Run r{int(h.iteration()), h.best_upper_bound(), secs, {}, {},
-          h.stop_limit()};
-    if (r.best < 1e40) {
-      r.primals = h.primal_solution();
-      r.duals = h.incumbent_solution_2nd();
-    }
-    return r;
-  };
-  for (const bool mip : {false, true})
-  for (const bool by_limit : {false, true}) {
-    const std::string what = std::string("run stopped by ") +
-                             (by_limit ? "its effort limit, " : "the flag, ") +
-                             (mip ? "MIP" : "LP") + " 1st block";
-    const Run full = run(mip, 200, -1.0);
-    check(full.best < 1e40, what + ": the free run finds no point");
-    const int num_stops = 24;
-    for (int k = 0; k <= num_stops; ++k) {
-      const Run cut =
-          run(mip, 200, full.secs * k / num_stops, by_limit);
-      const Run ref = run(mip, cut.iterations, -1.0);
-      const std::string at =
-          what + " after " + std::to_string(cut.iterations) + " iterations";
-      check(cut.best == ref.best,
-            at + ": objective " + std::to_string(cut.best) + " against " +
-                std::to_string(ref.best));
-      check(cut.primals == ref.primals && cut.duals == ref.duals,
-            at + ": not the point of the last completed iteration");
-    }
+// One PADM run on an instance of its own, for the tests of runs cut from
+// outside: improvement rounds on, every block solve clamped to a tick
+// budget out of reach.  `set` adapts the run before it starts.
+struct PadmRun {
+  int iterations;
+  double best, ticks, secs;
+  beers::padm_heuristic::PadmHeuristic::StopLimit limit;
+  std::vector<double> primals, duals;  // of `best`; empty without a point
+};
+
+static PadmRun padmRun(
+    const beers::util::InstanceData& data, bool mip,
+    const std::function<void(beers::padm_heuristic::PadmReformulation&,
+                             beers::padm_heuristic::Parameters&)>& set) {
+  beers::padm_heuristic::PadmReformulation p(data);
+  p.configure_models(1, false);
+  p.build_models();
+  if (mip) {
+    std::vector<int> cols;
+    for (int j = 0; j < data.ul_num_primal_vars; ++j) cols.push_back(j);
+    p.impose_integrality(cols);
   }
+  beers::padm_heuristic::Parameters params;
+  params.time_limit(60.0)
+      .max_iteration(200)
+      .objective_cut(true)
+      .tick_limit(1e12)
+      .clamp_every_solve(true);
+  set(p, params);
+  beers::padm_heuristic::PadmHeuristic h(p);
+  const auto start = std::chrono::steady_clock::now();
+  h.solve(params);
+  PadmRun r;
+  r.secs = std::chrono::duration<double>(std::chrono::steady_clock::now() -
+                                         start)
+               .count();
+  r.iterations = int(h.iteration());
+  r.best = h.best_upper_bound();
+  r.ticks = h.ticks_used();
+  r.limit = h.stop_limit();
+  if (r.best < 1e40) {
+    r.primals = h.primal_solution();
+    r.duals = h.incumbent_solution_2nd();
+  }
+  return r;
+}
+
+static bool samePoint(const PadmRun& a, const PadmRun& b) {
+  return a.best == b.best && a.primals == b.primals && a.duals == b.duals;
+}
+
+// A run stopped from outside (PadmReformulation::set_stop_flag, or
+// Parameters::effort_limit lowered to 0; the root PADM lanes) reports the
+// point of its last completed iteration, wherever the stop lands.  The
+// reference is a run that ends itself after as many iterations
+// (max_iteration): objective, point and duals must be equal, also "no
+// point".
+//
+// The first stop is raised by the run itself, at the gap test of its first
+// point, so one run is certain to be cut with a point in hand.  The others
+// come from a second thread after a growing delay.  Where those land, and
+// whether any lands inside a block solve or after the first point, is up to
+// the timing and not checked; the comparison holds for every landing point.
+static void stopKeepsLastPoint(const beers::util::InstanceData& data) {
+  using beers::padm_heuristic::PadmReformulation;
+  using beers::padm_heuristic::Parameters;
+  for (const bool mip : {false, true})
+    for (const bool by_limit : {false, true}) {
+      const std::string what =
+          std::string("run stopped by ") +
+          (by_limit ? "its effort limit, " : "the flag, ") +
+          (mip ? "MIP" : "LP") + " 1st block";
+      const PadmRun full =
+          padmRun(data, mip, [](PadmReformulation&, Parameters&) {});
+      check(full.best < 1e40, what + ": the free run finds no point");
+      const int num_stops = 24;
+      for (int k = -1; k <= num_stops; ++k) {
+        std::atomic<bool> stop(false);
+        std::atomic<double> effort_limit(
+            std::numeric_limits<double>::infinity());
+        const auto raise = [&] {
+          if (by_limit)
+            effort_limit.store(0.0);
+          else
+            stop.store(true);
+        };
+        std::thread stopper;
+        const PadmRun cut =
+            padmRun(data, mip, [&](PadmReformulation& p, Parameters& params) {
+              p.set_stop_flag(&stop);
+              params.effort_limit(&effort_limit, 0.0);
+              if (k < 0) {
+                params.gap_closed([&](double) {
+                  raise();
+                  return false;
+                });
+                return;
+              }
+              const double delay = full.secs * k / num_stops;
+              stopper = std::thread([&raise, delay] {
+                std::this_thread::sleep_for(
+                    std::chrono::duration<double>(delay));
+                raise();
+              });
+            });
+        if (stopper.joinable()) stopper.join();
+        const PadmRun ref =
+            padmRun(data, mip, [&](PadmReformulation&, Parameters& params) {
+              params.max_iteration(cut.iterations);
+            });
+        const std::string at =
+            what + " after " + std::to_string(cut.iterations) + " iterations";
+        check(samePoint(cut, ref),
+              at + ": not the point of the last completed iteration (" +
+                  std::to_string(cut.best) + " against " +
+                  std::to_string(ref.best) + ")");
+        check(k >= 0 || (cut.best < 1e40 && cut.iterations < full.iterations),
+              at + ": not cut with its first point in hand");
+      }
+    }
 }
 
 // The effort limit of a run (Parameters::effort_limit, the root PADM
 // lanes), without a clock: set before the start it gives exactly the run
 // whose tick budget is that limit, the effort spent before the start
-// included; lowered to 0 during the run, at the run's first point (its
-// gap test is the moment), it ends the run with that point.
-static void effortLimit(const std::string& stem) {
-  using beers::padm_heuristic::PadmHeuristic;
+// included; lowered to 0 at the run's first point it ends the run with that
+// point, under a tick budget and in wall mode (no tick budget), and reads as
+// the run's budget, not as a wall stop, which would cost a lane its point.
+static void effortLimit(const beers::util::InstanceData& data) {
   using beers::padm_heuristic::PadmReformulation;
-  beers::util::InstanceLoader loader(stem + ".mps.gz", stem + ".aux");
-  const beers::util::InstanceData data = loader.get_instance_data();
+  using beers::padm_heuristic::Parameters;
+  using StopLimit = beers::padm_heuristic::PadmHeuristic::StopLimit;
   const double rate = beers::util::det_ticks_per_sec();
-  struct Run {
-    int iterations;
-    double best, ticks;
-    std::vector<double> primals, duals;
-    PadmHeuristic::StopLimit limit;
-  };
-  const auto run = [&](bool mip, double tick_limit,
-                       const std::atomic<double>* limit, double before,
-                       std::function<bool(double)> gap) {
-    PadmReformulation p(data);
-    p.configure_models(1, false);
-    p.build_models();
-    if (mip) {
-      std::vector<int> cols;
-      for (int j = 0; j < data.ul_num_primal_vars; ++j) cols.push_back(j);
-      p.impose_integrality(cols);
-    }
-    PadmHeuristic h(p);
-    beers::padm_heuristic::Parameters params;
-    params.time_limit(60.0)
-        .max_iteration(200)
-        .objective_cut(true)
-        .tick_limit(tick_limit)
-        .clamp_every_solve(true)
-        .effort_limit(limit, before)
-        .gap_closed(gap);
-    h.solve(params);
-    return Run{int(h.iteration()),         h.best_upper_bound(),
-               h.ticks_used(),             h.primal_solution(),
-               h.incumbent_solution_2nd(), h.stop_limit()};
-  };
   for (const bool mip : {false, true}) {
     const std::string what =
         std::string("effort limit, ") + (mip ? "MIP" : "LP") + " 1st block";
-    const Run full = run(mip, 1e12, nullptr, 0.0, {});
+    const PadmRun full =
+        padmRun(data, mip, [](PadmReformulation&, Parameters&) {});
     check(full.best < 1e40, what + ": the free run finds no point");
     const int num_limits = 24;
-    int cut = 0, with_point = 0;
+    int with_point = 0;
     for (int k = 1; k <= num_limits; ++k) {
       const double limit = full.ticks / rate * k / (num_limits + 1);
       // the effort before the start doubles the limit, so that the rest is
       // exactly `limit` again
       const std::atomic<double> bound(2.0 * limit);
-      const Run a = run(mip, 1e12, &bound, limit, {});
-      const Run b = run(mip, limit * rate, nullptr, 0.0, {});
+      const PadmRun a =
+          padmRun(data, mip, [&](PadmReformulation&, Parameters& params) {
+            params.effort_limit(&bound, limit);
+          });
+      const PadmRun b =
+          padmRun(data, mip, [&](PadmReformulation&, Parameters& params) {
+            params.tick_limit(limit * rate);
+          });
       const std::string at = what + " " + std::to_string(k) + "/" +
                              std::to_string(num_limits + 1);
       check(a.iterations == b.iterations && a.ticks == b.ticks &&
@@ -961,27 +975,31 @@ static void effortLimit(const std::string& stem) {
                 std::to_string(a.ticks) + " ticks against " +
                 std::to_string(b.iterations) + ", " +
                 std::to_string(b.ticks) + ")");
-      check(a.best == b.best && a.primals == b.primals && a.duals == b.duals,
-            at + ": another point than at that tick budget");
-      // a wall stop would cost the lane its point
-      check(a.limit != PadmHeuristic::StopLimit::WALL,
+      check(samePoint(a, b), at + ": another point than at that tick budget");
+      check(a.limit != StopLimit::WALL,
             at + ": the limit reads as a wall stop");
-      cut += a.iterations < full.iterations;
       with_point += a.iterations < full.iterations && a.best < 1e40;
     }
-    check(cut > 0 && with_point > 0,
-          what + ": no run was cut with a point in hand");
-    std::atomic<double> bound(std::numeric_limits<double>::infinity());
-    double first = 0.0;
-    const Run ended = run(mip, 1e12, &bound, 0.0, [&](double obj) {
-      first = obj;
-      bound.store(0.0);
-      return false;
-    });
-    check(ended.best == first && ended.iterations < full.iterations &&
-              ended.limit == PadmHeuristic::StopLimit::TICKS,
-          what + ": lowered at the first point " + std::to_string(first) +
-              ", the run ended with " + std::to_string(ended.best));
+    check(with_point > 0, what + ": no run was cut with a point in hand");
+    for (const double tick_limit : {1e12, 0.0}) {
+      std::atomic<double> bound(std::numeric_limits<double>::infinity());
+      double first = 0.0;
+      const PadmRun ended =
+          padmRun(data, mip, [&](PadmReformulation&, Parameters& params) {
+            params.tick_limit(tick_limit)
+                .effort_limit(&bound, 0.0)
+                .gap_closed([&](double obj) {
+                  first = obj;
+                  bound.store(0.0);
+                  return false;
+                });
+          });
+      check(ended.best == first && ended.iterations < full.iterations &&
+                ended.limit == StopLimit::TICKS,
+            what + (tick_limit > 0.0 ? "" : ", wall mode") +
+                ": lowered at the first point " + std::to_string(first) +
+                ", the run ended with " + std::to_string(ended.best));
+    }
   }
 }
 
@@ -990,8 +1008,14 @@ static void effortLimit(const std::string& stem) {
 // not ask it.
 static void mipSpentTest() {
   const Model d = model(240, 180, 5u);
-  PadmBlock::TraceTag tag;
-  for (const bool mip : {false, true}) {
+  struct Solve {
+    beers::MIPSolverExitCode code;
+    int asked = 0;
+    bool monotone = true;
+    double seen = -1.0, work = 0.0;
+  };
+  // the test says so from its `stop_at`-th question on (0: never)
+  const auto solve = [&d](bool mip, int stop_at) {
     PadmBlock block;
     build(block.model(), d);
     if (mip) {
@@ -999,42 +1023,32 @@ static void mipSpentTest() {
       for (int j = 0; j < 40; ++j) ints.push_back(j);
       block.impose_integrality(ints);
     }
-    int asked = 0;
-    double work = -1.0;
-    bool monotone = true;
-    const auto count = [&](double w, int stop_at) {
-      monotone = monotone && w >= work;
-      work = w;
-      return ++asked == stop_at;
-    };
-    check(block.solve(1e6, 0.0, nullptr, tag,
-                      [&](double w) { return count(w, -1); }) ==
-              beers::MIPSolverExitCode::OPTIMAL,
-          "spent test: free solve");
-    check(mip ? asked > 2 : asked == 0,
-          "spent test: asked " + std::to_string(asked) + " times");
-    if (!mip) continue;
-    check(monotone && work > 0.0, "spent test: no work reported");
-    const int stop_at = (asked + 1) / 2;
-    PadmBlock again;
-    build(again.model(), d);
-    std::vector<int> ints;
-    for (int j = 0; j < 40; ++j) ints.push_back(j);
-    again.impose_integrality(ints);
-    asked = 0;
-    work = -1.0;
-    bool stopped = false;
-    const beers::MIPSolverExitCode code =
-        again.solve(1e6, 0.0, nullptr, tag, [&](double w) {
-          stopped = count(w, stop_at) || stopped;
-          return stopped;
-        });
-    check(stopped && code == beers::MIPSolverExitCode::TIME_LIMIT,
-          "spent test: the MIP solve was not stopped (exit code " +
-              std::to_string(int(code)) + ")");
-    check(again.work() < block.work(),
-          "spent test: the stopped solve did the whole work");
-  }
+    Solve s;
+    s.code = block.solve(1e6, 0.0, nullptr, PadmBlock::TraceTag(),
+                         [&](double work) {
+                           s.monotone = s.monotone && work >= s.seen;
+                           s.seen = work;
+                           ++s.asked;
+                           return stop_at > 0 && s.asked >= stop_at;
+                         });
+    s.work = block.work();
+    return s;
+  };
+  const Solve lp = solve(false, 1);
+  check(lp.code == beers::MIPSolverExitCode::OPTIMAL && lp.asked == 0,
+        "spent test: an LP block solve asked it");
+  const Solve free_mip = solve(true, 0);
+  check(free_mip.code == beers::MIPSolverExitCode::OPTIMAL,
+        "spent test: free solve");
+  check(free_mip.asked > 2 && free_mip.monotone && free_mip.seen > 0.0,
+        "spent test: asked " + std::to_string(free_mip.asked) +
+            " times, last with work " + std::to_string(free_mip.seen));
+  const Solve cut = solve(true, (free_mip.asked + 1) / 2);
+  check(cut.code == beers::MIPSolverExitCode::TIME_LIMIT,
+        "spent test: the MIP solve was not stopped (exit code " +
+            std::to_string(int(cut.code)) + ")");
+  check(cut.work < free_mip.work,
+        "spent test: the stopped solve did the whole work");
 }
 
 // The time limit of a MIP block is per solve on the MIP solver's own
@@ -1220,8 +1234,13 @@ int main(int argc, char** argv) {
     integerBlock();
     partialMinimumRule(argv[1]);
     closedGapStop(argv[1]);
-    stopKeepsLastPoint(argv[3]);
-    effortLimit(argv[3]);
+    {
+      const std::string stem = argv[3];
+      beers::util::InstanceLoader loader(stem + ".mps.gz", stem + ".aux");
+      const beers::util::InstanceData data = loader.get_instance_data();
+      stopKeepsLastPoint(data);
+      effortLimit(data);
+    }
     mipSpentTest();
     mipTimeLimit();
     mipClampInsideLp();

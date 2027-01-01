@@ -105,7 +105,7 @@ namespace beers
        *
        *  @param  time_limit  wall-clock cap handed to the sub-solver
        *  @param  tick_clamp  if > 0, deterministic work cap for THIS solve
-       *                      (not on a MIP block)
+       *                      (a MIP block: see PadmBlock::solve)
        *
        *  The tick clamp.  Clamping early sub-solves by WALL seconds (probe
        *  ticks converted at the reference rate) would make the
@@ -381,8 +381,10 @@ namespace beers
 
       /**
        *  @brief  Whether the 1st block is solved as a MIP (imposed
-       *          integrality, impose_integrality).  Its solves are then
-       *          not bounded by the tick clamp -- only by the wall limit.
+       *          integrality, impose_integrality).  The tick clamp then
+       *          bounds a solve as an LP iteration limit and at the MIP
+       *          solver's limit checks; its presolve has the clamp as a
+       *          limit of its own and books no work.
        */
       bool
       first_block_is_mip() const { return block_1st_.is_mip(); }

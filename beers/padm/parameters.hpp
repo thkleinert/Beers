@@ -114,8 +114,8 @@ namespace beers
       /// the global deadline).  A block solve that crossed the budget and
       /// was judged only afterwards ran 298 s on a 15 s budget
       /// (docs/determinism.md, "Root-PADM work budget").  A MIP
-      /// 1st block cannot be tick-clamped (PadmReformulation::solve_1st)
-      /// and keeps its wall time limit, so it is not bounded by it.
+      /// 1st block takes the clamp as an LP iteration limit and at the MIP
+      /// solver's limit checks (PadmBlock::solve).
       bool          clamp_every_solve()            const { return clamp_every_solve_; }
       /// Record the instance's warm state after the run's first ADM
       /// iteration (PadmReformulation::save_warm_state), for a later run on

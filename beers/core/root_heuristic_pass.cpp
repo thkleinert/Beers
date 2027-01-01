@@ -825,9 +825,10 @@ namespace beers
                     os << "[padm-lanes] " << lane_defs_[k].row
                        << " secs=" << std::setprecision(4) << c.secs
                        << " effort=" << c.effort
+                       << std::setprecision(10)
                        << " effort_limit=" << lanes_.effort_limit.load()
                        << " found=" << (c.found ? 1 : 0)
-                       << " obj=" << std::setprecision(10)
+                       << " obj="
                        << (c.found ? c.obj : Real(0))
                        << " at_bound=" << (stopped_at_bound_ ? 1 : 0)
                        << " wall_cut=" << (c.wall_cut ? 1 : 0)

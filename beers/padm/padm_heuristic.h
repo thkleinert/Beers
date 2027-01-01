@@ -565,17 +565,6 @@ namespace beers
 	    status_code = StatusCode::TIME_LIMIT_REACHED;
 	    return true;
 	  }
-	// The effort limit in wall mode (under a tick budget it is part of
-	// tick_budget above).
-	if (!(parameters.tick_limit() > 0.0) && parameters.has_effort_limit()
-	    && std::chrono::duration<double>(
-		 std::chrono::steady_clock::now() - heuristic.time_resume())
-		   .count()
-		 > parameters.effort_left())
-	  {
-	    status_code = StatusCode::TIME_LIMIT_REACHED;
-	    return true;
-	  }
 	// The wall-mode twin of point_tick_limit: once the run holds a point,
 	// what is left of its budget is the point account's.
 	if (parameters.point_time_limit() > 0.0

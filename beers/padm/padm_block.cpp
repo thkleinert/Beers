@@ -439,10 +439,10 @@ PadmBlock::solve_model(Real time_limit, double tick_clamp,
       const RealVector mip_start =
         padm_block_detail::complete_mip_start(m, mip_start_, time_limit, stop);
       // per solve on the MIP solver's own clock (see the top)
-      const Real spent = std::chrono::duration<Real>(
+      const Real used = std::chrono::duration<Real>(
         std::chrono::steady_clock::now() - wall_entry).count();
       ::beers::util::hgs_param(m, util::SolverRealParam::TIME_LIMIT,
-                               std::max(Real(0), Real(time_limit) - spent),
+                               std::max(Real(0), Real(time_limit) - used),
                                false);
       ::beers::util::hgs_optimize(m, mip_start);
     }
