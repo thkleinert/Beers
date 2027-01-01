@@ -377,14 +377,16 @@ the call.
 - **The leader part.** Feasibility jump and the sub-MIPs of RENS search a part
   of the model without pairs (`BranchAndBoundData::dropDualBlock`): the
   columns that the rows connect to the integer columns, where a row with the
-  dual of a pair does not count. All other columns, the duals, are fixed, and
-  every row with an entry in one of them is free: the stationarity rows, a
-  corner row of the strong-duality root block, and a cut that holds a dual.
-  This only relaxes the search for a leader; the completion checks the result.
-  The mark `BilevelAnnotations::leader_part` keeps presolve from comparing the
-  columns of the part for dominance, which the pairs prevent on the model
-  itself and which can take minutes on dense rows. The other stock heuristics
-  and the calls in the tree are measured without value there
+  dual of a pair does not count. All other columns are fixed: the duals, and
+  on a few models also blocks of primal columns that no row without such a
+  dual joins to an integer column. Every row with an entry in a fixed column
+  is free: the stationarity rows, a corner row of the strong-duality root
+  block, and a cut that holds a dual. Nothing that is fixed can therefore rule
+  out a leader; the completion checks the result. The mark
+  `BilevelAnnotations::leader_part` keeps presolve from comparing the columns
+  of the part for dominance, which the pairs prevent on the model itself and
+  which can take minutes on dense rows. The other stock heuristics and the
+  calls in the tree are measured without value there
   ([measured_negatives.md](measured_negatives.md#stock-heuristics-on-pair-models-the-forms-not-kept)).
 - **Price.** A heuristic sub-MIP's work does not enter W; it is the call's
   charge. Each sub-MIP is priced as a PADM MIP block solve is
@@ -396,12 +398,19 @@ the call.
   (`mip_iteration_limit` of what the call has left); a dive is charged what it
   used. On the leader part of a pair model the cap is also the work deadline
   of the LPs of the RENS search, over all its retries, and a search that
-  reaches it ends the call; no other dive is capped. Feasibility jump solves
-  no LP: on the leader part of a pair model, at the root and in the sub-MIPs
-  of RENS, it books one tick per matrix entry it visits and stops at the
-  call's cap and at the time limit; on a model without pairs it books nothing.
-  Small LPs are overpriced by the rate's floor, and a sub-MIP's presolve books
-  nothing (["Known limits"](#known-limits)).
+  reaches it ends the call; no other dive is capped. Such a RENS call can
+  still book more than its grant, for three reasons. The work of a search that
+  ends below the cap is not deducted before the sub-MIP gets its limits. The
+  LPs and the feasibility jump of a sub-MIP each get all that the call has
+  left. The work deadline counts the ticks of the LPs, while the charge prices
+  their iterations at the rate above. At a cap of 1 effort-s, calls of 2.0
+  (co-100_50_50, the jump on top of the sub-MIP's LPs), 3.5 (sing326_0_100)
+  and 3.7 effort-s (ex10_0_100) are measured. Feasibility jump solves no LP:
+  on the leader part of a pair model, at the root and in the sub-MIPs of RENS,
+  it books one tick per matrix entry it visits and stops at the call's cap and
+  at the time limit; on a model without pairs it books nothing. Small LPs are
+  overpriced by the rate's floor, and a sub-MIP's presolve books nothing
+  (["Known limits"](#known-limits)).
 - **Wall mode.** A call charges its wall time, less the wall of node-PADM
   runs that a serial dive's node query started inside it; its cap still
   becomes the sub-MIPs' LP iteration limit at the calibrated tick rate, so

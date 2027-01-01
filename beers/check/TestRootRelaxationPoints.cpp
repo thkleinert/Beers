@@ -16,7 +16,8 @@
 //  - A point of another column space is not published, and a restart drops
 //    the point.
 //  - Feasibility jump stops at the cap of the heuristic call and at the time
-//    limit, at the root and in a sub-MIP, whose jump the call is charged.
+//    limit, at the root and in a sub-MIP, whose jump the call is charged; a
+//    nested sub-MIP inherits the mark of the leader part.
 //  - The cap of the call ends the LP search of RENS on the leader part, its
 //    depth-first part included, and no search elsewhere.
 //  - Presolve leaves the dominated columns of a leader part alone.
@@ -78,6 +79,17 @@ void atRoot(HighsProfiling& profiling, const HighsLp& lp,
                             &data.getCutPool(), &data.getConflictPool(),
                             &data.getPseudoCost());
   test(data, data.workers[0]);
+}
+
+// Drops the incumbent of the root LP solve, whose value would prune a search,
+// and with it the primal-dual integral, which starts again as in a new solve:
+// it checks that each bound change starts at the bounds it saw last.
+void dropIncumbent(BranchAndBoundData& data, TreeWorker& worker) {
+  data.incumbent.clear();
+  data.upper_bound = data.upper_limit = data.optimality_limit = kHighsInf;
+  worker.upper_bound = worker.upper_limit = worker.optimality_limit = kHighsInf;
+  data.getLp().setObjectiveLimit(kHighsInf);
+  data.primal_dual_integral.initialise();
 }
 
 constexpr HighsInt kBinaries = 24;
@@ -185,13 +197,8 @@ void testRensWithCuts(HighsProfiling& profiling) {
   atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
                                                   TreeWorker& worker) {
     data.in_root_heuristics_ = true;
-    // The root LP without the cuts ends in an incumbent, whose value would
-    // prune RENS: drop it.
-    data.incumbent.clear();
-    data.upper_bound = data.upper_limit = data.optimality_limit = kHighsInf;
-    worker.upper_bound = worker.upper_limit = worker.optimality_limit =
-        kHighsInf;
-    data.getLp().setObjectiveLimit(kHighsInf);
+    // The root LP without the cuts ends in an incumbent.
+    dropIncumbent(data, worker);
     addCuts(data);
     data.getLp().resolveLp();
     check(data.getLp().numRows() == lp.num_row_ + 2 * kCuts,
@@ -352,7 +359,10 @@ void testJumpLimits(HighsProfiling& profiling) {
 // feasibility jump, which stops at the call's cap.  The sub-MIP has the rows
 // a x <= A, b x <= B and (a + b) x > A + B, which presolve does not refute, so
 // that the jump runs to its limit; the model itself has a feasible third row.
-void testSubMipCharge(HighsProfiling& profiling) {
+// With `nested` the model is itself a leader part, as in a sub-MIP of the call:
+// its own sub-MIP inherits the mark, gets what is left of its cap and adds to
+// its effort.
+void testSubMipCharge(HighsProfiling& profiling, bool nested) {
   constexpr HighsInt n = 2000;
   std::mt19937 gen(1);
   HighsLp lp;
@@ -385,14 +395,18 @@ void testSubMipCharge(HighsProfiling& profiling) {
   lp.row_lower_ = {-kHighsInf, -kHighsInf, 0.5 * (half[0] + half[1])};
   lp.row_upper_ = {half[0], half[1], kHighsInf};
   lp.setMatrixDimensions();
-  lp.bilevel_.pairs.emplace_back(n, n + 1);
+  lp.bilevel_.leader_part = nested;
+  if (!nested) lp.bilevel_.pairs.emplace_back(n, n + 1);
   HighsCallback callback(nullptr);
   CountPoints hook;
   callback.mip_heuristic_hook = &hook;
   atRoot(profiling, lp, callback, [&](BranchAndBoundData& data,
                                       TreeWorker& worker) {
     data.in_root_heuristics_ = true;
-    worker.heur_call_tick_cap = 1e6;
+    if (nested)
+      data.mipsolver.jump_tick_cap = 1e6;
+    else
+      worker.heur_call_tick_cap = 1e6;
     HighsLp submip;
     data.getLp().exportLp(submip);
     submip.row_lower_[2] = half[0] + half[1] + 1.0;
@@ -401,9 +415,13 @@ void testSubMipCharge(HighsProfiling& profiling) {
     data.heuristics.solveSubMip(worker, std::move(submip), basis, 0.5,
                                 data.getDomain().col_lower_,
                                 data.getDomain().col_upper_, 1, 1, 1);
-    std::printf("sub-MIP charged %g ticks\n", worker.heur_call_work);
-    check(worker.heur_call_work >= 1e6 && worker.heur_call_work < 1.4e6,
-          "the call is charged the sub-MIP's feasibility jump, up to its cap");
+    const double charged = nested ? data.jump_ticks_ : worker.heur_call_work;
+    std::printf("%s charged %g ticks\n", nested ? "nested sub-MIP" : "sub-MIP",
+                charged);
+    check(charged >= 1e6 && charged < 1.4e6,
+          nested ? "a sub-MIP is charged its own sub-MIP's feasibility jump"
+                 : "the call is charged the sub-MIP's feasibility jump, up to "
+                   "its cap");
   });
   callback.mip_heuristic_hook = nullptr;
 }
@@ -457,11 +475,7 @@ RensWork rensWork(HighsProfiling& profiling, bool leader_part, double cap) {
   atRoot(profiling, triangles(), callback, [&](BranchAndBoundData& data,
                                            TreeWorker& worker) {
     data.in_root_heuristics_ = leader_part;
-    data.incumbent.clear();
-    data.upper_bound = data.upper_limit = data.optimality_limit = kHighsInf;
-    worker.upper_bound = worker.upper_limit = worker.optimality_limit =
-        kHighsInf;
-    data.getLp().setObjectiveLimit(kHighsInf);
+    dropIncumbent(data, worker);
     data.rootlpsol = data.getLp().colValues();
     worker.heur_call_tick_cap = cap;
     const int64_t before = worker.getHeurLpIterations();
@@ -496,10 +510,7 @@ void testRensSearchCap(HighsProfiling& profiling) {
   for (const bool stop : {false, true})
     atRoot(profiling, model(), callback, [&](BranchAndBoundData& data,
                                              TreeWorker& worker) {
-      data.incumbent.clear();
-      data.upper_bound = data.upper_limit = data.optimality_limit = kHighsInf;
-      worker.upper_bound = worker.upper_limit = worker.optimality_limit =
-          kHighsInf;
+      dropIncumbent(data, worker);
       HighsPseudocost pscost(worker.getPseudocost());
       NodeSearch search(worker, pscost);
       search.setHeuristic(true);
@@ -583,7 +594,7 @@ int main() {
   testRensWithCuts(profiling);
   testHeldPoint(profiling);
   testJumpLimits(profiling);
-  testSubMipCharge(profiling);
+  for (const bool nested : {false, true}) testSubMipCharge(profiling, nested);
   testRensSearchCap(profiling);
   testDominatedColumns(profiling);
   return beers_test::failures ? 1 : 0;
