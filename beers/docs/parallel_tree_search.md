@@ -503,15 +503,9 @@ Solve time gains less than nodes/s for two reasons.
   neos-686190_0_100 run 5.0 and 6.3 times as fast with 4.2 times the
   nodes/s.
 * **Work outside the tree gains nothing on average.**  The chain of root
-  heuristics is serial at every thread count.  In the measured runs the work
-  outside the tree ran at 0.92 of its `-j 1` speed at `-j 4`, and at 0.97
-  without xuLarge500-1, xuLarge500-2 and xuLarge800-6.  Beers 1.1.0 runs the
-  extra PADM lanes of these three to the end of their own budget.  With the
-  lanes limited to 1.1 times the chain's effort
-  ([heuristics.md](heuristics.md#padm-twin-lanes)) their root heuristics take
-  7-22 s instead of 38-63 s at `-j 4`, and the three solve in 0.71 of the
-  time (geometric mean, seeds 0-2), so the xuLarge row above understates the
-  speedup.
+  heuristics is serial at every thread count, and the root waits for the
+  extra PADM lanes until each has used 1.1 times the chain's effort
+  ([heuristics.md](heuristics.md#padm-twin-lanes)).
 
 Runs at two or more threads do not repeat ([determinism.md](determinism.md),
 "Current contract"); a run that has to repeat needs `-j 1`.
